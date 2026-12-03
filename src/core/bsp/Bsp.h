@@ -90,4 +90,24 @@ private:
 // The entity lump's text as entities. Unterminated text gives what was read up to there.
 [[nodiscard]] std::vector<Entity_t> ParseEntities( std::string_view szText );
 
+// A lump file ("maps/<map>_l_<n>.lmp"): a lump the game reads in place of the map's own
+// lump n, from the map's folder or its pakfile.
+struct LumpFile_t
+{
+	std::string m_szPath; // as found: the packed path, or the file on disk
+	int m_nLump = -1;
+	int m_nRevision = 0;           // the map revision it was made for
+	std::vector<std::byte> m_Data; // unpacked
+};
+
+// The lump file's header read and its lump taken out (unpacked when compressed); nullopt when
+// it isn't one.
+[[nodiscard]] std::optional<LumpFile_t> ReadLumpFile( std::span<const std::byte> file, std::string_view szPath );
+// The lump files packed into a pakfile (stored or LZMA entries; others are skipped). With a
+// map name, only that map's; without one, those of the one map the pakfile has lump files
+// for (none when it has them for several).
+[[nodiscard]] std::vector<LumpFile_t> PackedLumpFiles( std::span<const std::byte> pakfile, std::string_view szMapName = {} );
+// The lump files beside a map on disk (<map>_l_<n>.lmp).
+[[nodiscard]] std::vector<LumpFile_t> DiskLumpFiles( const std::filesystem::path &map );
+
 } // namespace vt::bsp

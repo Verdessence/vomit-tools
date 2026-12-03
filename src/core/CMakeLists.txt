@@ -9,6 +9,8 @@ add_library(vomit_tools_core STATIC
         bsp/Decompile.h
         bsp/Faces.cpp
         bsp/Faces.h
+        bsp/Missing.cpp
+        bsp/Missing.h
         bsp/Stripper.cpp
         bsp/Stripper.h
         demo/Bits.h

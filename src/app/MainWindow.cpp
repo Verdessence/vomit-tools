@@ -870,6 +870,12 @@ void CMainWindow::BuildMenus( QAction *pSearchPathsToggle )
 	pOpen->setObjectName( QStringLiteral( "fileOpenMenu" ) );
 	pOpen->addAction( tr( "&File…" ), QKeySequence::Open, this, &CMainWindow::ChooseFiles );
 	pOpen->addAction( tr( "F&older…" ), QKeySequence{ Qt::CTRL | Qt::SHIFT | Qt::Key_O }, this, &CMainWindow::ChooseFolder );
+	pOpen->addAction( tr( "Compiled Map &Without Recovery…" ), this, [ this ] {
+			 const QString szFile = AskOpenFile( this, tr( "Open Compiled Map Without Recovery" ), LastFolderOr( m_Game ? ToQString( m_Game->m_GameDir / "maps" ) : QString{} ), tr( "Compiled maps (*.bsp);;All files (*)" ) );
+			 if ( !szFile.isEmpty() )
+				 OpenMapFile( szFile, false );
+		 } )
+		->setObjectName( QStringLiteral( "fileOpenRawMapAction" ) );
 	auto *pGames = pOpen->addMenu( tr( "&Game" ) );
 	connect( pGames, &QMenu::aboutToShow, this, [ this, pGames ] { FillGameMenu( pGames ); } );
 	auto *pRecent = pOpen->addMenu( tr( "&Recent" ) );
@@ -5872,13 +5878,16 @@ CModelEditor *CMainWindow::OpenModelFile( const QString &szPath )
 // Purpose: A map from disk (an absolute path) or from the game. Its materials, models and
 //          game data come from the mounted game, if any.
 //-----------------------------------------------------------------------------
-CMapEditor *CMainWindow::OpenMapFile( const QString &szPath )
+CMapEditor *CMainWindow::OpenMapFile( const QString &szPath, bool bRecover )
 {
 	const bool bDisk = QFileInfo( szPath ).isAbsolute();
 	const QString szOrigin = bDisk ? QFileInfo( szPath ).absoluteFilePath() : QString::fromStdString( vt::vfs::NormalizePath( szPath.toStdString() ) );
+	const bool bCompiled = szOrigin.endsWith( u".bsp", Qt::CaseInsensitive );
+	// A compiled map read as stored is a tab of its own beside the recovered one, to compare.
+	const bool bAsStored = bCompiled && !bRecover;
 	for ( int i = 0; i < m_pTabs->count(); i++ )
 	{
-		if ( auto *pMap = qobject_cast<CMapEditor *>( m_pTabs->widget( i ) ); pMap && pMap->GetPath() == szOrigin )
+		if ( auto *pMap = qobject_cast<CMapEditor *>( m_pTabs->widget( i ) ); pMap && pMap->GetPath() == szOrigin && pMap->property( "vtAsStored" ).toBool() == bAsStored )
 		{
 			m_pTabs->setCurrentWidget( pMap );
 			return pMap;
@@ -5886,7 +5895,7 @@ CMapEditor *CMainWindow::OpenMapFile( const QString &szPath )
 	}
 	CWaitCursor wait( m_pEditorLoading, tr( "Opening the map…" ) );
 	CMapDocument::Source_t source;
-	source.m_szName = QFileInfo( szOrigin ).fileName();
+	source.m_szName = bAsStored ? tr( "%1 (as stored)" ).arg( QFileInfo( szOrigin ).fileName() ) : QFileInfo( szOrigin ).fileName();
 	if ( bDisk )
 	{
 		const auto data = ReadDiskFile( szOrigin );
@@ -5927,39 +5936,35 @@ CMapEditor *CMainWindow::OpenMapFile( const QString &szPath )
 		source.m_Text.assign( reinterpret_cast<const char *>( bytes->data() ), reinterpret_cast<const char *>( bytes->data() + bytes->size() ) );
 	}
 	source.m_Game = m_Game;
-	// A compiled map is read back into a Hammer map's text (bsp/Decompile.h), and the files
-	// packed into it come before the game's, as they do when the game runs it.
-	std::unique_ptr<CMapCompiled> pCompiled;
-	if ( szOrigin.endsWith( u".bsp", Qt::CaseInsensitive ) )
+	// A compiled map is read back into a Hammer map's text (bsp/Decompile.h) and edited as one;
+	// the files packed into it come before the game's, as they do when the game runs it.
+	if ( bCompiled )
 	{
+		const QString szDisk = bDisk ? szOrigin : DiskPathForGame( szOrigin );
+		vt::bsp::DecompileOptions_t options = szDisk.isEmpty() ? vt::bsp::DecompileOptions_t{} : vt::bsp::DecompileOptionsFor( ToPath( szDisk ) );
+		options.m_szMapName = QFileInfo( szOrigin ).completeBaseName().toStdString();
+		options.m_bUndoProtection = bRecover;
+		options.m_bGuess = bRecover;
 		vt::bsp::DecompileReport_t report;
 		std::string szError;
-		auto text = vt::bsp::DecompileToVmf( std::as_bytes( std::span( source.m_Text ) ), &report, &szError );
+		auto text = vt::bsp::DecompileToVmf( std::as_bytes( std::span( source.m_Text ) ), &report, &szError, options );
 		if ( !text )
 		{
 			wait.Finish();
 			QMessageBox::warning( this, tr( "Cannot open" ), tr( "Could not read %1: %2." ).arg( QDir::fromNativeSeparators( szOrigin ), QString::fromStdString( szError ) ) );
 			return nullptr;
 		}
-		// Shown as compiled: its own faces and light (bsp/Faces.h), drawn over what is read back.
-		std::string szCompiledError;
-		if ( auto compiled = vt::bsp::ReadCompiledMap( std::as_bytes( std::span( source.m_Text ) ), {}, &szCompiledError ) )
-		{
-			*text += CMapCompiled::MapText( *compiled );
-			pCompiled = std::make_unique<CMapCompiled>( std::make_shared<const vt::bsp::CompiledMap_t>( std::move( *compiled ) ) );
-		}
-		else
-		{
-			DebugLog() << QStringLiteral( "%1: its own faces couldn't be read (%2); its brushes are drawn" ).arg( source.m_szName, QString::fromStdString( szCompiledError ) );
-		}
 		source.m_Text.assign( text->begin(), text->end() );
-		const QString szDisk = bDisk ? szOrigin : DiskPathForGame( szOrigin );
 		if ( source.m_Game && !szDisk.isEmpty() )
 			source.m_Game->m_SearchPaths.insert( source.m_Game->m_SearchPaths.begin(), { { "game" }, ToPath( szDisk ).generic_string() } );
 		QString szSummary = tr( "%1 read back: %L2 brushes, %L3 entities, %L4 displacements, %L5 static props, %L6 overlays" ).arg( source.m_szName ).arg( report.m_nSolids ).arg( report.m_nEntities ).arg( report.m_nDisplacements ).arg( report.m_nStaticProps ).arg( report.m_nOverlays );
+		if ( !report.m_Recovered.empty() )
+			szSummary += tr( "; %Ln things recovered (the \"Recovered by vomit-tools\" visgroup)", nullptr, static_cast<int>( report.m_Recovered.size() ) );
 		for ( const std::string &szWarning : report.m_Warnings )
 			szSummary += QStringLiteral( "; " ) + QString::fromStdString( szWarning );
 		DebugLog() << szSummary;
+		for ( const std::string &szRecovered : report.m_Recovered )
+			DebugLog() << QStringLiteral( "%1: recovered: %2" ).arg( source.m_szName, QString::fromStdString( szRecovered ) );
 		statusBar()->showMessage( szSummary, 15000 );
 	}
 	// Preferences > Maps can name the game data in place of the game's Hammer configuration.
@@ -5968,7 +5973,7 @@ CMapEditor *CMainWindow::OpenMapFile( const QString &szPath )
 		source.m_Fgds.push_back( ToPath( szFgd ) );
 	}
 	auto *pEditor = new CMapEditor( szOrigin, !bDisk );
-	pEditor->SetCompiled( std::move( pCompiled ) );
+	pEditor->setProperty( "vtAsStored", bAsStored );
 	AddMapTab( pEditor );
 	wait.Finish();
 	pEditor->Load( std::move( source ) );

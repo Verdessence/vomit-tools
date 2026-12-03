@@ -8,6 +8,9 @@
 
 #include <sourcepp/crypto/MD5.h>
 
+#include <algorithm>
+#include <cctype>
+#include <charconv>
 #include <cstring>
 #include <fstream>
 
@@ -357,6 +360,223 @@ std::optional<std::array<std::uint8_t, 16>> MapHash( std::span<const std::byte> 
 	for ( std::size_t i = 0; i < hash.size(); i++ )
 		hash[ i ] = static_cast<std::uint8_t>( digest[ i ] );
 	return hash;
+}
+
+} // namespace vt::bsp
+
+namespace vt::bsp
+{
+
+namespace
+{
+
+constexpr std::uint32_t ZIP_LOCAL = 0x04034b50;
+constexpr std::uint32_t ZIP_CENTRAL = 0x02014b50;
+constexpr std::uint32_t ZIP_END = 0x06054b50;
+constexpr std::uint16_t ZIP_STORED = 0;
+constexpr std::uint16_t ZIP_LZMA = 14;
+// offset, id, version, length, map revision
+constexpr std::size_t LUMP_FILE_HEADER_SIZE = 20;
+
+//-----------------------------------------------------------------------------
+// Purpose: A little-endian 16-bit value at an offset the caller has checked.
+//-----------------------------------------------------------------------------
+std::uint16_t Read16( std::span<const std::byte> bytes, std::size_t nAt )
+{
+	std::uint16_t n = 0;
+	std::memcpy( &n, bytes.data() + nAt, 2 );
+	return n;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: A map's name as lump files are matched to it: in lowercase.
+//-----------------------------------------------------------------------------
+std::string LowerName( std::string_view szName )
+{
+	std::string szLower( szName );
+	for ( char &ch : szLower )
+	{
+		ch = static_cast<char>( std::tolower( static_cast<unsigned char>( ch ) ) );
+	}
+	return szLower;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The map name and lump number in a lump file's name ("maps/<map>_l_<n>.lmp",
+//          any case, either slash); nullopt for any other name.
+//-----------------------------------------------------------------------------
+std::optional<std::pair<std::string, int>> LumpFileName( std::string_view szPath )
+{
+	std::string szName = LowerName( szPath );
+	std::replace( szName.begin(), szName.end(), '\\', '/' );
+	if ( const std::size_t nSlash = szName.rfind( '/' ); nSlash != std::string::npos )
+	{
+		szName.erase( 0, nSlash + 1 );
+	}
+	const std::size_t nMarker = szName.rfind( "_l_" );
+	if ( !szName.ends_with( ".lmp" ) || nMarker == std::string::npos || nMarker == 0 )
+	{
+		return std::nullopt;
+	}
+	const std::string_view szNumber = std::string_view( szName ).substr( nMarker + 3, szName.size() - 4 - nMarker - 3 );
+	int nLump = -1;
+	const auto result = std::from_chars( szNumber.data(), szNumber.data() + szNumber.size(), nLump );
+	if ( szNumber.empty() || result.ec != std::errc{} || result.ptr != szNumber.data() + szNumber.size() || nLump < 0 || nLump >= LUMP_COUNT )
+	{
+		return std::nullopt;
+	}
+	return std::pair{ szName.substr( 0, nMarker ), nLump };
+}
+
+} // namespace
+
+//-----------------------------------------------------------------------------
+// Purpose: The header says where the lump lies in the file; it is checked against the file's
+//          size, as the name is against its number.
+//-----------------------------------------------------------------------------
+std::optional<LumpFile_t> ReadLumpFile( std::span<const std::byte> file, std::string_view szPath )
+{
+	if ( file.size() < LUMP_FILE_HEADER_SIZE )
+	{
+		return std::nullopt;
+	}
+	const std::uint32_t nOffset = Read32( file, 0 );
+	const std::uint32_t nLump = Read32( file, 4 );
+	const std::uint32_t nLength = Read32( file, 12 );
+	if ( nLump >= static_cast<std::uint32_t>( LUMP_COUNT ) || nOffset < LUMP_FILE_HEADER_SIZE || static_cast<std::uint64_t>( nOffset ) + nLength > file.size() )
+	{
+		return std::nullopt;
+	}
+	auto data = UnpackIfCompressed( file.subspan( nOffset, nLength ) );
+	if ( !data )
+	{
+		return std::nullopt;
+	}
+	LumpFile_t lump;
+	lump.m_szPath = std::string( szPath );
+	lump.m_nLump = static_cast<int>( nLump );
+	lump.m_nRevision = static_cast<int>( Read32( file, 16 ) );
+	lump.m_Data = std::move( *data );
+	return lump;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The zip's central directory is walked from its end record. A pakfile's offsets
+//          are usually from the zip's own start, but a repacked one can count from elsewhere:
+//          the gap between where the directory says it is and where it is fixes that.
+//-----------------------------------------------------------------------------
+std::vector<LumpFile_t> PackedLumpFiles( std::span<const std::byte> pakfile, std::string_view szMapName )
+{
+	std::vector<std::pair<std::string, LumpFile_t>> found;
+	if ( pakfile.size() < 22 )
+	{
+		return {};
+	}
+	std::size_t nEnd = pakfile.size() - 22;
+	const std::size_t nLowest = pakfile.size() > 22 + 65535 ? pakfile.size() - 22 - 65535 : 0;
+	while ( Read32( pakfile, nEnd ) != ZIP_END )
+	{
+		if ( nEnd == nLowest )
+		{
+			return {};
+		}
+		nEnd--;
+	}
+	const std::size_t nEntries = Read16( pakfile, nEnd + 10 );
+	const std::size_t nDirectorySize = Read32( pakfile, nEnd + 12 );
+	const std::size_t nDirectoryAt = Read32( pakfile, nEnd + 16 );
+	if ( nDirectorySize > nEnd )
+	{
+		return {};
+	}
+	const std::ptrdiff_t nShift = static_cast<std::ptrdiff_t>( nEnd - nDirectorySize ) - static_cast<std::ptrdiff_t>( nDirectoryAt );
+	std::size_t nAt = nEnd - nDirectorySize;
+	for ( std::size_t i = 0; i < nEntries && nAt + 46 <= nEnd && Read32( pakfile, nAt ) == ZIP_CENTRAL; i++ )
+	{
+		const std::uint16_t nMethod = Read16( pakfile, nAt + 10 );
+		const std::size_t nPacked = Read32( pakfile, nAt + 20 );
+		const std::size_t nUnpacked = Read32( pakfile, nAt + 24 );
+		const std::size_t nName = Read16( pakfile, nAt + 28 );
+		const std::size_t nNext = nAt + 46 + nName + Read16( pakfile, nAt + 30 ) + Read16( pakfile, nAt + 32 );
+		const std::ptrdiff_t nLocal = static_cast<std::ptrdiff_t>( Read32( pakfile, nAt + 42 ) ) + nShift;
+		const std::string szPath( reinterpret_cast<const char *>( pakfile.data() + nAt + 46 ), std::min( nName, nEnd - nAt - 46 ) );
+		nAt = nNext;
+		const auto name = LumpFileName( szPath );
+		if ( !name || ( !szMapName.empty() && name->first != LowerName( szMapName ) ) )
+		{
+			continue;
+		}
+		if ( nLocal < 0 || static_cast<std::size_t>( nLocal ) + 30 > pakfile.size() || Read32( pakfile, static_cast<std::size_t>( nLocal ) ) != ZIP_LOCAL )
+		{
+			continue;
+		}
+		const std::size_t nData = static_cast<std::size_t>( nLocal ) + 30 + Read16( pakfile, static_cast<std::size_t>( nLocal ) + 26 ) + Read16( pakfile, static_cast<std::size_t>( nLocal ) + 28 );
+		if ( nData + nPacked > pakfile.size() )
+		{
+			continue;
+		}
+		const std::span<const std::byte> packed = pakfile.subspan( nData, nPacked );
+		std::optional<std::vector<std::byte>> bytes;
+		if ( nMethod == ZIP_STORED )
+		{
+			bytes.emplace( packed.begin(), packed.end() );
+		}
+		else if ( nMethod == ZIP_LZMA && packed.size() >= 4 && 4u + Read16( packed, 2 ) <= packed.size() )
+		{
+			// Zip's LZMA: a version, the properties' size, the properties, the stream.
+			const std::size_t nProperties = Read16( packed, 2 );
+			bytes = UnpackLzma( packed.subspan( 4, nProperties ), packed.subspan( 4 + nProperties ), nUnpacked );
+		}
+		if ( bytes )
+		{
+			if ( auto lump = ReadLumpFile( *bytes, szPath ) )
+			{
+				found.emplace_back( name->first, std::move( *lump ) );
+			}
+		}
+	}
+	std::vector<LumpFile_t> lumps;
+	for ( auto &[ szMap, lump ] : found )
+	{
+		if ( !szMapName.empty() || szMap == found.front().first )
+		{
+			lumps.push_back( std::move( lump ) );
+		}
+		else
+		{
+			return {}; // lump files for more than one map, and nothing says which this is
+		}
+	}
+	return lumps;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The engine looks for <map>_l_0.lmp, _l_1.lmp... in the map's folder; any lump's
+//          number may be there.
+//-----------------------------------------------------------------------------
+std::vector<LumpFile_t> DiskLumpFiles( const std::filesystem::path &map )
+{
+	std::vector<LumpFile_t> lumps;
+	std::error_code ec;
+	for ( const auto &entry : fs::directory_iterator( map.parent_path(), ec ) )
+	{
+		const auto name = LumpFileName( entry.path().filename().string() );
+		if ( !name || name->first != LowerName( map.stem().string() ) || !entry.is_regular_file( ec ) )
+		{
+			continue;
+		}
+		std::ifstream in( entry.path(), std::ios::binary );
+		std::vector<std::byte> bytes( static_cast<std::size_t>( entry.file_size( ec ) ) );
+		if ( ec || !in.read( reinterpret_cast<char *>( bytes.data() ), static_cast<std::streamsize>( bytes.size() ) ) )
+		{
+			continue;
+		}
+		if ( auto lump = ReadLumpFile( bytes, entry.path().string() ) )
+		{
+			lumps.push_back( std::move( *lump ) );
+		}
+	}
+	return lumps;
 }
 
 } // namespace vt::bsp

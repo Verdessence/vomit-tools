@@ -93,7 +93,9 @@ public:
 	CModelEditor *OpenModelFile( const QString &szPath );
 	// Opens a Hammer map (.vmf), from disk (an absolute path) or the mounted game, in the map
 	// viewer; the tab it already has, if open.
-	CMapEditor *OpenMapFile( const QString &szPath );
+	// Without bRecover, a compiled map is read as it is stored: nothing a map made hard to
+	// read hid is found again, and nothing is guessed (bsp::DecompileOptions_t).
+	CMapEditor *OpenMapFile( const QString &szPath, bool bRecover = true );
 	// A Stripper:Source config from disk in a tab of its own, previewed on its map when found.
 	CStripperEditor *OpenStripperFile( const QString &szPath );
 	// A VGUI layout (.res) in the HUD editor, from disk (an absolute path) or the mounted game.

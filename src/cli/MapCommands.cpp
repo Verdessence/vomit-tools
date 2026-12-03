@@ -54,9 +54,15 @@ const char *const MAP_USAGE = R"(vomit-tools-cli map: Hammer maps
       --go-on                keep going after a leak (Hammer's way; Hammer++ stops)
   vomit-tools-cli map sequences [--sequences <file>] [--game <folder>]
       Lists the sequences and their commands.
-  vomit-tools-cli map decompile <map.bsp> [<out.vmf>]
+  vomit-tools-cli map decompile <map.bsp> [<out.vmf>] [--no-guess] [--raw]
       Writes a compiled map back as a Hammer map (beside the .bsp, as <map>_d.vmf, unless
       named): its brushes, displacements, entities, static props, overlays and cubemaps.
+      What a map made hard to read hid is found again and put in the visgroup "Recovered
+      by vomit-tools": a lump file's entities in place of a decoy entity lump, hidden brush
+      sides, planes moved off the map's corners, shuffled brush materials (--raw reads the
+      map as it is stored, and guesses nothing). Entities the map names but doesn't have
+      (a server's copy can have entities the one handed out lacks) and brush models no
+      entity names are made too, unless --no-guess.
   vomit-tools-cli map faces <map.bsp> [--ldr]
       Reads a compiled map's faces as the game draws them, with its baked light (the HDR
       compile's unless --ldr), and counts what it found.
@@ -381,7 +387,7 @@ int ListSequences( const std::map<std::string, std::string> &options )
 //-----------------------------------------------------------------------------
 // Purpose: map decompile: the .bsp read whole, the VMF written, what was found counted.
 //-----------------------------------------------------------------------------
-int Decompile( const std::vector<std::string> &inputs )
+int Decompile( const std::vector<std::string> &inputs, const std::set<std::string> &switches )
 {
 	if ( inputs.empty() || inputs.size() > 2 )
 	{
@@ -403,7 +409,10 @@ int Decompile( const std::vector<std::string> &inputs )
 	const std::vector<char> data( ( std::istreambuf_iterator<char>( in ) ), std::istreambuf_iterator<char>() );
 	vt::bsp::DecompileReport_t report;
 	std::string szError;
-	const auto text = vt::bsp::DecompileToVmf( std::as_bytes( std::span( data ) ), &report, &szError );
+	vt::bsp::DecompileOptions_t options = vt::bsp::DecompileOptionsFor( bsp );
+	options.m_bUndoProtection = !switches.contains( "--raw" );
+	options.m_bGuess = options.m_bUndoProtection && !switches.contains( "--no-guess" );
+	const auto text = vt::bsp::DecompileToVmf( std::as_bytes( std::span( data ) ), &report, &szError, options );
 	if ( !text )
 	{
 		std::fprintf( stderr, "map decompile: %s\n", szError.c_str() );
@@ -417,6 +426,10 @@ int Decompile( const std::vector<std::string> &inputs )
 		return 1;
 	}
 	std::printf( "%s: %d solids, %d entities, %d displacements, %d static props, %d overlays, %d cubemaps\n", vt::vfs::ToUtf8( vmf ).c_str(), report.m_nSolids, report.m_nEntities, report.m_nDisplacements, report.m_nStaticProps, report.m_nOverlays, report.m_nCubemaps );
+	for ( const std::string &szRecovered : report.m_Recovered )
+	{
+		std::printf( "recovered: %s\n", szRecovered.c_str() );
+	}
 	for ( const std::string &szWarning : report.m_Warnings )
 	{
 		std::printf( "warning: %s\n", szWarning.c_str() );
@@ -540,7 +553,7 @@ int MapCommand( int argc, char **argv )
 	}
 	if ( szCommand == "decompile" )
 	{
-		return Decompile( inputs );
+		return Decompile( inputs, switches );
 	}
 	if ( szCommand == "faces" )
 	{
