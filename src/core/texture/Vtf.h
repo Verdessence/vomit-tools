@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Purpose: Valve Texture Format, versions 7.0 to 7.5: reading, decoding the common image formats
-//          to RGBA8, and writing 7.1/7.2 files laid out the way Valve's tools write them.
+//          to RGBA8 (both in Rust, src/rust/vt_texture), and writing 7.1/7.2 files laid out the
+//          way Valve's tools write them.
 //
 //===========================================================================//
 #pragma once

@@ -1,0 +1,12 @@
+[package]
+name = "vt_texture"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "vomit-tools' texture readers in Rust: VTF headers and image decoding (for src/core/texture)"
+publish = false
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]

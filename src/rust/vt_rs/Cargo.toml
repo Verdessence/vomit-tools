@@ -13,3 +13,4 @@ crate-type = ["staticlib"]
 vt_demo = { path = "../vt_demo" }
 vt_lighting = { path = "../vt_lighting" }
 vt_shader = { path = "../vt_shader" }
+vt_texture = { path = "../vt_texture" }

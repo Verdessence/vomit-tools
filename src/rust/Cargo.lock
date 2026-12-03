@@ -17,8 +17,13 @@ dependencies = [
  "vt_demo",
  "vt_lighting",
  "vt_shader",
+ "vt_texture",
 ]
 
 [[package]]
 name = "vt_shader"
+version = "0.1.0"
+
+[[package]]
+name = "vt_texture"
 version = "0.1.0"
