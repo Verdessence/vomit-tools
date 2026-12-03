@@ -111,6 +111,14 @@ public:
 	// A VGUI scheme (ClientScheme.res, SourceScheme.res) in the scheme editor, from disk or
 	// the mounted game. HUD editor tabs drawing with that file follow its changes.
 	CSchemeEditor *OpenSchemeFile( const QString &szPath );
+	// A script (.nut, .lua, .sp, .inc, a console .cfg) in the script editor, from disk (an
+	// absolute path) or the mounted game; the tab it already has if open.
+	CScriptEditor *OpenScriptFile( const QString &szPath );
+	// A new, empty script named szName (".nut" when it has no extension), saved the first time.
+	CScriptEditor *NewScript( const QString &szName );
+	// A Stripper config for a map ("ze_mist_v1_3"), saved where Stripper reads it first
+	// (addons/stripper/maps/ in the game, once asked), with how each section goes as comments.
+	CStripperEditor *NewStripper( const QString &szMap );
 	// A demo (.dem) in the demo viewer, from disk (an absolute path) or the mounted game.
 	CDemoViewer *OpenDemoFile( const QString &szPath );
 	// Finds the map a demo names and starts reading it into the demo's 3D view. szDemoFolder: where
@@ -199,6 +207,7 @@ private:
 	[[nodiscard]] std::filesystem::path GetSelectedFolder() const;
 	CDetailEditor *DetailEditorFor( const QString &szGamePath, const std::filesystem::path &disk = {} ) const;
 	CDetailEditor *AddDetailEditor( CDetailDocument *pDocument );
+	CScriptEditor *AddScriptEditor( CScriptEditor *pEditor );
 	void SetUpDetails( CDetailEditor *pEditor );
 	bool Save( CDetailEditor *pEditor );
 	bool SaveAs( CDetailEditor *pEditor );

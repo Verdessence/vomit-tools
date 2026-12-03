@@ -8,7 +8,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <map>
+#include <string_view>
 
 #include <miniaudio.h>
 
@@ -149,6 +151,8 @@ struct CEngine::CImpl
 	};
 
 	ma_engine m_Engine{};
+	ma_context m_Context{};
+	bool m_bOwnContext = false; // VOMIT_TOOLS_AUDIO=null: miniaudio's silent device, in real time
 	bool m_bInitialized = false;
 	std::string m_szError;
 	std::map<Voice_t, std::unique_ptr<Playing_t>> m_Voices;
@@ -205,6 +209,16 @@ CEngine::CEngine( Output_t nOutput )
 		config.channels = 2;
 		config.sampleRate = 48000;
 	}
+	else if ( const char *pszOutput = std::getenv( "VOMIT_TOOLS_AUDIO" ); pszOutput && std::string_view{ pszOutput } == "null" )
+	{
+		// A device that keeps time but makes no sound: for measuring playback without a speaker.
+		const ma_backend backends[] = { ma_backend_null };
+		if ( ma_context_init( backends, 1, nullptr, &m_pImpl->m_Context ) == MA_SUCCESS )
+		{
+			m_pImpl->m_bOwnContext = true;
+			config.pContext = &m_pImpl->m_Context;
+		}
+	}
 	if ( ma_engine_init( &config, &m_pImpl->m_Engine ) != MA_SUCCESS )
 	{
 		m_pImpl->m_szError = nOutput == Output_t::OUTPUT_DEVICE ? "no audio output device could be opened" : "the audio mixer could not start";
@@ -223,6 +237,8 @@ CEngine::~CEngine()
 		StopAll();
 		ma_engine_uninit( &m_pImpl->m_Engine );
 	}
+	if ( m_pImpl->m_bOwnContext )
+		ma_context_uninit( &m_pImpl->m_Context );
 }
 
 //-----------------------------------------------------------------------------
@@ -340,6 +356,43 @@ void CEngine::SetPitch( Voice_t nVoice, float flPitch )
 	{
 		ma_sound_set_pitch( &it->second->m_Sound, flPitch > 0 ? flPitch : 1.0f );
 	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: A stopped sound keeps its cursor, so starting it again goes on from there.
+//-----------------------------------------------------------------------------
+void CEngine::SetPaused( Voice_t nVoice, bool bPaused )
+{
+	if ( CImpl::Playing_t *pPlaying = m_pImpl->FindPlaying( nVoice ) )
+	{
+		if ( bPaused )
+			ma_sound_stop( &pPlaying->m_Sound );
+		else
+			ma_sound_start( &pPlaying->m_Sound );
+	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Whether a voice is held by SetPaused (false once it has ended).
+//-----------------------------------------------------------------------------
+bool CEngine::IsPaused( Voice_t nVoice )
+{
+	CImpl::Playing_t *pPlaying = m_pImpl->FindPlaying( nVoice );
+	return pPlaying && !ma_sound_is_playing( &pPlaying->m_Sound );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The loop runs over the same frames Play sets for a looping voice.
+//-----------------------------------------------------------------------------
+void CEngine::SetLooping( Voice_t nVoice, bool bLoop )
+{
+	CImpl::Playing_t *pPlaying = m_pImpl->FindPlaying( nVoice );
+	if ( !pPlaying || pPlaying->m_bLoop == bLoop )
+		return;
+	if ( bLoop )
+		ma_data_source_set_loop_point_in_pcm_frames( &pPlaying->m_Buffer, pPlaying->m_pClip->m_LoopStart.value_or( 0 ), pPlaying->m_pClip->GetFrames() );
+	ma_sound_set_looping( &pPlaying->m_Sound, bLoop ? MA_TRUE : MA_FALSE );
+	pPlaying->m_bLoop = bLoop;
 }
 
 //-----------------------------------------------------------------------------

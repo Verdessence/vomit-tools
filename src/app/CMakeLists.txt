@@ -30,6 +30,8 @@ add_library(vomit_tools_ui STATIC
         DemoWorld.h
         StripperEditor.cpp
         StripperEditor.h
+        ScriptEditor.cpp
+        ScriptEditor.h
         HudEditor.cpp
         HudEditor.h
         SchemeEditor.cpp

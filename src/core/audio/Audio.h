@@ -76,6 +76,12 @@ public:
 	// Changes a playing voice's volume and pan (as in PlayParams_t); nothing once it has ended.
 	void SetMix( Voice_t nVoice, float flVolume, float flPan );
 	void SetPitch( Voice_t nVoice, float flPitch );
+	// Holds a voice where it is, or lets it go on from there; a paused voice still counts as
+	// playing.
+	void SetPaused( Voice_t nVoice, bool bPaused );
+	[[nodiscard]] bool IsPaused( Voice_t nVoice );
+	// Makes a playing voice loop (from its clip's loop point, else the start) or play to its end.
+	void SetLooping( Voice_t nVoice, bool bLoop );
 	// Voices still playing; finished one-shots are released first.
 	[[nodiscard]] std::size_t VoiceCount();
 	void SetVolume( float flVolume );

@@ -50,6 +50,8 @@ public:
 
 	// A sound file's bytes as they are, from startSeconds on; loop uses the file's loop point.
 	bool PlayData( const QString &szName, std::span<const std::byte> bytes, bool bLoop = false, double flStartSeconds = 0.0 );
+	// A sound decoded already (a preview's, for its waveform): nothing is decoded again.
+	bool PlayClip( const QString &szName, std::shared_ptr<const vt::audio::CClip> pClip, bool bLoop = false, double flStartSeconds = 0.0 );
 	// A game sound ("sound/ambient/wind.wav") as it is, from the game or a mod folder on disk.
 	bool PlayGameSound( const std::string &szGamePath, const std::filesystem::path &localRoot = {} );
 	// A sound with its volume, pitch, looping and delay applied.
@@ -59,6 +61,10 @@ public:
 
 	void Stop();
 	[[nodiscard]] bool IsPlaying() const { return m_bActive; }
+	// Pausing, resuming and looping act on the voice the last play call started.
+	void SetPaused( bool bPaused );
+	[[nodiscard]] bool IsPaused();
+	void SetLooping( bool bLoop );
 	// The voice the last play call started (0 if it failed), and how far into its sound it is:
 	// for drawing a playhead. nullopt once that voice has ended or been replaced.
 	[[nodiscard]] vt::audio::CEngine::Voice_t GetLastVoice() const { return m_nLastVoice; }

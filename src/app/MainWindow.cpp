@@ -5,8 +5,11 @@
 //
 //===========================================================================//
 #include "MainWindow.h"
+#include "PictureCache.h"
 #include "StickyTreeParents.h"
 #include "StripperEditor.h"
+#include "CodeEdit.h"
+#include "ScriptEditor.h"
 #include "DemoViewer.h"
 #include "DemoWorld.h"
 #include "demo/Demo.h"
@@ -616,6 +619,8 @@ CMainWindow::CMainWindow( QWidget *pParent, vt::audio::CEngine::Output_t nAudio 
 			const auto bytes = m_pFileSystem->Read( szPath.toStdString() );
 			if ( bytes && CStripperEditor::IsStripperConfig( ToPath( szPath ), std::string_view{ reinterpret_cast<const char *>( bytes->data() ), bytes->size() } ) )
 				OpenStripperFile( szPath );
+			else if ( bytes )
+				OpenScriptFile( szPath );
 		}
 		else if ( const auto text = szPath.endsWith( u".res", Qt::CaseInsensitive ) ? m_pFileSystem->ReadText( szPath.toStdString() ) : std::nullopt; text && CSchemeEditor::IsSchemeFile( ToPath( szPath ), *text ) )
 		{
@@ -656,6 +661,10 @@ CMainWindow::CMainWindow( QWidget *pParent, vt::audio::CEngine::Output_t nAudio 
 		else if ( IsParticlePath( szPath ) )
 		{
 			OpenParticleFile( szPath );
+		}
+		else if ( CScriptEditor::IsScriptFile( szPath ) )
+		{
+			OpenScriptFile( szPath );
 		}
 		else if ( const QString szDisk = DiskPathForGame( szPath ); !szDisk.isEmpty() && vt::vfs::CPackage::IsPackageFile( ToPath( szDisk ) ) )
 		{
@@ -2371,7 +2380,11 @@ void CMainWindow::PreviewGameFile( const QString &szPath, const QString &szSourc
 	}
 	else if ( szPath.endsWith( u".bsp", Qt::CaseInsensitive ) )
 	{
-		pView = WithEditButton( pView, tr( "This is a compiled map." ), tr( "Open in Map Viewer" ), [ this, szPath ] { OpenMapFile( szPath ); } );
+		pView = WithEditButton( pView, tr( "This is a compiled map." ), tr( "Open in Map Viewer" ), [ this, szPath ] { OpenMapFile( szPath ); }, tr( "Open Without Recovery" ), [ this, szPath ] { OpenMapFile( szPath, false ); } );
+	}
+	else if ( CScriptEditor::IsScriptFile( szPath ) )
+	{
+		pView = WithEditButton( pView, tr( "This is a %1 script." ).arg( CScriptEditor::LanguageName( CScriptEditor::LanguageFor( szPath ) ) ), tr( "Open in Script Editor" ), [ this, szPath ] { OpenScriptFile( szPath ); } );
 	}
 	else if ( const FileKind_t nKind = vt::sound::FileKindForPath( szPath.toStdString() ); nKind != FileKind_t::FILE_KIND_UNKNOWN )
 	{
@@ -2470,6 +2483,10 @@ void CMainWindow::PreviewDiskFile( const QString &szPath )
 	else if ( info.suffix().compare( u"vbsp", Qt::CaseInsensitive ) == 0 )
 	{
 		pView = WithEditButton( pView, tr( "This is a detail file." ), tr( "Open in Details Editor" ), [ this, szPath ] { OpenDiskFile( szPath ); } );
+	}
+	else if ( CScriptEditor::IsScriptFile( szPath ) )
+	{
+		pView = WithEditButton( pView, tr( "This is a %1 script." ).arg( CScriptEditor::LanguageName( CScriptEditor::LanguageFor( szPath ) ) ), tr( "Open in Script Editor" ), [ this, szPath ] { OpenScriptFile( QFileInfo( szPath ).absoluteFilePath() ); } );
 	}
 	else if ( CSchemeEditor::IsSchemeFile( ToPath( szPath ), std::string_view{ data->constData(), static_cast<std::size_t>( data->size() ) } ) )
 	{
@@ -2589,6 +2606,11 @@ void CMainWindow::OpenDiskFileAs( const QString &szPath, bool bSkies )
 			OpenStripperFile( info.absoluteFilePath() );
 			return;
 		}
+		if ( szEditor == u"script" )
+		{
+			OpenScriptFile( info.absoluteFilePath() );
+			return;
+		}
 		if ( szEditor == u"detail" )
 		{
 			if ( const auto data = ReadDiskFile( szPath ) )
@@ -2676,6 +2698,12 @@ void CMainWindow::OpenDiskFileAs( const QString &szPath, bool bSkies )
 	{
 		wait.Finish();
 		OpenHudFile( info.absoluteFilePath() );
+		return;
+	}
+	if ( CScriptEditor::IsScriptFile( szPath ) )
+	{
+		wait.Finish();
+		OpenScriptFile( info.absoluteFilePath() );
 		return;
 	}
 	if ( info.suffix().compare( u"vbsp", Qt::CaseInsensitive ) == 0 )
@@ -4265,6 +4293,10 @@ void CMainWindow::RestoreSessionEntry( const QString &szEntry )
 	else if ( szKind == u"stripper" )
 	{
 		OpenStripperFile( szPath );
+	}
+	else if ( szKind == u"script" )
+	{
+		OpenScriptFile( szPath );
 	}
 	else if ( szKind == u"particles" )
 	{
@@ -6022,6 +6054,115 @@ CStripperEditor *CMainWindow::OpenStripperFile( const QString &szPath )
 	const int nIndex = m_pTabs->addTab( pEditor, pEditor->GetTabTitle() );
 	m_pTabs->setTabToolTip( nIndex, ToQString( config ) );
 	m_pTabs->setCurrentIndex( nIndex );
+	return pEditor;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: A game file that is a loose file on disk is opened as that file, so it saves in
+//          place; one in the game's archives is saved somewhere else the first time.
+//-----------------------------------------------------------------------------
+CScriptEditor *CMainWindow::OpenScriptFile( const QString &szPath )
+{
+	const QString szDisk = QFileInfo( szPath ).isAbsolute() ? QFileInfo( szPath ).absoluteFilePath() : DiskPathForGame( szPath );
+	const bool bGame = szDisk.isEmpty();
+	const QString szFile = bGame ? QString::fromStdString( vt::vfs::NormalizePath( szPath.toStdString() ) ) : szDisk;
+	std::error_code ec;
+	for ( int i = 0; i < m_pTabs->count(); i++ )
+	{
+		auto *pOpen = qobject_cast<CScriptEditor *>( m_pTabs->widget( i ) );
+		if ( pOpen && !pOpen->IsUntitled() && pOpen->IsFromGame() == bGame && ( bGame ? pOpen->GetFile().compare( szFile, Qt::CaseInsensitive ) == 0 : fs::equivalent( ToPath( pOpen->GetFile() ), ToPath( szFile ), ec ) ) )
+		{
+			m_pTabs->setCurrentWidget( pOpen );
+			return pOpen;
+		}
+	}
+	QString szText;
+	if ( bGame )
+	{
+		const auto bytes = m_pFileSystem->Read( szFile.toStdString() );
+		if ( !bytes )
+		{
+			QMessageBox::warning( this, tr( "Cannot open" ), tr( "Could not read %1." ).arg( szFile ) );
+			return nullptr;
+		}
+		szText = QString::fromUtf8( reinterpret_cast<const char *>( bytes->data() ), static_cast<qsizetype>( bytes->size() ) );
+	}
+	else
+	{
+		const auto data = ReadDiskFile( szFile );
+		if ( !data )
+		{
+			QMessageBox::warning( this, tr( "Cannot open" ), tr( "Could not read %1." ).arg( QDir::toNativeSeparators( szFile ) ) );
+			return nullptr;
+		}
+		szText = QString::fromUtf8( *data );
+	}
+	return AddScriptEditor( new CScriptEditor( szFile, bGame, szText ) );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: VScript unless the name says otherwise.
+//-----------------------------------------------------------------------------
+CScriptEditor *CMainWindow::NewScript( const QString &szName )
+{
+	QString szFile = szName.isEmpty() ? QStringLiteral( "script.nut" ) : szName;
+	if ( QFileInfo( szFile ).suffix().isEmpty() )
+		szFile += QStringLiteral( ".nut" );
+	return AddScriptEditor( new CScriptEditor( szFile, false, {} ) );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: A Stripper config needs a file before its tab opens (the entity view edits one on
+//          disk), so where to save it is asked first; it starts as comments showing each
+//          section.
+//-----------------------------------------------------------------------------
+CStripperEditor *CMainWindow::NewStripper( const QString &szMap )
+{
+	QString szName = QFileInfo( szMap ).completeBaseName();
+	if ( szName.isEmpty() )
+		szName = QStringLiteral( "map" );
+	const QString szFolder = m_Game ? QDir( ToQString( m_Game->m_GameDir ) ).filePath( QStringLiteral( "addons/stripper/maps" ) ) : QString{};
+	const QString szStart = szFolder.isEmpty() ? LastFolderOr( szName + QStringLiteral( ".cfg" ) ) : QDir( szFolder ).filePath( szName + QStringLiteral( ".cfg" ) );
+	const QString szFile = AskSaveFile( this, tr( "New Stripper Config" ), szStart, tr( "Stripper configs (*.cfg);;All files (*)" ) );
+	if ( szFile.isEmpty() )
+		return nullptr;
+	const QString szText = QStringLiteral( "; Stripper:Source config for %1. Each section is a block of entities, as in the map's entity lump.\n"
+										   ";\n"
+										   "; filter: { \"classname\" \"weapon_awp\" }        removes every entity with these keys (/regex/ values match)\n"
+										   "; add: { \"classname\" \"info_target\" \"targetname\" \"spot\" \"origin\" \"0 0 0\" }\n"
+										   "; modify:\n"
+										   "; {\n"
+										   ";     match: { \"targetname\" \"door\" }\n"
+										   ";     replace: { \"speed\" \"200\" }\n"
+										   ";     delete: { \"OnOpen\" \"/.*/\" }\n"
+										   ";     insert: { \"OnOpen\" \"relay,Trigger,,0,-1\" }\n"
+										   "; }\n\n" )
+							   .arg( szName );
+	QDir().mkpath( QFileInfo( szFile ).absolutePath() );
+	QSaveFile file( szFile );
+	if ( !file.open( QIODevice::WriteOnly ) || file.write( szText.toUtf8() ) < 0 || !file.commit() )
+	{
+		QMessageBox::critical( this, tr( "New Stripper Config" ), tr( "Could not write %1:\n%2" ).arg( QDir::toNativeSeparators( szFile ), file.errorString() ) );
+		return nullptr;
+	}
+	return OpenStripperFile( szFile );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Its tab, whose title and tip follow the script's changes and name.
+//-----------------------------------------------------------------------------
+CScriptEditor *CMainWindow::AddScriptEditor( CScriptEditor *pEditor )
+{
+	connect( pEditor, &CScriptEditor::TitleChanged, this, [ this, pEditor ] {
+		const int nIndex = m_pTabs->indexOf( pEditor );
+		m_pTabs->setTabText( nIndex, pEditor->GetTabTitle() );
+		m_pTabs->setTabToolTip( nIndex, QDir::toNativeSeparators( pEditor->GetFile() ) );
+		UpdateTitle();
+	} );
+	const int nIndex = m_pTabs->addTab( pEditor, pEditor->GetTabTitle() );
+	m_pTabs->setTabToolTip( nIndex, QDir::toNativeSeparators( pEditor->GetFile() ) );
+	m_pTabs->setCurrentIndex( nIndex );
+	pEditor->GetEdit()->setFocus();
 	return pEditor;
 }
 

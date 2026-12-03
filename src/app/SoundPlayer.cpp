@@ -290,6 +290,28 @@ bool CSoundPlayer::PlayData( const QString &szName, std::span<const std::byte> b
 }
 
 //-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+bool CSoundPlayer::PlayClip( const QString &szName, std::shared_ptr<const vt::audio::CClip> pClip, bool bLoop, double flStartSeconds )
+{
+	if ( !Available() || !pClip )
+	{
+		return false;
+	}
+	Stop();
+	PlayRequest_t request;
+	request.m_szWave = szName.toStdString();
+	request.m_bLoop = bLoop;
+	m_nLastVoice = Start( std::move( pClip ), request, flStartSeconds );
+	if ( m_nLastVoice == 0 )
+	{
+		return false;
+	}
+	emit Started( Describe( request ) );
+	return true;
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: A game sound ("sound/ambient/wind.wav") as it is, from the game or a mod folder on
 //          disk.
 //-----------------------------------------------------------------------------
@@ -407,6 +429,32 @@ void CSoundPlayer::Stop()
 		m_pEngine->StopAll();
 	}
 	SetActive( false );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Holds the last voice where it is, or lets it go on.
+//-----------------------------------------------------------------------------
+void CSoundPlayer::SetPaused( bool bPaused )
+{
+	if ( m_pEngine && m_nLastVoice != 0 )
+		m_pEngine->SetPaused( m_nLastVoice, bPaused );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Whether the last voice is paused (false once it has ended).
+//-----------------------------------------------------------------------------
+bool CSoundPlayer::IsPaused()
+{
+	return m_pEngine && m_nLastVoice != 0 && m_pEngine->IsPaused( m_nLastVoice );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Makes the last voice loop, or play out to its end.
+//-----------------------------------------------------------------------------
+void CSoundPlayer::SetLooping( bool bLoop )
+{
+	if ( m_pEngine && m_nLastVoice != 0 )
+		m_pEngine->SetLooping( m_nLastVoice, bLoop );
 }
 
 //-----------------------------------------------------------------------------
