@@ -136,6 +136,8 @@ void CLogoPlaceholder::SetMark( const QString &szPath, const QString &szSink )
 		m_LightMark = MaskedSilhouette( mark, m_Mask, qRgb( 255, 255, 255 ) );
 	}
 	update();
+	if ( m_pPaintedBy )
+		m_pPaintedBy->update();
 }
 
 //-----------------------------------------------------------------------------
@@ -170,36 +172,46 @@ void CLogoPlaceholder::ScaleLayers( int nSide )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: The background, the bricks multiplied into it (screened on dark
-//          themes), the mark overlaid on the bricks, then the text. The logo
-//          keeps its size and is centred: a page smaller than it cuts it off.
+// Purpose: The bricks multiplied into what is under them (screened on dark themes) and the
+//          mark overlaid on the bricks, centred on a point, at the logo's size on screen.
 //-----------------------------------------------------------------------------
-void CLogoPlaceholder::paintEvent( QPaintEvent *pEvent )
+void CLogoPlaceholder::PaintLogo( QPainter &painter, QPointF centre )
 {
 	if ( m_Factor.isNull() )
 		LoadSink();
+	if ( m_Factor.isNull() )
+		return;
+	const int nSide = GetLogoSide();
+	if ( nSide != m_nScaledSide )
+		ScaleLayers( nSide );
+	const bool bDark = palette().color( QPalette::Window ).lightnessF() < 0.5;
+	const QImage &layer = bDark ? m_ScaledLift : m_ScaledFactor;
+	const QSizeF size = layer.deviceIndependentSize();
+	const QPointF topLeft( std::round( centre.x() - size.width() / 2 ), std::round( centre.y() - size.height() / 2 ) );
+	painter.save();
+	painter.setCompositionMode( bDark ? QPainter::CompositionMode_Screen : QPainter::CompositionMode_Multiply );
+	painter.drawImage( topLeft, layer );
+	const QImage &mark = bDark ? m_ScaledLightMark : m_ScaledDarkMark;
+	if ( !mark.isNull() )
+	{
+		painter.setCompositionMode( QPainter::CompositionMode_Overlay );
+		painter.drawImage( topLeft, mark );
+	}
+	painter.restore();
+}
 
+//-----------------------------------------------------------------------------
+// Purpose: The logo centred on the page (unless another widget paints it), then the text.
+//          The logo keeps its size: a page smaller than it cuts it off.
+//-----------------------------------------------------------------------------
+void CLogoPlaceholder::paintEvent( QPaintEvent *pEvent )
+{
 	// Not filled first: what is behind shows, a see-through window's too, and the bricks
 	// darken or lighten it.
-	QPainter painter( this );
-	if ( !m_Factor.isNull() )
+	if ( !m_pPaintedBy )
 	{
-		const int nSide = GetLogoSide();
-		if ( nSide != m_nScaledSide )
-			ScaleLayers( nSide );
-		const bool bDark = palette().color( QPalette::Window ).lightnessF() < 0.5;
-		const QImage &layer = bDark ? m_ScaledLift : m_ScaledFactor;
-		const QSizeF size = layer.deviceIndependentSize();
-		const QPointF topLeft( std::round( ( width() - size.width() ) / 2 ), std::round( ( height() - size.height() ) / 2 ) );
-		painter.setCompositionMode( bDark ? QPainter::CompositionMode_Screen : QPainter::CompositionMode_Multiply );
-		painter.drawImage( topLeft, layer );
-		const QImage &mark = bDark ? m_ScaledLightMark : m_ScaledDarkMark;
-		if ( !mark.isNull() )
-		{
-			painter.setCompositionMode( QPainter::CompositionMode_Overlay );
-			painter.drawImage( topLeft, mark );
-		}
+		QPainter painter( this );
+		PaintLogo( painter, QRectF( rect() ).center() );
 	}
-	painter.end();
 	QLabel::paintEvent( pEvent );
 }

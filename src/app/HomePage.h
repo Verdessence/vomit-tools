@@ -30,6 +30,7 @@ class QVBoxLayout;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QSplitter;
 class QStackedWidget;
 class QTextBrowser;
 class QTreeWidget;
@@ -137,6 +138,7 @@ private:
 	void PickSplash();
 	void FillContinue();
 	void FillQuickSettings();
+	void ApplyColumns();
 
 	std::vector<RecentEntry_t> m_Entries;
 	std::vector<OpenTab_t> m_Tabs;
@@ -160,7 +162,7 @@ private:
 	QWidget *m_pSideCard = nullptr;
 	QLabel *m_pSideTitle = nullptr;
 	QWidget *m_pSideWidget = nullptr;
-	QHBoxLayout *m_pColumns = nullptr; // left, middle, right
+	QSplitter *m_pColumns = nullptr; // left, middle, right
 	QVBoxLayout *m_pRight = nullptr;
 	QWidget *m_pQuickList = nullptr;
 	QLabel *m_pSplash = nullptr;

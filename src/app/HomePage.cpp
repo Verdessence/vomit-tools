@@ -6,6 +6,8 @@
 //===========================================================================//
 #include "HomePage.h"
 
+#include <algorithm>
+
 #include <QApplication>
 #include <QButtonGroup>
 #include <QCheckBox>
@@ -29,6 +31,7 @@
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QSettings>
+#include <QSplitter>
 #include <QStackedWidget>
 #include <QStyledItemDelegate>
 #include <QTextBrowser>
@@ -48,6 +51,34 @@ namespace
 
 // Which view the recent files were last shown in.
 constexpr char VIEW_KEY[] = "home/recentView";
+// The columns' widths as dragged (QSettings): a Home with only its cards, and one with a
+// workspace's own card (the Models home's browser), which wants a wider right column.
+constexpr char COLUMNS_KEY[] = "home/columns";
+constexpr char SIDE_COLUMNS_KEY[] = "home/columnsSide";
+
+// A gap between Home's columns that can be dragged: it draws nothing, so the page's
+// background (and the cards' shadows) show through. A style sheet would do the same, but
+// it would put every widget on the page under Qt's style sheet style.
+class CHomeColumnHandle : public QSplitterHandle
+{
+public:
+	using QSplitterHandle::QSplitterHandle;
+
+protected:
+	void paintEvent( QPaintEvent * ) override {}
+};
+
+// Home's columns, with handles that draw nothing.
+class CHomeColumns : public QSplitter
+{
+public:
+	CHomeColumns()
+		: QSplitter( Qt::Horizontal )
+	{}
+
+protected:
+	QSplitterHandle *createHandle() override { return new CHomeColumnHandle( orientation(), this ); }
+};
 // The path each row stands for, and the folder the list shows beside its name.
 constexpr int PATH_ROLE = Qt::UserRole;
 constexpr int FOLDER_ROLE = Qt::UserRole + 2;
@@ -350,6 +381,10 @@ CHomePage::CHomePage( QWidget *pParent )
 	// The middle: the logo, then its name and a line at the bottom.
 	m_pLogo = new CLogoPlaceholder;
 	m_pLogo->setObjectName( QStringLiteral( "homeLogo" ) );
+	// The logo is the page's, centred on all of it (the page runs from the file tree to the
+	// window's edge) and under the cards, not on the middle column, whose width the columns'
+	// splitter and a workspace's own card change.
+	m_pLogo->SetPaintedBy( this );
 	m_pLogo->SetMark( QLatin1String( APP_MARK ), QLatin1String( APP_SINK ) );
 	m_pName = new QLabel( QLatin1String( APP_NAME ) );
 	m_pName->setObjectName( QStringLiteral( "homeName" ) );
@@ -488,17 +523,36 @@ CHomePage::CHomePage( QWidget *pParent )
 
 	m_Cards = { pRecent, m_pContinueCard, pNewCard, m_pWorkspaceNewCard, m_pSideCard, pNews, m_pQuickCard, pAbout };
 
-	auto *pLayout = new QHBoxLayout( this );
-	m_pColumns = pLayout;
-	pLayout->setContentsMargins( 2 * SHADOW_SPREAD, 2 * SHADOW_SPREAD, 2 * SHADOW_SPREAD, 2 * SHADOW_SPREAD );
-	pLayout->setSpacing( 2 * SHADOW_SPREAD );
+	// The columns sit in a splitter, so the right one can be made wider (the Models home's
+	// browser) or narrower; its handles are the gaps between the cards.
 	pRecent->setMinimumWidth( 260 );
 	m_pContinueCard->setMinimumWidth( 260 );
 	pNews->setMinimumWidth( 260 );
 	m_pQuickCard->setMinimumWidth( 260 );
-	pLayout->addLayout( pLeft, 3 );
-	pLayout->addLayout( pMiddle, 4 );
-	pLayout->addLayout( pRight, 3 );
+	m_pColumns = new CHomeColumns;
+	m_pColumns->setObjectName( QStringLiteral( "homeColumns" ) );
+	m_pColumns->setChildrenCollapsible( false );
+	m_pColumns->setHandleWidth( 2 * SHADOW_SPREAD );
+	for ( QLayout *pColumn : std::initializer_list<QLayout *>{ pLeft, pMiddle, pRight } )
+	{
+		auto *pHolder = new QWidget;
+		pColumn->setContentsMargins( 0, 0, 0, 0 );
+		pHolder->setLayout( pColumn );
+		m_pColumns->addWidget( pHolder );
+	}
+	m_pColumns->widget( 1 )->setMinimumWidth( 120 );
+	connect( m_pColumns, &QSplitter::splitterMoved, this, [ this ] {
+		QVariantList sizes;
+		for ( const int nSize : m_pColumns->sizes() )
+			sizes.push_back( nSize );
+		QSettings{}.setValue( QLatin1String( m_pSideWidget ? SIDE_COLUMNS_KEY : COLUMNS_KEY ), sizes );
+		update();
+	} );
+
+	auto *pLayout = new QHBoxLayout( this );
+	pLayout->setContentsMargins( 2 * SHADOW_SPREAD, 2 * SHADOW_SPREAD, 2 * SHADOW_SPREAD, 2 * SHADOW_SPREAD );
+	pLayout->addWidget( m_pColumns );
+	ApplyColumns();
 
 	const int nView = QSettings{}.value( QLatin1String( VIEW_KEY ), static_cast<int>( RecentView_t::RECENT_VIEW_LIST ) ).toInt();
 	SetView( nView >= 0 && nView <= static_cast<int>( RecentView_t::RECENT_VIEW_DETAILS ) ? static_cast<RecentView_t>( nView ) : RecentView_t::RECENT_VIEW_LIST );
@@ -670,7 +724,10 @@ void CHomePage::SetWorkspace( HomeWorkspace_t workspace )
 	m_Workspace = std::move( workspace );
 	const bool bApp = m_Workspace.m_szGroup.isEmpty();
 	m_pLogo->SetMark( bApp ? QLatin1String( APP_MARK ) : m_Workspace.m_szMark, bApp || m_Workspace.m_szSink.isEmpty() ? QLatin1String( APP_SINK ) : m_Workspace.m_szSink );
-	m_pName->setText( bApp ? QLatin1String( APP_NAME ) : m_Workspace.m_szGroup );
+	// Only the app's Home has its name and a line under the logo: a workspace's logo stands
+	// alone, centred in its column.
+	m_pName->setVisible( bApp );
+	m_pSplash->setVisible( bApp );
 	m_pFilter->setPlaceholderText( bApp ? tr( "Filter recent files…" ) : tr( "Filter recent %1 files…" ).arg( m_Workspace.m_szGroup ) );
 	m_pNewCard->setVisible( bApp );
 	m_pWorkspaceNewCard->setVisible( !bApp && CNewPanel::HasKinds( m_Workspace.m_szGroup ) );
@@ -694,11 +751,10 @@ void CHomePage::SetSideWidget( const QString &szTitle, QWidget *pWidget )
 		m_pSideWidget->hide();
 	m_pSideWidget = pWidget;
 	m_pSideCard->setVisible( pWidget != nullptr );
-	m_pColumns->setStretch( 1, pWidget ? 2 : 4 );
-	m_pColumns->setStretch( 2, pWidget ? 5 : 3 );
 	m_pRight->setStretchFactor( m_pQuickCard, pWidget ? 0 : 1 );
 	if ( !pWidget )
 	{
+		ApplyColumns();
 		update();
 		return;
 	}
@@ -710,7 +766,23 @@ void CHomePage::SetSideWidget( const QString &szTitle, QWidget *pWidget )
 	if ( auto *pBox = qobject_cast<QBoxLayout *>( m_pSideCard->layout() ) )
 		pBox->setStretchFactor( pWidget, 1 );
 	pWidget->show();
+	ApplyColumns();
 	update();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The columns' widths: as last dragged for this kind of Home, else a share of the
+//          page each (a workspace's own card takes half of it from the logo).
+//-----------------------------------------------------------------------------
+void CHomePage::ApplyColumns()
+{
+	const QVariantList kept = QSettings{}.value( QLatin1String( m_pSideWidget ? SIDE_COLUMNS_KEY : COLUMNS_KEY ) ).toList();
+	QList<int> sizes;
+	for ( const QVariant &value : kept )
+		sizes.push_back( value.toInt() );
+	if ( sizes.size() != 3 || std::any_of( sizes.begin(), sizes.end(), []( int n ) { return n <= 0; } ) )
+		sizes = m_pSideWidget ? QList<int>{ 3000, 2000, 5000 } : QList<int>{ 3000, 4000, 3000 };
+	m_pColumns->setSizes( sizes );
 }
 
 //-----------------------------------------------------------------------------
@@ -826,12 +898,13 @@ void CHomePage::showEvent( QShowEvent *pEvent )
 void CHomePage::paintEvent( QPaintEvent * )
 {
 	QPainter painter( this );
+	m_pLogo->PaintLogo( painter, QRectF( rect() ).center() );
 	painter.setRenderHint( QPainter::Antialiasing );
 	// The lists' own base colour (item views can have a palette of their own), so a card and
 	// what it holds are one panel.
 	for ( const QWidget *pCard : m_Cards )
 		if ( pCard->isVisible() )
-			PaintCard( painter, QRectF( pCard->geometry() ).adjusted( 0.5, 0.5, -0.5, -0.5 ), rect(), m_pList->palette().brush( QPalette::Base ), palette().color( QPalette::Mid ) );
+			PaintCard( painter, QRectF( QRect( pCard->mapTo( this, QPoint() ), pCard->size() ) ).adjusted( 0.5, 0.5, -0.5, -0.5 ), rect(), m_pList->palette().brush( QPalette::Base ), palette().color( QPalette::Mid ) );
 }
 
 //-----------------------------------------------------------------------------
