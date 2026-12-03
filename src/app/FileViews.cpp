@@ -286,10 +286,10 @@ QString FormatSoundTime( double flSeconds )
 	{
 		// Rounded first, so 59.999 shows as 1:00.00 rather than 0:60.00.
 		const long long nCentis = std::llround( flSeconds * 100.0 );
-		return QStringLiteral( "%1:%2.%3" ).arg( nCentis / 6000 ).arg( nCentis / 100 % 60, 2, 10, u'0' ).arg( nCentis % 100, 2, 10, u'0' );
+		return QStringLiteral( "%1:%2.%3" ).arg( nCentis / 6000 ).arg( nCentis / 100 % 60, 2, 10, QLatin1Char( '0' ) ).arg( nCentis % 100, 2, 10, QLatin1Char( '0' ) );
 	}
 	const long long nWhole = std::llround( flSeconds );
-	return QStringLiteral( "%1:%2:%3" ).arg( nWhole / 3600 ).arg( nWhole / 60 % 60, 2, 10, u'0' ).arg( nWhole % 60, 2, 10, u'0' );
+	return QStringLiteral( "%1:%2:%3" ).arg( nWhole / 3600 ).arg( nWhole / 60 % 60, 2, 10, QLatin1Char( '0' ) ).arg( nWhole % 60, 2, 10, QLatin1Char( '0' ) );
 }
 
 } // namespace
