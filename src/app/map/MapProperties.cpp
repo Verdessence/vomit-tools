@@ -817,7 +817,7 @@ void CMapProperties::Refresh()
 			m_pFlags->addTopLevelItem( pItem );
 		}
 	}
-	m_pTabs->setTabEnabled( 1, m_pFlags->topLevelItemCount() > 0 );
+	m_pTabs->setTabEnabled( m_pTabs->indexOf( m_pFlags ), m_pFlags->topLevelItemCount() > 0 );
 
 	auto fill = [ this ]( QTreeWidget *pList, const std::vector<vt::map::PropertyConnection_t> &rows, bool bInputs ) {
 		pList->clear();
