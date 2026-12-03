@@ -23,7 +23,9 @@
 #include <QDoubleSpinBox>
 #include <QFile>
 #include <QFileInfo>
-#include <QFormLayout>
+#include <QFrame>
+#include <QGridLayout>
+#include <QStyle>
 #include <QGroupBox>
 #include <QHeaderView>
 #include <QInputDialog>
@@ -33,7 +35,6 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPainter>
-#include <QPushButton>
 #include <QScrollArea>
 #include <QSettings>
 #include <QScrollBar>
@@ -546,7 +547,29 @@ private:
 namespace
 {
 constexpr auto DRAG_SOURCE_FORMAT = "application/x-vomit-tools-detail-path";
-const QString SELECTED_CARD_STYLE = QStringLiteral( "QGroupBox[selected=\"true\"] { border: 1px solid palette(highlight); margin-top: 12px; padding-top: 8px; } QGroupBox::title { subcontrol-origin: margin; }" );
+// The cards look as the sound editor's do: a tab with the name over a body of rows, the selected
+// one outlined in the highlight colour. The group box underneath draws nothing of its own.
+const QString CARD_STYLE = QStringLiteral( R"(
+QGroupBox#detailCard { border: none; margin: 0px; padding: 0px; }
+QGroupBox#detailCard::title { color: transparent; height: 0px; padding: 0px; margin: 0px; }
+QLabel#cardTab {
+	border: 1px solid palette(mid);
+	border-bottom: none;
+	border-top-left-radius: 7px;
+	border-top-right-radius: 7px;
+	padding: 4px 12px;
+	background: palette(button);
+	font-weight: 600;
+}
+QLabel#cardTab[selected="true"] { border-color: palette(highlight); background: palette(highlight); color: palette(highlighted-text); }
+QFrame#cardBody {
+	border: 1px solid palette(mid);
+	border-radius: 7px;
+	border-top-left-radius: 0px;
+	background: palette(base);
+}
+QFrame#cardBody[selected="true"] { border-color: palette(highlight); }
+)" );
 
 //-----------------------------------------------------------------------------
 // Purpose: Which editor a drag came from and the path it took, so a drop in the same file moves.
@@ -634,9 +657,44 @@ public:
 		: QGroupBox( szTitle ),
 		  m_Path( std::move( path ) )
 	{
+		setObjectName( QStringLiteral( "detailCard" ) );
 		setAcceptDrops( true );
 		setFocusPolicy( Qt::ClickFocus );
 		setToolTip( tr( "Click the title to select; drag it to move it, Ctrl-drag to copy it. Ctrl+C, Ctrl+V and Ctrl+D copy, paste and duplicate." ) );
+		m_pTab = new QLabel( szTitle );
+		m_pTab->setObjectName( QStringLiteral( "cardTab" ) );
+		m_pTab->setToolTip( toolTip() + u'\n' + tr( "Double-click to rename" ) );
+		m_pTab->installEventFilter( this );
+		m_pHeader = new QHBoxLayout;
+		m_pHeader->setContentsMargins( 0, 0, 0, 0 );
+		m_pHeader->setSpacing( 2 );
+		m_pHeader->addWidget( m_pTab, 0, Qt::AlignBottom );
+		m_pBody = new QFrame;
+		m_pBody->setObjectName( QStringLiteral( "cardBody" ) );
+		m_pBodyLayout = new QVBoxLayout( m_pBody );
+		m_pBodyLayout->setContentsMargins( 8, 6, 6, 6 );
+		m_pBodyLayout->setSpacing( 8 );
+		auto *pLayout = new QVBoxLayout( this );
+		pLayout->setContentsMargins( 0, 0, 0, 0 );
+		pLayout->setSpacing( 0 );
+		pLayout->addLayout( m_pHeader );
+		pLayout->addWidget( m_pBody );
+	}
+
+	// The tab's row (buttons go after the tab) and the body's column.
+	[[nodiscard]] QHBoxLayout *GetHeader() const { return m_pHeader; }
+	[[nodiscard]] QVBoxLayout *GetBody() const { return m_pBodyLayout; }
+
+	// Outlines the tab and body; the style sheet reads the property, so they are polished again.
+	void SetSelected( bool bSelected )
+	{
+		setProperty( "selected", bSelected );
+		for ( QWidget *pPart : { static_cast<QWidget *>( m_pTab ), static_cast<QWidget *>( m_pBody ) } )
+		{
+			pPart->setProperty( "selected", bSelected );
+			pPart->style()->unpolish( pPart );
+			pPart->style()->polish( pPart );
+		}
 	}
 
 protected:
@@ -695,9 +753,18 @@ protected:
 			m_pfnDrop( pEvent->mimeData(), m_Path, pEvent->position().y() > height() / 2.0, nAction, true );
 		}
 	}
-	void paintEvent( QPaintEvent *pEvent ) override
+	bool eventFilter( QObject *pWatched, QEvent *pEvent ) override
 	{
-		QGroupBox::paintEvent( pEvent );
+		if ( pWatched == m_pTab && pEvent->type() == QEvent::MouseButtonDblClick && m_pfnRename )
+		{
+			m_pfnRename( m_Path );
+			return true;
+		}
+		return QGroupBox::eventFilter( pWatched, pEvent );
+	}
+	void paintEvent( QPaintEvent * ) override
+	{
+		// The tab and body draw the card; only a drop's mark is drawn here.
 		if ( m_nHint == HINT_NONE )
 		{
 			return;
@@ -727,9 +794,15 @@ public:
 		}
 	}
 
+	std::function<void( const NodePath_t & )> m_pfnRename;
+
 private:
 	QPoint m_DragFrom;
 	Hint_t m_nHint = HINT_NONE;
+	QLabel *m_pTab = nullptr;
+	QFrame *m_pBody = nullptr;
+	QHBoxLayout *m_pHeader = nullptr;
+	QVBoxLayout *m_pBodyLayout = nullptr;
 };
 
 //-----------------------------------------------------------------------------
@@ -746,10 +819,18 @@ CDetailEditor::CDetailEditor( CDetailDocument *pDocument, QWidget *pParent )
 		m_Schema = CSchema::Parse( schema.readAll().toStdString() );
 	}
 	auto *pLayout = new QVBoxLayout( this );
+	// Flat buttons in a row, as the sound editor's.
 	auto *pTools = new QHBoxLayout;
-	auto *pNew = new QPushButton( tr( "Add detail type" ) );
-	connect( pNew, &QPushButton::clicked, this, &CDetailEditor::AddType );
-	pTools->addWidget( pNew );
+	pTools->setSpacing( 2 );
+	const auto toolButton = [ & ]( const QString &szText ) {
+		auto *pButton = new QToolButton;
+		pButton->setText( szText );
+		pButton->setAutoRaise( true );
+		pTools->addWidget( pButton );
+		return pButton;
+	};
+	connect( toolButton( tr( "Add detail type" ) ), &QToolButton::clicked, this, &CDetailEditor::AddType );
+	pTools->addSpacing( 8 );
 	pTools->addWidget( new QLabel( tr( "Sprite material:" ) ) );
 	m_pMaterial = new QLineEdit( QStringLiteral( "detail/detailsprites" ) );
 	m_pMaterial->setToolTip( tr( "The map's detailmaterial value. This is a preview setting; it is not stored in detail.vbsp." ) );
@@ -758,23 +839,21 @@ CDetailEditor::CDetailEditor( CDetailDocument *pDocument, QWidget *pParent )
 		LoadSheet();
 		RememberSpriteMaterial();
 	} );
-	auto *pOpen = new QPushButton( tr( "Open texture" ) );
-	connect( pOpen, &QPushButton::clicked, this, [ this ] {
+	connect( toolButton( tr( "Open texture" ) ), &QToolButton::clicked, this, [ this ] {
 		// A missing material has no texture path to open.
 		if ( !m_szTexturePath.isEmpty() )
 		{
 			emit OpenTextureRequested( m_szTexturePath );
 		}
 	} );
-	pTools->addWidget( pOpen );
-	auto *pRefresh = new QToolButton;
-	pRefresh->setText( tr( "Refresh" ) );
+	auto *pRefresh = toolButton( tr( "Refresh" ) );
 	pRefresh->setToolTip( tr( "Reload the sprite sheet and scan material references." ) );
 	connect( pRefresh, &QToolButton::clicked, this, &CDetailEditor::RefreshRequested );
-	pTools->addWidget( pRefresh );
-	auto *pPack = new QPushButton( tr( "Pack pictures…" ) );
-	connect( pPack, &QPushButton::clicked, this, &CDetailEditor::ChoosePictures );
-	pTools->addWidget( pPack );
+	connect( toolButton( tr( "Pack pictures…" ) ), &QToolButton::clicked, this, &CDetailEditor::ChoosePictures );
+	pTools->addSpacing( 12 );
+	m_pIssueCount = new QLabel;
+	m_pIssueCount->setObjectName( QStringLiteral( "detailIssueCount" ) );
+	pTools->addWidget( m_pIssueCount );
 	pLayout->addLayout( pTools );
 	auto *pColumns = new QSplitter;
 	auto *pTypesHost = new QWidget;
@@ -910,7 +989,8 @@ CDetailEditor::CDetailEditor( CDetailDocument *pDocument, QWidget *pParent )
 	pColumns->addWidget( pTypesHost );
 	pColumns->addWidget( m_pCards );
 	pColumns->addWidget( pRightHost );
-	pColumns->setSizes( { 180, 520, 400 } );
+	// The cards have the most room: their rows read across, as the sound editor's do.
+	pColumns->setSizes( { 180, 620, 360 } );
 	auto *pRows = new QSplitter( Qt::Vertical );
 	pRows->addWidget( pColumns );
 	m_pMessages = new QTreeWidget;
@@ -977,6 +1057,7 @@ void CDetailEditor::Rebuild()
 		m_pTypes->setCurrentRow( 0 );
 	}
 	auto *pHost = new QWidget;
+	pHost->setStyleSheet( CARD_STYLE );
 	auto *pLayout = new QVBoxLayout( pHost );
 	if ( !typePath.empty() )
 	{
@@ -1016,11 +1097,8 @@ QWidget *CDetailEditor::BuildCard( const NodePath_t &path )
 	const auto *pNode = Node( m_pDocument->GetDocument(), path );
 	auto *pCard = new CDetailCard( QString::fromStdString( pNode->GetKey() ), path );
 	pCard->setObjectName( FieldName( path, QStringLiteral( "card" ) ) );
-	pCard->setProperty( "selected", path == m_Selected );
-	if ( path == m_Selected )
-	{
-		pCard->setStyleSheet( SELECTED_CARD_STYLE );
-	}
+	pCard->SetSelected( path == m_Selected );
+	pCard->m_pfnRename = [ this ]( const NodePath_t &renamed ) { RenameNode( renamed ); };
 	pCard->m_pfnSelect = [ this ]( const NodePath_t &selected ) { SelectNode( selected ); };
 	pCard->m_pfnDragData = [ this ]( const NodePath_t &dragged ) {
 		const auto *pDragged = Node( m_pDocument->GetDocument(), dragged );
@@ -1075,29 +1153,26 @@ QWidget *CDetailEditor::BuildCard( const NodePath_t &path )
 	// Right-click, as everywhere: copy and paste, add, rename, delete.
 	pCard->setContextMenuPolicy( Qt::CustomContextMenu );
 	connect( pCard, &QWidget::customContextMenuRequested, this, [ this, pCard, path ]( const QPoint &at ) { ShowCardMenu( path, pCard->mapToGlobal( at ) ); } );
-	auto *pLayout = new QVBoxLayout( pCard );
-	auto *pTools = new QHBoxLayout;
-	const auto button = [ & ]( const QString &szLabel, const std::function<void()> &pfnAction ) {
-		auto *pButton = new QToolButton;
-		pButton->setText( szLabel );
-		connect( pButton, &QToolButton::clicked, this, pfnAction );
-		pTools->addWidget( pButton );
-	};
-	button( tr( "Rename…" ), [ this, path ] { RenameNode( path ); } );
-	button( tr( "Delete" ), [ this, path ] { RemoveNode( path ); } );
+	// The tab's row: what can be added (blocks one level down, then fields), and delete.
+	auto *pAdd = new QToolButton;
+	pAdd->setObjectName( FieldName( path, QStringLiteral( "add" ) ) );
+	pAdd->setText( QStringLiteral( "+" ) );
+	pAdd->setToolTip( path.size() == 2 ? tr( "Add a group or a field" ) : path.size() == 3 ? tr( "Add a sprite, a model or a field" )
+																						   : tr( "Add a field" ) );
+	pAdd->setAutoRaise( true );
+	pAdd->setPopupMode( QToolButton::InstantPopup );
+	auto *pMenu = new QMenu( pAdd );
 	if ( path.size() == 2 )
 	{
-		button( tr( "Add group" ), [ this, path ] { AddBlock( path, false ); } );
+		pMenu->addAction( tr( "Group" ), this, [ this, path ] { AddBlock( path, false ); } );
+		pMenu->addSeparator();
 	}
 	if ( path.size() == 3 )
 	{
-		button( tr( "Add sprite" ), [ this, path ] { AddBlock( path, false ); } );
-		button( tr( "Add model" ), [ this, path ] { AddBlock( path, true ); } );
+		pMenu->addAction( tr( "Sprite" ), this, [ this, path ] { AddBlock( path, false ); } );
+		pMenu->addAction( tr( "Model" ), this, [ this, path ] { AddBlock( path, true ); } );
+		pMenu->addSeparator();
 	}
-	auto *pAdd = new QToolButton;
-	pAdd->setText( tr( "Add field" ) );
-	pAdd->setPopupMode( QToolButton::InstantPopup );
-	auto *pMenu = new QMenu( pAdd );
 	for ( const auto &key : m_Schema.GetKeys() )
 	{
 		if ( key.m_nDepth != static_cast<int>( path.size() ) || pNode->Find( key.m_szKey ) )
@@ -1114,11 +1189,30 @@ QWidget *CDetailEditor::BuildCard( const NodePath_t &path )
 		}
 	} );
 	pAdd->setMenu( pMenu );
-	pTools->addWidget( pAdd );
-	pTools->addStretch();
-	pLayout->addLayout( pTools );
-	auto *pForm = new QFormLayout;
-	pForm->setRowWrapPolicy( QFormLayout::WrapLongRows );
+	QHBoxLayout *pHeader = pCard->GetHeader();
+	pHeader->addStretch();
+	pHeader->addWidget( pAdd, 0, Qt::AlignBottom );
+	{
+		auto *pRemove = new QToolButton;
+		pRemove->setObjectName( FieldName( path, QStringLiteral( "remove" ) ) );
+		pRemove->setText( QStringLiteral( "✕" ) );
+		pRemove->setToolTip( path.size() == 2 ? tr( "Delete this detail type" ) : path.size() == 3 ? tr( "Delete this group" )
+																								   : tr( "Delete this entry" ) );
+		pRemove->setAutoRaise( true );
+		connect( pRemove, &QToolButton::clicked, this, [ this, path ] { RemoveNode( path ); } );
+		pHeader->addWidget( pRemove, 0, Qt::AlignBottom );
+	}
+	QVBoxLayout *pLayout = pCard->GetBody();
+	// Rows as the sound editor's: the key, its value, what the value means; the field's delete last.
+	auto *pForm = new QGridLayout;
+	pForm->setContentsMargins( 0, 0, 0, 0 );
+	pForm->setHorizontalSpacing( 10 );
+	pForm->setVerticalSpacing( 4 );
+	pForm->setColumnStretch( 1, 1 );
+	int nFields = 0;
+	QFont meaningFont = pCard->font();
+	meaningFont.setItalic( true );
+	const QColor meaningColor = pCard->palette().color( QPalette::PlaceholderText );
 	for ( std::size_t i = 0; i < pNode->GetChildren().size(); ++i )
 	{
 		const auto &pair = pNode->Child( i );
@@ -1263,11 +1357,16 @@ QWidget *CDetailEditor::BuildCard( const NodePath_t &path )
 			} );
 			pRowLayout->addWidget( pScale );
 		}
+		// Number boxes keep their widths at the left; a text field takes the row.
+		if ( !pRow->findChild<QLineEdit *>( QString{}, Qt::FindDirectChildrenOnly ) )
+		{
+			pRowLayout->addStretch();
+		}
 		auto *pRemove = new QToolButton;
-		pRemove->setText( QStringLiteral( "×" ) );
+		pRemove->setText( QStringLiteral( "✕" ) );
 		pRemove->setToolTip( tr( "Remove field" ) );
+		pRemove->setAutoRaise( true );
 		connect( pRemove, &QToolButton::clicked, this, [ this, field ] { RemoveNode( field ); } );
-		pRowLayout->addWidget( pRemove );
 		const QString szTip = szKey + ( pDef && !pDef->m_szUnits.empty() ? QStringLiteral( " — " ) + QString::fromStdString( pDef->m_szUnits ) : QString{} );
 		pRow->setToolTip( szTip );
 		// The name's right-click: copy and paste fields, or set this one on the blocks beside.
@@ -1279,7 +1378,30 @@ QWidget *CDetailEditor::BuildCard( const NodePath_t &path )
 			pMenuOn->setContextMenuPolicy( Qt::CustomContextMenu );
 			connect( pMenuOn, &QWidget::customContextMenuRequested, this, [ this, pMenuOn, field ]( const QPoint &at ) { ShowFieldMenu( field, pMenuOn->mapToGlobal( at ) ); } );
 		}
-		pForm->addRow( pLabel, pRow );
+		// What the value is in: the simple interface's boxes say so themselves.
+		auto *pMeaning = new QLabel( pDef && !CInterfaceMode::Instance().IsSimple() ? QString::fromStdString( pDef->m_szUnits ) : QString{} );
+		pMeaning->setFont( meaningFont );
+		pMeaning->setStyleSheet( QStringLiteral( "color: %1;" ).arg( meaningColor.name() ) );
+		const int nGridRow = nFields++;
+		pForm->addWidget( pLabel, nGridRow, 0, Qt::AlignVCenter );
+		pForm->addWidget( pRow, nGridRow, 1 );
+		pForm->addWidget( pMeaning, nGridRow, 2, Qt::AlignVCenter );
+		pForm->addWidget( pRemove, nGridRow, 3, Qt::AlignVCenter );
+	}
+	// The rows keep to the top when the entry's picture beside them is taller.
+	if ( path.size() == 4 )
+	{
+		pForm->setRowStretch( nFields, 1 );
+	}
+	const bool bAnyField = nFields > 0;
+	bool bAnyBlock = false;
+	for ( const auto &child : pNode->GetChildren() )
+		bAnyBlock |= child.IsBlock();
+	if ( !bAnyField && !bAnyBlock )
+	{
+		auto *pEmpty = new QLabel( tr( "Empty. Use + to add fields or blocks." ) );
+		pEmpty->setEnabled( false );
+		pLayout->addWidget( pEmpty );
 	}
 	// An entry's sprite (or model) beside its fields.
 	if ( path.size() == 4 )
@@ -1381,8 +1503,7 @@ void CDetailEditor::ApplySelection()
 		const bool bSelected = pCard->m_Path == m_Selected;
 		if ( pCard->property( "selected" ).toBool() != bSelected )
 		{
-			pCard->setProperty( "selected", bSelected );
-			pCard->setStyleSheet( bSelected ? SELECTED_CARD_STYLE : QString{} );
+			pCard->SetSelected( bSelected );
 		}
 	}
 	UpdateSheetRects();
@@ -2089,6 +2210,8 @@ void CDetailEditor::Check()
 	{
 		new QTreeWidgetItem( m_pMessages, { {}, tr( "Cannot load sprite texture: %1" ).arg( m_szTexturePath ) } );
 	}
+	const int nMessages = m_pMessages->topLevelItemCount();
+	m_pIssueCount->setText( nMessages == 1 ? tr( "1 message" ) : tr( "%1 messages" ).arg( nMessages ) );
 }
 //-----------------------------------------------------------------------------
 // Purpose: Pack pictures into a new texture and add their rectangles in one undo step.

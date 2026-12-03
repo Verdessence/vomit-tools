@@ -119,6 +119,7 @@ private:
 	QScrollArea *m_pCards;
 	QTreeWidget *m_pMessages;
 	QLineEdit *m_pMaterial;
+	QLabel *m_pIssueCount = nullptr; // how many messages, in the toolbar
 	CDetailSheet *m_pSheet;
 	QAction *m_pDuplicate = nullptr;
 	QToolButton *m_pDuplicateButton = nullptr;

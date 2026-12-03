@@ -950,10 +950,17 @@ CHudEditor::CHudEditor( const QString &szName, const std::string &szText, const 
 	m_pSheet->setHorizontalHeaderLabels( { tr( "Key" ), tr( "Value" ) } );
 	m_pSheet->horizontalHeader()->setStretchLastSection( true );
 	m_pSheet->verticalHeader()->hide();
+	// A value typed in the sheet is applied once the sheet has finished taking it: applying it
+	// fills the sheet again, which can't happen under the cell's editor while it commits.
 	connect( m_pSheet, &QTableWidget::itemChanged, this, [ this ]( QTableWidgetItem *pItem ) {
 		if ( m_bFilling || pItem->column() != 1 || m_nSelected < 0 )
 			return;
-		SetValue( m_nSelected, m_pSheet->item( pItem->row(), 0 )->text(), pItem->text() );
+		const QString szKey = m_pSheet->item( pItem->row(), 0 )->text();
+		const QString szValue = pItem->text();
+		const int nElement = m_nSelected;
+		QMetaObject::invokeMethod( this, [ this, nElement, szKey, szValue ] {
+			if ( nElement < static_cast<int>( m_Elements.size() ) )
+				SetValue( nElement, szKey, szValue ); }, Qt::QueuedConnection );
 	} );
 	// The keys over the scheme: what the selected element says, and what its names stand for.
 	auto *pRight = new QSplitter( Qt::Vertical );
