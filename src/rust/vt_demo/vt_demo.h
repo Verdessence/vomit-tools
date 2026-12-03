@@ -70,6 +70,4 @@ extern "C"
 	VtRsServerInfo_t vt_rs_players_server_info( const VtRsPlayers_t *pPlayers );
 	VtRsBytes_t vt_rs_players_warning( const VtRsPlayers_t *pPlayers );
 	std::int32_t vt_rs_players_snapshot_count( const VtRsPlayers_t *pPlayers );
-	// "vt_demo 0.1.0, rustc 1.100.0".
-	VtRsBytes_t vt_rs_version();
 }

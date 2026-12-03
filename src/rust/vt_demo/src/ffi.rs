@@ -127,10 +127,3 @@ pub extern "C" fn vt_rs_players_warning(players: &Players) -> VtRsBytes {
 pub extern "C" fn vt_rs_players_snapshot_count(players: &Players) -> i32 {
     players.snapshots
 }
-
-/// "vt_demo 0.1.0, rustc 1.100.0": what was built in, for the About dialog.
-#[unsafe(no_mangle)]
-pub extern "C" fn vt_rs_version() -> VtRsBytes {
-    const VERSION: &str = concat!("vt_demo ", env!("CARGO_PKG_VERSION"), ", ", env!("VT_RUSTC_VERSION"));
-    VtRsBytes::of(VERSION.as_bytes())
-}

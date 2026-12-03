@@ -116,9 +116,6 @@ public:
 	[[nodiscard]] int GetSnapshotCount() const { return m_nSnapshots; }
 	[[nodiscard]] bool IsEmpty() const { return m_Tracks.empty(); }
 
-	// What Rust was built in ("vt_demo 0.1.0, rustc 1.100.0").
-	[[nodiscard]] static std::string GetRustVersion();
-
 private:
 	[[nodiscard]] std::optional<PlayerState_t> StateOf( const PlayerTrack_t &track, double flTick ) const;
 

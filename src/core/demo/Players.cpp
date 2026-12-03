@@ -169,15 +169,6 @@ const PlayerIdentity_t *PlayerTrack_t::IdentityAt( int nTick ) const
 }
 
 //-----------------------------------------------------------------------------
-// Purpose:
-//-----------------------------------------------------------------------------
-std::string CPlayers::GetRustVersion()
-{
-	const VtRsBytes_t version = vt_rs_version();
-	return std::string( reinterpret_cast<const char *>( version.m_pData ), version.m_nSize );
-}
-
-//-----------------------------------------------------------------------------
 // Purpose: The players as the Rust reader (src/rust/vt_demo) follows them through every frame,
 //          copied into the C++ types the viewer uses.
 //-----------------------------------------------------------------------------
