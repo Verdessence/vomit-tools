@@ -1,0 +1,12 @@
+[package]
+name = "vt_lighting"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "vomit-tools' lighting preview bake in Rust (beside src/core/map/Lighting.cpp's C++)"
+publish = false
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]

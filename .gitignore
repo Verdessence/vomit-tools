@@ -9,3 +9,6 @@ CMakeLists.txt.user*
 /docs/
 /tests/
 /src/assets/dev/
+
+# cargo builds (cargo test in src/rust)
+/src/rust/target/

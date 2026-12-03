@@ -8,7 +8,9 @@
 //
 //===========================================================================//
 #include <algorithm>
+#include <array>
 #include <chrono>
+#include <cstring>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -19,6 +21,11 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+#if defined( __linux__ )
+#include <malloc.h>
+#include <sys/resource.h>
+#endif
 
 #include "demo/Contents.h"
 #include "demo/Demo.h"
@@ -52,6 +59,8 @@ constexpr const char *DEMO_USAGE = "vomit-tools-cli demo info <file.dem>        
 								   "                                                       what didn't decode; --wav writes each as a WAV there\n"
 								   "vomit-tools-cli demo logic <file.dem> <map.bsp>      the map's outputs that may have made what the demo shows\n"
 								   "                                                       happen (guesses, the likely first)\n"
+								   "vomit-tools-cli demo players-bench <file.dem>        the players read: time, memory, a digest\n"
+								   "vomit-tools-cli demo memory <file.dem>               what the read contents hold, part by part, in MB\n"
 								   "vomit-tools-cli demo feed <file.dem>                 what it put on screens, in words (the game's language\n"
 								   "                                                       file is read from resource/ beside the demo)\n"
 								   "  KINDS: a comma list of events, user, menus, sounds, temp, voice, prints, entities, stats\n"
@@ -625,6 +634,161 @@ void PrintPlayers( const CPlayers &players, double flTickInterval )
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: FNV-1a over bytes, to tell two backends' players apart.
+//-----------------------------------------------------------------------------
+std::uint64_t Fnv( std::uint64_t nHash, const void *pData, std::size_t nSize )
+{
+	const auto *pBytes = static_cast<const unsigned char *>( pData );
+	for ( std::size_t i = 0; i < nSize; i++ )
+		nHash = ( nHash ^ pBytes[ i ] ) * 0x100000001b3ULL;
+	return nHash;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: This process's resident memory now, in MB; 0 where it can't be read.
+//-----------------------------------------------------------------------------
+double ResidentMb()
+{
+#if defined( __linux__ )
+	std::ifstream statm( "/proc/self/statm" );
+	long nPages = 0;
+	long nResident = 0;
+	statm >> nPages >> nResident;
+	return static_cast<double>( nResident ) * 4096.0 / ( 1024.0 * 1024.0 );
+#else
+	return 0.0;
+#endif
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: A demo's players read and timed: the peak memory, what stays once the file is let
+//          go, and a digest of every sample and name, to compare reads across changes.
+//-----------------------------------------------------------------------------
+int BenchPlayers( const CDemo &demo, std::vector<char> &chars )
+{
+	const std::span<const std::byte> bytes( reinterpret_cast<const std::byte *>( chars.data() ), chars.size() );
+	const double flBefore = ResidentMb();
+	const auto start = std::chrono::steady_clock::now();
+	const CPlayers players = CPlayers::Read( demo, bytes );
+	const double flMs = std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now() - start ).count();
+	std::vector<char>().swap( chars );
+#if defined( __linux__ )
+	malloc_trim( 0 );
+#endif
+	const double flKept = ResidentMb();
+	double flPeak = 0.0;
+#if defined( __linux__ )
+	rusage usage{};
+	getrusage( RUSAGE_SELF, &usage );
+	flPeak = static_cast<double>( usage.ru_maxrss ) / 1024.0;
+#endif
+	std::uint64_t nHash = 0xcbf29ce484222325ULL;
+	std::size_t nSamples = 0;
+	std::size_t nIdentities = 0;
+	for ( const PlayerTrack_t &track : players.GetTracks() )
+	{
+		nHash = Fnv( nHash, &track.m_nEntity, sizeof( track.m_nEntity ) );
+		for ( const PlayerSample_t &sample : track.m_Samples )
+		{
+			const PlayerSample_t copy = sample;
+			std::uint8_t packed[ 30 ];
+			std::memcpy( packed, &copy, 24 );
+			std::memcpy( packed + 24, &copy.m_nHealth, 2 );
+			packed[ 26 ] = copy.m_nTeam;
+			packed[ 27 ] = copy.m_bAlive;
+			packed[ 28 ] = copy.m_bDucked;
+			packed[ 29 ] = copy.m_bThere;
+			nHash = Fnv( nHash, packed, sizeof( packed ) );
+		}
+		for ( const PlayerIdentity_t &identity : track.m_Identities )
+		{
+			nHash = Fnv( nHash, &identity.m_nTick, sizeof( identity.m_nTick ) );
+			nHash = Fnv( nHash, identity.m_szName.data(), identity.m_szName.size() + 1 );
+			nHash = Fnv( nHash, identity.m_szSteamId.data(), identity.m_szSteamId.size() + 1 );
+			const std::uint32_t numbers[ 3 ] = { identity.m_nAccount, identity.m_nLogo, static_cast<std::uint32_t>( identity.m_nUserId ) + ( identity.m_bBot ? 1u << 30 : 0u ) + ( identity.m_bSourceTv ? 1u << 31 : 0u ) };
+			nHash = Fnv( nHash, numbers, sizeof( numbers ) );
+		}
+		nSamples += track.m_Samples.size();
+		nIdentities += track.m_Identities.size();
+	}
+	std::printf( "%8.0f ms  peak %7.1f MB  before %6.1f MB  kept %6.1f MB  tracks %zu samples %zu names %zu snapshots %d  digest %016llx%s%s\n", flMs, flPeak, flBefore, flKept, players.GetTracks().size(), nSamples, nIdentities, players.GetSnapshotCount(), static_cast<unsigned long long>( nHash ), players.GetWarning().empty() ? "" : "  warning: ", players.GetWarning().c_str() );
+	return 0;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: About what each part of the contents takes: the lists' capacities times their
+//          records, and the strings and lists inside those (not malloc's own overhead per
+//          block, which adds about 16 bytes to each).
+//-----------------------------------------------------------------------------
+void PrintContentsMemory( const CContents &contents )
+{
+	const auto mb = []( std::size_t nBytes ) { return static_cast<double>( nBytes ) / ( 1024.0 * 1024.0 ); };
+	const auto text = []( const std::string &sz ) { return sz.capacity() > 15 ? sz.capacity() + 1 : 0; };
+	static const char *const FIELDS[ ENTITY_FIELD_COUNT ] = { "origin", "angles", "model", "effects", "render", "color", "parent", "extra 0", "extra 1", "extra 2", "there" };
+	std::array<std::size_t, ENTITY_FIELD_COUNT> fieldBytes{};
+	std::array<std::size_t, ENTITY_FIELD_COUNT> fieldKeys{};
+	std::size_t nStatBytes = 0;
+	std::size_t nBlocks = 0;
+	const std::vector<EntityLife_t> &lives = contents.GetLives();
+	for ( const EntityLife_t &life : lives )
+	{
+		for ( int i = 0; i < ENTITY_FIELD_COUNT; i++ )
+		{
+			fieldBytes[ i ] += life.m_Fields[ i ].capacity() * sizeof( EntityKey_t );
+			fieldKeys[ i ] += life.m_Fields[ i ].size();
+			nBlocks += life.m_Fields[ i ].capacity() > 0 ? 1 : 0;
+		}
+		nStatBytes += life.m_Stats.capacity() * sizeof( std::vector<StatKey_t> );
+		for ( const std::vector<StatKey_t> &stat : life.m_Stats )
+		{
+			nStatBytes += stat.capacity() * sizeof( StatKey_t );
+			nBlocks += stat.capacity() > 0 ? 1 : 0;
+		}
+	}
+	std::size_t nTotal = 0;
+	const auto line = [ & ]( const char *pszWhat, std::size_t nBytes, std::size_t nCount ) {
+		nTotal += nBytes;
+		std::printf( "  %-28s %9.1f MB  %10zu\n", pszWhat, mb( nBytes ), nCount );
+	};
+	std::printf( "entities (%zu lives, %zu malloc blocks):\n", lives.size(), nBlocks );
+	line( "lives themselves", lives.capacity() * sizeof( EntityLife_t ), lives.size() );
+	for ( int i = 0; i < ENTITY_FIELD_COUNT; i++ )
+		line( ( std::string( "field " ) + FIELDS[ i ] ).c_str(), fieldBytes[ i ], fieldKeys[ i ] );
+	line( "stats", nStatBytes, 0 );
+	std::size_t nEventBytes = contents.GetEvents().capacity() * sizeof( GameEvent_t );
+	for ( const GameEvent_t &event : contents.GetEvents() )
+	{
+		nEventBytes += event.m_Values.capacity() * sizeof( Value_t );
+		for ( const Value_t &value : event.m_Values )
+			nEventBytes += text( value.m_szText );
+	}
+	std::size_t nUserBytes = contents.GetUserMessages().capacity() * sizeof( UserMessage_t );
+	for ( const UserMessage_t &message : contents.GetUserMessages() )
+	{
+		nUserBytes += message.m_Fields.capacity() * sizeof( UserField_t ) + message.m_Data.capacity();
+		for ( const UserField_t &field : message.m_Fields )
+			nUserBytes += text( field.m_Value.m_szText );
+	}
+	std::size_t nTempBytes = contents.GetTempEntities().capacity() * sizeof( TempEntity_t );
+	for ( const TempEntity_t &temp : contents.GetTempEntities() )
+		nTempBytes += contents.GetTempValues( temp ).size() * sizeof( PropValue_t );
+	std::size_t nVoiceBytes = contents.GetVoicePackets().capacity() * sizeof( VoicePacket_t );
+	for ( const VoicePacket_t &packet : contents.GetVoicePackets() )
+		nVoiceBytes += packet.m_nBytes;
+	std::size_t nPrintBytes = 0;
+	for ( const auto &print : contents.GetPrints() )
+		nPrintBytes += sizeof( print ) + text( print.second );
+	std::printf( "the rest:\n" );
+	line( "game events", nEventBytes, contents.GetEvents().size() );
+	line( "user messages", nUserBytes, contents.GetUserMessages().size() );
+	line( "sounds", contents.GetSounds().capacity() * sizeof( Sound_t ), contents.GetSounds().size() );
+	line( "temp entities (+ values)", nTempBytes, contents.GetTempEntities().size() );
+	line( "voice packets (+ bytes)", nVoiceBytes, contents.GetVoicePackets().size() );
+	line( "prints", nPrintBytes, contents.GetPrints().size() );
+	std::printf( "  %-28s %9.1f MB, and malloc's ~16 bytes a block on top\n", "counted", mb( nTotal ) );
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: The feed's lists merged in time order, colour codes left out.
 //-----------------------------------------------------------------------------
 void PrintFeed( const CDemo &demo, const CContents &contents, const CPlayers &players, const std::filesystem::path &file )
@@ -701,6 +865,10 @@ int DemoCommand( int argc, char **argv )
 		std::fprintf( stderr, "%s: %s\n", argv[ 1 ], szError.c_str() );
 		return 1;
 	}
+	if ( szCommand == "players-bench" )
+	{
+		return BenchPlayers( *demo, chars );
+	}
 	const auto start = std::chrono::steady_clock::now();
 	const CContents contents = CContents::Read( *demo, bytes );
 	const double flSeconds = std::chrono::duration<double>( std::chrono::steady_clock::now() - start ).count();
@@ -754,6 +922,16 @@ int DemoCommand( int argc, char **argv )
 				szWav = argv[ i + 1 ];
 		}
 		return PrintVoice( contents, szWav );
+	}
+	if ( szCommand == "memory" )
+	{
+		std::vector<char>().swap( chars );
+#if defined( __linux__ )
+		malloc_trim( 0 );
+#endif
+		std::printf( "read in %.0f ms; resident now %.1f MB (the file let go)\n", flSeconds * 1000.0, ResidentMb() );
+		PrintContentsMemory( contents );
+		return 0;
 	}
 	if ( szCommand == "players" )
 	{

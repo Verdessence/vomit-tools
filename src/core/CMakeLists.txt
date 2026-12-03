@@ -236,6 +236,7 @@ FetchContent_GetProperties(liblzma)
 target_include_directories(vomit_tools_core SYSTEM PRIVATE "${liblzma_SOURCE_DIR}/src/liblzma/api")
 target_link_libraries(vomit_tools_core PRIVATE vomit_tools_coacd)
 target_link_libraries(vomit_tools_core PRIVATE vomit_tools_vhacd box3d::box3d)
+target_link_libraries(vomit_tools_core PRIVATE vt_rust)
 vomit_tools_set_warnings(vomit_tools_core)
 
 # stb's implementations (stb is fetched in cmake/Dependencies.cmake), built once and without our

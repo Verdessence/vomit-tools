@@ -17,6 +17,7 @@
 #include <mutex>
 #include <numbers>
 #include <cctype>
+#include <cstdlib>
 #include <cstring>
 #include <type_traits>
 #include <optional>
@@ -29,6 +30,8 @@
 #include "map/Scene.h"
 #include "util/Numbers.h"
 #include "util/Parallel.h"
+
+#include "vt_lighting.h"
 
 namespace vt::map
 {
@@ -980,19 +983,34 @@ Point_t AroundNormal( Point_t local, Point_t normal, Point_t tangent, Point_t bi
 using Rgb_t = std::array<float, 3>;
 
 // Everything the passes share.
+} // namespace
+
+// A bake's tracers, kept with its result: a later bake whose faces are in the way of light
+// just as they were then (the same triangles, by m_nHash) takes them as they are.
+struct BakeTracers_t
+{
+	CTracer m_World;
+	CTracer m_Sky; // the sky faces alone, for SeesSky
+	std::uint64_t m_nHash = 0;
+};
+
+namespace
+{
+
 struct Bake_t
 {
 	const LightingOptions_t *m_pOptions = nullptr;
 	std::vector<Light_t> m_Lights;
 	std::vector<BakeFace_t> m_Faces;
-	CTracer m_Tracer;
+	std::shared_ptr<const BakeTracers_t> m_pTracers;
+	const CTracer *m_pTracer = nullptr; // m_pTracers' world and sky
+	const CTracer *m_pSkyTracer = nullptr;
 	Box_t m_SkyBounds;
-	CTracer m_SkyTracer;       // the sky faces alone, for SeesSky
 	std::vector<bool> m_Unlit; // by the scene's materials: no lightmap by design
 	std::vector<CLighting::BakedFace_t> m_Baked; // what was read of the map's faces, for the next bake
 	std::shared_ptr<const std::vector<std::array<float, 9>>> m_pBakedTriangles;
 	std::uint64_t m_nLightsHash = 0;
-	std::uint64_t m_nSettingsHash = 0; // of the options a result depends on, and the props' shadows
+	std::uint64_t m_nSettingsHash = 0; // of the options a result depends on
 	std::uint64_t m_nInstanceHash = 0; // of the instances' faces
 	CTracer m_Changed;         // starting from a bake before: the faces that changed, as they were and as they are
 	bool m_bChanged = false;   // it has any
@@ -1018,13 +1036,13 @@ struct Bake_t
 	[[nodiscard]] bool SeesSky( Point_t from, Point_t dir ) const
 	{
 		Ray_t ray = MakeRay( from, dir, RAY_LENGTH );
-		const std::optional<TraceHit_t> sky = m_SkyTracer.Nearest( ray );
+		const std::optional<TraceHit_t> sky = m_pSkyTracer->Nearest( ray );
 		if ( !sky )
 		{
 			return false;
 		}
 		ray.m_flMax = sky->m_flDistance * 0.9999f;
-		return !m_Tracer.IsBlocked( ray );
+		return !m_pTracer->IsBlocked( ray );
 	}
 	// A face's light in a buffer at a luxel position, bilinear between its luxels.
 	[[nodiscard]] Rgb_t SampleFace( const std::vector<Rgb_t> &buffer, const BakeFace_t &face, float u, float v ) const
@@ -1091,7 +1109,7 @@ Rgb_t DirectLight( const Bake_t &bake, std::span<const std::uint32_t> lights, co
 			if ( !seen( known, n ) )
 				continue;
 		}
-		else if ( flDistance > 1.0e-6 && bake.m_Tracer.IsBlocked( MakeRay( from, Scale( toLight, 1.0 / flDistance ), flDistance ), n < hints.size() ? &hints[ n ] : nullptr ) )
+		else if ( flDistance > 1.0e-6 && bake.m_pTracer->IsBlocked( MakeRay( from, Scale( toLight, 1.0 / flDistance ), flDistance ), n < hints.size() ? &hints[ n ] : nullptr ) )
 		{
 			continue;
 		}
@@ -1226,6 +1244,7 @@ public:
 			{
 				continue;
 			}
+			m_Used.push_back( static_cast<std::uint32_t>( n ) );
 			for ( long long x = Cell( solid.m_Bounds.m_Mins[ 0 ] ); x <= Cell( solid.m_Bounds.m_Maxs[ 0 ] ); x++ )
 				for ( long long y = Cell( solid.m_Bounds.m_Mins[ 1 ] ); y <= Cell( solid.m_Bounds.m_Maxs[ 1 ] ); y++ )
 					for ( long long z = Cell( solid.m_Bounds.m_Mins[ 2 ] ); z <= Cell( solid.m_Bounds.m_Maxs[ 2 ] ); z++ )
@@ -1253,6 +1272,17 @@ public:
 		return false;
 	}
 
+	// The solids Contains looks in, each its box and its planes (a point on each and its
+	// normal, out), in the order they were found.
+	template <typename Visit>
+	void ForEachUsed( Visit &&visit ) const
+	{
+		for ( const std::uint32_t n : m_Used )
+		{
+			visit( m_Solids[ n ].m_Bounds, std::span<const std::pair<Point_t, Point_t>>{ m_Solids[ n ].m_Planes } );
+		}
+	}
+
 private:
 	struct Volume_t
 	{
@@ -1268,6 +1298,7 @@ private:
 	}
 
 	std::vector<Volume_t> m_Solids;
+	std::vector<std::uint32_t> m_Used;
 	std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> m_Cells;
 };
 
@@ -1730,12 +1761,12 @@ Rgb_t GatherBounce( const Bake_t &bake, const std::vector<Rgb_t> &last, const Lu
 	const double flSin = std::sin( flTurn );
 	for ( const Point_t &local : dirs )
 	{
-		const std::optional<TraceHit_t> hit = bake.m_Tracer.Nearest( MakeRay( from, AroundNormal( local, sample.m_Normal, tangent, bitangent, flCos, flSin ), RAY_LENGTH ) );
+		const std::optional<TraceHit_t> hit = bake.m_pTracer->Nearest( MakeRay( from, AroundNormal( local, sample.m_Normal, tangent, bitangent, flCos, flSin ), RAY_LENGTH ) );
 		if ( !hit || !hit->m_bFront )
 		{
 			continue;
 		}
-		const TraceTriangle_t &triangle = bake.m_Tracer.GetTriangle( hit->m_nTriangle );
+		const TraceTriangle_t &triangle = bake.m_pTracer->GetTriangle( hit->m_nTriangle );
 		const BakeFace_t &face = bake.m_Faces[ triangle.m_nFace ];
 		if ( !face.m_bLit || face.m_nWidth == 0 )
 		{
@@ -2164,6 +2195,41 @@ std::vector<LightVertex_t> LightOverlayVertices( const Bake_t &bake, const CTrac
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: Every face with luxels, blocking light or not, for overlays to find theirs.
+//-----------------------------------------------------------------------------
+CTracer LitSurfaces( const Bake_t &bake )
+{
+	std::vector<TraceTriangle_t> lit;
+	for ( std::size_t f = 0; f < bake.m_Faces.size(); f++ )
+	{
+		const BakeFace_t &face = bake.m_Faces[ f ];
+		if ( !face.m_bLit || face.m_nWidth == 0 )
+		{
+			continue;
+		}
+		for ( const std::uint32_t t : face.m_Triangles )
+		{
+			TraceTriangle_t triangle;
+			triangle.m_nFace = static_cast<std::uint32_t>( f );
+			std::array<CVec3, 3> corners;
+			for ( std::size_t k = 0; k < 3; k++ )
+			{
+				const MeshVertex_t &vertex = face.m_pMesh->m_Vertices[ face.m_pMesh->m_Indices[ t * 3 + k ] ];
+				corners[ k ] = vertex.m_vecPosition;
+				triangle.m_Luxels[ k ] = vertex.m_Luxel;
+			}
+			triangle.m_V0 = { corners[ 0 ].m_flX, corners[ 0 ].m_flY, corners[ 0 ].m_flZ };
+			triangle.m_E1 = { corners[ 1 ].m_flX - corners[ 0 ].m_flX, corners[ 1 ].m_flY - corners[ 0 ].m_flY, corners[ 1 ].m_flZ - corners[ 0 ].m_flZ };
+			triangle.m_E2 = { corners[ 2 ].m_flX - corners[ 0 ].m_flX, corners[ 2 ].m_flY - corners[ 0 ].m_flY, corners[ 2 ].m_flZ - corners[ 0 ].m_flZ };
+			lit.push_back( triangle );
+		}
+	}
+	CTracer surfaces;
+	surfaces.Build( std::move( lit ) );
+	return surfaces;
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: Texture lights (RAD files): each face with such a material gives off light from
 //          pieces of it about four luxels across, each as bright as vrad makes a patch: the
 //          value times its area and the texture's texels per unit each way, over the
@@ -2330,14 +2396,15 @@ std::uint64_t HashLights( std::span<const Light_t> lights )
 	return nHash;
 }
 
-// Where the light of the lights that changed lands, as they were and as they are: how much of
-// it each cell of a grid over the map gets, straight from them and after one bounce. Rays are
+// How the light of the lights that changed lands, as they are less as they were: how much it
+// changed at each cell of a grid over the map, straight from them and after one bounce. Rays are
 // sent out of each light and on from what they meet, enough of them that light worth telling
-// is seldom missed (AddLightLanding).
+// is seldom missed (AddLightLanding). A light that moved a little lands about where it did, so
+// its two versions cancel out away from it: only where its light changed counts.
 struct Landing_t
 {
 	static constexpr double CELL = 128.0;
-	std::unordered_map<std::uint64_t, std::array<float, 2>> m_Cells; // by cell: light landing straight, bounced once
+	std::unordered_map<std::uint64_t, std::array<float, 2>> m_Cells; // by cell: the change landing straight, bounced once
 
 	[[nodiscard]] static std::int64_t CellOf( double fl ) { return static_cast<std::int64_t>( std::floor( fl / CELL ) ); }
 	[[nodiscard]] static std::uint64_t Key( std::int64_t x, std::int64_t y, std::int64_t z )
@@ -2350,8 +2417,8 @@ struct Landing_t
 		m_Cells[ Key( CellOf( at[ 0 ] ), CellOf( at[ 1 ] ), CellOf( at[ 2 ] ) ) ][ nWhich ] += static_cast<float>( flLight );
 	}
 
-	// The most light an area that any cell at a box, or next to it, holds (in the lightmap's
-	// units): bBounced, what came by a bounce alone.
+	// The most change of light over an area that any cell at a box, or next to it, holds (in
+	// the lightmap's units): bBounced, what came by a bounce alone.
 	[[nodiscard]] double Most( const Box_t &bounds, bool bBounced ) const
 	{
 		if ( m_Cells.empty() || bounds.IsEmpty() )
@@ -2368,7 +2435,7 @@ struct Landing_t
 			flCells *= static_cast<double>( to[ k ] - from[ k ] + 1 );
 		}
 		float flMost = 0.0f;
-		const auto take = [ & ]( const std::array<float, 2> &cell ) { flMost = std::max( flMost, bBounced ? cell[ 1 ] : cell[ 0 ] + cell[ 1 ] ); };
+		const auto take = [ & ]( const std::array<float, 2> &cell ) { flMost = std::max( flMost, std::abs( bBounced ? cell[ 1 ] : cell[ 0 ] + cell[ 1 ] ) ); };
 		if ( flCells > static_cast<double>( m_Cells.size() ) )
 		{
 			// A wide box: the cells that hold anything are fewer than those it covers.
@@ -2409,6 +2476,7 @@ struct Dirty_t
 {
 	std::vector<Box_t> m_Boxes;
 	std::vector<Light_t> m_Lights;
+	std::vector<float> m_LightSigns; // by light: 1 as it is now, -1 as it was
 	Landing_t m_Landing;
 
 	// Boxes that touch are one; past a few dozen, the rest go into the last (a wider box only
@@ -2436,20 +2504,29 @@ struct Dirty_t
 	}
 };
 
+// Rays a changed light's landing starts with, to learn how much light there is to follow, and
+// the most it takes.
+constexpr std::size_t LANDING_FIRST_RAYS = 4096;
+constexpr std::size_t LANDING_MOST_RAYS = std::size_t{ 1 } << 19;
+
 //-----------------------------------------------------------------------------
 // Purpose: Where a changed light's light lands: rays every way from it, each standing for its
 //          share of the sphere, leave what the light gives there at the first face they meet,
 //          and (unless the light is named: those don't bounce) what that face reflects at the
-//          next face a ray on from it meets. As many rays as it takes for one ray's light,
-//          over a cell, to be a fraction of what is worth telling: a brighter light gets more.
+//          next face a ray on from it meets, times flSign (-1 for the light as it was).
+//          nRays: how many, 0 for as many as it takes for one ray's light, over a cell, to be
+//          a fraction of what is worth telling (a brighter light gets more). Gives that
+//          count; bCountOnly, only that, nothing added. The two versions of a light that
+//          moved go by the same count, so that their rays go the same ways and cancel out
+//          where its light is as it was.
 //-----------------------------------------------------------------------------
-void AddLightLanding( const Bake_t &bake, const Light_t &light, Landing_t &landing )
+std::size_t AddLightLanding( const Bake_t &bake, const Light_t &light, float flSign, Landing_t &landing, std::size_t nRays = 0, bool bCountOnly = false )
 {
-	constexpr std::size_t FIRST_RAYS = 4096;
-	constexpr std::size_t MOST_RAYS = std::size_t{ 1 } << 19;
+	constexpr std::size_t FIRST_RAYS = LANDING_FIRST_RAYS;
+	constexpr std::size_t MOST_RAYS = LANDING_MOST_RAYS;
 	if ( light.m_nType != LightType_t::LIGHT_TYPE_POINT && light.m_nType != LightType_t::LIGHT_TYPE_SPOT && light.m_nType != LightType_t::LIGHT_TYPE_SURFACE )
 	{
-		return;
+		return 0;
 	}
 	// A surface light sits on its face: from just off it.
 	const Point_t from = light.m_nType == LightType_t::LIGHT_TYPE_SURFACE ? Add( light.m_Origin, Scale( light.m_Direction, RAY_OFFSET ) ) : light.m_Origin;
@@ -2466,12 +2543,12 @@ void AddLightLanding( const Bake_t &bake, const Light_t &light, Landing_t &landi
 		const double flRing = std::sqrt( std::max( 0.0, 1.0 - z * z ) );
 		const double flTurn = static_cast<double>( n ) * std::numbers::pi * ( 3.0 - std::sqrt( 5.0 ) );
 		const Point_t dir{ flRing * std::cos( flTurn ), flRing * std::sin( flTurn ), z };
-		const std::optional<TraceHit_t> hit = bake.m_Tracer.Nearest( MakeRay( from, dir, RAY_LENGTH ) );
+		const std::optional<TraceHit_t> hit = bake.m_pTracer->Nearest( MakeRay( from, dir, RAY_LENGTH ) );
 		if ( !hit )
 		{
 			return;
 		}
-		const TraceTriangle_t &triangle = bake.m_Tracer.GetTriangle( hit->m_nTriangle );
+		const TraceTriangle_t &triangle = bake.m_pTracer->GetTriangle( hit->m_nTriangle );
 		if ( triangle.m_nFace >= bake.m_Faces.size() || bake.m_Faces[ triangle.m_nFace ].m_bSky )
 		{
 			return;
@@ -2504,24 +2581,34 @@ void AddLightLanding( const Bake_t &bake, const Light_t &light, Landing_t &landi
 		Point_t tangent{}, bitangent{};
 		Basis( normal, tangent, bitangent );
 		const Point_t on = Add( Add( Scale( tangent, flOut * std::cos( flAround ) ), Scale( bitangent, flOut * std::sin( flAround ) ) ), Scale( normal, std::sqrt( std::max( 0.0, 1.0 - flOut * flOut ) ) ) );
-		if ( const std::optional<TraceHit_t> next = bake.m_Tracer.Nearest( MakeRay( at, on, RAY_LENGTH ) ) )
+		if ( const std::optional<TraceHit_t> next = bake.m_pTracer->Nearest( MakeRay( at, on, RAY_LENGTH ) ) )
 		{
 			hits.push_back( { Add( at, Scale( on, next->m_flDistance ) ), static_cast<float>( flLight * Brightest( bake.m_Faces[ triangle.m_nFace ].m_vecReflectivity ) ), 1 } );
 		}
 	};
 	// A first few, to learn how much light there is to follow.
 	std::vector<Hit_t> first;
-	for ( std::size_t n = 0; n < FIRST_RAYS; n++ )
+	if ( nRays == 0 || nRays == FIRST_RAYS )
 	{
-		send( n, FIRST_RAYS, first );
+		for ( std::size_t n = 0; n < FIRST_RAYS; n++ )
+		{
+			send( n, FIRST_RAYS, first );
+		}
 	}
-	double flAll = 0.0;
-	for ( const Hit_t &hit : first )
+	if ( nRays == 0 )
 	{
-		flAll += hit.m_nWhich == 0 ? hit.m_flLight : 0.0;
+		double flAll = 0.0;
+		for ( const Hit_t &hit : first )
+		{
+			flAll += hit.m_nWhich == 0 ? hit.m_flLight : 0.0;
+		}
+		const double flWorthARay = LIGHT_CHANGE * LANDING_SHARE * Landing_t::CELL * Landing_t::CELL / 4.0;
+		nRays = std::clamp( static_cast<std::size_t>( flAll / flWorthARay ), FIRST_RAYS, MOST_RAYS );
 	}
-	const double flWorthARay = LIGHT_CHANGE * LANDING_SHARE * Landing_t::CELL * Landing_t::CELL / 4.0;
-	const std::size_t nRays = std::clamp( static_cast<std::size_t>( flAll / flWorthARay ), FIRST_RAYS, MOST_RAYS );
+	if ( bCountOnly )
+	{
+		return nRays;
+	}
 	std::vector<Hit_t> all;
 	if ( nRays == FIRST_RAYS )
 	{
@@ -2542,8 +2629,9 @@ void AddLightLanding( const Bake_t &bake, const Light_t &light, Landing_t &landi
 	}
 	for ( const Hit_t &hit : all )
 	{
-		landing.Add( hit.m_At, hit.m_nWhich, hit.m_flLight );
+		landing.Add( hit.m_At, hit.m_nWhich, hit.m_flLight * flSign );
 	}
+	return nRays;
 }
 
 //-----------------------------------------------------------------------------
@@ -2580,6 +2668,17 @@ bool IsAffected( const Bake_t &bake, const Dirty_t &dirty, const Box_t &bounds )
 	if ( dirty.m_Landing.Most( bounds, false ) >= LIGHT_CHANGE * LANDING_SHARE )
 	{
 		return true;
+	}
+	// Close to a changed light the cells can't tell: a light moved a little sends a cell about
+	// as much light as before, but spread another way across it. What is that near is looked
+	// at luxel by luxel.
+	constexpr double NEAR_LIGHT = 4.0 * Landing_t::CELL;
+	for ( const Light_t &light : dirty.m_Lights )
+	{
+		if ( GapSquared( bounds, Box_t{ light.m_Origin, light.m_Origin } ) <= NEAR_LIGHT * NEAR_LIGHT )
+		{
+			return true;
+		}
 	}
 	for ( const Box_t &box : dirty.m_Boxes )
 	{
@@ -2717,32 +2816,79 @@ std::vector<std::uint32_t> LightsPastChanges( const Bake_t &bake, const Dirty_t 
 //          with a changed box anywhere between them and the face (LightsPastChanges).
 //          flBefore: its light in the bake before (a change is told against it). bBounces:
 //          whether any of the changed lights' bounced light lands at its face at all.
+//          i, j: the luxel's place on its face. seen: by the face's luxels and the changed
+//          lights, whether each luxel's own line to each is clear (-1 not tried yet), shared
+//          by the luxels around it, whose lines start there (empty: each tried here).
 //-----------------------------------------------------------------------------
-bool IsLuxelAffected( const Bake_t &bake, const Dirty_t &dirty, const BakeFace_t &face, const LuxelSample_t &sample, std::span<const std::uint32_t> lights, float flBefore, bool bBounces )
+bool IsLuxelAffected( const Bake_t &bake, const Dirty_t &dirty, const BakeFace_t &face, const LuxelSample_t &sample, std::span<const std::uint32_t> lights, float flBefore, bool bBounces, int i = 0, int j = 0, std::span<std::atomic<std::int8_t>> seen = {} )
 {
 	constexpr double NEAR = 256.0;
 	const Point_t point = sample.m_Position;
 	const double flMargin = 2.0 * std::max( { Length( face.m_AxisU ), Length( face.m_AxisV ), 16.0 * bake.m_nStep } );
 	Box_t at;
 	at.Add( point );
-	// A changed light: where it gives (or gave) enough to tell, straight and in sight, or by
-	// its first bounce.
+	// The changed lights: where their light changed enough to tell, straight (each as it is
+	// less as it was, at the luxel or at any of the points around it its light is gathered and
+	// a shadow's edge smoothed over) or by the first bounce. A light moved a little changes
+	// little away from it, though it gives much there.
 	const double flEnough = LIGHT_CHANGE + LIGHT_CHANGE_SHARE * flBefore;
-	for ( const Light_t &light : dirty.m_Lights )
+	std::array<std::array<double, 3>, 9> change{};
+	for ( std::size_t l = 0; l < dirty.m_Lights.size(); l++ )
 	{
-		if ( Brightest( PointLightAt( light, point, sample.m_Normal ) ) < flEnough )
+		const Light_t &light = dirty.m_Lights[ l ];
+		const CVec3 vecLight = PointLightAt( light, point, sample.m_Normal );
+		if ( Brightest( vecLight ) < LIGHT_CHANGE )
 		{
 			continue;
 		}
 		for ( int n = 0; n < 9; n++ )
 		{
-			const Point_t from = Add( Add( point, Scale( sample.m_Normal, RAY_OFFSET ) ), Add( Scale( face.m_AxisU, n % 3 - 1 ), Scale( face.m_AxisV, n / 3 - 1 ) ) );
+			const int du = n % 3 - 1;
+			const int dv = n / 3 - 1;
+			const Point_t from = Add( Add( point, Scale( sample.m_Normal, RAY_OFFSET ) ), Add( Scale( face.m_AxisU, du ), Scale( face.m_AxisV, dv ) ) );
+			// The luxel whose own line starts there (most do, inside a face) has the answer.
+			std::atomic<std::int8_t> *pKnown = nullptr;
+			const int x = i + du;
+			const int y = j + dv;
+			if ( !seen.empty() && x >= 0 && y >= 0 && x < face.m_nWidth && y < face.m_nHeight )
+			{
+				const LuxelSample_t &there = face.m_Samples[ static_cast<std::size_t>( y * face.m_nWidth + x ) ];
+				const Point_t gap = Subtract( Add( there.m_Position, Scale( there.m_Normal, RAY_OFFSET ) ), from );
+				if ( Dot( gap, gap ) < 0.25 )
+				{
+					pKnown = &seen[ static_cast<std::size_t>( y * face.m_nWidth + x ) * dirty.m_Lights.size() + l ];
+					if ( const std::int8_t nKnown = pKnown->load( std::memory_order_relaxed ); nKnown >= 0 )
+					{
+						if ( nKnown > 0 )
+						{
+							change[ n ][ 0 ] += vecLight.m_flX * dirty.m_LightSigns[ l ];
+							change[ n ][ 1 ] += vecLight.m_flY * dirty.m_LightSigns[ l ];
+							change[ n ][ 2 ] += vecLight.m_flZ * dirty.m_LightSigns[ l ];
+						}
+						continue;
+					}
+				}
+			}
 			const Point_t toLight = Subtract( light.m_Origin, from );
 			const double flDistance = Length( toLight );
-			if ( flDistance <= 1.0e-6 || !bake.m_Tracer.IsBlocked( MakeRay( from, Scale( toLight, 1.0 / flDistance ), flDistance ) ) )
+			const bool bSeen = flDistance <= 1.0e-6 || !bake.m_pTracer->IsBlocked( MakeRay( from, Scale( toLight, 1.0 / flDistance ), flDistance ) );
+			if ( pKnown )
 			{
-				return true;
+				pKnown->store( bSeen ? 1 : 0, std::memory_order_relaxed );
 			}
+			if ( bSeen )
+			{
+				change[ n ][ 0 ] += vecLight.m_flX * dirty.m_LightSigns[ l ];
+				change[ n ][ 1 ] += vecLight.m_flY * dirty.m_LightSigns[ l ];
+				change[ n ][ 2 ] += vecLight.m_flZ * dirty.m_LightSigns[ l ];
+			}
+		}
+	}
+	for ( const std::array<double, 3> &at : change )
+	{
+		if ( std::max( { std::abs( at[ 0 ] ), std::abs( at[ 1 ] ), std::abs( at[ 2 ] ) } ) >= flEnough )
+		{
+			return true;
 		}
 	}
 	if ( bBounces && dirty.m_Landing.Most( at, true ) >= flEnough * LANDING_SHARE )
@@ -2854,6 +3000,7 @@ std::vector<TraceTriangle_t> PropTriangles( const CScene &scene, const LightingE
 			const CVec3 b = pMesh->m_Vertices[ pMesh->m_Indices[ t + 1 ] ].m_vecPosition;
 			const CVec3 c = pMesh->m_Vertices[ pMesh->m_Indices[ t + 2 ] ].m_vecPosition;
 			TraceTriangle_t triangle;
+			triangle.m_nFace = a.m_nObject; // the bake gives them a face of their own after
 			triangle.m_V0 = { a.m_vecPosition.m_flX, a.m_vecPosition.m_flY, a.m_vecPosition.m_flZ };
 			triangle.m_E1 = { b.m_flX - a.m_vecPosition.m_flX, b.m_flY - a.m_vecPosition.m_flY, b.m_flZ - a.m_vecPosition.m_flZ };
 			triangle.m_E2 = { c.m_flX - a.m_vecPosition.m_flX, c.m_flY - a.m_vecPosition.m_flY, c.m_flZ - a.m_vecPosition.m_flZ };
@@ -2864,14 +3011,14 @@ std::vector<TraceTriangle_t> PropTriangles( const CScene &scene, const LightingE
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: What a bake's result depends on beside the faces and the lights: the options that
-//          change it, and the shadows the props cast. Two bakes with the same faces, lights
+// Purpose: What a bake's result depends on beside the faces, the props' shadows and the
+//          lights: the options that change it. Two bakes with the same faces, props, lights
 //          and this come out the same.
 //-----------------------------------------------------------------------------
-std::uint64_t HashSettings( const LightingOptions_t &options, std::span<const TraceTriangle_t> propTriangles )
+std::uint64_t HashSettings( const LightingOptions_t &options, bool bPropShadows )
 {
 	std::uint64_t nHash = 0xcbf29ce484222325ull;
-	for ( const int n : { options.m_bHdr ? 1 : 0, options.m_nBounces, options.m_bConverge ? 1 : 0, options.m_bSmoothShadows ? 1 : 0, options.m_nSkySamples, options.m_nSkySpacing, options.m_nBounceSamples, options.m_nBounceSpacing } )
+	for ( const int n : { options.m_bHdr ? 1 : 0, options.m_nBounces, options.m_bConverge ? 1 : 0, options.m_bSmoothShadows ? 1 : 0, options.m_nSkySamples, options.m_nSkySpacing, options.m_nBounceSamples, options.m_nBounceSpacing, bPropShadows ? 1 : 0 } )
 	{
 		HashValue( nHash, n );
 	}
@@ -2880,13 +3027,6 @@ std::uint64_t HashSettings( const LightingOptions_t &options, std::span<const Tr
 	if ( options.m_flRadius > 0.0 )
 	{
 		HashValue( nHash, options.m_Centre );
-	}
-	HashValue( nHash, static_cast<std::uint64_t>( propTriangles.size() ) );
-	for ( const TraceTriangle_t &triangle : propTriangles )
-	{
-		HashValue( nHash, triangle.m_V0 );
-		HashValue( nHash, triangle.m_E1 );
-		HashValue( nHash, triangle.m_E2 );
 	}
 	return nHash;
 }
@@ -2955,6 +3095,7 @@ std::shared_ptr<CLighting> MakeResult( const CScene &scene, const Bake_t &bake, 
 	pLighting->m_Unlit = bake.m_Unlit;
 	pLighting->m_Baked = bake.m_Baked;
 	pLighting->m_pBakedTriangles = bake.m_pBakedTriangles;
+	pLighting->m_pTracers = bake.m_pTracers;
 	pLighting->m_nLightsHash = bake.m_nLightsHash;
 	pLighting->m_BakedLights = bake.m_Lights;
 	pLighting->m_nSettingsHash = bake.m_nSettingsHash;
@@ -3527,12 +3668,251 @@ std::vector<LightVertex_t> CLighting::MeshVertices( const CScene &scene, const C
 	return out;
 }
 
+namespace
+{
+
+static_assert( sizeof( TraceTriangle_t ) == 64, "vt_lighting's Triangle is laid out as TraceTriangle_t" );
+
+//-----------------------------------------------------------------------------
+// Purpose: A whole bake made in Rust (src/rust/vt_lighting) from what this bake read: its faces
+//          with their places in the atlas, the triangles in the way of light, the solids for
+//          buried luxels and the lights. Its light comes back and is made into the result here,
+//          as the C++ bake's is; the props and sprites are lit through it, the overlays here
+//          (they only read the faces' light). nullptr when cancelled.
+//-----------------------------------------------------------------------------
+std::shared_ptr<const CLighting> BakeInRust( const CScene &scene, const Bake_t &bake, const std::vector<TraceTriangle_t> &triangles, std::size_t nTriangles, const LightingExtras_t &extras, std::vector<BakeStage_t> stages )
+{
+	const LightingOptions_t &options = *bake.m_pOptions;
+	const auto toArray = []( Point_t p, double *pOut ) { std::copy( p.begin(), p.end(), pOut ); };
+	std::vector<VtRsLightingFace_t> faces( bake.m_Faces.size() );
+	std::vector<VtRsLightingCorner_t> corners;
+	for ( std::size_t f = 0; f < bake.m_Faces.size(); f++ )
+	{
+		const BakeFace_t &face = bake.m_Faces[ f ];
+		VtRsLightingFace_t &out = faces[ f ];
+		out = VtRsLightingFace_t{};
+		out.m_nX = face.m_nX;
+		out.m_nY = face.m_nY;
+		out.m_nWidth = face.m_nWidth;
+		out.m_nHeight = face.m_nHeight;
+		out.m_flMinU = face.m_flMinU;
+		out.m_flMinV = face.m_flMinV;
+		out.m_Reflectivity[ 0 ] = face.m_vecReflectivity.m_flX;
+		out.m_Reflectivity[ 1 ] = face.m_vecReflectivity.m_flY;
+		out.m_Reflectivity[ 2 ] = face.m_vecReflectivity.m_flZ;
+		toArray( face.m_Bounds.m_Mins, out.m_BoundsMin );
+		toArray( face.m_Bounds.m_Maxs, out.m_BoundsMax );
+		if ( face.m_Plane )
+		{
+			toArray( face.m_Plane->m_Normal, out.m_PlaneNormal );
+			out.m_flPlaneDistance = face.m_Plane->m_flDistance;
+			out.m_bHasPlane = 1;
+		}
+		out.m_bLit = face.m_bLit ? 1 : 0;
+		out.m_bSky = face.m_bSky ? 1 : 0;
+		out.m_nFirstCorner = static_cast<std::uint32_t>( corners.size() );
+		const bool bCorners = face.m_bLit && face.m_pMesh;
+		for ( const std::uint32_t t : bCorners ? std::span<const std::uint32_t>{ face.m_Triangles } : std::span<const std::uint32_t>{} )
+		{
+			for ( std::size_t k = 0; k < 3; k++ )
+			{
+				const MeshVertex_t &vertex = face.m_pMesh->m_Vertices[ face.m_pMesh->m_Indices[ t * 3 + k ] ];
+				corners.push_back( { { vertex.m_vecPosition.m_flX, vertex.m_vecPosition.m_flY, vertex.m_vecPosition.m_flZ }, { vertex.m_vecNormal.m_flX, vertex.m_vecNormal.m_flY, vertex.m_vecNormal.m_flZ }, { vertex.m_Luxel[ 0 ], vertex.m_Luxel[ 1 ] } } );
+			}
+		}
+		out.m_nCornerCount = static_cast<std::uint32_t>( corners.size() ) - out.m_nFirstCorner;
+	}
+	std::vector<VtRsLightingVolume_t> volumes;
+	std::vector<VtRsLightingPlane_t> planes;
+	CSolids( bake ).ForEachUsed( [ & ]( const Box_t &bounds, std::span<const std::pair<Point_t, Point_t>> on ) {
+		VtRsLightingVolume_t &volume = volumes.emplace_back();
+		toArray( bounds.m_Mins, volume.m_BoundsMin );
+		toArray( bounds.m_Maxs, volume.m_BoundsMax );
+		volume.m_nFirstPlane = static_cast<std::uint32_t>( planes.size() );
+		volume.m_nPlaneCount = static_cast<std::uint32_t>( on.size() );
+		for ( const auto &[ point, normal ] : on )
+		{
+			VtRsLightingPlane_t &plane = planes.emplace_back();
+			toArray( point, plane.m_Point );
+			toArray( normal, plane.m_Normal );
+		}
+	} );
+	std::vector<VtRsLightingLight_t> lights( bake.m_Lights.size() );
+	for ( std::size_t l = 0; l < lights.size(); l++ )
+	{
+		const Light_t &light = bake.m_Lights[ l ];
+		VtRsLightingLight_t &out = lights[ l ];
+		out = VtRsLightingLight_t{};
+		out.m_nKind = static_cast<std::uint32_t>( light.m_nType );
+		out.m_nFace = light.m_nFace;
+		toArray( light.m_Origin, out.m_Origin );
+		toArray( light.m_Direction, out.m_Direction );
+		out.m_flConstant = light.m_flConstant;
+		out.m_flLinear = light.m_flLinear;
+		out.m_flQuadratic = light.m_flQuadratic;
+		out.m_flCapDistance = light.m_flCapDistance;
+		out.m_flFadeStart = light.m_flFadeStart;
+		out.m_flFadeEnd = light.m_flFadeEnd;
+		out.m_flInnerCos = light.m_flInnerCos;
+		out.m_flOuterCos = light.m_flOuterCos;
+		out.m_flExponent = light.m_flExponent;
+		out.m_flSunSpread = light.m_flSunSpread;
+		out.m_flReach = light.m_flReach;
+		out.m_Intensity[ 0 ] = light.m_vecIntensity.m_flX;
+		out.m_Intensity[ 1 ] = light.m_vecIntensity.m_flY;
+		out.m_Intensity[ 2 ] = light.m_vecIntensity.m_flZ;
+		out.m_bNamed = light.m_bNamed ? 1 : 0;
+	}
+	struct Context_t
+	{
+		const CScene *m_pScene;
+		const Bake_t *m_pBake;
+	} context{ &scene, &bake };
+	VtRsLightingIn_t in{};
+	in.m_Options.m_nBounces = options.m_nBounces;
+	in.m_Options.m_nSkySamples = options.m_nSkySamples;
+	in.m_Options.m_nSkySpacing = options.m_nSkySpacing;
+	in.m_Options.m_nBounceSamples = options.m_nBounceSamples;
+	in.m_Options.m_nBounceSpacing = options.m_nBounceSpacing;
+	in.m_Options.m_nStep = bake.m_nStep;
+	in.m_Options.m_nWidth = bake.m_nWidth;
+	in.m_Options.m_nHeight = bake.m_nHeight;
+	in.m_Options.m_flRadius = options.m_flRadius;
+	toArray( options.m_Centre, in.m_Options.m_Centre );
+	in.m_Options.m_bConverge = options.m_bConverge ? 1 : 0;
+	in.m_Options.m_bSmoothShadows = options.m_bSmoothShadows ? 1 : 0;
+	in.m_pFaces = faces.data();
+	in.m_nFaces = faces.size();
+	in.m_pCorners = corners.data();
+	in.m_nCorners = corners.size();
+	in.m_pTriangles = triangles.data();
+	in.m_nTriangles = triangles.size();
+	in.m_pVolumes = volumes.data();
+	in.m_nVolumes = volumes.size();
+	in.m_pPlanes = planes.data();
+	in.m_nPlanes = planes.size();
+	in.m_pLights = lights.data();
+	in.m_nLights = lights.size();
+	in.m_pCancel = options.m_pCancel;
+	in.m_pContext = &context;
+	in.m_pfnProgress = []( void *pContext, std::int32_t nPercent, const std::uint8_t *pStage, std::size_t nStage ) {
+		static_cast<Context_t *>( pContext )->m_pBake->Progress( nPercent, std::string_view( reinterpret_cast<const char *>( pStage ), nStage ) );
+	};
+	if ( options.m_pfnPartial )
+	{
+		in.m_pfnPartial = []( void *pContext, const float *pDirect, std::size_t nTexels ) {
+			const Context_t &here = *static_cast<Context_t *>( pContext );
+			std::vector<Rgb_t> direct( nTexels );
+			std::memcpy( direct.data(), pDirect, nTexels * sizeof( Rgb_t ) );
+			here.m_pBake->m_pOptions->m_pfnPartial( MakeResult( *here.m_pScene, *here.m_pBake, direct, {} ) );
+		};
+	}
+	const std::unique_ptr<VtRsLighting_t, void ( * )( VtRsLighting_t * )> pRust( vt_rs_lighting_bake( &in ), &vt_rs_lighting_free );
+	if ( !pRust )
+	{
+		return nullptr;
+	}
+	auto stageStart = std::chrono::steady_clock::now();
+	for ( std::size_t n = 0; n < vt_rs_lighting_stage_count( pRust.get() ); n++ )
+	{
+		const std::uint8_t *pName = nullptr;
+		std::size_t nName = 0;
+		const double flMs = vt_rs_lighting_stage( pRust.get(), n, &pName, &nName );
+		stages.push_back( { std::string( reinterpret_cast<const char *>( pName ), nName ), flMs } );
+	}
+	const auto endStage = [ & ]( std::string szName ) {
+		const auto now = std::chrono::steady_clock::now();
+		stages.push_back( { std::move( szName ), std::chrono::duration<double, std::milli>( now - stageStart ).count() } );
+		stageStart = now;
+	};
+	const auto copyLight = [ & ]( bool bBounced ) {
+		std::size_t nTexels = 0;
+		const float *pLight = vt_rs_lighting_light( pRust.get(), bBounced, &nTexels );
+		std::vector<Rgb_t> light( nTexels );
+		std::memcpy( light.data(), pLight, nTexels * sizeof( Rgb_t ) );
+		return light;
+	};
+	std::vector<Rgb_t> direct = copyLight( false );
+	std::vector<Rgb_t> bounced = copyLight( true );
+	std::shared_ptr<CLighting> pLighting = MakeResult( scene, bake, direct, bounced );
+	endStage( "The atlas" );
+	if ( !extras.m_Props.empty() || !extras.m_Overlays.empty() || !extras.m_Points.empty() )
+	{
+		bake.Progress( 95, "Props and overlays" );
+		for ( const std::shared_ptr<const CMapMesh> &pMesh : extras.m_Props )
+		{
+			if ( !pMesh || pLighting->m_Extras.contains( pMesh.get() ) )
+			{
+				continue;
+			}
+			std::vector<std::array<float, 3>> positions( pMesh->m_Vertices.size() );
+			std::vector<std::array<float, 3>> normals( pMesh->m_Vertices.size() );
+			for ( std::size_t v = 0; v < positions.size(); v++ )
+			{
+				const MeshVertex_t &vertex = pMesh->m_Vertices[ v ];
+				positions[ v ] = { vertex.m_vecPosition.m_flX, vertex.m_vecPosition.m_flY, vertex.m_vecPosition.m_flZ };
+				normals[ v ] = { vertex.m_vecNormal.m_flX, vertex.m_vecNormal.m_flY, vertex.m_vecNormal.m_flZ };
+			}
+			auto pVertices = std::make_shared<std::vector<LightVertex_t>>( positions.size() );
+			vt_rs_lighting_prop_vertices( pRust.get(), reinterpret_cast<const float *>( positions.data() ), reinterpret_cast<const float *>( normals.data() ), positions.size(), reinterpret_cast<float *>( pVertices->data() ) );
+			pLighting->m_Extras[ pMesh.get() ] = std::move( pVertices );
+			pLighting->m_ExtraMeshes.push_back( pMesh );
+		}
+		if ( !extras.m_Overlays.empty() )
+		{
+			std::vector<Rgb_t> total = direct;
+			for ( std::size_t n = 0; n < total.size(); n++ )
+			{
+				for ( std::size_t k = 0; k < 3; k++ )
+				{
+					total[ n ][ k ] += bounced[ n ][ k ];
+				}
+			}
+			const CTracer surfaces = LitSurfaces( bake );
+			for ( const std::shared_ptr<const CMapMesh> &pMesh : extras.m_Overlays )
+			{
+				if ( pMesh && !pLighting->m_Extras.contains( pMesh.get() ) )
+				{
+					pLighting->m_Extras[ pMesh.get() ] = std::make_shared<const std::vector<LightVertex_t>>( LightOverlayVertices( bake, surfaces, total, *pMesh ) );
+					pLighting->m_ExtraMeshes.push_back( pMesh );
+				}
+			}
+		}
+		for ( const auto &[ nObject, origin ] : extras.m_Points )
+		{
+			std::array<float, 3> light{};
+			vt_rs_lighting_point( pRust.get(), origin.data(), nObject, light.data() );
+			pLighting->m_Points[ nObject ] = light;
+		}
+		if ( bake.IsCancelled() )
+		{
+			return nullptr;
+		}
+		endStage( "Props, overlays and sprites" );
+	}
+	pLighting->m_Stages = std::move( stages );
+	pLighting->m_nTriangles = nTriangles;
+	pLighting->m_bBakedInRust = true;
+	for ( const BakeFace_t &face : bake.m_Faces )
+	{
+		if ( face.m_bLit )
+		{
+			pLighting->m_nLuxels += static_cast<std::size_t>( face.m_nWidth ) * static_cast<std::size_t>( face.m_nHeight );
+		}
+	}
+	bake.Progress( 100, "Done" );
+	return pLighting;
+}
+
+} // namespace
+
 //-----------------------------------------------------------------------------
 // Purpose: Places every lit face's luxels in an atlas (coarser when there are too many),
 //          builds the tracer from the faces that block light, then lights each luxel straight
 //          from the lights, and bounces that light between faces pass by pass. Bounced light
 //          is gathered on a sparser grid and smoothed back over the luxels, as it changes
-//          slowly across a face.
+//          slowly across a face. A whole bake is handed to Rust (BakeInRust) once the faces and
+//          triangles are gathered; a bake after an edit lights again here what the edit changed.
 //-----------------------------------------------------------------------------
 std::shared_ptr<const CLighting> BakeLighting( const CScene &scene, std::span<const LightMaterial_t> materials, const LightingOptions_t &options, const LightingExtras_t &extras )
 {
@@ -3582,7 +3962,7 @@ std::shared_ptr<const CLighting> BakeLighting( const CScene &scene, std::span<co
 	// changed since: the faces that differ, where they are and where they were.
 	bake.m_nLightsHash = HashLights( bake.m_Lights );
 	std::vector<TraceTriangle_t> propTriangles = PropTriangles( scene, extras );
-	bake.m_nSettingsHash = HashSettings( options, propTriangles );
+	bake.m_nSettingsHash = HashSettings( options, extras.m_bPropShadows );
 	Dirty_t dirty;
 	const auto pBakedTriangles = std::make_shared<std::vector<std::array<float, 9>>>();
 	std::vector<std::uint64_t> hashes( bake.m_Faces.size(), 0 );
@@ -3615,6 +3995,42 @@ std::shared_ptr<const CLighting> BakeLighting( const CScene &scene, std::span<co
 			}
 		}
 		bake.m_Baked.push_back( baked );
+	}
+	// Each prop that casts a shadow is read as a face of its own (PROP_SOLID, its object), so
+	// that one moved, come or gone changes the light only where its shadow falls, as a solid's
+	// face does.
+	{
+		std::map<std::uint32_t, std::vector<const TraceTriangle_t *>> byObject;
+		for ( const TraceTriangle_t &triangle : propTriangles )
+		{
+			byObject[ triangle.m_nFace ].push_back( &triangle );
+		}
+		for ( const auto &[ nObject, triangles ] : byObject )
+		{
+			CLighting::BakedFace_t baked{ FaceRef_t{ CLighting::PROP_SOLID, nObject }, {}, 0xcbf29ce484222325ull };
+			baked.m_nFirstTriangle = static_cast<std::uint32_t>( pBakedTriangles->size() );
+			baked.m_nTriangles = static_cast<std::uint32_t>( triangles.size() );
+			for ( const TraceTriangle_t *pTriangle : triangles )
+			{
+				const TraceTriangle_t &triangle = *pTriangle;
+				std::array<float, 9> corners{};
+				for ( std::size_t k = 0; k < 3; k++ )
+				{
+					corners[ k ] = triangle.m_V0[ k ];
+					corners[ 3 + k ] = triangle.m_V0[ k ] + triangle.m_E1[ k ];
+					corners[ 6 + k ] = triangle.m_V0[ k ] + triangle.m_E2[ k ];
+				}
+				for ( std::size_t c = 0; c < 3; c++ )
+				{
+					baked.m_Bounds.Add( Point_t{ corners[ c * 3 ], corners[ c * 3 + 1 ], corners[ c * 3 + 2 ] } );
+				}
+				HashValue( baked.m_nHash, triangle.m_V0 );
+				HashValue( baked.m_nHash, triangle.m_E1 );
+				HashValue( baked.m_nHash, triangle.m_E2 );
+				pBakedTriangles->push_back( corners );
+			}
+			bake.m_Baked.push_back( baked );
+		}
 	}
 	bake.m_pBakedTriangles = pBakedTriangles;
 	std::ranges::sort( bake.m_Baked, {}, &CLighting::BakedFace_t::m_Face );
@@ -3721,9 +4137,10 @@ std::shared_ptr<const CLighting> BakeLighting( const CScene &scene, std::span<co
 			before[ HashLight( light ) ]++;
 		}
 		bool bEverywhere = false;
-		const auto changed = [ & ]( const Light_t &light ) {
+		const auto changed = [ & ]( const Light_t &light, float flSign ) {
 			bEverywhere = bEverywhere || light.m_nType == LightType_t::LIGHT_TYPE_SUN || light.m_nType == LightType_t::LIGHT_TYPE_SKY_AMBIENT;
 			dirty.m_Lights.push_back( light );
+			dirty.m_LightSigns.push_back( flSign );
 		};
 		for ( const Light_t &light : bake.m_Lights )
 		{
@@ -3733,7 +4150,7 @@ std::shared_ptr<const CLighting> BakeLighting( const CScene &scene, std::span<co
 			}
 			else
 			{
-				changed( light );
+				changed( light, 1.0f );
 			}
 		}
 		for ( const Light_t &light : pPrevious->m_BakedLights )
@@ -3741,13 +4158,14 @@ std::shared_ptr<const CLighting> BakeLighting( const CScene &scene, std::span<co
 			if ( int &nLeft = before[ HashLight( light ) ]; nLeft > 0 )
 			{
 				nLeft--;
-				changed( light );
+				changed( light, -1.0f );
 			}
 		}
 		if ( bEverywhere || dirty.m_Lights.size() > MAX_CHANGED_LIGHTS )
 		{
 			pPrevious = nullptr;
 			dirty.m_Lights.clear();
+			dirty.m_LightSigns.clear();
 		}
 	}
 	if ( pPrevious )
@@ -3912,6 +4330,11 @@ std::shared_ptr<const CLighting> BakeLighting( const CScene &scene, std::span<co
 		std::vector<TraceTriangle_t>().swap( propTriangles );
 	}
 	const std::size_t nTriangles = triangles.size();
+	// Nothing to start from: a whole bake, made in Rust. A bake after an edit goes on here.
+	if ( !pPrevious )
+	{
+		return BakeInRust( scene, bake, triangles, nTriangles, extras, std::move( stages ) );
+	}
 	std::vector<TraceTriangle_t> skyTriangles;
 	for ( const TraceTriangle_t &triangle : triangles )
 	{
@@ -3933,18 +4356,63 @@ std::shared_ptr<const CLighting> BakeLighting( const CScene &scene, std::span<co
 		bake.m_SkyBounds.Add( Add( origin, edge1 ) );
 		bake.m_SkyBounds.Add( Add( origin, edge2 ) );
 	}
-	bake.m_SkyTracer.Build( skyTriangles );
-	bake.m_Tracer.Build( std::move( triangles ) );
-	endStage( "The tracer" );
+	// The bake before's tracers when its faces are in the way just as these are (an edit of
+	// lights or settings alone), else built.
+	std::uint64_t nTracerHash = 0xcbf29ce484222325ull;
+	HashValue( nTracerHash, static_cast<std::uint64_t>( triangles.size() ) );
+	for ( const TraceTriangle_t &triangle : triangles )
+	{
+		HashValue( nTracerHash, triangle );
+	}
+	HashValue( nTracerHash, static_cast<std::uint64_t>( skyTriangles.size() ) );
+	for ( const TraceTriangle_t &triangle : skyTriangles )
+	{
+		HashValue( nTracerHash, triangle.m_nFace );
+	}
+	std::shared_ptr<const BakeTracers_t> pTracers;
+	const auto take = [ & ]( const std::shared_ptr<const CLighting> &pEarlier ) {
+		if ( !pTracers && pEarlier && pEarlier->m_pTracers && pEarlier->m_pTracers->m_nHash == nTracerHash )
+		{
+			pTracers = pEarlier->m_pTracers;
+		}
+	};
+	take( options.m_pPrevious );
+	std::ranges::for_each( options.m_Cache, take );
+	const bool bTracersKept = pTracers != nullptr;
+	if ( !pTracers )
+	{
+		auto pBuilt = std::make_shared<BakeTracers_t>();
+		pBuilt->m_Sky.Build( skyTriangles );
+		pBuilt->m_World.Build( std::move( triangles ) );
+		pBuilt->m_nHash = nTracerHash;
+		pTracers = std::move( pBuilt );
+	}
+	std::vector<TraceTriangle_t>().swap( triangles );
+	bake.m_pTracers = pTracers;
+	bake.m_pTracer = &pTracers->m_World;
+	bake.m_pSkyTracer = &pTracers->m_Sky;
+	endStage( bTracersKept ? "The tracer (the bake before's)" : "The tracer" );
 	if ( bake.IsCancelled() )
 	{
 		return nullptr;
 	}
 	if ( pPrevious && !dirty.m_Lights.empty() )
 	{
-		for ( const Light_t &light : dirty.m_Lights )
+		// A few changed lights (one moved: as it was and as it is) all go by the most rays any
+		// of them takes, so that the versions of one light cancel out. Many go by their own.
+		constexpr std::size_t SHARED_RAYS = 16;
+		std::size_t nRays = 0;
+		if ( dirty.m_Lights.size() <= SHARED_RAYS )
 		{
-			AddLightLanding( bake, light, dirty.m_Landing );
+			Landing_t ignored;
+			for ( const Light_t &light : dirty.m_Lights )
+			{
+				nRays = std::max( nRays, AddLightLanding( bake, light, 1.0f, ignored, 0, true ) );
+			}
+		}
+		for ( std::size_t l = 0; l < dirty.m_Lights.size(); l++ )
+		{
+			AddLightLanding( bake, dirty.m_Lights[ l ], dirty.m_LightSigns[ l ], dirty.m_Landing, nRays );
 		}
 		endStage( "Where the changed lights land" );
 	}
@@ -4078,7 +4546,7 @@ std::shared_ptr<const CLighting> BakeLighting( const CScene &scene, std::span<co
 	// shadows' edges afterwards (empty when they aren't smoothed).
 	const std::size_t nSuns = static_cast<std::size_t>( std::ranges::count( bake.m_Lights, LightType_t::LIGHT_TYPE_SUN, &Light_t::m_nType ) );
 	const auto visibilityWords = [ & ]( const BakeFace_t &face ) { return ( face.m_Lights.size() + nSuns * SUN_SPREAD_SAMPLES + 63 ) / 64; };
-	const auto lightRows = [ & ]( std::size_t f, int nFromRow, int nToRow, std::span<std::uint64_t> visibility, std::span<const std::uint32_t> pastChanges ) {
+	const auto lightRows = [ & ]( std::size_t f, int nFromRow, int nToRow, std::span<std::uint64_t> visibility, std::span<const std::uint32_t> pastChanges, std::span<std::atomic<std::int8_t>> seen ) {
 		const BakeFace_t &face = bake.m_Faces[ f ];
 		const std::size_t nWords = visibilityWords( face );
 		// What blocked each light last, tried first for the next luxel.
@@ -4091,7 +4559,7 @@ std::shared_ptr<const CLighting> BakeLighting( const CScene &scene, std::span<co
 			{
 				const std::size_t nTexel = bake.TexelIndex( face, i, j );
 				const LuxelSample_t &sample = face.m_Samples[ static_cast<std::size_t>( j * face.m_nWidth + i ) ];
-				if ( bKeeps && !IsLuxelAffected( bake, dirty, face, sample, pastChanges, std::ranges::max( lightBefore( *face.m_pBefore, i, j ) ), bBounces ) )
+				if ( bKeeps && !IsLuxelAffected( bake, dirty, face, sample, pastChanges, std::ranges::max( lightBefore( *face.m_pBefore, i, j ) ), bBounces, i, j, seen ) )
 				{
 					continue;
 				}
@@ -4251,6 +4719,10 @@ std::shared_ptr<const CLighting> BakeLighting( const CScene &scene, std::span<co
 			std::vector<Band_t> bands;
 			std::vector<std::vector<std::uint64_t>> visibility( chunk.size() );
 			std::vector<std::vector<std::uint32_t>> pastChanges( chunk.size() );
+			// Whether each luxel's line to each changed light is clear, shared by its band and
+			// the luxels next to it (IsLuxelAffected).
+			std::vector<std::unique_ptr<std::atomic<std::int8_t>[]>> seen( chunk.size() );
+			std::vector<std::size_t> seenSizes( chunk.size(), 0 );
 			for ( std::uint32_t n = 0; n < chunk.size(); n++ )
 			{
 				const BakeFace_t &face = bake.m_Faces[ chunk[ n ] ];
@@ -4261,6 +4733,15 @@ std::shared_ptr<const CLighting> BakeLighting( const CScene &scene, std::span<co
 				if ( face.m_pBefore && !face.m_bStale )
 				{
 					pastChanges[ n ] = LightsPastChanges( bake, dirty, face );
+					if ( !dirty.m_Lights.empty() )
+					{
+						seenSizes[ n ] = face.m_Samples.size() * dirty.m_Lights.size();
+						seen[ n ] = std::make_unique<std::atomic<std::int8_t>[]>( seenSizes[ n ] );
+						for ( std::size_t k = 0; k < seenSizes[ n ]; k++ )
+						{
+							seen[ n ][ k ].store( -1, std::memory_order_relaxed );
+						}
+					}
 				}
 				const int nRows = std::max( 1, 256 / std::max( face.m_nWidth, 1 ) );
 				for ( int j = 0; j < face.m_nHeight; j += nRows )
@@ -4272,9 +4753,37 @@ std::shared_ptr<const CLighting> BakeLighting( const CScene &scene, std::span<co
 				for ( std::size_t n = nBegin; n < nEnd && !bake.IsCancelled(); n++ )
 				{
 					const Band_t &band = bands[ n ];
-					lightRows( chunk[ band.m_nSlot ], band.m_nFromRow, band.m_nToRow, visibility[ band.m_nSlot ], pastChanges[ band.m_nSlot ] );
+					lightRows( chunk[ band.m_nSlot ], band.m_nFromRow, band.m_nToRow, visibility[ band.m_nSlot ], pastChanges[ band.m_nSlot ], { seen[ band.m_nSlot ].get(), seenSizes[ band.m_nSlot ] } );
 				}
 			} );
+			// A buried luxel takes its light from the luxels around it (FillBuried): once any
+			// of its face's is lit again, so is it.
+			for ( const std::uint32_t f : chunk )
+			{
+				const BakeFace_t &face = bake.m_Faces[ f ];
+				if ( !face.m_pBefore || keptTexels.empty() )
+				{
+					continue;
+				}
+				bool bAny = false;
+				for ( int j = 0; j < face.m_nHeight && !bAny; j++ )
+				{
+					for ( int i = 0; i < face.m_nWidth && !bAny; i++ )
+					{
+						bAny = !face.m_Samples[ static_cast<std::size_t>( j * face.m_nWidth + i ) ].m_bBuried && !keptTexels[ bake.TexelIndex( face, i, j ) ];
+					}
+				}
+				for ( int j = 0; j < face.m_nHeight && bAny; j++ )
+				{
+					for ( int i = 0; i < face.m_nWidth; i++ )
+					{
+						if ( face.m_Samples[ static_cast<std::size_t>( j * face.m_nWidth + i ) ].m_bBuried )
+						{
+							keptTexels[ bake.TexelIndex( face, i, j ) ] = 0;
+						}
+					}
+				}
+			}
 			if ( options.m_bSmoothShadows )
 			{
 				ParallelFor( chunk.size(), 4, [ & ]( std::size_t nBegin, std::size_t nEnd ) {
@@ -4376,7 +4885,7 @@ std::shared_ptr<const CLighting> BakeLighting( const CScene &scene, std::span<co
 					continue;
 				}
 				std::vector<std::uint64_t> visibility( options.m_bSmoothShadows ? face.m_Samples.size() * visibilityWords( face ) : 0 );
-				lightRows( f, 0, face.m_nHeight, visibility, {} );
+				lightRows( f, 0, face.m_nHeight, visibility, {}, {} );
 				if ( options.m_bSmoothShadows )
 				{
 					smoothFace( f, visibility );
@@ -4570,34 +5079,7 @@ std::shared_ptr<const CLighting> BakeLighting( const CScene &scene, std::span<co
 		}
 		if ( !extras.m_Overlays.empty() )
 		{
-			// Every face with luxels, blocking light or not, for overlays to find theirs.
-			std::vector<TraceTriangle_t> lit;
-			for ( std::size_t f = 0; f < bake.m_Faces.size(); f++ )
-			{
-				const BakeFace_t &face = bake.m_Faces[ f ];
-				if ( !face.m_bLit || face.m_nWidth == 0 )
-				{
-					continue;
-				}
-				for ( const std::uint32_t t : face.m_Triangles )
-				{
-					TraceTriangle_t triangle;
-					triangle.m_nFace = static_cast<std::uint32_t>( f );
-					std::array<CVec3, 3> corners;
-					for ( std::size_t k = 0; k < 3; k++ )
-					{
-						const MeshVertex_t &vertex = face.m_pMesh->m_Vertices[ face.m_pMesh->m_Indices[ t * 3 + k ] ];
-						corners[ k ] = vertex.m_vecPosition;
-						triangle.m_Luxels[ k ] = vertex.m_Luxel;
-					}
-					triangle.m_V0 = { corners[ 0 ].m_flX, corners[ 0 ].m_flY, corners[ 0 ].m_flZ };
-					triangle.m_E1 = { corners[ 1 ].m_flX - corners[ 0 ].m_flX, corners[ 1 ].m_flY - corners[ 0 ].m_flY, corners[ 1 ].m_flZ - corners[ 0 ].m_flZ };
-					triangle.m_E2 = { corners[ 2 ].m_flX - corners[ 0 ].m_flX, corners[ 2 ].m_flY - corners[ 0 ].m_flY, corners[ 2 ].m_flZ - corners[ 0 ].m_flZ };
-					lit.push_back( triangle );
-				}
-			}
-			CTracer surfaces;
-			surfaces.Build( std::move( lit ) );
+			const CTracer surfaces = LitSurfaces( bake );
 			for ( const std::shared_ptr<const CMapMesh> &pMesh : extras.m_Overlays )
 			{
 				if ( pMesh && !pLighting->m_Extras.contains( pMesh.get() ) && !keptExtra( pMesh ) )
@@ -4671,7 +5153,7 @@ namespace
 // same map (or to what is written here) takes a new version, so files from before are left
 // unread.
 constexpr std::array<char, 4> LIGHTING_MAGIC{ 'X', 'V', 'L', 'T' };
-constexpr std::uint32_t LIGHTING_VERSION = 1;
+constexpr std::uint32_t LIGHTING_VERSION = 2;
 
 //-----------------------------------------------------------------------------
 // Purpose: A value's bytes, appended.

@@ -166,6 +166,7 @@ struct LightMaterial_t
 [[nodiscard]] LightMaterial_t GuessLightMaterial( std::string_view szName );
 
 class CLighting;
+struct BakeTracers_t;
 
 struct LightingOptions_t
 {
@@ -276,9 +277,11 @@ public:
 	std::uint64_t m_nRevision = 0;           // the scene's, when it was baked
 	std::vector<BakeStage_t> m_Stages;       // in the order they ran
 	std::size_t m_nLuxels = 0;               // samples lit
-	// What the bake read of each of the map's faces that is lit or in the way of light, sorted
-	// by face: its box and a hash of its shape and of what lighting needs of it. A later bake
-	// starting from this one (LightingOptions_t::m_pPrevious) tells from them what changed.
+	// What the bake read of each of the map's faces that is lit or in the way of light, and of
+	// each prop that casts a shadow (as FaceRef_t{ PROP_SOLID, its object }), sorted by face:
+	// its box and a hash of its shape and of what lighting needs of it. A later bake starting
+	// from this one (LightingOptions_t::m_pPrevious) tells from them what changed.
+	static constexpr std::uint32_t PROP_SOLID = 0xffffffffu;
 	struct BakedFace_t
 	{
 		FaceRef_t m_Face;
@@ -292,6 +295,9 @@ public:
 	// The triangles of the faces in the way of light, three corners each: a later bake tells a
 	// shadow that moved by the faces that changed themselves, as they were and as they are.
 	std::shared_ptr<const std::vector<std::array<float, 9>>> m_pBakedTriangles;
+	// What the bake traced its rays against: a later bake whose faces are in the way of light
+	// just as these were (an edit of lights alone) takes it as it is. Not kept in a file.
+	std::shared_ptr<const BakeTracers_t> m_pTracers;
 	// A bake after an edit, handed over before its last chunk: a later one may start from it.
 	// Its props, overlays and points are the bake before's; those the edit can have changed
 	// are listed, to be lit again.
@@ -300,9 +306,10 @@ public:
 	std::set<std::uint32_t> m_StalePoints;
 	std::uint64_t m_nLightsHash = 0;         // of the lights it read
 	std::vector<Light_t> m_BakedLights;      // and the lights themselves: a later bake lights again what those that changed reach
-	std::uint64_t m_nSettingsHash = 0;       // of the options its light depends on, and the props' shadows
+	std::uint64_t m_nSettingsHash = 0;       // of the options its light depends on
 	std::uint64_t m_nInstanceHash = 0;       // of the instances' faces
 	bool m_bFromEarlier = false;             // nothing was baked: an earlier bake had read just the same
+	bool m_bBakedInRust = false;             // a whole bake made by src/rust/vt_lighting
 	bool m_bLoaded = false;                  // read from a file (ReadLighting): its faces are named as that session named them
 	std::size_t m_nKeptFaces = 0;            // faces whose light is the bake's before
 	std::size_t m_nRelitFaces = 0;           // and those lit in this one

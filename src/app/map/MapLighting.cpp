@@ -300,7 +300,7 @@ void CMapLighting::Run()
 			QStringList stages;
 			for ( const vt::map::BakeStage_t &stage : pLighting->m_Stages )
 				stages << QStringLiteral( "%1 %2 ms" ).arg( QString::fromStdString( stage.m_szName ) ).arg( stage.m_flMs, 0, 'f', 0 );
-			DebugLog() << "lighting baked in" << qRound( flMs ) << "ms" << ( pLighting->m_bFromEarlier ? "(an earlier bake, as it was)" : "" ) << ( options.m_pPrevious ? "from the bake before:" : ":" ) << pLighting->m_nRelitFaces << "faces lit," << pLighting->m_nKeptFaces << "kept;" << pLighting->m_nLuxels << "luxels," << pLighting->m_nTriangles << "triangles," << pLighting->m_nLights << "lights;" << stages.join( QStringLiteral( ", " ) );
+			DebugLog() << "lighting baked in" << qRound( flMs ) << "ms" << ( pLighting->m_bBakedInRust ? "(in Rust)" : "" ) << ( pLighting->m_bFromEarlier ? "(an earlier bake, as it was)" : "" ) << ( options.m_pPrevious ? "from the bake before:" : ":" ) << pLighting->m_nRelitFaces << "faces lit," << pLighting->m_nKeptFaces << "kept;" << pLighting->m_nLuxels << "luxels," << pLighting->m_nTriangles << "triangles," << pLighting->m_nLights << "lights;" << stages.join( QStringLiteral( ", " ) );
 		}
 		if ( pLighting && request.m_bSettled )
 		{

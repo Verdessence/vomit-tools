@@ -24,6 +24,8 @@ endif()
 include(cmake/Dependencies.cmake)
 include(cmake/ThirdPartyNotices.cmake)
 include(cmake/CompilerOptions.cmake)
+# The demo reader and the lighting preview's whole bakes are Rust (src/rust): cargo is needed.
+include(cmake/Rust.cmake)
 
 add_subdirectory(src/core)
 

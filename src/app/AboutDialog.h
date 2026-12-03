@@ -22,6 +22,8 @@ public:
 	// The version plus Qt, OS, compiler and what the previews draw with, for pasting into a bug
 	// report.
 	[[nodiscard]] static QString BuildDetails();
+	// The Rust built in (the demo reader, whole lighting bakes), for the build details.
+	[[nodiscard]] static QString RustText();
 	// A license shipped with the program: "LICENSE.txt" (ours) or "THIRD-PARTY-NOTICES.txt".
 	[[nodiscard]] static QString LicenseText( const QString &szName );
 	// One library of THIRD-PARTY-NOTICES.txt: what its heading says and its license's text.

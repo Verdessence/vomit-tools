@@ -27,6 +27,7 @@
 
 #include "BuildInfo.h"
 #include "Graphics.h"
+#include "demo/Players.h"
 
 namespace
 {
@@ -190,8 +191,16 @@ QString CAboutDialog::BuildDetails()
 	{
 		szQt += QStringLiteral( " (built with " QT_VERSION_STR ")" );
 	}
-	return QStringLiteral( "vomit-tools %1\n%2\n%3 %4\n%5\n%6" )
-		.arg( VersionText(), szQt, QSysInfo::prettyProductName(), QSysInfo::currentCpuArchitecture(), CompilerName(), CGraphics::Instance().GetDescription() );
+	return QStringLiteral( "vomit-tools %1\n%2\n%3 %4\n%5\n%6\n%7" )
+		.arg( VersionText(), szQt, QSysInfo::prettyProductName(), QSysInfo::currentCpuArchitecture(), CompilerName(), CGraphics::Instance().GetDescription(), RustText() );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The Rust the demo reader and the lighting preview's whole bakes were built with.
+//-----------------------------------------------------------------------------
+QString CAboutDialog::RustText()
+{
+	return QStringLiteral( "Rust: %1 (demo players, whole lighting bakes, compiled shaders)" ).arg( QString::fromStdString( vt::demo::CPlayers::GetRustVersion() ) );
 }
 
 //-----------------------------------------------------------------------------

@@ -9,7 +9,12 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <cstddef>
+#include <cstdlib>
 #include <cstring>
+#include <string_view>
+
+#include "vt_demo.h"
 
 namespace vt::demo
 {
@@ -17,34 +22,6 @@ namespace vt::demo
 namespace
 {
 
-// What is kept of a player entity (CNetworkState's slots).
-enum PlayerSlot_t
-{
-	PLAYER_SLOT_ORIGIN,
-	PLAYER_SLOT_ANGLES,
-	PLAYER_SLOT_TEAM,
-	PLAYER_SLOT_LIFE,
-	PLAYER_SLOT_HEALTH,
-	PLAYER_SLOT_FLAGS,
-	PLAYER_SLOT_COUNT,
-};
-
-// m_fFlags' bit for a player that is ducking.
-constexpr int PLAYER_FLAG_DUCKING = 1 << 1;
-// The userinfo table's record for a player: the name, the user id, the Steam id, then (among
-// more) whether it is a bot and whether it is SourceTV.
-constexpr std::size_t USER_INFO_NAME = 0;
-constexpr std::size_t USER_INFO_NAME_SIZE = 32;
-constexpr std::size_t USER_INFO_USER_ID = 32;
-constexpr std::size_t USER_INFO_STEAM_ID = 36;
-constexpr std::size_t USER_INFO_STEAM_ID_SIZE = 33;
-constexpr std::size_t USER_INFO_ACCOUNT = 72;
-// The four custom files' CRCs (the first is the spray), after the two flags, four-aligned.
-constexpr std::size_t USER_INFO_LOGO = 112;
-constexpr std::size_t USER_INFO_BOT = 108;
-constexpr std::size_t USER_INFO_SOURCE_TV = 109;
-// Players aren't numbered past this when the demo doesn't say how many there can be.
-constexpr int FALLBACK_MAX_CLIENTS = 64;
 // An individual account in Steam's public universe is this plus its account number.
 constexpr std::uint64_t STEAM_ID64_BASE = 76561197960265728ULL;
 constexpr double FALLBACK_TICK_INTERVAL = 0.015;
@@ -52,75 +29,6 @@ constexpr double FALLBACK_TICK_INTERVAL = 0.015;
 // second): a player further along than that between two snapshots was put there.
 constexpr double FASTEST_SPEED = 3500.0;
 constexpr double TELEPORT_SLACK = 16.0;
-constexpr int PROGRESS_EVERY = 256;
-
-//-----------------------------------------------------------------------------
-// Purpose: Which of a class's properties are kept: a player class's place, angles, team, life
-//          state, health and flags. A player's own demo has two origins for a player (the one
-//          only the player gets, finer, and the one the others get): both go to the same slot,
-//          and whichever was sent last stands. Games that send the height apart from the rest
-//          ("m_vecOrigin[2]") fill the slot's third number with it.
-//-----------------------------------------------------------------------------
-std::vector<int> WatchPlayers( const ServerClass_t &, std::span<const FlatProp_t> props )
-{
-	if ( std::ranges::none_of( props, []( const FlatProp_t &prop ) { return prop.m_szTable == "DT_BasePlayer"; } ) )
-	{
-		return {};
-	}
-	std::vector<int> watch( props.size(), -1 );
-	for ( std::size_t i = 0; i < props.size(); i++ )
-	{
-		const FlatProp_t &prop = props[ i ];
-		const std::string &szName = prop.m_szName;
-		const bool bVector = prop.m_nKind == PropKind_t::PROP_KIND_VECTOR || prop.m_nKind == PropKind_t::PROP_KIND_VECTOR_XY;
-		if ( szName == "m_vecOrigin" && bVector )
-		{
-			watch[ i ] = PLAYER_SLOT_ORIGIN * 4;
-		}
-		else if ( szName == "m_vecOrigin[2]" && prop.m_nKind == PropKind_t::PROP_KIND_FLOAT )
-		{
-			watch[ i ] = PLAYER_SLOT_ORIGIN * 4 + 2;
-		}
-		else if ( szName == "m_angEyeAngles[0]" || ( szName == "m_angEyeAngles" && bVector ) )
-		{
-			watch[ i ] = PLAYER_SLOT_ANGLES * 4;
-		}
-		else if ( szName == "m_angEyeAngles[1]" )
-		{
-			watch[ i ] = PLAYER_SLOT_ANGLES * 4 + 1;
-		}
-		else if ( szName == "m_iTeamNum" )
-		{
-			watch[ i ] = PLAYER_SLOT_TEAM * 4;
-		}
-		else if ( szName == "m_lifeState" )
-		{
-			watch[ i ] = PLAYER_SLOT_LIFE * 4;
-		}
-		else if ( szName == "m_iHealth" )
-		{
-			watch[ i ] = PLAYER_SLOT_HEALTH * 4;
-		}
-		else if ( szName == "m_fFlags" )
-		{
-			watch[ i ] = PLAYER_SLOT_FLAGS * 4;
-		}
-	}
-	return watch;
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: A fixed text field of a userinfo record, up to its first zero.
-//-----------------------------------------------------------------------------
-std::string ReadField( const std::vector<std::byte> &data, std::size_t nAt, std::size_t nSize )
-{
-	if ( data.size() < nAt + nSize )
-	{
-		return {};
-	}
-	const char *pszText = reinterpret_cast<const char *>( data.data() + nAt );
-	return std::string( pszText, strnlen( pszText, nSize ) );
-}
 
 //-----------------------------------------------------------------------------
 // Purpose: Angles a to b by the short way round.
@@ -261,192 +169,79 @@ const PlayerIdentity_t *PlayerTrack_t::IdentityAt( int nTick ) const
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Every frame in order: the tables once, then each packet's messages. After a packet
-//          that changed the entities, each player slot's state is noted if it differs from
-//          the last noted (with the last one noted again at the tick before, when it had
-//          stood for a while: the move starts there, not back when it was first seen); the
-//          names follow the userinfo table whenever that changes.
+// Purpose:
+//-----------------------------------------------------------------------------
+std::string CPlayers::GetRustVersion()
+{
+	const VtRsBytes_t version = vt_rs_version();
+	return std::string( reinterpret_cast<const char *>( version.m_pData ), version.m_nSize );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The players as the Rust reader (src/rust/vt_demo) follows them through every frame,
+//          copied into the C++ types the viewer uses.
 //-----------------------------------------------------------------------------
 CPlayers CPlayers::Read( const CDemo &demo, std::span<const std::byte> file, const std::function<bool( double )> &pfnProgress )
 {
+	static_assert( sizeof( PlayerSample_t ) == 32 && offsetof( PlayerSample_t, m_nHealth ) == 24 && offsetof( PlayerSample_t, m_bThere ) == 29, "players.rs's Sample is laid out as PlayerSample_t" );
+	std::vector<VtRsFrame_t> frames;
+	frames.reserve( demo.GetFrames().size() );
+	for ( const Frame_t &frame : demo.GetFrames() )
+		frames.push_back( { frame.m_nOffset, frame.m_nSize, frame.m_nTick, static_cast<std::uint8_t>( frame.m_nKind ) } );
+	const auto progress = []( void *pContext, double flPart ) -> bool {
+		const auto &pfn = *static_cast<const std::function<bool( double )> *>( pContext );
+		return !pfn || pfn( flPart );
+	};
+	VtRsPlayers_t *pRead = vt_rs_players_read( frames.data(), frames.size(), reinterpret_cast<const std::uint8_t *>( file.data() ), file.size(), progress, const_cast<std::function<bool( double )> *>( &pfnProgress ) );
+	frames = {};
+	const auto text = []( VtRsBytes_t bytes ) { return std::string( reinterpret_cast<const char *>( bytes.m_pData ), bytes.m_nSize ); };
+
 	CPlayers players;
 	players.m_flTickInterval = demo.GetTickInterval();
-	CNetworkState state( WatchPlayers, PLAYER_SLOT_COUNT );
-	std::vector<PlayerTrack_t> tracks;
-	std::vector<int> lastSeen;
-	std::uint64_t nSnapshots = 0;
-	std::uint64_t nNames = 0;
-	const std::vector<Frame_t> &frames = demo.GetFrames();
-
-	const auto noteNames = [ & ]( int nTick ) {
-		const StringTable_t *pTable = state.FindTable( "userinfo" );
-		if ( !pTable || pTable->m_nRevision == nNames )
-		{
-			return;
-		}
-		nNames = pTable->m_nRevision;
-		for ( std::size_t i = 0; i < pTable->m_Entries.size(); i++ )
-		{
-			const std::vector<std::byte> &data = pTable->m_Entries[ i ].m_Data;
-			PlayerIdentity_t identity;
-			identity.m_nTick = nTick;
-			identity.m_szName = ReadField( data, USER_INFO_NAME, USER_INFO_NAME_SIZE );
-			identity.m_szSteamId = ReadField( data, USER_INFO_STEAM_ID, USER_INFO_STEAM_ID_SIZE );
-			if ( data.size() > USER_INFO_SOURCE_TV )
-			{
-				std::int32_t nUserId = 0;
-				std::memcpy( &nUserId, data.data() + USER_INFO_USER_ID, sizeof( nUserId ) );
-				identity.m_nUserId = nUserId;
-				std::memcpy( &identity.m_nAccount, data.data() + USER_INFO_ACCOUNT, sizeof( identity.m_nAccount ) );
-				if ( data.size() >= USER_INFO_LOGO + 4 )
-					std::memcpy( &identity.m_nLogo, data.data() + USER_INFO_LOGO, sizeof( identity.m_nLogo ) );
-				identity.m_bBot = data[ USER_INFO_BOT ] != std::byte{ 0 } || identity.m_szSteamId == "BOT";
-				identity.m_bSourceTv = data[ USER_INFO_SOURCE_TV ] != std::byte{ 0 };
-			}
-			if ( tracks.size() <= i + 1 )
-			{
-				if ( identity.m_szName.empty() )
-				{
-					continue;
-				}
-				tracks.resize( i + 2 );
-				lastSeen.resize( i + 2, 0 );
-			}
-			std::vector<PlayerIdentity_t> &identities = tracks[ i + 1 ].m_Identities;
-			if ( identities.empty() ? !identity.m_szName.empty() : !identities.back().IsSamePlayer( identity ) )
-			{
-				identities.push_back( std::move( identity ) );
-			}
-		}
-	};
-
-	const auto noteSnapshot = [ & ]( int nTick ) {
-		const std::span<const Entity_t> entities = state.GetEntities();
-		const int nMaxClients = state.GetServerInfo() && state.GetServerInfo()->m_nMaxClients > 0 ? state.GetServerInfo()->m_nMaxClients : FALLBACK_MAX_CLIENTS;
-		for ( int nEntity = 1; nEntity <= nMaxClients && static_cast<std::size_t>( nEntity ) < entities.size(); nEntity++ )
-		{
-			const Entity_t &entity = entities[ static_cast<std::size_t>( nEntity ) ];
-			const bool bThere = entity.m_nClass >= 0 && entity.m_Values.size() == PLAYER_SLOT_COUNT;
-			const std::size_t n = static_cast<std::size_t>( nEntity );
-			if ( tracks.size() <= n )
-			{
-				if ( !bThere )
-				{
-					continue;
-				}
-				tracks.resize( n + 1 );
-				lastSeen.resize( n + 1, 0 );
-			}
-			std::vector<PlayerSample_t> &samples = tracks[ n ].m_Samples;
-			if ( !bThere )
-			{
-				if ( !samples.empty() && samples.back().m_bThere )
-				{
-					// Gone the tick it was noted (a player's own demo can have both in one
-					// tick): the later word stands.
-					if ( samples.back().m_nTick >= nTick )
-					{
-						samples.back().m_bThere = false;
-					}
-					else
-					{
-						PlayerSample_t gone = samples.back();
-						gone.m_nTick = nTick;
-						gone.m_bThere = false;
-						samples.push_back( gone );
-					}
-				}
-				continue;
-			}
-			PlayerSample_t sample;
-			sample.m_nTick = nTick;
-			const PropValue_t &origin = entity.m_Values[ PLAYER_SLOT_ORIGIN ];
-			sample.m_vecOrigin = { static_cast<float>( origin[ 0 ] ), static_cast<float>( origin[ 1 ] ), static_cast<float>( origin[ 2 ] ) };
-			// A pitch can come as 351 for 9 up.
-			sample.m_flPitch = static_cast<float>( std::remainder( entity.m_Values[ PLAYER_SLOT_ANGLES ][ 0 ], 360.0 ) );
-			sample.m_flYaw = static_cast<float>( entity.m_Values[ PLAYER_SLOT_ANGLES ][ 1 ] );
-			sample.m_nHealth = static_cast<std::int16_t>( std::clamp( entity.m_Values[ PLAYER_SLOT_HEALTH ][ 0 ], -32768.0, 32767.0 ) );
-			sample.m_nTeam = static_cast<std::uint8_t>( std::clamp( entity.m_Values[ PLAYER_SLOT_TEAM ][ 0 ], 0.0, 255.0 ) );
-			sample.m_bAlive = entity.m_Values[ PLAYER_SLOT_LIFE ][ 0 ] == 0.0;
-			sample.m_bDucked = ( static_cast<int>( entity.m_Values[ PLAYER_SLOT_FLAGS ][ 0 ] ) & PLAYER_FLAG_DUCKING ) != 0;
-			if ( samples.empty() || !samples.back().IsSameState( sample ) )
-			{
-				if ( !samples.empty() && samples.back().m_bThere && lastSeen[ n ] > samples.back().m_nTick && lastSeen[ n ] < nTick )
-				{
-					PlayerSample_t held = samples.back();
-					held.m_nTick = lastSeen[ n ];
-					samples.push_back( held );
-				}
-				// A tick noted twice (a packet split in two) keeps the later word.
-				if ( !samples.empty() && samples.back().m_nTick >= nTick )
-				{
-					samples.back() = sample;
-				}
-				else
-				{
-					samples.push_back( sample );
-				}
-			}
-			lastSeen[ n ] = nTick;
-		}
-	};
-
-	int nLastTick = 0;
-	for ( std::size_t i = 0; i < frames.size(); i++ )
+	const std::size_t nTracks = vt_rs_players_track_count( pRead );
+	players.m_Tracks.resize( nTracks );
+	for ( std::size_t n = 0; n < nTracks; n++ )
 	{
-		const Frame_t &frame = frames[ i ];
-		if ( pfnProgress && i % PROGRESS_EVERY == 0 && !pfnProgress( static_cast<double>( i ) / static_cast<double>( frames.size() ) ) )
+		PlayerTrack_t &track = players.m_Tracks[ n ];
+		track.m_nEntity = vt_rs_players_track_entity( pRead, n );
+		std::size_t nSamples = 0;
+		const auto *pSamples = static_cast<const PlayerSample_t *>( vt_rs_players_samples( pRead, n, &nSamples ) );
+		track.m_Samples.assign( pSamples, pSamples + nSamples );
+		const std::size_t nIdentities = vt_rs_players_identity_count( pRead, n );
+		track.m_Identities.reserve( nIdentities );
+		for ( std::size_t i = 0; i < nIdentities; i++ )
 		{
-			players.m_szWarning = "Reading the players was stopped.";
-			break;
-		}
-		bool bRead = true;
-		// Ticks before the game began aren't the demo's clock.
-		const int nTick = frame.m_nKind == FrameKind_t::FRAME_KIND_PACKET ? std::max( frame.m_nTick, nLastTick ) : nLastTick;
-		switch ( frame.m_nKind )
-		{
-			case FrameKind_t::FRAME_KIND_SIGNON:
-			case FrameKind_t::FRAME_KIND_PACKET:
-				bRead = state.ReadPacket( CDemo::FrameBlock( frame, file ) );
-				break;
-			case FrameKind_t::FRAME_KIND_DATA_TABLES:
-				bRead = state.ReadDataTables( CDemo::FrameBlock( frame, file ) );
-				break;
-			case FrameKind_t::FRAME_KIND_STRING_TABLES:
-				bRead = state.ReadStringTables( CDemo::FrameBlock( frame, file ) );
-				break;
-			default:
-				break;
-		}
-		if ( !bRead )
-		{
-			players.m_szWarning = "The players aren't followed past tick " + std::to_string( nLastTick ) + ": " + state.GetError() + ".";
-			break;
-		}
-		nLastTick = nTick;
-		noteNames( nTick );
-		if ( state.GetSnapshotCount() != nSnapshots )
-		{
-			nSnapshots = state.GetSnapshotCount();
-			noteSnapshot( nTick );
+			const VtRsIdentity_t from = vt_rs_players_identity( pRead, n, i );
+			PlayerIdentity_t &to = track.m_Identities.emplace_back();
+			to.m_nTick = from.m_nTick;
+			to.m_szName = text( from.m_Name );
+			to.m_szSteamId = text( from.m_SteamId );
+			to.m_nAccount = from.m_nAccount;
+			to.m_nLogo = from.m_nLogo;
+			to.m_nUserId = from.m_nUserId;
+			to.m_bBot = from.m_bBot;
+			to.m_bSourceTv = from.m_bSourceTv;
 		}
 	}
-
-	players.m_ServerInfo = state.GetServerInfo();
-	if ( players.m_ServerInfo && players.m_ServerInfo->m_flTickInterval > 0.0f )
+	if ( const VtRsServerInfo_t info = vt_rs_players_server_info( pRead ); info.m_bThere )
 	{
-		players.m_flTickInterval = players.m_ServerInfo->m_flTickInterval;
+		ServerInfo_t &to = players.m_ServerInfo.emplace();
+		to.m_nProtocol = info.m_nProtocol;
+		to.m_bSourceTv = info.m_bSourceTv;
+		to.m_nPlayerSlot = info.m_nPlayerSlot;
+		to.m_nMaxClients = info.m_nMaxClients;
+		to.m_flTickInterval = info.m_flTickInterval;
+		std::memcpy( to.m_MapHash.data(), info.m_MapHash, to.m_MapHash.size() );
+		to.m_szGameDir = text( info.m_GameDir );
+		to.m_szMap = text( info.m_Map );
+		to.m_szSky = text( info.m_Sky );
+		to.m_szHost = text( info.m_Host );
+		if ( to.m_flTickInterval > 0.0f )
+			players.m_flTickInterval = to.m_flTickInterval;
 	}
-	players.m_nSnapshots = static_cast<int>( nSnapshots );
-	for ( std::size_t n = 0; n < tracks.size(); n++ )
-	{
-		if ( !tracks[ n ].m_Samples.empty() )
-		{
-			tracks[ n ].m_nEntity = static_cast<int>( n );
-			tracks[ n ].m_Samples.shrink_to_fit();
-			players.m_Tracks.push_back( std::move( tracks[ n ] ) );
-		}
-	}
+	players.m_szWarning = text( vt_rs_players_warning( pRead ) );
+	players.m_nSnapshots = vt_rs_players_snapshot_count( pRead );
+	vt_rs_players_free( pRead );
 	return players;
 }
 

@@ -1,0 +1,15 @@
+[package]
+name = "vt_rs"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "vomit-tools' Rust parts as one static library for the C++ to link (one copy of std)"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+vt_demo = { path = "../vt_demo" }
+vt_lighting = { path = "../vt_lighting" }
+vt_shader = { path = "../vt_shader" }
