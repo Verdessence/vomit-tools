@@ -17,6 +17,7 @@
 #include "Preferences.h"
 #include "map/Sprites.h"
 #include "particles/Particles.h"
+#include "util/Parallel.h"
 
 namespace
 {
@@ -28,6 +29,10 @@ constexpr float WARM_UP = 1.0f;
 // A demo's system started late (it was switched on before the playhead, or the playhead
 // jumped) is simulated for this much of its age at most.
 constexpr float DEMO_CATCH_UP = 3.0f;
+// Particles alive from which systems are stepped on several threads.
+constexpr std::size_t PARALLEL_PARTICLES = 2000;
+// ...or from which a step is long enough to be worth it (systems catching up on their age).
+constexpr float PARALLEL_CATCH_UP = 0.25f;
 
 //-----------------------------------------------------------------------------
 // Purpose: The control points an info_particle_system gives: its origin, then the origins of
@@ -268,11 +273,12 @@ void CMapParticles::SetScene( std::shared_ptr<const vt::map::CScene> pScene )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-CMapParticles::Playing_t CMapParticles::StartSystem( const Found_t &found, std::uint32_t nSeed, const std::vector<std::optional<vt::CVec3>> &points )
+CMapParticles::Playing_t CMapParticles::StartSystem( const Found_t &found, std::uint32_t nSeed, const std::vector<std::optional<vt::CVec3>> &points, const vt::particles::ControlPointAxes_t &axes )
 {
 	Playing_t system;
 	system.m_pLibrary = found.m_pLibrary;
 	system.m_pSimulation = std::make_unique<vt::particles::CSimulation>( found.m_pLibrary, found.m_nDefinition, nSeed );
+	system.m_pSimulation->SetControlPointAxes( 0, axes );
 	for ( std::size_t n = 0; n < points.size(); n++ )
 	{
 		if ( points[ n ] )
@@ -292,7 +298,7 @@ CMapParticles::Playing_t CMapParticles::StartSystem( const Found_t &found, std::
 //          simulated up to its age, but no more than DEMO_CATCH_UP of it: a system on for
 //          minutes looks as it does after a few seconds.
 //-----------------------------------------------------------------------------
-void CMapParticles::PlayDemo( const std::vector<Wanted_t> &wanted, float flStep, bool bJumped, vt::CVec3 vecViewer, std::uint32_t nObject )
+void CMapParticles::PlayDemo( const std::vector<Wanted_t> &wanted, float flStep, bool bJumped, vt::CVec3 vecViewer, std::uint32_t nObject, const std::function<bool( const vt::CVec3 & )> &pfnSeen )
 {
 	m_pScene.reset();
 	m_Dust.clear();
@@ -301,6 +307,8 @@ void CMapParticles::PlayDemo( const std::vector<Wanted_t> &wanted, float flStep,
 		return;
 	}
 	std::vector<Playing_t> playing;
+	// How far each goes on, stepped together once all are matched.
+	std::vector<float> steps;
 	m_Missing.clear();
 	for ( const Wanted_t &want : wanted )
 	{
@@ -315,9 +323,14 @@ void CMapParticles::PlayDemo( const std::vector<Wanted_t> &wanted, float flStep,
 				if ( want.m_Points[ n ] )
 					old->m_pSimulation->SetControlPoint( static_cast<int>( n ), *want.m_Points[ n ] );
 			}
+			old->m_pSimulation->SetControlPointAxes( 0, want.m_Axes );
 			old->m_nObject = nObject;
 			old->m_pSimulation->SetViewer( vecViewer );
-			old->m_pSimulation->Advance( std::max( 0.0f, flStep ) );
+			// Out of sight it waits; seen again, it catches up on what it missed.
+			old->m_bSeen = !pfnSeen || pfnSeen( *want.m_Points[ 0 ] );
+			const float flDue = std::max( 0.0f, flStep ) + old->m_flOwed;
+			steps.push_back( old->m_bSeen ? std::min( flDue, std::max( flStep, DEMO_CATCH_UP ) ) : 0.0f );
+			old->m_flOwed = old->m_bSeen ? 0.0f : std::min( flDue, DEMO_CATCH_UP );
 			playing.push_back( std::move( *old ) );
 			continue;
 		}
@@ -328,14 +341,49 @@ void CMapParticles::PlayDemo( const std::vector<Wanted_t> &wanted, float flStep,
 				m_Missing.push_back( want.m_szEffect );
 			continue;
 		}
-		Playing_t system = StartSystem( found->second, static_cast<std::uint32_t>( want.m_nKey ), want.m_Points );
+		Playing_t system = StartSystem( found->second, static_cast<std::uint32_t>( want.m_nKey ), want.m_Points, want.m_Axes );
 		system.m_szKey = szKey;
 		system.m_nObject = nObject;
 		system.m_pSimulation->SetViewer( vecViewer );
-		system.m_pSimulation->Advance( std::clamp( want.m_flAge, 0.0f, DEMO_CATCH_UP ) );
+		system.m_bSeen = !pfnSeen || pfnSeen( *want.m_Points[ 0 ] );
+		const float flAge = std::clamp( want.m_flAge, 0.0f, DEMO_CATCH_UP );
+		steps.push_back( system.m_bSeen ? flAge : 0.0f );
+		system.m_flOwed = system.m_bSeen ? 0.0f : flAge;
 		playing.push_back( std::move( system ) );
 	}
 	m_Playing = std::move( playing );
+	AdvanceAll( steps );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Each system on by its own step (or all by steps[ 0 ] when there is one), on every
+//          core: a map can switch on dozens of busy systems at once (ze_mist's 48, 17,000
+//          particles), each simulated on its own.
+//-----------------------------------------------------------------------------
+void CMapParticles::AdvanceAll( const std::vector<float> &steps )
+{
+	const auto step = [ & ]( std::size_t n ) {
+		Playing_t &system = m_Playing[ n ];
+		const float flStep = steps.size() == 1 ? steps[ 0 ] : steps[ n ];
+		if ( flStep > 0.0f ) // a system waiting out of sight costs nothing
+			system.m_pSimulation->Advance( flStep );
+	};
+	std::size_t nParticles = 0;
+	for ( const Playing_t &system : m_Playing )
+		nParticles += system.m_pSimulation->GetParticleCount();
+	// Systems just started catch up on seconds of their age, however few particles they have yet.
+	const float flLongest = steps.empty() ? 0.0f : *std::ranges::max_element( steps );
+	// A few small systems cost less than starting threads for them.
+	if ( m_Playing.size() < 2 || ( nParticles < PARALLEL_PARTICLES && flLongest < PARALLEL_CATCH_UP ) )
+	{
+		for ( std::size_t n = 0; n < m_Playing.size(); n++ )
+			step( n );
+		return;
+	}
+	vt::ParallelFor( m_Playing.size(), 1, [ & ]( std::size_t nBegin, std::size_t nEnd ) {
+		for ( std::size_t n = nBegin; n < nEnd; n++ )
+			step( n );
+	} );
 }
 
 //-----------------------------------------------------------------------------
@@ -409,9 +457,9 @@ void CMapParticles::UpdateDetail()
 //-----------------------------------------------------------------------------
 bool CMapParticles::Advance( float flSeconds )
 {
+	AdvanceAll( { flSeconds } );
 	for ( Playing_t &system : m_Playing )
 	{
-		system.m_pSimulation->Advance( flSeconds );
 		// Effects that end (a burst) go round again, as they would placed over and over.
 		if ( system.m_pSimulation->GetFinished() )
 			system.m_pSimulation->Restart();
@@ -463,6 +511,8 @@ const vt::particles::Sprite_t *CMapParticles::SpriteFor( const vt::particles::CL
 {
 	if ( nDefinition >= library.m_Definitions.size() )
 		return nullptr;
+	// Systems step on several threads, and ask for their sequences' frames as they do.
+	const std::scoped_lock lock( m_SpriteMutex );
 	const auto key = std::pair{ &library, nDefinition };
 	if ( const auto found = m_Sprites.find( key ); found != m_Sprites.end() )
 		return found->second.m_pSprite.get();
@@ -583,6 +633,8 @@ std::shared_ptr<const vt::map::CMapMesh> CMapParticles::BuildMesh( vt::map::Poin
 	{
 		// The others play on unseen, so they are warm when shown again.
 		if ( pOnly && !std::ranges::binary_search( *pOnly, system.m_nObject ) )
+			continue;
+		if ( !system.m_bSeen )
 			continue;
 		const vt::particles::CLibrary *pLibrary = system.m_pLibrary.get();
 		const auto quads = vt::particles::WorldLayout( *system.m_pSimulation, vt::map::ToVec3( eye ), vt::map::ToVec3( right ), vt::map::ToVec3( up ), [ pSelf, pLibrary ]( std::size_t nDefinition ) { return pSelf->SpriteFor( *pLibrary, nDefinition ); } );

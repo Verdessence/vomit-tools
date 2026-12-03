@@ -131,14 +131,26 @@ EntityVisual_t DescribeEntity( const Entity_t &entity, const CFgd *pFgd )
 			visual.m_Angles = { 0.0, *flAngle, 0.0 };
 		}
 	}
-	// Lights keep their pitch in a key of its own, measured upwards.
-	if ( const auto flPitch = ParseNumber<double>( entity.GetValue( "pitch" ) ); flPitch && entity.GetClassname().starts_with( "light" ) )
+	// Lights keep their pitch in a key of its own, measured upwards. vrad's lights shine by it,
+	// or by the pitch of "angles" (also upwards) when it is 0, and Hammer keeps the two alike: the
+	// angles here are turned the usual way, so the model, the arrows and the gizmo point where
+	// the light shines, as its cone does (LightDirection).
+	const std::string_view szClass = entity.GetClassname();
+	const bool bVradLight = szClass == "light" || szClass == "light_spot" || szClass == "light_environment";
+	const std::optional<double> pitch = ParseNumber<double>( entity.GetValue( "pitch" ) );
+	if ( bVradLight )
 	{
-		visual.m_Angles[ 0 ] = -*flPitch;
+		visual.m_Angles[ 0 ] = -( pitch && *pitch != 0.0 ? *pitch : visual.m_Angles[ 0 ] );
+	}
+	else if ( pitch && szClass.starts_with( "light" ) )
+	{
+		visual.m_Angles[ 0 ] = -*pitch;
 	}
 	visual.m_Box.m_Mins = { -8, -8, -8 };
 	visual.m_Box.m_Maxs = { 8, 8, 8 };
 	visual.m_nSkin = ParseNumber<int>( entity.GetValue( "skin" ) ).value_or( 0 );
+	visual.m_szSequence = entity.GetValue( "DefaultAnim" );
+	std::ranges::transform( visual.m_szSequence, visual.m_szSequence.begin(), []( unsigned char ch ) { return static_cast<char>( std::tolower( ch ) ); } );
 	visual.m_nBody = std::max( 0, ParseNumber<int>( entity.GetValue( "body" ) ).value_or( ParseNumber<int>( entity.GetValue( "SetBodyGroup" ) ).value_or( 0 ) ) );
 	for ( const char *szKey : { "modelscale", "uniformscale" } )
 	{
@@ -203,7 +215,9 @@ EntityVisual_t DescribeEntity( const Entity_t &entity, const CFgd *pFgd )
 				visual.m_szModel = std::string{ szModel };
 				std::ranges::replace( visual.m_szModel, '\\', '/' );
 				visual.m_bModelBox = helper.m_szName != "studio";
-				visual.m_bInvertPitch = helper.m_szName == "lightprop";
+				// vrad's lights are turned above already; other lightprop entities (light_projected)
+				// draw their model with the pitch the other way, as Hammer does.
+				visual.m_bInvertPitch = helper.m_szName == "lightprop" && !bVradLight;
 			}
 		}
 		else if ( helper.m_szName == "iconsprite" || helper.m_szName == "sprite" )

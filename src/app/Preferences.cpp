@@ -148,6 +148,9 @@ void ForEachMapPreference( Visit_t &&pfnVisit, Preferences_t &...maps )
 	pfnVisit( "maps/skyFaces", maps.m_bSkyFaces... );
 	pfnVisit( "maps/originAxes", maps.m_bOriginAxes... );
 	pfnVisit( "maps/propertiesFollowSelection", maps.m_bPropertiesFollowSelection... );
+	pfnVisit( "maps/propertiesFitColumns", maps.m_bPropertiesFitColumns... );
+	pfnVisit( "maps/propertiesOutputsAsText", maps.m_bPropertiesOutputsAsText... );
+	pfnVisit( "maps/animateModels", maps.m_bAnimateModels... );
 	pfnVisit( "maps/physicsDrag", maps.m_flPhysicsDrag... );
 	pfnVisit( "maps/physicsBullet", maps.m_flPhysicsBullet... );
 	pfnVisit( "maps/physicsExplode", maps.m_flPhysicsExplode... );
@@ -178,6 +181,7 @@ void ForEachMapPreference( Visit_t &&pfnVisit, Preferences_t &...maps )
 	pfnVisit( "maps/carve", maps.m_nCarve... );
 	pfnVisit( "maps/groupCarve", maps.m_bGroupCarve... );
 	pfnVisit( "maps/onePanel", maps.m_bOnePanel... );
+	pfnVisit( "maps/coloredIcons", maps.m_bColoredIcons... );
 	pfnVisit( "maps/autosave", maps.m_bAutosave... );
 	pfnVisit( "maps/autosaveMinutes", maps.m_nAutosaveMinutes... );
 	pfnVisit( "maps/keyPreset", maps.m_nKeyPreset... );

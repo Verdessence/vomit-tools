@@ -275,7 +275,7 @@ private:
 	std::vector<MapAction_t> m_Held;
 	double m_flSpeed = 0.0;
 	bool m_bMouselook = false;  // Z
-	QPoint m_LookFrom;          // where the cursor was when mouselook began: it goes back there
+	QPoint m_LookFrom;          // where the cursor goes when the capture ends (mouselook: the middle)
 	CPointerLock m_PointerLock; // Wayland: pins the pointer meanwhile
 	bool m_bSpaceHeld = false;
 	bool m_bSpaceDrag = false; // a drag begun with Space held: the camera's, whatever the tool
@@ -283,6 +283,7 @@ private:
 	bool m_bOrbit = false;     // Alt and a right drag: round m_OrbitCenter
 	bool m_bMenuPending = false; // the right button down with the selection tool: its menu at m_MenuAt on release
 	QPointF m_MenuAt;
+	bool m_bBlockMenuPending = false; // the right button down on the block tool's box: its menu on release
 	vt::map::Point_t m_OrbitCenter{};
 	Qt::MouseButtons m_Dragging;
 	QPoint m_LastMouse;

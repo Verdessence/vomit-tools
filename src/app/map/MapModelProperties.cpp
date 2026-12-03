@@ -124,6 +124,11 @@ CMapModelProperties::CMapModelProperties( CMapDocument &document, QWidget *pPare
 		for ( int i = 0; i < m_pSequences->count(); ++i )
 			m_pSequences->item( i )->setHidden( !m_pSequences->item( i )->text().contains( szFilter, Qt::CaseInsensitive ) );
 	} );
+	// A sequence selected (clicked, or reached with the arrow keys) plays at once.
+	connect( m_pSequences, &QListWidget::currentItemChanged, this, [ this ]( QListWidgetItem *pItem ) {
+		if ( pItem )
+			ChooseSequence();
+	} );
 	connect( m_pSequences, &QListWidget::itemActivated, this, &CMapModelProperties::ChooseSequence );
 	connect( m_pSequences, &QListWidget::itemClicked, this, &CMapModelProperties::ChooseSequence );
 	connect( m_pPlay, &QPushButton::clicked, this, [ this ] {
@@ -252,6 +257,7 @@ void CMapModelProperties::ReadModel()
 	m_szLoadedModel.clear();
 	m_Studios.clear();
 	m_pSkins->clear();
+	const QSignalBlocker blockClear( m_pSequences ); // filling the list picks nothing to play
 	m_pSequences->clear();
 	m_pMaterials->clear();
 	m_MaterialSelection.reset();
@@ -351,6 +357,7 @@ void CMapModelProperties::RefreshValues()
 			return vt::kv1::EqualsIgnoreCase( pScene->m_Map.m_Entities[ pScene->GetIndex( nObject ) ].GetValue( "DefaultAnim" ), szDefault );
 		} );
 		const auto matches = bSameSequence ? m_pSequences->findItems( QString::fromStdString( std::string( szDefault ) ), Qt::MatchFixedString ) : QList<QListWidgetItem *>{};
+		const QSignalBlocker block( m_pSequences ); // showing the entity's own: not a new choice
 		m_pSequences->setCurrentItem( matches.empty() ? nullptr : matches.front() );
 	}
 
@@ -541,7 +548,7 @@ void CMapModelProperties::ApplyPreview( MapFrame_t &frame, const CMapResources &
 			const auto &visual = scene.m_Entities[ scene.GetIndex( nObject ) ];
 			if ( vt::vfs::NormalizePath( visual.m_szModel ) != m_szLoadedModel )
 				continue;
-			const auto *pModel = resources.FindPropModel( { m_szLoadedModel, visual.m_nSkin, visual.m_nBody } );
+			const auto *pModel = resources.FindPropModel( { m_szLoadedModel, visual.m_nSkin, visual.m_nBody, visual.m_szSequence } );
 			if ( !pModel )
 			{
 				bHasAllModels = false;
@@ -552,6 +559,7 @@ void CMapModelProperties::ApplyPreview( MapFrame_t &frame, const CMapResources &
 				continue;
 			auto posed = *pModel;
 			posed.m_pModel = std::make_shared<vt::model::CModel>( vt::model::Deform( *pModel->m_pModel, *pose ) );
+			posed.m_pPosed.reset(); // the map's own pose (its DefaultAnim's first frame) would be drawn over this one
 			auto angles = visual.m_Angles;
 			angles[ 0 ] = visual.m_bInvertPitch ? -angles[ 0 ] : angles[ 0 ];
 			const vt::map::PropPlacement_t placement{ nObject, 0, vt::map::Transform_t::FromAngles( visual.m_Origin, angles, visual.m_flModelScale ) };

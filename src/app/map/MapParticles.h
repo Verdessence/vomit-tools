@@ -14,6 +14,8 @@
 #include <atomic>
 #include <cstdint>
 #include <map>
+#include <mutex>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -55,13 +57,18 @@ public:
 		std::uint64_t m_nKey = 0; // the same while it plays on
 		std::string m_szEffect;
 		std::vector<std::optional<vt::CVec3>> m_Points;
+		// The first point's orientation: its entity's angles, and its parents' (a system on
+		// something turning turns with it).
+		vt::particles::ControlPointAxes_t m_Axes;
 		float m_flAge = 0.0f;
 	};
 	// Plays exactly these, in place of the scene's (those not wanted stop): one not yet playing
 	// starts as it would be at its age (simulated for at most a few seconds of it); one
 	// playing goes on by flStep, or starts again at its age when bJumped (a seek). Systems that
 	// have finished stay finished. vecViewer stands in for the player.
-	void PlayDemo( const std::vector<Wanted_t> &wanted, float flStep, bool bJumped, vt::CVec3 vecViewer, std::uint32_t nObject );
+	// pfnSeen says whether a system's first control point can be seen from the camera (none:
+	// every one); those that can't aren't simulated or drawn until they can.
+	void PlayDemo( const std::vector<Wanted_t> &wanted, float flStep, bool bJumped, vt::CVec3 vecViewer, std::uint32_t nObject, const std::function<bool( const vt::CVec3 & )> &pfnSeen = {} );
 	// Every system and dust on by seconds (a system that has finished starts again); false when
 	// none plays.
 	bool Advance( float flSeconds );
@@ -117,10 +124,16 @@ private:
 		std::string m_szKey; // what it was started from: its effect and control points
 		std::unique_ptr<vt::particles::CSimulation> m_pSimulation;
 		std::shared_ptr<const vt::particles::CLibrary> m_pLibrary;
+		// A demo's system the camera can't see waits, keeping the time it missed (up to
+		// DEMO_CATCH_UP) for when it is seen again, and isn't drawn.
+		bool m_bSeen = true;
+		float m_flOwed = 0.0f;
 	};
 
+	// Every system playing on by its step (one step: all by it), in parallel when busy.
+	void AdvanceAll( const std::vector<float> &steps );
 	// A system of found's, seeded, its control points set (the first must be).
-	[[nodiscard]] Playing_t StartSystem( const Found_t &found, std::uint32_t nSeed, const std::vector<std::optional<vt::CVec3>> &points );
+	[[nodiscard]] Playing_t StartSystem( const Found_t &found, std::uint32_t nSeed, const std::vector<std::optional<vt::CVec3>> &points, const vt::particles::ControlPointAxes_t &axes = {} );
 	// The sprite (and material) of a library's definition, read the first time it is asked for.
 	[[nodiscard]] const vt::particles::Sprite_t *SpriteFor( const vt::particles::CLibrary &library, std::size_t nDefinition );
 	struct Sprite_t;
@@ -150,6 +163,7 @@ private:
 		std::uint32_t m_nMaterial = 0;
 	};
 	std::map<std::pair<const vt::particles::CLibrary *, std::size_t>, Sprite_t> m_Sprites;
+	std::mutex m_SpriteMutex; // SpriteFor is asked from the threads systems step on
 	struct Dust_t
 	{
 		std::uint32_t m_nObject = 0;

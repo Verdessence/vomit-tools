@@ -695,9 +695,14 @@ Sprite_t LoadSprite( std::string_view szMaterial, const FileReader_t &pfnRead )
 		const CVec3 vecColor = parsed->Color( "$color" );
 		sprite.m_vecTint = { vecColor.m_flX, vecColor.m_flY, vecColor.m_flZ };
 		// SpriteCard is made for particles and always takes their colour and alpha; the other
-		// shaders take a vertex's only when the material asks.
-		sprite.m_bVertexColor = parsed->Flag( "$vertexcolor" );
-		sprite.m_bVertexAlpha = parsed->Flag( "$vertexalpha" );
+		// shaders take a vertex's only when the material asks. The Sprite shader asks for itself
+		// in every render mode but normal (0); the additive ones (5, 7) unless $ignorevertexcolors
+		// is set (a particle drawn with particle/beam_electrical_2_add takes the system's colour).
+		const int nRenderMode = static_cast<int>( parsed->Number( "$spriterendermode", 0.0f ) );
+		const bool bAdditiveMode = nRenderMode == 5 || nRenderMode == 7;
+		const bool bSpriteVertex = szShader == "sprite" && nRenderMode != 0 && !( bAdditiveMode && parsed->Flag( "$ignorevertexcolors" ) );
+		sprite.m_bVertexColor = bSpriteVertex || parsed->Flag( "$vertexcolor" );
+		sprite.m_bVertexAlpha = bSpriteVertex || parsed->Flag( "$vertexalpha" );
 	}
 	sprite.m_flAlpha = std::clamp( parsed->Number( "$alpha", 1.0f ), 0.0f, 1.0f );
 	if ( szShader == "refract" )

@@ -136,6 +136,7 @@ MaterialInfo_t DescribeMaterial( const material::CMaterial &material )
 	info.m_szDetailType = material.Value( "%detailtype" );
 	info.m_bTranslucent = material.Flag( "$translucent" );
 	info.m_bAdditive = material.Flag( "$additive" );
+	info.m_bModulate = info.m_szShader == "decalmodulate" || info.m_szShader == "modulate";
 	info.m_bAlphaTest = material.Flag( "$alphatest" );
 	info.m_flAlphaReference = material.Has( "$alphatestreference" ) && material.Number( "$alphatestreference", 0.0f ) > 0.0f ? material.Number( "$alphatestreference", 0.7f ) : 0.7f;
 	info.m_flAlpha = material.Number( "$alpha", 1.0f );

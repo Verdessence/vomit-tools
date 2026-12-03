@@ -29,9 +29,12 @@ class CScene;
 // A model as loaded for the map, with what its materials are in the map's material table.
 struct PropModel_t
 {
-	std::shared_ptr<const model::CModel> m_pModel;
+	std::shared_ptr<const model::CModel> m_pModel;  // as the reference has it (the bind pose)
 	std::vector<std::uint32_t> m_Materials;         // per model material: its index in the table
 	std::vector<std::array<int, 2>> m_TextureSizes; // per model material: its base texture's size
+	// As the game and Hammer show it: posed by the entity's DefaultAnim, or the model's first
+	// sequence, at its first frame; null where that is the bind pose. The map's meshes draw it.
+	std::shared_ptr<const model::CModel> m_pPosed;
 };
 
 // Where an entity's model stands: its origin, angles and scale, and the instance it is in.
@@ -48,6 +51,7 @@ struct PropKey_t
 	std::string m_szModel; // "models/props/crate.mdl"
 	int m_nSkin = 0;
 	int m_nBody = 0;
+	std::string m_szSequence; // the entity's DefaultAnim, lower case; empty: the model's first sequence
 
 	friend auto operator<=>( const PropKey_t &, const PropKey_t & ) = default;
 };

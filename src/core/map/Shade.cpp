@@ -573,7 +573,8 @@ std::optional<std::array<float, 4>> ShadeFragment( const ShadeMaterial_t &materi
 		for ( std::size_t i = 0; i < 3; i++ )
 			color[ i ] += detail[ i ] * material.m_flDetailBlend;
 	}
-	if ( bTextured && options.m_pFog && !bSkyFace )
+	// A modulate decal multiplies a surface fogged already: it takes none of its own.
+	if ( bTextured && options.m_pFog && !bSkyFace && !material.m_bModulate )
 	{
 		// env_fog_controller's fog: toward its colour from fogstart to fogend, at most
 		// fogmaxdensity; with fogblend, between its two colours by the way the view looks.

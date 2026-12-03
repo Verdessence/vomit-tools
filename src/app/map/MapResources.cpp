@@ -20,6 +20,8 @@
 #include "map/Props.h"
 #include "map/Sprites.h"
 #include "map/Vmf.h"
+#include "model/Anim.h"
+#include "model/Mdl.h"
 #include "model/Model.h"
 #include "texture/Vtf.h"
 #include "util/Parallel.h"
@@ -177,6 +179,65 @@ std::shared_ptr<vt::map::RasterTexture_t> ReadTextureFrames( std::span<const std
 		}
 	}
 	return pBase;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: A model as the game shows an entity's: posed by the sequence it names (prop_dynamic's
+//          DefaultAnim, found in the model or the models it includes), else the model's first,
+//          at the first frame. A lever's idle may hold it turned from how it was modelled.
+//          Null when that is the bind pose (most props), or the sequence can't be read.
+//-----------------------------------------------------------------------------
+std::shared_ptr<const vt::model::CModel> PoseForMap( const vt::model::CModel &model, const vt::map::PropKey_t &key, const vt::model::Reader_t &pfnRead )
+{
+	if ( model.m_Bones.empty() )
+		return nullptr;
+	const std::optional<vt::model::CStudioFile> file = vt::model::ReadStudio( key.m_szModel, pfnRead );
+	if ( !file )
+		return nullptr;
+	std::vector<vt::model::CStudioFile> includes;
+	const auto find = [ & ]( const vt::model::CStudioFile &source ) -> std::optional<std::size_t> {
+		for ( std::size_t n = 0; n < source.m_Sequences.size(); n++ )
+			if ( vt::kv1::EqualsIgnoreCase( source.m_Sequences[ n ].m_szName, key.m_szSequence ) )
+				return n;
+		return std::nullopt;
+	};
+	const vt::model::CStudioFile *pSource = &*file;
+	std::size_t nSequence = 0;
+	if ( !key.m_szSequence.empty() )
+	{
+		if ( const auto found = find( *file ) )
+			nSequence = *found;
+		else
+		{
+			std::vector<std::string> problems;
+			includes = vt::model::LoadIncludes( *file, pfnRead, problems );
+			for ( const vt::model::CStudioFile &include : includes )
+				if ( const auto inInclude = find( include ) )
+				{
+					pSource = &include;
+					nSequence = *inInclude;
+					break;
+				}
+		}
+	}
+	if ( nSequence >= pSource->m_Sequences.size() )
+		return nullptr;
+	// Pose parameters at 0 where their range allows, as the game starts them.
+	std::vector<float> parameters;
+	for ( const vt::model::PoseParameter_t &parameter : pSource->m_Parameters )
+		parameters.push_back( std::clamp( 0.0f, std::min( parameter.m_flStart, parameter.m_flEnd ), std::max( parameter.m_flStart, parameter.m_flEnd ) ) );
+	const auto pose = vt::model::SampleSequence( *pSource, nSequence, 0.0f, parameters, model );
+	if ( !pose )
+		return nullptr;
+	vt::model::CModel posed = vt::model::Deform( model, *pose );
+	// Unmoved past a hundredth of a unit: the bind pose, drawn as it is.
+	bool bMoved = false;
+	for ( std::size_t i = 0; i < posed.m_Vertices.size() && i < model.m_Vertices.size() && !bMoved; i++ )
+	{
+		const vt::CVec3 d = posed.m_Vertices[ i ].m_vecPosition - model.m_Vertices[ i ].m_vecPosition;
+		bMoved = std::abs( d.m_flX ) > 0.01f || std::abs( d.m_flY ) > 0.01f || std::abs( d.m_flZ ) > 0.01f;
+	}
+	return bMoved ? std::make_shared<const vt::model::CModel>( std::move( posed ) ) : nullptr;
 }
 } // namespace
 
@@ -584,6 +645,7 @@ void CMapResources::PlaceEntities( const vt::map::CScene &scene, Placing_t &plac
 			prop.m_Materials.push_back( nPlace );
 		}
 		prop.m_pModel = std::make_shared<const vt::model::CModel>( std::move( *model ) );
+		prop.m_pPosed = PoseForMap( *prop.m_pModel, use.m_Key, readModel );
 		fresh.push_back( use.m_Key );
 	}
 	if ( !todo.empty() )
@@ -762,7 +824,7 @@ vt::map::CMapMesh CMapResources::BuildEntityPreview( const vt::map::CScene &scen
 			projected.push_back( nObject );
 		if ( !visual.m_szModel.empty() )
 		{
-			vt::map::PropKey_t key{ visual.m_szModel, visual.m_nSkin, visual.m_nBody };
+			vt::map::PropKey_t key{ visual.m_szModel, visual.m_nSkin, visual.m_nBody, visual.m_szSequence };
 			std::ranges::transform( key.m_szModel, key.m_szModel.begin(), []( unsigned char ch ) { return static_cast<char>( std::tolower( ch ) ); } );
 			if ( const auto found = m_Placing.m_Models.find( key ); found != m_Placing.m_Models.end() && found->second.m_pModel )
 			{
@@ -1086,6 +1148,15 @@ void CMapResources::Take( std::vector<Loaded_t> batch )
 		{
 			// Overlays and decals blend by their alpha, as the game draws decals.
 			shade.m_bTranslucent = true;
+		}
+		if ( info.m_bModulate )
+		{
+			// Blood and grime decals (DecalModulate) multiply what they lie on, unlit: their
+			// texture's grey is no change, its alpha eases them toward that.
+			shade.m_bModulate = true;
+			shade.m_bTranslucent = true;
+			shade.m_bAdditive = false;
+			shade.m_bUnlit = true;
 		}
 		if ( loaded.m_bSprite )
 		{

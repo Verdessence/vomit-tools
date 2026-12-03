@@ -98,7 +98,8 @@ public:
 	[[nodiscard]] bool IsRecovered() const { return m_bRecovered; }
 	// Writes the map (the text read, patched with every edit) to path, keeping what was there as
 	// Hammer does, in a .vmx beside it. The undo stack is clean afterwards.
-	bool Save( const std::filesystem::path &path, QString *pError );
+	// view, when given, is the 3D view's camera: saved as the active camera, as Hammer does.
+	bool Save( const std::filesystem::path &path, QString *pError, const std::optional<vt::map::Camera_t> &view = {} );
 	void RefreshInstancesUsing( const std::filesystem::path &path );
 	// An edit's scene, now (the undo stack's commands call it).
 	void ApplyEditNow( const vt::map::MapEdit_t &edit, bool bDisplacements = false, std::shared_ptr<const vt::map::CScene> pPrepared = {} );

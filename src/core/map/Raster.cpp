@@ -256,12 +256,13 @@ bool CRasterizer::Corners( const TriangleRef_t &ref, std::array<ClipVertex_t, 3>
 void CRasterizer::Gather()
 {
 	const bool bFaces = m_Options.m_Shade.m_nMode != RasterMode_t::RASTER_MODE_WIREFRAME;
+	const CViewFrustum frustum = m_Camera.GetFrustum();
 	for ( std::uint32_t nMesh = 0; bFaces && nMesh < m_Scene.m_Meshes.size(); nMesh++ )
 	{
 		const CMapMesh &mesh = *m_Scene.m_Meshes[ nMesh ];
 		for ( const MeshBatch_t &batch : mesh.m_Batches )
 		{
-			if ( batch.m_nChunk < mesh.m_Chunks.size() && ( !m_Camera.CanSee( mesh.m_Chunks[ batch.m_nChunk ].m_Bounds ) || ( m_bSkyPass && !mesh.m_Chunks[ batch.m_nChunk ].m_Bounds.Intersects( m_Options.m_SkyboxRoom ) ) ) )
+			if ( batch.m_nChunk < mesh.m_Chunks.size() && ( !frustum.CanSee( mesh.m_Chunks[ batch.m_nChunk ].m_Bounds ) || ( m_bSkyPass && !mesh.m_Chunks[ batch.m_nChunk ].m_Bounds.Intersects( m_Options.m_SkyboxRoom ) ) ) )
 			{
 				continue;
 			}
@@ -270,7 +271,7 @@ void CRasterizer::Gather()
 			{
 				continue;
 			}
-			const bool bBlended = pMaterial && !pMaterial->m_bObjectColor && m_Options.m_Shade.m_nMode != RasterMode_t::RASTER_MODE_FLAT && ( pMaterial->m_Shade.m_bTranslucent || pMaterial->m_Shade.m_bAdditive || pMaterial->m_Shade.m_flAlpha < 1.0f || IsRefracting( pMaterial->m_Shade, m_Options.m_Shade ) );
+			const bool bBlended = pMaterial && !pMaterial->m_bObjectColor && m_Options.m_Shade.m_nMode != RasterMode_t::RASTER_MODE_FLAT && ( pMaterial->m_Shade.m_bTranslucent || pMaterial->m_Shade.m_bAdditive || pMaterial->m_Shade.m_bModulate || pMaterial->m_Shade.m_flAlpha < 1.0f || IsRefracting( pMaterial->m_Shade, m_Options.m_Shade ) );
 			for ( std::uint32_t i = batch.m_nFirstIndex; i < batch.m_nFirstIndex + batch.m_nIndexCount; i += 3 )
 			{
 				const MeshVertex_t &first = mesh.m_Vertices[ mesh.m_Indices[ i ] ];
@@ -555,7 +556,14 @@ void CRasterizer::FillTriangle( const ScreenVertex_t &a, const ScreenVertex_t &b
 				{
 					const float flSource = std::clamp( ( *color )[ i ], 0.0f, 1.0f ) * 255.0f;
 					const float flDest = p[ i ] * flBehind;
-					if ( material.m_bPremultiplied )
+					if ( material.m_bModulate )
+					{
+						// Twice the texture, eased toward grey by its alpha, times what is behind:
+						// the card's DstColor and SrcColor blend.
+						const float flFactor = 0.5f + ( std::clamp( ( *color )[ i ], 0.0f, 1.0f ) - 0.5f ) * flAlpha;
+						result[ i ] = flDest * 2.0f * flFactor;
+					}
+					else if ( material.m_bPremultiplied )
 					{
 						// Weighted already (ShadeFragment) before the clamp, so an overbright counts:
 						// the card's One and OneMinusSrcAlpha (or One, One added).

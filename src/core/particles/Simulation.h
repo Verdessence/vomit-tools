@@ -18,6 +18,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "dmx/Dmx.h"
@@ -35,6 +36,19 @@ struct CLessNoCase
 	[[nodiscard]] bool operator()( std::string_view a, std::string_view b ) const;
 };
 
+// The same names hashed and matched whatever their case, for lookups by a name as written in
+// the code (no string made): settings are read per particle.
+struct CHashNoCase
+{
+	using is_transparent = void;
+	[[nodiscard]] std::size_t operator()( std::string_view szName ) const;
+};
+struct CEqualNoCase
+{
+	using is_transparent = void;
+	[[nodiscard]] bool operator()( std::string_view a, std::string_view b ) const;
+};
+
 // One operator of a compiled system, with its settings looked up by name.
 struct CCompiledOperator
 {
@@ -43,7 +57,7 @@ struct CCompiledOperator
 	std::int32_t m_nElement = -1; // in the document it came from
 	// A built-in function has every setting it reads here: those the file leaves out hold the
 	// game's defaults, as the game reads them. The fallbacks below only matter for other functions.
-	std::map<std::string, dmx::Value_t, CLessNoCase> m_Values;
+	std::unordered_map<std::string, dmx::Value_t, CHashNoCase, CEqualNoCase> m_Values;
 	bool m_bSimulated = false;
 	// The window of system time the operator works in (all zero: always).
 	float m_flStartFadeIn = 0.0f;
@@ -138,6 +152,18 @@ struct Particle_t
 	std::array<float, 17> m_InitialScalars{}; // every scalar field as initialized, by field number
 };
 
+// A control point's orientation: where its forward (x), left (y) and up (z) point in the world.
+// The game takes it from the entity the point belongs to (its angles, and its parents').
+struct ControlPointAxes_t
+{
+	CVec3 m_vecForward{ 1, 0, 0 };
+	CVec3 m_vecLeft{ 0, 1, 0 };
+	CVec3 m_vecUp{ 0, 0, 1 };
+
+	// A vector in the point's own frame, in the world's.
+	[[nodiscard]] CVec3 ToWorld( CVec3 v ) const { return m_vecForward * v.m_flX + m_vecLeft * v.m_flY + m_vecUp * v.m_flZ; }
+};
+
 class CSimulation
 {
 public:
@@ -177,6 +203,9 @@ public:
 	void SetSequenceFrames( SequenceFrames_t pfnFrames ) { m_pfnSequenceFrames = std::move( pfnFrames ); }
 
 	void SetControlPoint( int nIndex, CVec3 vecPosition );
+	// Its orientation; each starts lined up with the world.
+	void SetControlPointAxes( int nIndex, const ControlPointAxes_t &axes );
+	[[nodiscard]] const ControlPointAxes_t &ControlPointAxes( int nIndex ) const;
 	[[nodiscard]] CVec3 ControlPoint( int nIndex ) const;
 	// Keeps a control point where it is put, whatever the operators say, until released (while it
 	// is dragged).
@@ -238,6 +267,8 @@ private:
 	std::uint32_t m_nNextId = 0;
 	SequenceFrames_t m_pfnSequenceFrames;
 	std::array<CVec3, CONTROL_POINTS> m_ControlPoints{};
+	std::array<ControlPointAxes_t, CONTROL_POINTS> m_ControlPointAxes{};
+	std::array<ControlPointAxes_t, CONTROL_POINTS> m_PreviousControlPointAxes{}; // a step ago, for lock rotation
 	std::array<CVec3, CONTROL_POINTS> m_UserControlPoints{};
 	std::array<CVec3, CONTROL_POINTS> m_PreviousControlPoints{}; // a step ago, for what follows them
 	std::array<std::optional<CVec3>, CONTROL_POINTS> m_HeldControlPoints{};

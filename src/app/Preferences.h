@@ -240,6 +240,9 @@ struct MapPreferences_t
 	bool m_bSky2D = true;            // the map's 2D sky behind everything in the textured 3D views
 	bool m_bOriginAxes = true;       // the world's axes at 0 0 0 in the 3D views
 	bool m_bPropertiesFollowSelection = true; // an entity newly selected brings Object Properties forward
+	bool m_bPropertiesFitColumns = false;     // Object Properties' names and values share its width, cut short in the middle
+	bool m_bPropertiesOutputsAsText = false;  // Object Properties' outputs as JSON text, not a list
+	bool m_bAnimateModels = true;             // models play their looping sequences in the 3D views
 	// The physics tool (Hammer++'s Physics Simulation box).
 	double m_flPhysicsDrag = 5.0;      // how hard the left button pulls
 	double m_flPhysicsBullet = 1000.0; // a right click's shot
@@ -274,6 +277,7 @@ struct MapPreferences_t
 	bool m_bGroupCarve = true;       // a carved brush's pieces grouped (Hammer++'s GroupCarve)
 	bool m_bShowDisplacementBrush = false; // show its ring in Select while the Displacement tab is open
 	bool m_bOnePanel = false;        // the side shows the panel whose tab was picked alone, as Blender's tabs do
+	bool m_bColoredIcons = false;    // the editor's icons each in a colour by what they are for, else in the text's
 	bool m_bAutosave = true;         // a modified map is written to <map>.vmf.autosave now and then
 	int m_nAutosaveMinutes = 5;      // how often
 	// The keys (Preferences > Keys): a preset, or the user's own (map/MapKeys.h's settings list).

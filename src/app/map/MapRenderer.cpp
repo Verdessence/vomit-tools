@@ -103,8 +103,9 @@ MaterialUniforms_t MaterialUniforms( const vt::map::RasterMaterial_t *pMaterial,
 	u.m_Color[ 2 ] = shade.m_vecColor.m_flZ;
 	u.m_Color[ 3 ] = shade.m_flAlpha;
 	u.m_Options[ 0 ] = shade.m_bAlphaTest ? shade.m_flAlphaReference : -1.0f;
-	u.m_Options[ 1 ] = shade.m_bAdditive ? 2.0f : shade.m_bTranslucent ? 1.0f
-																	   : 0.0f;
+	u.m_Options[ 1 ] = shade.m_bModulate ? 3.0f : shade.m_bAdditive ? 2.0f
+		: shade.m_bTranslucent                                      ? 1.0f
+																	: 0.0f;
 	u.m_Options[ 2 ] = shade.m_bBlend ? 1.0f : 0.0f;
 	u.m_Options[ 3 ] = shade.m_bMissing ? 1.0f : 0.0f;
 	u.m_Size[ 0 ] = static_cast<float>( shade.m_pBase ? shade.m_pBase->m_nWidth : shade.m_nWidth );
@@ -163,7 +164,7 @@ MaterialUniforms_t MaterialUniforms( const vt::map::RasterMaterial_t *pMaterial,
 //-----------------------------------------------------------------------------
 bool IsSeeThrough( const vt::map::RasterMaterial_t *pMaterial )
 {
-	return pMaterial && !pMaterial->m_bObjectColor && ( pMaterial->m_Shade.m_bTranslucent || pMaterial->m_Shade.m_bAdditive || pMaterial->m_Shade.m_flAlpha < 1.0f || pMaterial->m_Shade.m_bRefract );
+	return pMaterial && !pMaterial->m_bObjectColor && ( pMaterial->m_Shade.m_bTranslucent || pMaterial->m_Shade.m_bAdditive || pMaterial->m_Shade.m_bModulate || pMaterial->m_Shade.m_flAlpha < 1.0f || pMaterial->m_Shade.m_bRefract );
 }
 
 //-----------------------------------------------------------------------------
@@ -230,6 +231,7 @@ void CMapRenderer::Release()
 	m_pBlended.reset();
 	m_pAdditive.reset();
 	m_pMultiply.reset();
+	m_pModulate.reset();
 	m_pPremultiplied.reset();
 	m_pPremultipliedAdditive.reset();
 	m_pLines.reset();
@@ -338,6 +340,7 @@ void CMapRenderer::ResetPipelines()
 	m_pBlended.reset();
 	m_pAdditive.reset();
 	m_pMultiply.reset();
+	m_pModulate.reset();
 	m_pPremultiplied.reset();
 	m_pPremultipliedAdditive.reset();
 	m_pLines.reset();
@@ -919,6 +922,18 @@ void CMapRenderer::MakePipelines( QRhiRenderTarget *pTarget )
 			blend.dstAlpha = QRhiGraphicsPipeline::One;
 			pPipeline->setTargetBlends( { blend } );
 		}
+		else if ( nBlend == 7 )
+		{
+			// DecalModulate: the shader gives the factor (map.frag, blend option 3); twice it times
+			// what is behind, as vt::map's raster blends it.
+			QRhiGraphicsPipeline::TargetBlend blend;
+			blend.enable = true;
+			blend.srcColor = QRhiGraphicsPipeline::DstColor;
+			blend.dstColor = QRhiGraphicsPipeline::SrcColor;
+			blend.srcAlpha = QRhiGraphicsPipeline::Zero;
+			blend.dstAlpha = QRhiGraphicsPipeline::One;
+			pPipeline->setTargetBlends( { blend } );
+		}
 		else if ( nBlend == 5 || nBlend == 6 )
 		{
 			// Particles, weighted by their alpha in the shader already (ShadeMaterial_t::m_bPremultiplied).
@@ -951,6 +966,7 @@ void CMapRenderer::MakePipelines( QRhiRenderTarget *pTarget )
 	m_pBlended = make( 1, false );
 	m_pAdditive = make( 2, false );
 	m_pMultiply = make( 4, false );
+	m_pModulate = make( 7, false );
 	m_pPremultiplied = make( 5, false );
 	m_pPremultipliedAdditive = make( 6, false );
 	m_pLines = make( 0, true );
@@ -1359,6 +1375,7 @@ void CMapRenderer::Render( QRhiCommandBuffer *pCommands, QRhiRenderTarget *pTarg
 	// Every face in view of camera: opaque ones, then see-through ones far to near.
 	auto faces = [ & ]( const vt::map::CViewCamera &camera, bool bSkyPass ) {
 		std::vector<Later_t> later;
+		const vt::map::CViewFrustum frustum = camera.GetFrustum();
 		for ( std::size_t nMesh = 0; nMesh < scene.m_Meshes.size(); nMesh++ )
 		{
 			const vt::map::CMapMesh &mesh = *scene.m_Meshes[ nMesh ];
@@ -1369,7 +1386,7 @@ void CMapRenderer::Render( QRhiCommandBuffer *pCommands, QRhiRenderTarget *pTarg
 			for ( const vt::map::MeshBatch_t &batch : mesh.m_Batches )
 			{
 				const bool bChunk = batch.m_nChunk < mesh.m_Chunks.size();
-				if ( bChunk && ( !camera.CanSee( mesh.m_Chunks[ batch.m_nChunk ].m_Bounds ) || ( bSkyPass && !mesh.m_Chunks[ batch.m_nChunk ].m_Bounds.Intersects( frame.m_Options.m_SkyboxRoom ) ) ) )
+				if ( bChunk && ( !frustum.CanSee( mesh.m_Chunks[ batch.m_nChunk ].m_Bounds ) || ( bSkyPass && !mesh.m_Chunks[ batch.m_nChunk ].m_Bounds.Intersects( frame.m_Options.m_SkyboxRoom ) ) ) )
 				{
 					continue;
 				}
@@ -1397,6 +1414,11 @@ void CMapRenderer::Render( QRhiCommandBuffer *pCommands, QRhiRenderTarget *pTarg
 				// What is behind times the tint, then the reflection added (vt::map::ShadeRefract).
 				draw( batch.m_nMesh, *batch.m_pBatch, m_pMultiply.get() );
 				draw( batch.m_nMesh, *batch.m_pBatch, m_pAdditive.get(), true );
+				continue;
+			}
+			if ( pMaterial && pMaterial->m_Shade.m_bModulate )
+			{
+				draw( batch.m_nMesh, *batch.m_pBatch, m_pModulate.get() );
 				continue;
 			}
 			const bool bAdditive = pMaterial && pMaterial->m_Shade.m_bAdditive;

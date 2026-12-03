@@ -59,6 +59,7 @@ struct FgdKey_t
 	bool m_bReadOnly = false;
 	bool m_bReport = false;
 	std::vector<FgdChoice_t> m_Choices;
+	std::string m_szFrom;              // the class that declares it (a base, or the class itself), as written
 };
 
 struct FgdIo_t
@@ -66,6 +67,7 @@ struct FgdIo_t
 	std::string m_szName;
 	std::string m_szType;              // lower case: "void", "integer", "target_destination"...
 	std::string m_szDescription;
+	std::string m_szFrom;              // the class that declares it, as written
 };
 
 struct FgdClass_t

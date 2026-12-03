@@ -31,6 +31,7 @@ struct PropertyRow_t
 	std::string m_szShown;       // as listed: with SmartEdit, a choice's name for its value
 	std::string m_szHelp;        // the FGD's description of the key
 	std::string m_szType;        // the FGD's type, lower case ("choices", "integer", "angle"...); empty when unknown
+	std::string m_szGroup;       // with SmartEdit, the FGD class that declares the key (a base such as Targetname, or the class); empty for keys the FGD doesn't know
 	std::vector<std::pair<std::string, std::string>> m_Choices; // choices: value and name
 	bool m_bDiffers = false;     // the selected entities don't agree
 	bool m_bDefault = false;     // no entity has the key: the FGD's default is shown
@@ -58,7 +59,7 @@ struct PropertyConnection_t
 	std::string m_szInput;
 	std::string m_szParameter;
 	float m_flDelay = 0.0f;
-	bool m_bOnce = false;
+	int m_nTimes = -1;           // how many times it fires; -1: every time
 	std::uint32_t m_nObject = 0; // the selected entity (outputs) or the sender (inputs)
 };
 

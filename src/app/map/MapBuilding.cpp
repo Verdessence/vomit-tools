@@ -12,6 +12,8 @@
 #include <QEvent>
 #include <QTimer>
 #include <QFormLayout>
+
+#include "map/MapFieldGrid.h"
 #include <QGridLayout>
 #include <QLabel>
 #include <QPainter>
@@ -28,7 +30,7 @@ CBuildingPreview::CBuildingPreview( QWidget *pParent )
 	: QWidget( pParent )
 {
 	setObjectName( QStringLiteral( "mapBuildingPreview" ) );
-	setMinimumSize( 200, 280 );
+	setMinimumSize( 200, 130 );
 }
 
 //-----------------------------------------------------------------------------
@@ -42,8 +44,9 @@ void CBuildingPreview::SetShapes( std::vector<vt::map::SolidGeometry_t> shapes, 
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Each view in a frame of its own, the top one over the front one; both fit the box and
-//          what reaches out of it (an arch's add height) at one scale, so they line up along x.
+// Purpose: Each view in a frame of its own, the top one beside the front one (the side is
+//          tall enough for little else); both fit the box and what reaches out of it (an
+//          arch's add height) at one scale, so they agree along x.
 //-----------------------------------------------------------------------------
 void CBuildingPreview::paintEvent( QPaintEvent * )
 {
@@ -58,7 +61,8 @@ void CBuildingPreview::paintEvent( QPaintEvent * )
 		return;
 	const vt::map::Point_t size = bounds.GetSize();
 	const double flGap = 6.0;
-	const QRectF frames[] = { QRectF( 0, 0, width(), ( height() - flGap ) / 2.0 ), QRectF( 0, ( height() + flGap ) / 2.0, width(), ( height() - flGap ) / 2.0 ) };
+	const double flHalf = ( width() - flGap ) / 2.0;
+	const QRectF frames[] = { QRectF( 0, 0, flHalf, height() ), QRectF( flHalf + flGap, 0, flHalf, height() ) };
 	for ( const QRectF &frame : frames )
 	{
 		painter.fillRect( frame, palette().base() );
@@ -67,6 +71,7 @@ void CBuildingPreview::paintEvent( QPaintEvent * )
 	}
 	const QRectF halves[] = { frames[ 0 ].adjusted( 8, 22, -8, -8 ), frames[ 1 ].adjusted( 8, 22, -8, -8 ) };
 	const double flScale = std::min( { halves[ 0 ].width() / std::max( size[ 0 ], 1.0 ), halves[ 0 ].height() / std::max( size[ 1 ], 1.0 ), halves[ 1 ].height() / std::max( size[ 2 ], 1.0 ) } );
+	// One scale for both, so the box's x is as long in each.
 	const char *pszTitles[] = { QT_TR_NOOP( "Top" ), QT_TR_NOOP( "Front" ) };
 	painter.setRenderHint( QPainter::Antialiasing, true );
 	for ( int nView = 0; nView < 2; nView++ )
@@ -128,12 +133,11 @@ CMapBuildingPanel::CMapBuildingPanel( QWidget *pParent )
 	auto *pBox = new QGridLayout( pBoxHost );
 	const char *pszAxes[] = { "x", "y", "z" };
 	pBox->setContentsMargins( 0, 0, 0, 0 );
-	pBox->addWidget( new QLabel( tr( "Box" ) ), 0, 0 );
-	pBox->addWidget( new QLabel( tr( "From" ) ), 1, 0 );
-	pBox->addWidget( new QLabel( tr( "To" ) ), 2, 0 );
+	// The axes in the boxes themselves ("x 256"): no row of headings over them.
+	pBox->addWidget( new QLabel( tr( "From" ) ), 0, 0 );
+	pBox->addWidget( new QLabel( tr( "To" ) ), 1, 0 );
 	for ( int a = 0; a < 3; a++ )
 	{
-		pBox->addWidget( new QLabel( QString::fromLatin1( pszAxes[ a ] ) ), 0, a + 1, Qt::AlignHCenter );
 		for ( int nRow = 0; nRow < 2; nRow++ )
 		{
 			auto *pSpin = new QDoubleSpinBox;
@@ -141,7 +145,8 @@ CMapBuildingPanel::CMapBuildingPanel( QWidget *pParent )
 			pSpin->setRange( -65536, 65536 );
 			pSpin->setDecimals( 0 ); // the box is on the grid: whole units
 			pSpin->setValue( nRow ? box.m_Maxs[ a ] : box.m_Mins[ a ] );
-			pBox->addWidget( pSpin, nRow + 1, a + 1 );
+			pSpin->setPrefix( QString::fromLatin1( pszAxes[ a ] ) + u' ' );
+			pBox->addWidget( pSpin, nRow, a + 1 );
 			( nRow ? m_Maxs : m_Mins )[ a ] = pSpin;
 		}
 	}
@@ -175,7 +180,7 @@ CMapBuildingPanel::CMapBuildingPanel( QWidget *pParent )
 	m_pPages = new QStackedWidget;
 	auto page = [ this ]() {
 		auto *pPage = new QWidget;
-		auto *pForm = new QFormLayout( pPage );
+		auto *pForm = new CFieldGrid( pPage );
 		pForm->setContentsMargins( 0, 0, 0, 0 );
 		m_pPages->addWidget( pPage );
 		return pForm;

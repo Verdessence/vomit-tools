@@ -34,7 +34,6 @@ class CLoadingView;
 #include "map/Faces.h"
 #include "map/Vertex.h"
 #include "map/BrushMesh.h"
-#include "map/MapCompiled.h"
 #include "map/MapDocument.h"
 #include "map/MapGizmo.h"
 #include "map/MapRenderData.h"
@@ -56,6 +55,7 @@ class CMapPane;
 class CMapProperties;
 class CMapLighting;
 class CMapParticles;
+class CMapAnimations;
 class CMapScreenEffect;
 class CMapResources;
 class CMapQuadSplitter;
@@ -148,6 +148,7 @@ public:
 	[[nodiscard]] CMapFilterControl &GetFilterControl() { return *m_pFilter; }
 	[[nodiscard]] CMapProperties &GetProperties() { return *m_pProperties; }
 	void ApplyModelPreview( MapFrame_t &frame );
+	[[nodiscard]] bool IsAnimatingModels();
 	// Where the 3D camera is, for the 2D views to draw it (the first 3D pane's).
 	[[nodiscard]] std::optional<vt::map::CViewCamera> GetCamera() const;
 	// Where the camera was when this map was last closed, unless the file was saved since
@@ -328,6 +329,9 @@ public:
 	// The select tool's right-click menu in a view, at a screen point: the object under the
 	// cursor (selected first when it isn't) or the selection, and in 3D the face hit.
 	void ShowObjectMenu( CMapView *pView, QPoint globalAt, std::optional<std::uint32_t> nObject, std::optional<vt::map::FaceRef_t> face = std::nullopt );
+	// The block tool's right-click menu on its box (Hammer's other way to make the box a block),
+	// in either kind of view.
+	void ShowBlockMenu( QWidget *pView, QPoint globalAt );
 	// Every shown entity of a class, selected.
 	void SelectClass( const QString &szClass );
 	// The Recent panel's model onto the selected entities (copied, with none).
@@ -346,12 +350,9 @@ public:
 	void CreateBuilding();
 	// Opened from a .vmm: its submaps are instances, and saving asks for a VMF.
 	[[nodiscard]] bool IsManifest() const { return m_szPath.endsWith( u".vmm", Qt::CaseInsensitive ); }
-	// Opened from a compiled map (.bsp): shown as compiled (its own faces and light over its
-	// brushes and entities read back), read-only, never saved.
+	// Opened from a compiled map (.bsp): its text read back (bsp/Decompile.h), edited as any
+	// map, and saved as a VMF of its own (Save asks for one).
 	[[nodiscard]] bool IsCompiled() const { return m_szPath.endsWith( u".bsp", Qt::CaseInsensitive ); }
-	// Before Load: the map's faces and light to draw (null: its brushes, as read back).
-	void SetCompiled( std::unique_ptr<CMapCompiled> pCompiled );
-	[[nodiscard]] CMapCompiled *GetCompiled() const { return m_pCompiled.get(); }
 	[[nodiscard]] CMapSprinklePanel &GetSprinkle() { return *m_pSprinkle; }
 	// The Displacement tab's edits, each one undo step, on the selected faces (else every face
 	// of the selected objects): displacements made at a power on four-sided faces, taken off,
@@ -414,6 +415,8 @@ protected:
 	// The Face Edit window goes with the tab: hidden while another tab shows.
 	void showEvent( QShowEvent *pEvent ) override;
 	void hideEvent( QHideEvent *pEvent ) override;
+	// A new palette (light or dark) draws the icons again in its text colour.
+	void changeEvent( QEvent *pEvent ) override;
 
 signals:
 	void SideStateChanged();
@@ -430,6 +433,15 @@ signals:
 
 private:
 	void BuildToolBars();
+	// The editor's icons: drawn in the palette's text colour or, with coloured icons, their own.
+	// Tagged ones (an action's or a button's) are drawn again by RefreshIcons when either changes.
+	[[nodiscard]] QIcon EditorIcon( MapIcon_t nIcon ) const;
+	QIcon TagIcon( QObject *pObject, MapIcon_t nIcon );
+	void RefreshIcons();
+	// The Check for Problems tab's icon, with the last check's count on it.
+	void UpdateProblemsTab();
+	int m_nProblemErrors = 0;
+	int m_nProblemWarnings = 0;
 	bool m_bApplyingSideState = false;
 	QVariantMap m_SideState;
 	[[nodiscard]] QWidget *BuildNewObjects();
@@ -438,6 +450,9 @@ private:
 	// The entity classes and materials to pick from, once the map's game data is read.
 	void FillNewObjects();
 	void SyncMapCameras();
+	// The 3D view's camera to save as the active one; none when it is where that one is.
+	[[nodiscard]] std::optional<vt::map::Camera_t> ViewCameraToSave() const;
+	void NoteSavedCameras();
 	void FillPrefabs();
 	void LoadSprinkleTypes();
 	void FillPrefabObjects();
@@ -492,7 +507,6 @@ private:
 
 	CMapDocument *m_pDocument = nullptr;
 	std::unique_ptr<CMapRenderData> m_pRenderData;
-	std::unique_ptr<CMapCompiled> m_pCompiled; // a .bsp's faces and light (IsCompiled)
 	CMapResources *m_pResources = nullptr;
 	CMapLighting *m_pLighting = nullptr;
 	CMapParticles *m_pParticles = nullptr;
@@ -516,6 +530,7 @@ private:
 	CMapDocument::Source_t m_LastSource;
 	QTimer *m_pAutosaveTimer = nullptr;
 	QTimer *m_pAnimationTimer = nullptr;
+	std::unique_ptr<CMapAnimations> m_pAnimations; // the models playing their sequences in the 3D views
 	QElapsedTimer m_AnimationClock;
 	float m_flAnimatedAt = 0.0f; // the clock's seconds at the last step
 	QString m_szNewAutosaveKey;               // a new map's autosave name, once it has one
@@ -600,7 +615,8 @@ private:
 	CMapBuildingPanel *m_pBuilding = nullptr;
 	QToolButton *m_pBuildingFold = nullptr; // its fold in New Objects
 	CMapProperties *m_pWorldProperties = nullptr; // Map Properties: the world's keys
-	QWidget *m_pFaceEditHolder = nullptr; // Face Edit's panel, when it isn't in its window
+	QWidget *m_pFaceEditHolder = nullptr; // Face Edit, folded under the Texture panel with the texture tool
+	QToolButton *m_pFaceEditFold = nullptr; // its fold there
 	CPanelColumn *m_pPanels = nullptr;    // the side's panels below the Filter Control
 	std::vector<vt::map::FaceRef_t> m_SelectedFaces;
 	CLoadingView *m_pLoading = nullptr;

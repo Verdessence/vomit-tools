@@ -34,6 +34,7 @@ struct EntityVisual_t
 	bool m_bClassColor = false;           // the colour came from the class
 
 	std::string m_szModel;                // "models/x.mdl" to draw instead of the box
+	std::string m_szSequence;             // its DefaultAnim (prop_dynamic's), lower case; empty: the model's first
 	bool m_bModelBox = false;             // studioprop: the box comes from the model
 	bool m_bInvertPitch = false;          // lightprop
 	int m_nSkin = 0;

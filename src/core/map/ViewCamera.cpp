@@ -243,56 +243,79 @@ std::pair<Point_t, Point_t> CViewCamera::Ray( double x, double y ) const
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Tests the box's corners against the view's planes: out only when all are beyond
-//          one of them.
+// Purpose:
 //-----------------------------------------------------------------------------
 bool CViewCamera::CanSee( const Box_t &box ) const
+{
+	return GetFrustum().CanSee( box );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The axes, the side planes' inward normals (perspective) or the image's half sizes
+//          (orthographic), and the near and far distances.
+//-----------------------------------------------------------------------------
+CViewFrustum CViewCamera::GetFrustum() const
+{
+	CViewFrustum frustum;
+	frustum.m_Eye = m_Eye;
+	frustum.m_Forward = GetForward();
+	frustum.m_Right = GetRight();
+	frustum.m_Up = GetUp();
+	frustum.m_flNear = m_flNear;
+	frustum.m_flFar = m_flFar;
+	frustum.m_bOrthographic = IsOrthographic();
+	if ( frustum.m_bOrthographic )
+	{
+		frustum.m_flHalfWidth = 0.5 * m_nWidth / m_flOrthoScale;
+		frustum.m_flHalfHeight = 0.5 * m_nHeight / m_flOrthoScale;
+		return frustum;
+	}
+	const auto [ flFx, flFy ] = GetFocal();
+	const Point_t f = frustum.m_Forward, r = frustum.m_Right, u = frustum.m_Up;
+	frustum.m_Sides = {
+		Normalized( Add( Scale( f, 1.0 / flFx ), r ) ),
+		Normalized( Subtract( Scale( f, 1.0 / flFx ), r ) ),
+		Normalized( Add( Scale( f, 1.0 / flFy ), u ) ),
+		Normalized( Subtract( Scale( f, 1.0 / flFy ), u ) ),
+	};
+	return frustum;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Out when every corner is beyond one plane (near, far, a side), or (orthographic) the
+//          same side of the image's rectangle.
+//-----------------------------------------------------------------------------
+bool CViewFrustum::CanSee( const Box_t &box ) const
 {
 	if ( box.IsEmpty() )
 	{
 		return false;
 	}
-	const Point_t f = GetForward();
-	const Point_t r = GetRight();
-	const Point_t u = GetUp();
 	std::array<Point_t, 8> corners;
 	for ( std::size_t i = 0; i < 8; i++ )
 	{
-		corners[ i ] = { ( i & 1 ) ? box.m_Maxs[ 0 ] : box.m_Mins[ 0 ], ( i & 2 ) ? box.m_Maxs[ 1 ] : box.m_Mins[ 1 ], ( i & 4 ) ? box.m_Maxs[ 2 ] : box.m_Mins[ 2 ] };
+		corners[ i ] = Subtract( Point_t{ ( i & 1 ) ? box.m_Maxs[ 0 ] : box.m_Mins[ 0 ], ( i & 2 ) ? box.m_Maxs[ 1 ] : box.m_Mins[ 1 ], ( i & 4 ) ? box.m_Maxs[ 2 ] : box.m_Mins[ 2 ] }, m_Eye );
 	}
-	if ( IsOrthographic() )
+	if ( m_bOrthographic )
 	{
-		// Out when every corner is beyond the same side of the image's rectangle.
-		const double flHalfWidth = 0.5 * m_nWidth / m_flOrthoScale;
-		const double flHalfHeight = 0.5 * m_nHeight / m_flOrthoScale;
-		for ( const auto &[ axis, flHalf ] : { std::pair{ r, flHalfWidth }, std::pair{ u, flHalfHeight } } )
+		for ( const auto &[ axis, flHalf ] : { std::pair{ m_Right, m_flHalfWidth }, std::pair{ m_Up, m_flHalfHeight } } )
 		{
-			const auto along = [ &, axis = axis ]( const Point_t &p ) { return Dot( Subtract( p, m_Eye ), axis ); };
-			if ( std::ranges::all_of( corners, [ & ]( const Point_t &p ) { return along( p ) > flHalf; } ) || std::ranges::all_of( corners, [ & ]( const Point_t &p ) { return along( p ) < -flHalf; } ) )
+			if ( std::ranges::all_of( corners, [ &, axis = axis, flHalf = flHalf ]( const Point_t &d ) { return Dot( d, axis ) > flHalf; } ) ||
+				std::ranges::all_of( corners, [ &, axis = axis, flHalf = flHalf ]( const Point_t &d ) { return Dot( d, axis ) < -flHalf; } ) )
 			{
 				return false;
 			}
 		}
 		return true;
 	}
-	const auto [ flFx, flFy ] = GetFocal();
-	// Inward normals of the side planes, through the eye.
-	const std::array<Point_t, 4> sides = {
-		Normalized( Add( Scale( f, 1.0 / flFx ), r ) ),
-		Normalized( Subtract( Scale( f, 1.0 / flFx ), r ) ),
-		Normalized( Add( Scale( f, 1.0 / flFy ), u ) ),
-		Normalized( Subtract( Scale( f, 1.0 / flFy ), u ) ),
-	};
-	auto allOutside = [ & ]( auto &&distance ) {
-		return std::ranges::all_of( corners, [ & ]( const Point_t &p ) { return distance( Subtract( p, m_Eye ) ) < 0.0; } );
-	};
-	if ( allOutside( [ & ]( const Point_t &d ) { return Dot( d, f ) - m_flNear; } ) || allOutside( [ & ]( const Point_t &d ) { return m_flFar - Dot( d, f ); } ) )
+	const auto allOutside = [ & ]( auto &&distance ) { return std::ranges::all_of( corners, distance ); };
+	if ( allOutside( [ & ]( const Point_t &d ) { return Dot( d, m_Forward ) - m_flNear < 0.0; } ) || allOutside( [ & ]( const Point_t &d ) { return m_flFar - Dot( d, m_Forward ) < 0.0; } ) )
 	{
 		return false;
 	}
-	for ( const Point_t &side : sides )
+	for ( const Point_t &side : m_Sides )
 	{
-		if ( allOutside( [ & ]( const Point_t &d ) { return Dot( d, side ); } ) )
+		if ( allOutside( [ & ]( const Point_t &d ) { return Dot( d, side ) < 0.0; } ) )
 		{
 			return false;
 		}

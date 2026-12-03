@@ -505,23 +505,12 @@ MapFrame_t CMapView3D::MakeFrame( QSize size )
 			for ( std::size_t j = 0; j < 4; j++ )
 				options.m_Shade.m_GridColors[ i ][ j ] = mapstyle::GRID_3D[ i ][ j ];
 	}
-	// A compiled map is lit by its own light, never baked again.
-	CMapCompiled *pCompiled = m_Editor.GetCompiled();
-	if ( pCompiled && !pCompiled->IsBuilt() )
-	{
-		pCompiled = nullptr;
-	}
-	if ( options.m_Shade.m_nMode == vt::map::RasterMode_t::RASTER_MODE_LIGHTING && !pCompiled )
+	if ( options.m_Shade.m_nMode == vt::map::RasterMode_t::RASTER_MODE_LIGHTING )
 	{
 		m_Editor.WantLighting();
 	}
 	MapFrame_t frame = m_Editor.GetRenderData().Snapshot( camera, options, m_Editor.GetSettings() );
-	if ( !pCompiled )
-		m_Editor.ApplyModelPreview( frame );
-	if ( pCompiled )
-	{
-		pCompiled->Apply( frame, pCompiled->GetLumpPlacements() );
-	}
+	m_Editor.ApplyModelPreview( frame );
 	if ( m_Editor.GetTool() == MapTool_t::MAP_TOOL_BRUSH_EDIT && frame.m_pFlags )
 	{
 		auto pFlags = std::make_shared<std::vector<std::uint8_t>>( *frame.m_pFlags );
@@ -1225,6 +1214,9 @@ void CMapView3D::SetMouselook( bool bOn )
 	}
 	else
 	{
+		// Hammer leaves the cursor in the view's middle, where the camera is aiming, rather than
+		// where mouselook began: the view turned since, so that spot means nothing any more.
+		m_LookFrom = QPoint( width() / 2, height() / 2 );
 		ReleasePointer();
 	}
 }
@@ -1307,6 +1299,7 @@ void CMapView3D::mousePressEvent( QMouseEvent *pEvent )
 	{
 		CancelDrags();
 		m_bMenuPending = false;
+		m_bBlockMenuPending = false;
 		m_bBothDrag = true;
 		m_bSpaceDrag = true;
 		m_Dragging = pEvent->buttons();
@@ -1374,6 +1367,14 @@ void CMapView3D::mousePressEvent( QMouseEvent *pEvent )
 			UpdateCursor();
 			return;
 		}
+	}
+	// A right click on the box opens the menu the 2D views give it, on release as the select
+	// tool's does.
+	if ( pEvent->button() == Qt::RightButton && !m_bMouselook && m_Editor.GetTool() == MapTool_t::MAP_TOOL_BLOCK && m_Editor.GetBlockBox() && !m_Editor.GetBlockBox()->IsEmpty() && ( BoxHandleAt( pEvent->position() ) >= 0 || BoxSurfaceAt( pEvent->position() ) ) )
+	{
+		m_MenuAt = pEvent->position();
+		m_bBlockMenuPending = true;
+		return;
 	}
 	if ( pEvent->button() == Qt::LeftButton && !m_bSpaceHeld && !m_bMouselook && m_Editor.GetTool() == MapTool_t::MAP_TOOL_BLOCK && !m_Editor.IsWorldGridEdited() && BeginBlockDrag( pEvent->position() ) )
 	{
@@ -2576,6 +2577,15 @@ void CMapView3D::mouseReleaseEvent( QMouseEvent *pEvent )
 	{
 		if ( pEvent->button() == Qt::RightButton )
 			EndOrbit();
+		return;
+	}
+	if ( m_bBlockMenuPending && pEvent->button() == Qt::RightButton )
+	{
+		m_bBlockMenuPending = false;
+		if ( ( pEvent->position() - m_MenuAt ).manhattanLength() <= QApplication::startDragDistance() )
+		{
+			m_Editor.ShowBlockMenu( this, mapToGlobal( m_MenuAt.toPoint() ) );
+		}
 		return;
 	}
 	if ( m_bMenuPending && pEvent->button() == Qt::RightButton )

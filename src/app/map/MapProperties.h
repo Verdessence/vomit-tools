@@ -2,19 +2,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Purpose: Hammer's Object Properties, for the selected entities: Class Info (the keys, with
-//          SmartEdit's names and typed editors, or the raw keys to add and change), Flags,
-//          Outputs (to add, change and delete) and Inputs (what fires at the selection), with
-//          Mark to go to the other end. Every change is one step to undo.
+//          SmartEdit's names and typed editors, or the raw keys to add and change), Outputs
+//          (to add, change and delete; as a list, or as text by a preference) and Inputs
+//          (what fires at the selection), with Mark to go to the other end, then Flags.
+//          Every change is one step to undo.
 //
 //===========================================================================//
 #pragma once
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
 
+#include <QSet>
 #include <QStringList>
 #include <QStyledItemDelegate>
 #include <QWidget>
@@ -25,11 +28,15 @@
 
 class CMapProperties;
 class CMapModelProperties;
+class CCodeEdit;
+class QStackedWidget;
+class QDialog;
 class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
 class QPushButton;
 class QTabWidget;
+class QTextBrowser;
 class QToolButton;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -46,6 +53,8 @@ public:
 	QWidget *createEditor( QWidget *pParent, const QStyleOptionViewItem &option, const QModelIndex &index ) const override;
 	void setEditorData( QWidget *pEditor, const QModelIndex &index ) const override;
 	void setModelData( QWidget *pEditor, QAbstractItemModel *pModel, const QModelIndex &index ) const override;
+	// Each cell boxed, as a spreadsheet's are, so long rows stay apart.
+	void paint( QPainter *pPainter, const QStyleOptionViewItem &option, const QModelIndex &index ) const override;
 
 private:
 	CMapProperties &m_Panel;
@@ -72,7 +81,23 @@ public:
 	void BrowseInstanceFile();
 	[[nodiscard]] const vt::map::PropertySheet_t &GetSheet() const { return m_Sheet; }
 	[[nodiscard]] QTreeWidget *GetKeys() const { return m_pKeys; }
+	// A sheet row's item in the keys list (under its group's header with SmartEdit), or nullptr.
+	[[nodiscard]] QTreeWidgetItem *GetKeyItem( std::size_t nRow ) const;
+	// The entity reference (the Help button): the class, its keys and their values, its flags,
+	// inputs and outputs, as the game data describes them. Opened, it follows the selection.
+	void ShowReference();
+	[[nodiscard]] QDialog *GetReferenceWindow() const { return m_pReference; }
+	// That reference as a page (HTML), for a class of the game data.
+	[[nodiscard]] static QString ReferenceHtml( const vt::map::FgdClass_t &fgdClass );
 	[[nodiscard]] QTreeWidget *GetOutputs() const { return m_pOutputs; }
+	// The outputs as text (the preference's other view), and putting what it says in.
+	[[nodiscard]] CCodeEdit *GetOutputText() const { return m_pOutputText; }
+	bool ApplyOutputText();
+	// What the text says, or why it can't be read: its problems by line.
+	[[nodiscard]] static std::optional<std::vector<vt::map::PropertyConnection_t>> ParseOutputText( const QString &szText, std::vector<std::pair<int, QString>> *pProblems, std::vector<int> *pLines = nullptr );
+	[[nodiscard]] static QString OutputText( const std::vector<vt::map::PropertyConnection_t> &outputs );
+	// The names an output may target: the map's named entities, then the special ones.
+	[[nodiscard]] QStringList GetTargetNames() const;
 	[[nodiscard]] CMapModelProperties &GetModelProperties() const { return *m_pModel; }
 
 	// The edits the lists make (and tests): a key's value on every selected entity, a key
@@ -86,6 +111,14 @@ public:
 	void RemoveKey();
 	void AddOutput();
 	void RemoveOutput();
+	// The selected outputs (several, with Ctrl or Shift): to the clipboard as the text view
+	// writes them, out of their entities, copied in after themselves, or what the clipboard
+	// holds added to every selected entity. Each is one step to undo.
+	int CopyOutputs();
+	void CutOutputs();
+	void DeleteOutputs();
+	void DuplicateOutputs();
+	bool PasteOutputs();
 	// A key's row's right-click menu (nullopt: below the rows), and what it uses.
 	void ShowKeyMenu( std::optional<std::size_t> nRow, const QPoint &globalAt );
 	void RemoveKeyAt( std::optional<std::size_t> nRow );
@@ -119,6 +152,16 @@ protected:
 
 private:
 	void ShowHelp();
+	void ApplyColumnFit();
+	void ApplyOutputView();
+	void FillOutputText();
+	void CheckOutputText();
+	[[nodiscard]] std::optional<std::uint32_t> OutputOwner() const;
+	[[nodiscard]] std::vector<std::uint32_t> OutputOwners() const;
+	[[nodiscard]] std::vector<std::size_t> SelectedOutputRows() const;
+	void SetOutputs( const QString &szUndo, const std::map<std::uint32_t, std::vector<vt::map::PropertyConnection_t>> &outputs );
+	void ShowOutputMenu( const QPoint &globalAt );
+	[[nodiscard]] QStringList InputsFor( const std::string &szTarget ) const;
 	[[nodiscard]] bool IsSoundKey( const vt::map::PropertyRow_t &row ) const;
 	void PreviewSound( const QString &szName );
 	void Mark( const QTreeWidget *pList );
@@ -137,6 +180,12 @@ private:
 	bool m_bWorld = false;
 	QLineEdit *m_pClass = nullptr;
 	QToolButton *m_pSmartEdit = nullptr;
+	QToolButton *m_pReferenceButton = nullptr;
+	QToolButton *m_pFitColumns = nullptr;
+	QDialog *m_pReference = nullptr;
+	QTextBrowser *m_pReferenceText = nullptr;
+	QSet<QString> m_FoldedGroups; // the keys' groups folded away, by name: kept across selections
+	void RefreshReference();
 	QTabWidget *m_pTabs = nullptr;
 	CMapModelProperties *m_pModel = nullptr;
 	QTreeWidget *m_pKeys = nullptr;
@@ -157,5 +206,10 @@ private:
 	QPlainTextEdit *m_pComments = nullptr;
 	QTreeWidget *m_pFlags = nullptr;
 	QTreeWidget *m_pOutputs = nullptr;
+	QStackedWidget *m_pOutputPages = nullptr; // the list, or the text
+	QToolButton *m_pOutputsAsText = nullptr;
+	CCodeEdit *m_pOutputText = nullptr;
+	QPushButton *m_pApplyText = nullptr;
+	QLabel *m_pTextNote = nullptr;
 	QTreeWidget *m_pInputs = nullptr;
 };

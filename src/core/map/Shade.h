@@ -91,6 +91,7 @@ struct ShadeMaterial_t
 	bool m_bAlphaTest = false;
 	bool m_bTranslucent = false;
 	bool m_bAdditive = false;
+	bool m_bModulate = false;   // DecalModulate: what is behind times twice the texture, eased toward grey (no change) by its alpha
 	float m_flAlphaReference = 0.7f;
 	float m_flAlpha = 1.0f;
 	CVec3 m_vecColor{ 1, 1, 1 };

@@ -19,13 +19,15 @@
 namespace vt::map
 {
 
+class CViewFrustum;
+
 class CViewCamera
 {
 public:
 	Point_t m_Eye{};
-	double m_flYaw = 90.0;    // degrees about +Z; 0 looks along +X (east), 90 along +Y (north)
-	double m_flPitch = 0.0;   // degrees; positive looks down, as in Source
-	double m_flFov = 90.0;    // horizontal, in degrees
+	double m_flYaw = 90.0;  // degrees about +Z; 0 looks along +X (east), 90 along +Y (north)
+	double m_flPitch = 0.0; // degrees; positive looks down, as in Source
+	double m_flFov = 90.0;  // horizontal, in degrees
 	double m_flNear = 4.0;
 	double m_flFar = 32768.0;
 	int m_nWidth = 1;
@@ -33,7 +35,10 @@ public:
 	// Above 0: an orthographic view (a 2D view's), this many pixels a unit, looking from m_Eye.
 	double m_flOrthoScale = 0.0;
 
-	[[nodiscard]] bool IsOrthographic() const { return m_flOrthoScale > 0.0; }
+	[[nodiscard]] bool IsOrthographic() const
+	{
+		return m_flOrthoScale > 0.0;
+	}
 	// A view straight along an axis: centre in the middle of the image, the whole map's depth
 	// (up to flDepth either side of it) in front.
 	void LookAlongAxis( Point_t centre, Point_t forward, double flScale, double flDepth );
@@ -58,10 +63,29 @@ public:
 	[[nodiscard]] std::pair<Point_t, Point_t> Ray( double x, double y ) const;
 	// Whether any of box can be in view (between the near and far planes, inside the sides).
 	[[nodiscard]] bool CanSee( const Box_t &box ) const;
+	// The same test with the camera's axes and planes worked out once, for many boxes.
+	[[nodiscard]] CViewFrustum GetFrustum() const;
 
 private:
 	[[nodiscard]] double ToolNearDistance( Point_t p ) const;
 	[[nodiscard]] std::array<double, 2> GetFocal() const; // the projection's x and y scale
+};
+
+// A camera's view as planes, for testing many boxes a frame (the renderer's every batch): what
+// CViewCamera::CanSee says, without its trigonometry each time.
+class CViewFrustum
+{
+public:
+	[[nodiscard]] bool CanSee( const Box_t &box ) const;
+
+private:
+	friend class CViewCamera;
+	Point_t m_Eye{};
+	Point_t m_Forward{}, m_Right{}, m_Up{};
+	std::array<Point_t, 4> m_Sides{}; // inward normals through the eye (perspective)
+	double m_flNear = 0.0, m_flFar = 0.0;
+	bool m_bOrthographic = false;
+	double m_flHalfWidth = 0.0, m_flHalfHeight = 0.0; // orthographic: the image's half sizes
 };
 
 } // namespace vt::map

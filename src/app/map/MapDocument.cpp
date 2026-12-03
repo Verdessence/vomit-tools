@@ -441,15 +441,37 @@ void CMapDocument::EndPreview()
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Through a temporary file, so a failed write leaves the map as it was.
+// Purpose: Through a temporary file, so a failed write leaves the map as it was. The 3D view's
+//          camera takes the active camera's place (or becomes the first one), so the map opens
+//          again looking where it was left, as Hammer's do.
 //-----------------------------------------------------------------------------
-bool CMapDocument::Save( const std::filesystem::path &path, QString *pError )
+bool CMapDocument::Save( const std::filesystem::path &path, QString *pError, const std::optional<vt::map::Camera_t> &view )
 {
 	if ( !m_pScene )
 	{
 		return false;
 	}
-	const std::string szText = vt::map::WriteVmf( m_pScene->m_Map );
+	auto pScene = std::make_shared<vt::map::CScene>( *m_pScene );
+	if ( view )
+	{
+		auto &map = pScene->m_Map;
+		const int nActive = map.m_nActiveCamera;
+		if ( nActive >= 0 && static_cast<std::size_t>( nActive ) < map.m_Cameras.size() )
+		{
+			if ( map.m_Cameras[ nActive ] != *view )
+			{
+				map.m_Cameras[ nActive ] = *view;
+				map.m_bCamerasChanged = true;
+			}
+		}
+		else
+		{
+			map.m_Cameras.push_back( *view );
+			map.m_nActiveCamera = static_cast<int>( map.m_Cameras.size() ) - 1;
+			map.m_bCamerasChanged = true;
+		}
+	}
+	const std::string szText = vt::map::WriteVmf( pScene->m_Map );
 	const QString szPath = QString::fromStdString( path.string() );
 	if ( QFile::exists( szPath ) )
 	{
@@ -469,7 +491,6 @@ bool CMapDocument::Save( const std::filesystem::path &path, QString *pError )
 		}
 		return false;
 	}
-	auto pScene = std::make_shared<vt::map::CScene>( *m_pScene );
 	pScene->m_InstanceOptions.m_MapFile = path;
 	m_pScene = std::move( pScene );
 	m_pUndo->setClean();

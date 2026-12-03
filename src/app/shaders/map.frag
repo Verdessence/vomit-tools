@@ -394,7 +394,8 @@ void main() {
 		// Added after the light, so the detail glows (6's fade by threshold taken as 5's add).
 		color.rgb += detail.rgb * material.detail.y;
 	}
-	if (textured && mode != MODE_LIGHTMAP_GRID && frame.fogRange.z > 0.5 && !skyFace) {
+	// A modulate decal multiplies a surface fogged already: it takes none of its own.
+	if (textured && mode != MODE_LIGHTMAP_GRID && frame.fogRange.z > 0.5 && !skyFace && material.options.y < 2.5) {
 		// env_fog_controller's fog, as vt::map::ShadeFragment adds it.
 		vec3 dir = v_world - frame.eye.xyz - frame.eyeLow.xyz;
 		float distance = frame.fogDirection.w > 0.5 ? length(dir) : dot(dir, frame.viewForward.xyz);
@@ -434,6 +435,12 @@ void main() {
 	// auto exposure to leave out: vt::map::UNMEASURED_ALPHA.
 	if (mode == MODE_LIGHTING && frame.lighting.w > 1.5 && material.options.y < 0.5 && (frame.pass.x > 0.5 || skyFace || kind > 2.5)) {
 		color.a = 254.0 / 255.0;
+	}
+	if (material.options.y > 2.5) {
+		// DecalModulate: the factor its blend (DstColor, SrcColor) doubles and multiplies what is
+		// behind by, eased toward grey (no change) by the alpha; as vt::map's raster.
+		color.rgb = mix(vec3(0.5), clamp(color.rgb, 0.0, 1.0), clamp(color.a, 0.0, 1.0));
+		color.a = 1.0;
 	}
 	fragColor = color;
 }

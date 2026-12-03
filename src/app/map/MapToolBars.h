@@ -112,10 +112,16 @@ enum class MapIcon_t
 	MAP_ICON_HOME,
 	MAP_ICON_SOUND,
 	MAP_ICON_ARCHIVE,
+	MAP_ICON_SCRIPT,
 };
 
 // Our own pictures (Hammer's are Valve's to keep), drawn in color.
 [[nodiscard]] QIcon MakeMapIcon( MapIcon_t nIcon, const QColor &color );
+
+// The colour the map editor draws an icon in: the text colour given, or with Preferences > Maps'
+// coloured icons, one by what the icon is for (selection blue, brushes orange, entities green,
+// textures purple...).
+[[nodiscard]] QColor MapIconColor( MapIcon_t nIcon, const QColor &text );
 
 // A bar as it comes: its name (Qt's object name, which the saved layout goes by), title, edge
 // and its buttons by their actions' object names ("-" for a gap).

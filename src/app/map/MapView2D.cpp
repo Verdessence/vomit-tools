@@ -19,7 +19,6 @@
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QKeyEvent>
-#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QCursor>
@@ -2055,13 +2054,7 @@ void CMapView2D::mousePressEvent( QMouseEvent *pEvent )
 		}
 		else if ( nTool == MapTool_t::MAP_TOOL_BLOCK && pEvent->button() == Qt::RightButton && m_Editor.GetNewBox() && RectOf( *m_Editor.GetNewBox() ).contains( at ) )
 		{
-			// Hammer's other way to make the box a block.
-			QMenu menu( this );
-			QAction *pCreate = menu.addAction( tr( "Create Object" ) );
-			if ( menu.exec( pEvent->globalPosition().toPoint() ) == pCreate )
-			{
-				m_Editor.CreateBlock();
-			}
+			m_Editor.ShowBlockMenu( this, pEvent->globalPosition().toPoint() );
 		}
 		return;
 	}

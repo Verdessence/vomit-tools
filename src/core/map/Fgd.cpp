@@ -827,32 +827,42 @@ FgdClass_t CFgd::Resolve( const FgdClass_t &own, int nDepth ) const
 		return own;
 	}
 	FgdClass_t resolved;
-	auto mergeKeys = []( std::vector<FgdKey_t> &into, const std::vector<FgdKey_t> &from ) {
-		for ( const FgdKey_t &key : from )
+	// Each key and input or output keeps the class that declared it (a base's own, or this
+	// class's for those written in it), for Object Properties' groups.
+	auto mergeKeys = []( std::vector<FgdKey_t> &into, const std::vector<FgdKey_t> &from, const std::string &szFrom ) {
+		for ( FgdKey_t key : from )
 		{
+			if ( key.m_szFrom.empty() )
+			{
+				key.m_szFrom = szFrom;
+			}
 			const std::string szName = Lower( key.m_szName );
 			const auto existing = std::ranges::find_if( into, [ & ]( const FgdKey_t &k ) { return Lower( k.m_szName ) == szName; } );
 			if ( existing != into.end() )
 			{
-				*existing = key;
+				*existing = std::move( key );
 			}
 			else
 			{
-				into.push_back( key );
+				into.push_back( std::move( key ) );
 			}
 		}
 	};
-	auto mergeIo = []( std::vector<FgdIo_t> &into, const std::vector<FgdIo_t> &from ) {
-		for ( const FgdIo_t &io : from )
+	auto mergeIo = []( std::vector<FgdIo_t> &into, const std::vector<FgdIo_t> &from, const std::string &szFrom ) {
+		for ( FgdIo_t io : from )
 		{
+			if ( io.m_szFrom.empty() )
+			{
+				io.m_szFrom = szFrom;
+			}
 			const auto existing = std::ranges::find_if( into, [ & ]( const FgdIo_t &other ) { return Lower( other.m_szName ) == Lower( io.m_szName ); } );
 			if ( existing != into.end() )
 			{
-				*existing = io;
+				*existing = std::move( io );
 			}
 			else
 			{
-				into.push_back( io );
+				into.push_back( std::move( io ) );
 			}
 		}
 	};
@@ -864,14 +874,14 @@ FgdClass_t CFgd::Resolve( const FgdClass_t &own, int nDepth ) const
 			continue;
 		}
 		const FgdClass_t base = Resolve( *pBase, nDepth + 1 );
-		mergeKeys( resolved.m_Keys, base.m_Keys );
-		mergeIo( resolved.m_Inputs, base.m_Inputs );
-		mergeIo( resolved.m_Outputs, base.m_Outputs );
+		mergeKeys( resolved.m_Keys, base.m_Keys, base.m_szName );
+		mergeIo( resolved.m_Inputs, base.m_Inputs, base.m_szName );
+		mergeIo( resolved.m_Outputs, base.m_Outputs, base.m_szName );
 		resolved.m_Helpers.insert( resolved.m_Helpers.end(), base.m_Helpers.begin(), base.m_Helpers.end() );
 	}
-	mergeKeys( resolved.m_Keys, own.m_Keys );
-	mergeIo( resolved.m_Inputs, own.m_Inputs );
-	mergeIo( resolved.m_Outputs, own.m_Outputs );
+	mergeKeys( resolved.m_Keys, own.m_Keys, own.m_szName );
+	mergeIo( resolved.m_Inputs, own.m_Inputs, own.m_szName );
+	mergeIo( resolved.m_Outputs, own.m_Outputs, own.m_szName );
 	resolved.m_Helpers.insert( resolved.m_Helpers.end(), own.m_Helpers.begin(), own.m_Helpers.end() );
 	resolved.m_nKind = own.m_nKind;
 	resolved.m_szName = own.m_szName;

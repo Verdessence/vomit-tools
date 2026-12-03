@@ -66,7 +66,7 @@ PropertyConnection_t ConnectionRow( const Connection_t &connection, std::string_
 	row.m_szInput = connection.m_szInput;
 	row.m_szParameter = connection.m_szParameter;
 	row.m_flDelay = connection.m_flDelay;
-	row.m_bOnce = connection.m_nTimes == 1;
+	row.m_nTimes = connection.m_nTimes;
 	row.m_nObject = nObject;
 	return row;
 }
@@ -188,6 +188,7 @@ PropertySheet_t DescribeEntities( const CScene &scene, const std::vector<const E
 			row.m_szName = key.m_szDisplayName.empty() ? key.m_szName : key.m_szDisplayName;
 			row.m_szHelp = key.m_szDescription;
 			row.m_szType = key.m_szType;
+			row.m_szGroup = key.m_szFrom;
 			row.m_bDefault = std::ranges::none_of( entities, [ & ]( const Entity_t *pEntity ) { return pEntity->HasKey( key.m_szName ); } );
 			add( std::move( row ), Common( entities, key.m_szName, key.m_szDefault ) );
 			PropertyRow_t &added = sheet.m_Rows.back();
@@ -230,6 +231,10 @@ PropertySheet_t DescribeEntities( const CScene &scene, const std::vector<const E
 			sheet.m_Rows.back().m_Choices = FilterChoices( scene );
 		done.push_back( key.m_szKey );
 	}
+
+	// The name and the parent first: the keys mappers reach for most.
+	std::ranges::stable_sort( sheet.m_Rows, {}, []( const PropertyRow_t &row ) { return kv1::EqualsIgnoreCase( row.m_szKey, "targetname" ) ? 0 : kv1::EqualsIgnoreCase( row.m_szKey, "parentname" ) ? 1
+																																																	: 2; } );
 
 	if ( pFlagsKey )
 	{
@@ -332,6 +337,7 @@ PropertySheet_t DescribeSelection( const CScene &scene, const std::vector<std::u
 				row.m_szKey = row.m_szName = parameter.m_szName;
 				row.m_szType = parameter.m_szType;
 				row.m_szHelp = "Instance parameter (" + parameter.m_szType + "), default: " + parameter.m_szDefault;
+				row.m_szGroup = "Instance Parameters";
 				row.m_szValue = InstanceParameterValue( *entities.front(), parameter );
 				for ( const auto *pEntity : entities )
 					row.m_bDiffers |= InstanceParameterValue( *pEntity, parameter ) != row.m_szValue;

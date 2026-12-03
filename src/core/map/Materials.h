@@ -59,6 +59,7 @@ struct MaterialInfo_t
 	std::uint32_t m_nCompile = 0;     // MaterialCompile_t bits
 	bool m_bTranslucent = false;
 	bool m_bAdditive = false;
+	bool m_bModulate = false;     // Modulate and DecalModulate: they darken (or brighten) what is under them
 	bool m_bAlphaTest = false;
 	float m_flAlphaReference = 0.7f;
 	float m_flAlpha = 1.0f;

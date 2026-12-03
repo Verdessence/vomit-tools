@@ -29,6 +29,8 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include "Preferences.h"
+#include "TabGroups.h"
 #include "map/MapConstants.h"
 
 namespace
@@ -43,6 +45,132 @@ constexpr int STATE_VERSION = 1;
 constexpr char GAP[] = "-";
 
 } // namespace
+
+//-----------------------------------------------------------------------------
+// Purpose: An icon's colour: the text's, or with coloured icons on, its group's. The colours
+//          are mid-light and fairly saturated so they read on light and dark palettes alike.
+//-----------------------------------------------------------------------------
+QColor MapIconColor( MapIcon_t nIcon, const QColor &text )
+{
+	if ( !CPreferences::Instance().GetMapPreferences().m_bColoredIcons )
+	{
+		return text;
+	}
+	const QColor selection( 66, 145, 222 );
+	const QColor view( 38, 170, 160 );
+	const QColor brush( 226, 138, 46 );
+	const QColor entity( 76, 178, 80 );
+	const QColor texture( 162, 102, 214 );
+	const QColor grid( 120, 146, 176 );
+	const QColor toggle( 52, 168, 196 );
+	const QColor warning( 222, 82, 76 );
+	const QColor cordon( 206, 168, 40 );
+	switch ( nIcon )
+	{
+		case MapIcon_t::MAP_ICON_SELECT:
+		case MapIcon_t::MAP_ICON_SELECT_GROUPS:
+		case MapIcon_t::MAP_ICON_SELECT_OBJECTS:
+		case MapIcon_t::MAP_ICON_SELECT_SOLIDS:
+		case MapIcon_t::MAP_ICON_GIZMO_MOVE:
+		case MapIcon_t::MAP_ICON_GIZMO_ROTATE:
+		case MapIcon_t::MAP_ICON_GIZMO_SCALE:
+		case MapIcon_t::MAP_ICON_GIZMO_SHEAR:
+		case MapIcon_t::MAP_ICON_GIZMO_ALL:
+		case MapIcon_t::MAP_ICON_PIVOT:
+		case MapIcon_t::MAP_ICON_PROPERTIES:
+		case MapIcon_t::MAP_ICON_GROUP:
+		case MapIcon_t::MAP_ICON_UNGROUP:
+			return selection;
+		case MapIcon_t::MAP_ICON_MAGNIFY:
+		case MapIcon_t::MAP_ICON_CAMERA:
+		case MapIcon_t::MAP_ICON_CENTER:
+		case MapIcon_t::MAP_ICON_GO_TO_BRUSH:
+		case MapIcon_t::MAP_ICON_AUTOSIZE:
+		case MapIcon_t::MAP_ICON_HIDE:
+		case MapIcon_t::MAP_ICON_HIDE_OTHERS:
+		case MapIcon_t::MAP_ICON_UNHIDE:
+			return view;
+		case MapIcon_t::MAP_ICON_MODEL_EXTRUDE:
+		case MapIcon_t::MAP_ICON_MODEL_BEVEL:
+		case MapIcon_t::MAP_ICON_MODEL_LOOP:
+		case MapIcon_t::MAP_ICON_MODEL_KNIFE:
+		case MapIcon_t::MAP_ICON_MODEL_DISSOLVE:
+		case MapIcon_t::MAP_ICON_MODEL_HULL:
+		case MapIcon_t::MAP_ICON_MODEL_INTERSECT:
+		case MapIcon_t::MAP_ICON_MODEL_BRIDGE:
+		case MapIcon_t::MAP_ICON_MODEL_MIRROR:
+		case MapIcon_t::MAP_ICON_MODEL_ARRAY:
+		case MapIcon_t::MAP_ICON_MODEL_SPIN:
+		case MapIcon_t::MAP_ICON_MODEL_FLATTEN:
+		case MapIcon_t::MAP_ICON_MODEL_ALIGN_FACE:
+		case MapIcon_t::MAP_ICON_POLYGON:
+		case MapIcon_t::MAP_ICON_SPLINE:
+		case MapIcon_t::MAP_ICON_VERTEX_MERGE:
+		case MapIcon_t::MAP_ICON_BRUSH_EDGE:
+		case MapIcon_t::MAP_ICON_BRUSH_FACE:
+		case MapIcon_t::MAP_ICON_BRUSH_SPLIT:
+		case MapIcon_t::MAP_ICON_BRUSH_INSET:
+		case MapIcon_t::MAP_ICON_BRUSH_RING:
+		case MapIcon_t::MAP_ICON_BLOCK:
+		case MapIcon_t::MAP_ICON_CLIP:
+		case MapIcon_t::MAP_ICON_VERTEX:
+		case MapIcon_t::MAP_ICON_CARVE:
+		case MapIcon_t::MAP_ICON_HOLLOW:
+			return brush;
+		case MapIcon_t::MAP_ICON_ENTITY:
+		case MapIcon_t::MAP_ICON_PHYSICS:
+		case MapIcon_t::MAP_ICON_SPRINKLE:
+		case MapIcon_t::MAP_ICON_LIGHT:
+		case MapIcon_t::MAP_ICON_TIE:
+		case MapIcon_t::MAP_ICON_MOVE_TO_WORLD:
+		case MapIcon_t::MAP_ICON_PARTICLES:
+		case MapIcon_t::MAP_ICON_PARTICLES_SELECTED:
+		case MapIcon_t::MAP_ICON_SOUND:
+		case MapIcon_t::MAP_ICON_STRIPPER:
+		case MapIcon_t::MAP_ICON_SCRIPT:
+			return entity;
+		case MapIcon_t::MAP_ICON_TEXTURE:
+		case MapIcon_t::MAP_ICON_DECAL:
+		case MapIcon_t::MAP_ICON_OVERLAY:
+		case MapIcon_t::MAP_ICON_MATERIAL:
+		case MapIcon_t::MAP_ICON_TEXTURE_LOCK:
+		case MapIcon_t::MAP_ICON_SCALE_LOCK:
+		case MapIcon_t::MAP_ICON_TOOL_TEXTURES:
+		case MapIcon_t::MAP_ICON_NODRAW:
+			return texture;
+		case MapIcon_t::MAP_ICON_GRID_SMALLER:
+		case MapIcon_t::MAP_ICON_GRID_LARGER:
+		case MapIcon_t::MAP_ICON_GRID:
+		case MapIcon_t::MAP_ICON_GRID_3D:
+		case MapIcon_t::MAP_ICON_WORLD_GRID:
+		case MapIcon_t::MAP_ICON_SNAP:
+			return grid;
+		case MapIcon_t::MAP_ICON_MODELS_2D:
+		case MapIcon_t::MAP_ICON_NAMES:
+		case MapIcon_t::MAP_ICON_HELPERS:
+		case MapIcon_t::MAP_ICON_SKYBOX:
+		case MapIcon_t::MAP_ICON_SKY_FACES:
+		case MapIcon_t::MAP_ICON_SKY_2D:
+		case MapIcon_t::MAP_ICON_ORIGIN_AXES:
+		case MapIcon_t::MAP_ICON_ENTITY_ANGLES:
+		case MapIcon_t::MAP_ICON_FOG:
+		case MapIcon_t::MAP_ICON_SCREEN_EFFECT:
+		case MapIcon_t::MAP_ICON_DETAIL_PROPS:
+		case MapIcon_t::MAP_ICON_WALKABLE:
+		case MapIcon_t::MAP_ICON_MAP_PROPERTIES:
+			return toggle;
+		case MapIcon_t::MAP_ICON_PROBLEMS:
+		case MapIcon_t::MAP_ICON_RUN_MAP:
+			return warning;
+		case MapIcon_t::MAP_ICON_CORDON:
+			return cordon;
+		case MapIcon_t::MAP_ICON_RECENT:
+		case MapIcon_t::MAP_ICON_HOME:
+		case MapIcon_t::MAP_ICON_ARCHIVE:
+			break;
+	}
+	return text;
+}
 
 //-----------------------------------------------------------------------------
 // Purpose: Our own pictures for the tool bar (Hammer's are Valve's to keep).
@@ -69,6 +197,12 @@ QIcon MakeMapIcon( MapIcon_t nIcon, const QColor &color )
 			painter.drawRoundedRect( QRectF( 4, 5, 24, 7 ), 1, 1 );
 			painter.drawRect( QRectF( 6, 12, 20, 15 ) );
 			painter.drawLine( 13, 17, 19, 17 );
+			break;
+		case MapIcon_t::MAP_ICON_SCRIPT:
+			// Code's angle brackets with a slash between: </>.
+			painter.drawPolyline( QPolygonF{ { { 10, 9 }, { 3, 16 }, { 10, 23 } } } );
+			painter.drawPolyline( QPolygonF{ { { 22, 9 }, { 29, 16 }, { 22, 23 } } } );
+			painter.drawLine( QPointF{ 18.5, 6 }, QPointF{ 13.5, 26 } );
 			break;
 		case MapIcon_t::MAP_ICON_MODEL_EXTRUDE:
 			painter.drawRect( 5, 17, 22, 10 );
@@ -290,16 +424,16 @@ QIcon MakeMapIcon( MapIcon_t nIcon, const QColor &color )
 			break;
 		case MapIcon_t::MAP_ICON_MAP_PROPERTIES:
 		{
-			// The world: a piece of ground seen from above its edge, a cone standing on it and
-			// the sun over them.
-			painter.drawPolygon( QPolygonF{ { QPointF{ 2, 27 }, QPointF{ 21, 27 }, QPointF{ 29, 19 }, QPointF{ 10, 19 } } } );
-			painter.drawLine( QPointF{ 13, 7 }, QPointF{ 8.5, 22.5 } );
-			painter.drawLine( QPointF{ 13, 7 }, QPointF{ 17.5, 22.5 } );
-			// The cone's foot: the near half of its base.
-			painter.drawArc( QRectF{ 8.5, 20.5, 9, 4 }, 180 * 16, 180 * 16 );
-			painter.setBrush( color );
-			painter.drawEllipse( QPointF{ 25, 8 }, 3, 3 );
-			painter.setBrush( Qt::NoBrush );
+			// The Maps workspace's logo, its outline in the icon's colour.
+			QImage outline = CTabGroups::LogoOutline( QStringLiteral( ":/assets/map-icon.svg" ) );
+			if ( outline.isNull() )
+				break;
+			outline = outline.scaled( 30, 30, Qt::KeepAspectRatio, Qt::SmoothTransformation ).convertToFormat( QImage::Format_ARGB32_Premultiplied );
+			QPainter tint( &outline );
+			tint.setCompositionMode( QPainter::CompositionMode_SourceIn );
+			tint.fillRect( outline.rect(), color );
+			tint.end();
+			painter.drawImage( QPointF{ ( 32 - outline.width() ) / 2.0, ( 32 - outline.height() ) / 2.0 }, outline );
 			break;
 		}
 		case MapIcon_t::MAP_ICON_MATERIAL:

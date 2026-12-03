@@ -27,6 +27,8 @@
 #include "map/MapSplineTool.h"
 #include "map/MapSprinkle.h"
 #include "map/MapBuilding.h"
+#include "map/MapAnimations.h"
+#include "map/MapFieldGrid.h"
 #include "map/Materials.h"
 #include "texture/Vtf.h"
 #include "vfs/Vfs.h"
@@ -37,6 +39,7 @@
 #include <limits>
 #include <utility>
 
+#include <QAbstractButton>
 #include <QAction>
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -123,6 +126,11 @@
 namespace
 {
 
+// How often the animation timer ticks: materials' proxies run about twenty times a second,
+// particles about sixty, as the game draws them.
+constexpr int MATERIAL_FRAME_MS = 50;
+constexpr int PARTICLE_FRAME_MS = 16;
+constexpr int MODEL_FRAME_MS = 33;
 // The side panels' order, which are shown and which folded (CPanelColumn::GetState).
 constexpr char SIDE_PANELS_SETTING[] = "maps/sidePanels";
 constexpr char WORLD_GRID_SETTING[] = "maps/worldGrid";
@@ -157,7 +165,6 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 {
 	setObjectName( QStringLiteral( "mapEditor" ) );
 	m_pDocument = new CMapDocument( this );
-	m_pDocument->SetReadOnly( IsCompiled() );
 	m_pRenderData = std::make_unique<CMapRenderData>( *m_pDocument );
 	m_pResources = new CMapResources( this );
 	m_pRenderData->SetResources( m_pResources );
@@ -169,11 +176,17 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 			RepaintViews();
 	} );
 	connect( m_pResources, &CMapResources::Finished, this, &CMapEditor::UpdateGameStatus );
+	// The models are in: those that play start to.
+	connect( m_pResources, &CMapResources::Finished, this, [ this ] {
+		if ( IsAnimatingModels() && !m_pAnimationTimer->isActive() )
+			m_pAnimationTimer->start();
+	} );
 	m_pParticles = new CMapParticles( this );
 	m_pRenderData->SetParticles( m_pParticles );
 	connect( m_pParticles, &CMapParticles::Ready, this, [ this ] {
 		m_pProperties->GetModelProperties().SetFiles( m_pParticles->GetFileSystem() );
-		if ( m_pParticles->IsPlaying() && !m_pAnimationTimer->isActive() )
+		m_pAnimations->SetFiles( m_pParticles->GetFileSystem() );
+		if ( ( m_pParticles->IsPlaying() || IsAnimatingModels() ) && !m_pAnimationTimer->isActive() )
 			m_pAnimationTimer->start();
 		RepaintViews();
 		UpdateGameStatus();
@@ -229,9 +242,10 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 	pLayout->addWidget( m_pRecoveryBar );
 	// Proxies (AnimatedTexture, TextureScroll...) move materials as the game does: about twenty
 	// times a second, while there are any and a textured 3D view shows them.
+	m_pAnimations = std::make_unique<CMapAnimations>();
 	m_pAnimationTimer = new QTimer( this );
 	m_pAnimationTimer->setObjectName( QStringLiteral( "mapAnimationTimer" ) );
-	m_pAnimationTimer->setInterval( 50 );
+	m_pAnimationTimer->setInterval( MATERIAL_FRAME_MS );
 	connect( m_pAnimationTimer, &QTimer::timeout, this, &CMapEditor::AnimateMaterials );
 	m_AnimationClock.start();
 	m_pAutosaveTimer = new QTimer( this );
@@ -241,7 +255,7 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 	// Hammer's default panes: the camera top left, then top, front and side. A compiled map's
 	// camera starts lit by its own light; switched to Textured, it shows the map unlit.
 	m_Panes = {
-		new CMapPane( *this, IsCompiled() ? MapViewType_t::MAP_VIEW_TYPE_3D_LIGHTING : MapViewType_t::MAP_VIEW_TYPE_3D_TEXTURED ),
+		new CMapPane( *this, MapViewType_t::MAP_VIEW_TYPE_3D_TEXTURED ),
 		new CMapPane( *this, MapViewType_t::MAP_VIEW_TYPE_TOP ),
 		new CMapPane( *this, MapViewType_t::MAP_VIEW_TYPE_FRONT ),
 		new CMapPane( *this, MapViewType_t::MAP_VIEW_TYPE_SIDE ),
@@ -290,8 +304,8 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 	connect( m_pProperties, &CMapProperties::FacesHighlighted, this, &CMapEditor::HighlightSides );
 	connect( this, &CMapEditor::FacePickChanged, m_pProperties, &CMapProperties::SetFacePickKey );
 	m_pFaceEdit = new CMapFaceEdit( *this );
-	// Face Edit is a tool's panel: in the side while the texture tool is on, or (the panel's
-	// own menu) in a window of its own, as Hammer's is.
+	// Face Edit is the texture tool's: folded under the Texture panel while the tool is on (the
+	// panel, and Face Edit with it, can go into a window of its own, as Hammer's sheet is).
 	m_pFaceEditHolder = new QWidget;
 	m_pFaceEditHolder->setObjectName( QStringLiteral( "mapFaceEditPanel" ) );
 	auto *pHolderLayout = new QVBoxLayout( m_pFaceEditHolder );
@@ -319,26 +333,28 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 		pBoxLayout->addWidget( m_pFilter, 1 );
 		m_pSidePanel->addWidget( pBox );
 	}
-	const QColor panelIconColor = palette().buttonText().color();
 	m_pPanels = new CPanelColumn;
 	m_pPanels->setObjectName( QStringLiteral( "mapPanels" ) );
 	// The keys' table and the lights' want room to be of use; they share what the other
 	// panels leave.
 	m_pProperties->setMinimumHeight( 260 );
-	m_pPanels->AddPanel( QStringLiteral( "properties" ), tr( "Object Properties" ), MakeMapIcon( MapIcon_t::MAP_ICON_PROPERTIES, panelIconColor ), m_pProperties, true );
-	m_pPanels->AddPanel( QStringLiteral( "faceEdit" ), tr( "Face Edit" ), MakeMapIcon( MapIcon_t::MAP_ICON_TEXTURE, panelIconColor ), m_pFaceEditHolder );
-	m_pPanels->SetAvailable( QStringLiteral( "faceEdit" ), false ); // the texture tool's, there only with it
+	m_pPanels->AddPanel( QStringLiteral( "properties" ), tr( "Object Properties" ), EditorIcon( MapIcon_t::MAP_ICON_PROPERTIES ), m_pProperties, true );
+	TagIcon( m_pPanels->GetTab( QStringLiteral( "properties" ) ), MapIcon_t::MAP_ICON_PROPERTIES );
 	m_pBrushEdit = new CMapBrushEdit( *this );
-	m_pPanels->AddPanel( QStringLiteral( "brushEdit" ), tr( "Brush Edit" ), MakeMapIcon( MapIcon_t::MAP_ICON_VERTEX, panelIconColor ), m_pBrushEdit );
+	m_pPanels->AddPanel( QStringLiteral( "brushEdit" ), tr( "Brush Edit" ), EditorIcon( MapIcon_t::MAP_ICON_VERTEX ), m_pBrushEdit );
+	TagIcon( m_pPanels->GetTab( QStringLiteral( "brushEdit" ) ), MapIcon_t::MAP_ICON_VERTEX );
 	m_pPanels->SetAvailable( QStringLiteral( "brushEdit" ), false );
 	m_pSprinkle = new CMapSprinklePanel;
-	m_pPanels->AddPanel( QStringLiteral( "sprinkle" ), tr( "Sprinkle" ), MakeMapIcon( MapIcon_t::MAP_ICON_SPRINKLE, panelIconColor ), m_pSprinkle );
+	m_pPanels->AddPanel( QStringLiteral( "sprinkle" ), tr( "Sprinkle" ), EditorIcon( MapIcon_t::MAP_ICON_SPRINKLE ), m_pSprinkle );
+	TagIcon( m_pPanels->GetTab( QStringLiteral( "sprinkle" ) ), MapIcon_t::MAP_ICON_SPRINKLE );
 	m_pPanels->SetAvailable( QStringLiteral( "sprinkle" ), false );
 	m_pSplineTool = new CMapSplineTool( *this );
-	m_pPanels->AddPanel( QStringLiteral( "spline" ), tr( "Spline" ), MakeMapIcon( MapIcon_t::MAP_ICON_SPLINE, panelIconColor ), m_pSplineTool );
+	m_pPanels->AddPanel( QStringLiteral( "spline" ), tr( "Spline" ), EditorIcon( MapIcon_t::MAP_ICON_SPLINE ), m_pSplineTool );
+	TagIcon( m_pPanels->GetTab( QStringLiteral( "spline" ) ), MapIcon_t::MAP_ICON_SPLINE );
 	m_pPanels->SetAvailable( QStringLiteral( "spline" ), false ); // the spline tool's, there only with it
 	m_pPhysicsTool = new CMapPhysicsTool( *this );
-	m_pPanels->AddPanel( QStringLiteral( "physics" ), tr( "Physics Simulation" ), MakeMapIcon( MapIcon_t::MAP_ICON_PHYSICS, panelIconColor ), m_pPhysicsTool );
+	m_pPanels->AddPanel( QStringLiteral( "physics" ), tr( "Physics Simulation" ), EditorIcon( MapIcon_t::MAP_ICON_PHYSICS ), m_pPhysicsTool );
+	TagIcon( m_pPanels->GetTab( QStringLiteral( "physics" ) ), MapIcon_t::MAP_ICON_PHYSICS );
 	m_pPanels->SetAvailable( QStringLiteral( "physics" ), false );
 	m_pBuilding = new CMapBuildingPanel;
 	connect( m_pBuilding, &CMapBuildingPanel::CreateRequested, this, &CMapEditor::CreateBuilding );
@@ -371,7 +387,8 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 			return CMaterialBrowser::Pick( this, *game, used, szCurrent );
 		} );
 	}
-	m_pPanels->AddPanel( QStringLiteral( "mapProperties" ), tr( "Map Properties" ), MakeMapIcon( MapIcon_t::MAP_ICON_MAP_PROPERTIES, panelIconColor ), m_pWorldProperties );
+	m_pPanels->AddPanel( QStringLiteral( "mapProperties" ), tr( "Map Properties" ), EditorIcon( MapIcon_t::MAP_ICON_MAP_PROPERTIES ), m_pWorldProperties );
+	TagIcon( m_pPanels->GetTab( QStringLiteral( "mapProperties" ) ), MapIcon_t::MAP_ICON_MAP_PROPERTIES );
 	m_pPanels->SetHiddenByDefault( QStringLiteral( "mapProperties" ) );
 	m_pPanels->SetPinned( QStringLiteral( "mapProperties" ) ); // its tab apart, at the top
 	// The world's sheet follows edits only while it shows.
@@ -408,12 +425,15 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 		m_pBuildingFold->setChecked( bOpen );
 		m_pBuildingFold->setArrowType( bOpen ? Qt::DownArrow : Qt::RightArrow );
 		m_pBuilding->setVisible( bOpen );
-		m_pPanels->AddPanel( QStringLiteral( "newObjects" ), tr( "New Objects" ), MakeMapIcon( MapIcon_t::MAP_ICON_BLOCK, panelIconColor ), pNewObjects );
+		m_pPanels->AddPanel( QStringLiteral( "newObjects" ), tr( "New Objects" ), EditorIcon( MapIcon_t::MAP_ICON_BLOCK ), pNewObjects );
+		TagIcon( m_pPanels->GetTab( QStringLiteral( "newObjects" ) ), MapIcon_t::MAP_ICON_BLOCK );
 	}
-	m_pPanels->AddPanel( QStringLiteral( "texture" ), tr( "Texture" ), MakeMapIcon( MapIcon_t::MAP_ICON_MATERIAL, panelIconColor ), BuildTexturePanel() );
+	m_pPanels->AddPanel( QStringLiteral( "texture" ), tr( "Texture" ), EditorIcon( MapIcon_t::MAP_ICON_MATERIAL ), BuildTexturePanel() );
+	TagIcon( m_pPanels->GetTab( QStringLiteral( "texture" ) ), MapIcon_t::MAP_ICON_MATERIAL );
 	// What was used lately, a click away: the side's spare height goes to its lists.
 	m_pRecent = new CMapRecentPanel;
-	m_pPanels->AddPanel( QStringLiteral( "recent" ), tr( "Recent" ), MakeMapIcon( MapIcon_t::MAP_ICON_RECENT, panelIconColor ), m_pRecent, true );
+	m_pPanels->AddPanel( QStringLiteral( "recent" ), tr( "Recent" ), EditorIcon( MapIcon_t::MAP_ICON_RECENT ), m_pRecent, true );
+	TagIcon( m_pPanels->GetTab( QStringLiteral( "recent" ) ), MapIcon_t::MAP_ICON_RECENT );
 	connect( m_pRecent, &CMapRecentPanel::TexturePicked, this, &CMapEditor::SetCurrentMaterial );
 	connect( m_pRecent, &CMapRecentPanel::ClassPicked, this, [ this ]( const QString &szClass ) {
 		m_pObjectCategory->setCurrentIndex( 0 );
@@ -425,47 +445,28 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 	pLighting->setObjectName( QStringLiteral( "mapLightingPanel" ) );
 	pLighting->layout()->setContentsMargins( 0, 0, 0, 0 );
 	pLighting->setMinimumHeight( 320 );
-	m_pPanels->AddPanel( QStringLiteral( "lighting" ), tr( "Lighting" ), MakeMapIcon( MapIcon_t::MAP_ICON_LIGHT, panelIconColor ), pLighting, true );
+	m_pPanels->AddPanel( QStringLiteral( "lighting" ), tr( "Lighting" ), EditorIcon( MapIcon_t::MAP_ICON_LIGHT ), pLighting, true );
+	TagIcon( m_pPanels->GetTab( QStringLiteral( "lighting" ) ), MapIcon_t::MAP_ICON_LIGHT );
 	m_pPanels->SetMenu( QStringLiteral( "lighting" ), [ pLighting ]( QMenu &menu ) { menu.addAction( tr( "Reset to Default" ), pLighting, &CMapLightingPanel::ResetToDefault ); } );
 	auto *pFog = new CMapFogPanel( *this );
 	pFog->setObjectName( QStringLiteral( "mapFogPanel" ) );
 	pFog->layout()->setContentsMargins( 0, 0, 0, 0 );
-	m_pPanels->AddPanel( QStringLiteral( "fog" ), tr( "Fog" ), MakeMapIcon( MapIcon_t::MAP_ICON_FOG, panelIconColor ), pFog );
+	m_pPanels->AddPanel( QStringLiteral( "fog" ), tr( "Fog" ), EditorIcon( MapIcon_t::MAP_ICON_FOG ), pFog );
+	TagIcon( m_pPanels->GetTab( QStringLiteral( "fog" ) ), MapIcon_t::MAP_ICON_FOG );
 	auto *pScreenEffect = new CMapScreenEffectPanel( *this );
 	pScreenEffect->setObjectName( QStringLiteral( "mapScreenEffectPanel" ) );
 	pScreenEffect->layout()->setContentsMargins( 0, 0, 0, 0 );
-	m_pPanels->AddPanel( QStringLiteral( "screenEffect" ), tr( "Screenspace Shaders" ), MakeMapIcon( MapIcon_t::MAP_ICON_SCREEN_EFFECT, panelIconColor ), pScreenEffect );
+	m_pPanels->AddPanel( QStringLiteral( "screenEffect" ), tr( "Screenspace Shaders" ), EditorIcon( MapIcon_t::MAP_ICON_SCREEN_EFFECT ), pScreenEffect );
+	TagIcon( m_pPanels->GetTab( QStringLiteral( "screenEffect" ) ), MapIcon_t::MAP_ICON_SCREEN_EFFECT );
 	m_pCheck = new CMapCheckPanel( *this );
-	m_pPanels->AddPanel( QStringLiteral( "problems" ), tr( "Check for Problems" ), MakeMapIcon( MapIcon_t::MAP_ICON_PROBLEMS, panelIconColor ), m_pCheck, true );
+	m_pPanels->AddPanel( QStringLiteral( "problems" ), tr( "Check for Problems" ), EditorIcon( MapIcon_t::MAP_ICON_PROBLEMS ), m_pCheck, true );
+	TagIcon( m_pPanels->GetTab( QStringLiteral( "problems" ) ), MapIcon_t::MAP_ICON_PROBLEMS );
 	m_pPanels->SetHiddenByDefault( QStringLiteral( "problems" ) );
 	// The tab shows how many errors the last check found (or warnings, when there are none).
-	connect( m_pCheck, &CMapCheckPanel::CountsChanged, this, [ this, panelIconColor ]( int nErrors, int nWarnings ) {
-		QToolButton *pTab = m_pPanels->GetTab( QStringLiteral( "problems" ) );
-		if ( !pTab )
-			return;
-		const QIcon base = MakeMapIcon( MapIcon_t::MAP_ICON_PROBLEMS, panelIconColor );
-		const int nCount = nErrors > 0 ? nErrors : nWarnings;
-		if ( nCount == 0 )
-		{
-			pTab->setIcon( base );
-			return;
-		}
-		QPixmap pixmap = base.pixmap( 32, 32 );
-		QPainter painter( &pixmap );
-		painter.setRenderHint( QPainter::Antialiasing );
-		const QRectF badge( 15, 15, 17, 17 );
-		painter.setPen( Qt::NoPen );
-		painter.setBrush( nErrors > 0 ? mapstyle::PROBLEM_ERROR : mapstyle::PROBLEM_WARNING );
-		painter.drawEllipse( badge );
-		QFont font = painter.font();
-		font.setPixelSize( 11 );
-		font.setBold( true );
-		painter.setFont( font );
-		painter.setPen( Qt::white );
-		painter.drawText( badge, Qt::AlignCenter, nCount > 99 ? QStringLiteral( "99" ) : QString::number( nCount ) );
-		painter.end();
-		pTab->setIcon( QIcon( pixmap ) );
-		pTab->setToolTip( tr( "Check for Problems: %1, %2" ).arg( tr( "%n error(s)", nullptr, nErrors ), tr( "%n warning(s)", nullptr, nWarnings ) ) );
+	connect( m_pCheck, &CMapCheckPanel::CountsChanged, this, [ this ]( int nErrors, int nWarnings ) {
+		m_nProblemErrors = nErrors;
+		m_nProblemWarnings = nWarnings;
+		UpdateProblemsTab();
 	} );
 	// In their own windows, Object Properties and Map Properties are Hammer's dialogs: away
 	// until a command (Alt+Enter, right-click > Properties, a double-click) asks for them.
@@ -510,7 +511,6 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 	} );
 
 	m_pTools = new QActionGroup( this );
-	const QColor iconColor = palette().buttonText().color();
 	const struct
 	{
 		MapTool_t m_nTool;
@@ -537,7 +537,8 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 	MapToolBarSpec_t toolSpec{ QStringLiteral( "mapTools" ), tr( "Tools" ), Qt::LeftToolBarArea, {} };
 	for ( const auto &tool : tools )
 	{
-		auto *pAction = new QAction( MakeMapIcon( tool.m_nIcon, iconColor ), tool.m_szName, this );
+		auto *pAction = new QAction( tool.m_szName, this );
+		TagIcon( pAction, tool.m_nIcon );
 		pAction->setCheckable( true );
 		pAction->setChecked( tool.m_nTool == m_nTool );
 		SetKeyTip( pAction, tool.m_szName, tool.m_nKey );
@@ -580,7 +581,8 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 		QList<QAction *> brushActions;
 		auto add = [ & ]( MapIcon_t nIcon, const QString &szName, const std::function<void()> &pfnAction, int nOperation = -1, MapAction_t nKey = MapAction_t::MAP_ACTION_COUNT ) {
 			const int nIndex = brushActions.size();
-			auto *pAction = new QAction( MakeMapIcon( nIcon, iconColor ), szName, pPalette );
+			auto *pAction = new QAction( szName, pPalette );
+			TagIcon( pAction, nIcon );
 			pAction->setProperty( "brushEditAction", true );
 			pAction->setProperty( "brushEditIndex", nIndex );
 			pAction->setProperty( "brushModelOperation", nOperation );
@@ -655,7 +657,7 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 	{
 		auto *pButton = new QToolButton( pModeBar );
 		pButton->setObjectName( QStringLiteral( "brushPartButton%1" ).arg( i + 1 ) );
-		pButton->setIcon( MakeMapIcon( partIcons[ i ], iconColor ) );
+		TagIcon( pButton, partIcons[ i ] );
 		pButton->setIconSize( QSize( 24, 24 ) );
 		pButton->setToolTip( partNames[ i ] );
 		pButton->setCheckable( true );
@@ -826,7 +828,7 @@ void CMapEditor::RepaintTools()
 QWidget *CMapEditor::BuildNewObjects()
 {
 	auto *pBox = new QWidget;
-	auto *pForm = new QFormLayout( pBox );
+	auto *pForm = new CFieldGrid( pBox );
 	pForm->setContentsMargins( 0, 0, 0, 0 );
 	m_pEntityClass = new QComboBox;
 	m_pEntityClass->setObjectName( QStringLiteral( "mapNewEntityClass" ) );
@@ -870,26 +872,27 @@ QWidget *CMapEditor::BuildNewObjects()
 	};
 	connect( m_pPrimitive, &QComboBox::currentIndexChanged, this, enableSides );
 	enableSides();
-	pForm->addRow( tr( "Categories" ), m_pObjectCategory );
-	pForm->addRow( tr( "Library" ), m_pPrefabLibrary );
-	pForm->addRow( tr( "Objects" ), m_pObjectChoices );
-	pForm->addRow( tr( "Primitive" ), m_pPrimitive );
-	pForm->addRow( tr( "Faces" ), m_pSides );
+	// Two to a row: the category and what of it, the shape and its faces, the overlay kind
+	// and making a prefab; a prefab's library on a row of its own, there only for prefabs.
 	m_pOverlayKind = new QComboBox;
 	m_pOverlayKind->setObjectName( QStringLiteral( "mapNewOverlayKind" ) );
 	m_pOverlayKind->addItem( tr( "Overlay" ), false );
 	m_pOverlayKind->addItem( tr( "Water transition" ), true );
-	pForm->addRow( tr( "Overlay" ), m_pOverlayKind );
-
 	auto *pCreatePrefab = new QPushButton( tr( "Create Prefab..." ) );
 	pCreatePrefab->setObjectName( QStringLiteral( "mapCreatePrefab" ) );
-	pForm->addRow( pCreatePrefab );
+	pForm->AddField( tr( "Categories" ), m_pObjectCategory );
+	pForm->AddField( tr( "Objects" ), m_pObjectChoices );
+	pForm->AddWide( tr( "Library" ), m_pPrefabLibrary );
+	pForm->AddField( tr( "Primitive" ), m_pPrimitive );
+	pForm->AddField( tr( "Faces" ), m_pSides );
+	pForm->AddField( tr( "Overlay" ), m_pOverlayKind );
+	pForm->AddField( {}, pCreatePrefab );
 	connect( pCreatePrefab, &QPushButton::clicked, this, &CMapEditor::CreatePrefab );
 	connect( m_pPrefabLibrary, &QComboBox::currentIndexChanged, this, &CMapEditor::FillPrefabObjects );
-	auto categoryChanged = [ this, pForm ] {
+	auto categoryChanged = [ this ] {
 		const bool bPrefab = m_pObjectCategory->currentIndex() == 1;
 		m_pObjectChoices->setCurrentIndex( bPrefab ? 1 : 0 );
-		pForm->setRowVisible( m_pPrefabLibrary, bPrefab );
+		CFieldGrid::SetFieldVisible( m_pPrefabLibrary, bPrefab );
 		if ( bPrefab )
 			FillPrefabs();
 	};
@@ -907,22 +910,22 @@ QWidget *CMapEditor::BuildTexturePanel()
 	pPanel->setObjectName( "mapTexturePanel" );
 	auto *pLayout = new QVBoxLayout( pPanel );
 	pLayout->setContentsMargins( 0, 0, 0, 0 );
+	// The picture on the left, everything else in a column beside it: no row is the
+	// picture's alone.
 	auto *pRow = new QHBoxLayout;
 	auto *pPicture = new QLabel;
 	pPicture->setObjectName( "mapTexturePicture" );
 	pPicture->setFixedSize( 64, 64 );
 	pPicture->setAlignment( Qt::AlignCenter );
-	auto *pSize = new QLabel;
-	pSize->setObjectName( "mapTextureSize" );
-	pRow->addWidget( pPicture );
-	pRow->addWidget( pSize );
-	pLayout->addLayout( pRow );
+	pRow->addWidget( pPicture, 0, Qt::AlignTop );
+	auto *pColumn = new QVBoxLayout;
+	pColumn->setSpacing( 4 );
 	m_pRecentMaterials = new QComboBox;
 	m_pRecentMaterials->setObjectName( "mapTextureName" );
 	m_pRecentMaterials->setEditable( true );
 	m_pRecentMaterials->setInsertPolicy( QComboBox::NoInsert );
 	m_pRecentMaterials->setLineEdit( m_pMaterial );
-	pLayout->addWidget( m_pRecentMaterials );
+	pColumn->addWidget( m_pRecentMaterials );
 	connect( m_pRecentMaterials, &QComboBox::textActivated, this, &CMapEditor::SetCurrentMaterial );
 	auto *pButtons = new QHBoxLayout;
 	auto *pBrowse = new QPushButton( tr( "Browse..." ) );
@@ -931,13 +934,46 @@ QWidget *CMapEditor::BuildTexturePanel()
 	pReplace->setObjectName( "mapTextureReplace" );
 	pButtons->addWidget( pBrowse );
 	pButtons->addWidget( pReplace );
-	pLayout->addLayout( pButtons );
+	pColumn->addLayout( pButtons );
 	connect( pBrowse, &QPushButton::clicked, this, &CMapEditor::BrowseMaterial );
 	connect( pReplace, &QPushButton::clicked, this, [ this ] { ShowReplaceTextures( true ); } );
+	auto *pLast = new QHBoxLayout;
 	auto *pHide = new QCheckBox( tr( "Hide Mask" ) );
 	pHide->setObjectName( "mapTextureHideMask" );
-	pLayout->addWidget( pHide );
+	auto *pSize = new QLabel;
+	pSize->setObjectName( "mapTextureSize" );
+	pLast->addWidget( pHide );
+	pLast->addStretch( 1 );
+	pLast->addWidget( pSize );
+	pColumn->addLayout( pLast );
 	connect( pHide, &QCheckBox::toggled, this, [ this ]( bool bHide ) { m_bHideFaceMask = bHide; RepaintTools(); } );
+	pRow->addLayout( pColumn, 1 );
+	pLayout->addLayout( pRow );
+	// Face Edit under it, with the texture tool, folded as the Building Generator is under
+	// New Objects.
+	m_pFaceEditFold = new QToolButton;
+	m_pFaceEditFold->setObjectName( QStringLiteral( "mapFaceEditFold" ) );
+	m_pFaceEditFold->setText( tr( "Face Edit" ) );
+	m_pFaceEditFold->setToolTip( tr( "The selected faces' alignment, scale and material (the texture tool's)" ) );
+	m_pFaceEditFold->setCheckable( true );
+	m_pFaceEditFold->setAutoRaise( true );
+	m_pFaceEditFold->setToolButtonStyle( Qt::ToolButtonTextBesideIcon );
+	m_pFaceEditFold->setSizePolicy( QSizePolicy::Expanding, QSizePolicy::Fixed );
+	const bool bOpen = QSettings().value( QStringLiteral( "map/faceEditOpen" ), true ).toBool();
+	m_pFaceEditFold->setChecked( bOpen );
+	m_pFaceEditFold->setArrowType( bOpen ? Qt::DownArrow : Qt::RightArrow );
+	connect( m_pFaceEditFold, &QToolButton::toggled, this, [ this ]( bool bOpenNow ) {
+		m_pFaceEditFold->setArrowType( bOpenNow ? Qt::DownArrow : Qt::RightArrow );
+		m_pFaceEditHolder->setVisible( bOpenNow && m_nTool == MapTool_t::MAP_TOOL_TEXTURE );
+		QSettings().setValue( QStringLiteral( "map/faceEditOpen" ), bOpenNow );
+	} );
+	pLayout->addWidget( m_pFaceEditFold );
+	// It takes the side's width rather than setting it: the side stays as wide as it was when
+	// the tool comes and goes.
+	m_pFaceEditHolder->setSizePolicy( QSizePolicy::Ignored, QSizePolicy::Preferred );
+	pLayout->addWidget( m_pFaceEditHolder );
+	m_pFaceEditFold->hide();
+	m_pFaceEditHolder->hide();
 	auto *pLoader = new CMaterialPictureLoader( pPanel );
 	connect( pLoader, &CMaterialPictureLoader::Ready, pPanel, [ pPicture, pSize ]( const QImage &image, QSize size ) {
 		pPicture->setPixmap( QPixmap::fromImage( image.scaled( 64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation ) ) );
@@ -1140,7 +1176,6 @@ void CMapEditor::FillPrefabObjects()
 //-----------------------------------------------------------------------------
 void CMapEditor::BuildToolBars()
 {
-	const QColor iconColor = palette().buttonText().color();
 	MapToolBarSpec_t *pSpec = nullptr;
 	auto bar = [ this, &pSpec ]( const char *pszName, const QString &szTitle ) {
 		m_ToolBarSpecs.push_back( { QString::fromLatin1( pszName ), szTitle, Qt::TopToolBarArea, {} } );
@@ -1151,8 +1186,9 @@ void CMapEditor::BuildToolBars()
 		pSpec->m_Actions.append( pAction->objectName() );
 		return pAction;
 	};
-	auto make = [ this, iconColor ]( MapIcon_t nIcon, const QString &szName, const QString &szObjectName ) {
-		auto *pAction = new QAction( MakeMapIcon( nIcon, iconColor ), szName, this );
+	auto make = [ this ]( MapIcon_t nIcon, const QString &szName, const QString &szObjectName ) {
+		auto *pAction = new QAction( szName, this );
+		TagIcon( pAction, nIcon );
 		pAction->setObjectName( szObjectName );
 		return pAction;
 	};
@@ -1306,23 +1342,11 @@ void CMapEditor::Load( CMapDocument::Source_t source )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose:
-//-----------------------------------------------------------------------------
-void CMapEditor::SetCompiled( std::unique_ptr<CMapCompiled> pCompiled )
-{
-	m_pCompiled = std::move( pCompiled );
-}
-
-//-----------------------------------------------------------------------------
 // Purpose: The map is built: the views draw it and the grid takes the map's own settings.
 //-----------------------------------------------------------------------------
 void CMapEditor::Loaded()
 {
 	const vt::map::CScene &scene = *m_pDocument->GetScene();
-	if ( m_pCompiled )
-	{
-		m_pCompiled->Build( scene );
-	}
 	m_LastCameras = scene.m_Map.m_Cameras;
 	m_nLastActiveCamera = scene.m_Map.m_nActiveCamera;
 	m_RememberedCamera = RecallCamera();
@@ -1522,27 +1546,122 @@ void CMapEditor::hideEvent( QHideEvent *pEvent )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Face Edit is a mode's panel, as Blender's tool settings: there (in the side, or in
-//          its window) only with its tool. It is far wider than the other panels; while it is
-//          away the side needn't be.
+// Purpose: The palette changed (the desktop went light or dark): the icons follow its text.
 //-----------------------------------------------------------------------------
-void CMapEditor::PlaceFaceEdit()
+void CMapEditor::changeEvent( QEvent *pEvent )
 {
-	const bool bTexture = m_nTool == MapTool_t::MAP_TOOL_TEXTURE;
-	const bool bWasPanel = m_pPanels->IsAvailable( QStringLiteral( "faceEdit" ) );
-	m_pPanels->SetAvailable( QStringLiteral( "faceEdit" ), bTexture );
-	if ( bTexture && !bWasPanel )
+	QWidget::changeEvent( pEvent );
+	if ( pEvent->type() == QEvent::PaletteChange )
 	{
-		m_pPanels->ScrollTo( QStringLiteral( "faceEdit" ) );
+		RefreshIcons();
 	}
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Face Edit's window when it is in one of its own, else none.
+// Purpose: An icon of ours in the colour it is drawn in now.
+//-----------------------------------------------------------------------------
+QIcon CMapEditor::EditorIcon( MapIcon_t nIcon ) const
+{
+	return MakeMapIcon( nIcon, MapIconColor( nIcon, palette().buttonText().color() ) );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Gives an action or a button its icon and remembers which it is, for RefreshIcons.
+//-----------------------------------------------------------------------------
+QIcon CMapEditor::TagIcon( QObject *pObject, MapIcon_t nIcon )
+{
+	const QIcon icon = EditorIcon( nIcon );
+	if ( !pObject )
+	{
+		return icon;
+	}
+	pObject->setProperty( "mapIcon", static_cast<int>( nIcon ) );
+	if ( auto *pAction = qobject_cast<QAction *>( pObject ) )
+	{
+		pAction->setIcon( icon );
+	}
+	else if ( auto *pButton = qobject_cast<QAbstractButton *>( pObject ) )
+	{
+		pButton->setIcon( icon );
+	}
+	return icon;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Draws every tagged icon again: the palette or the coloured icons preference changed.
+//-----------------------------------------------------------------------------
+void CMapEditor::RefreshIcons()
+{
+	for ( QObject *pObject : findChildren<QObject *>() )
+	{
+		const QVariant icon = pObject->property( "mapIcon" );
+		if ( icon.isValid() )
+		{
+			TagIcon( pObject, static_cast<MapIcon_t>( icon.toInt() ) );
+		}
+	}
+	UpdateProblemsTab();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The Check for Problems tab shows how many errors the last check found (or warnings,
+//          when there are none) on its icon.
+//-----------------------------------------------------------------------------
+void CMapEditor::UpdateProblemsTab()
+{
+	QToolButton *pTab = m_pPanels->GetTab( QStringLiteral( "problems" ) );
+	if ( !pTab )
+		return;
+	const QIcon base = EditorIcon( MapIcon_t::MAP_ICON_PROBLEMS );
+	const int nCount = m_nProblemErrors > 0 ? m_nProblemErrors : m_nProblemWarnings;
+	if ( nCount == 0 )
+	{
+		pTab->setIcon( base );
+		return;
+	}
+	QPixmap pixmap = base.pixmap( 32, 32 );
+	QPainter painter( &pixmap );
+	painter.setRenderHint( QPainter::Antialiasing );
+	const QRectF badge( 15, 15, 17, 17 );
+	painter.setPen( Qt::NoPen );
+	painter.setBrush( m_nProblemErrors > 0 ? mapstyle::PROBLEM_ERROR : mapstyle::PROBLEM_WARNING );
+	painter.drawEllipse( badge );
+	QFont font = painter.font();
+	font.setPixelSize( 11 );
+	font.setBold( true );
+	painter.setFont( font );
+	painter.setPen( Qt::white );
+	painter.drawText( badge, Qt::AlignCenter, nCount > 99 ? QStringLiteral( "99" ) : QString::number( nCount ) );
+	painter.end();
+	pTab->setIcon( QIcon( pixmap ) );
+	pTab->setToolTip( tr( "Check for Problems: %1, %2" ).arg( tr( "%n error(s)", nullptr, m_nProblemErrors ), tr( "%n warning(s)", nullptr, m_nProblemWarnings ) ) );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Face Edit is the texture tool's: under the Texture panel (in the side, or in its
+//          window) only with its tool, the panel brought up when the tool comes on. It is far
+//          wider than the other panels; while it is away the side needn't be.
+//-----------------------------------------------------------------------------
+void CMapEditor::PlaceFaceEdit()
+{
+	if ( !m_pFaceEditFold )
+		return; // the panels aren't made yet
+	const bool bTexture = m_nTool == MapTool_t::MAP_TOOL_TEXTURE;
+	const bool bWasThere = m_pFaceEditFold->isVisibleTo( m_pFaceEditFold->parentWidget() );
+	m_pFaceEditFold->setVisible( bTexture );
+	m_pFaceEditHolder->setVisible( bTexture && m_pFaceEditFold->isChecked() );
+	if ( bTexture && !bWasThere )
+	{
+		m_pPanels->Reveal( QStringLiteral( "texture" ) );
+	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The window Face Edit is in when the Texture panel is in one of its own, else none.
 //-----------------------------------------------------------------------------
 QWidget *CMapEditor::GetFaceEditWindow() const
 {
-	return m_pPanels->GetWindow( QStringLiteral( "faceEdit" ) );
+	return m_pPanels->GetWindow( QStringLiteral( "texture" ) );
 }
 
 //-----------------------------------------------------------------------------
@@ -1747,6 +1866,9 @@ void CMapEditor::PreferencesChanged()
 	TakePreferences();
 	PlaceFaceEdit();
 	m_pPanels->SetOnePanel( CPreferences::Instance().GetMapPreferences().m_bOnePanel );
+	// Models switched to play start now; switched off, the next frame stands them still.
+	if ( IsAnimatingModels() && !m_pAnimationTimer->isActive() )
+		m_pAnimationTimer->start();
 	for ( CMapView *pView : GetViews() )
 	{
 		if ( auto *p3D = qobject_cast<CMapView3D *>( pView ) )
@@ -1760,6 +1882,7 @@ void CMapEditor::PreferencesChanged()
 	}
 	UpdateAutosaveTimer();
 	RefreshKeyTips();
+	RefreshIcons();
 	SettingsChanged();
 }
 
@@ -2438,6 +2561,17 @@ void CMapEditor::GoToLeak()
 		return;
 	}
 	CenterViewsOn( points->back() );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The block tool's menu on its box: Create Object makes the box a block, as Enter does.
+//-----------------------------------------------------------------------------
+void CMapEditor::ShowBlockMenu( QWidget *pView, QPoint globalAt )
+{
+	QMenu menu( pView );
+	menu.setObjectName( QStringLiteral( "mapBlockMenu" ) );
+	menu.addAction( tr( "Create Object" ), this, &CMapEditor::CreateBlock );
+	menu.exec( globalAt );
 }
 
 //-----------------------------------------------------------------------------
@@ -4758,7 +4892,10 @@ void CMapEditor::SnapSelection()
 //-----------------------------------------------------------------------------
 QString CMapEditor::GetTabTitle() const
 {
-	return ( m_pDocument->IsModified() ? QStringLiteral( "*" ) : QString{} ) + GetFileName();
+	// A compiled map opened without recovery (CMainWindow::OpenMapFile) can sit beside the
+	// recovered one.
+	const QString szAsStored = property( "vtAsStored" ).toBool() ? tr( " (as stored)" ) : QString{};
+	return ( m_pDocument->IsModified() ? QStringLiteral( "*" ) : QString{} ) + GetFileName() + szAsStored;
 }
 
 //-----------------------------------------------------------------------------
@@ -4793,29 +4930,89 @@ bool CMapEditor::ConfirmClose()
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: The first 3D view's camera as the map's cameras hold one: where it stands and a point
+//          ahead of it. The saved one stays as it is when the view hasn't moved off it.
+//-----------------------------------------------------------------------------
+std::optional<vt::map::Camera_t> CMapEditor::ViewCameraToSave() const
+{
+	// How far ahead the look point is put; Hammer's camera tool draws the line to it.
+	constexpr double LOOK_DISTANCE = 64.0;
+
+	const CMapView3D *p3D = nullptr;
+	for ( auto *pView : GetViews() )
+		if ( ( p3D = qobject_cast<CMapView3D *>( pView ) ) )
+			break;
+	if ( !p3D )
+		return std::nullopt;
+	const auto &camera = p3D->GetCamera();
+	const vt::map::Point_t forward = camera.GetForward();
+
+	// A view still where the saved camera put it leaves that camera as it was written.
+	const auto *pScene = m_pDocument->GetScene();
+	if ( pScene )
+	{
+		const int nActive = pScene->m_Map.m_nActiveCamera;
+		if ( nActive >= 0 && static_cast<std::size_t>( nActive ) < pScene->m_Map.m_Cameras.size() )
+		{
+			const auto &saved = pScene->m_Map.m_Cameras[ nActive ];
+			vt::map::CViewCamera there = camera;
+			there.LookAt( saved.m_Position, saved.m_Look );
+			const vt::map::Point_t savedForward = there.GetForward();
+			double flDot = 0.0, flMove = 0.0;
+			for ( int i = 0; i < 3; ++i )
+			{
+				flDot += savedForward[ i ] * forward[ i ];
+				flMove = std::max( flMove, std::abs( saved.m_Position[ i ] - camera.m_Eye[ i ] ) );
+			}
+			if ( flMove < 0.01 && flDot > 0.99999 )
+				return std::nullopt;
+		}
+		// Hammer's start without one (the origin, facing east) isn't worth a camera of its own:
+		// the map would gain a block nobody chose.
+		else if ( camera.m_Eye == vt::map::Point_t{} && camera.m_flYaw == 0.0 && camera.m_flPitch == 0.0 )
+			return std::nullopt;
+	}
+
+	vt::map::Camera_t view{ camera.m_Eye, camera.m_Eye };
+	for ( int i = 0; i < 3; ++i )
+		view.m_Look[ i ] += forward[ i ] * LOOK_DISTANCE;
+	return view;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: After a save that wrote the 3D view's camera, the map's cameras are taken as already
+//          shown, so the view isn't moved to where it already is.
+//-----------------------------------------------------------------------------
+void CMapEditor::NoteSavedCameras()
+{
+	if ( const auto *pScene = m_pDocument->GetScene() )
+	{
+		m_LastCameras = pScene->m_Map.m_Cameras;
+		m_nLastActiveCamera = pScene->m_Map.m_nActiveCamera;
+	}
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: Over the file it was read from; a map from the game's files, or a new one, is saved
 //          as a file of its own (Save As).
 //-----------------------------------------------------------------------------
 bool CMapEditor::Save()
 {
-	if ( IsCompiled() )
-	{
-		emit StatusMessage( tr( "%1 is shown as compiled, read-only: it isn't saved" ).arg( GetTabTitle() ) );
-		return false;
-	}
-	// A manifest is shown as one map; it is saved as one (a VMF), never over the manifest.
-	if ( m_bFromGame || m_szPath.isEmpty() || !m_pDocument->IsLoaded() || IsManifest() )
+	// A manifest is shown as one map, and a compiled map read back is one: each is saved as a
+	// VMF, never over the file it was read from.
+	if ( m_bFromGame || m_szPath.isEmpty() || !m_pDocument->IsLoaded() || IsManifest() || IsCompiled() )
 	{
 		return m_pDocument->IsLoaded() && SaveAs();
 	}
 	if ( !m_pBrushEdit->CommitPendingOperation() )
 		return false;
 	QString szError;
-	if ( !m_pDocument->Save( std::filesystem::path{ m_szPath.toStdString() }, &szError ) )
+	if ( !m_pDocument->Save( std::filesystem::path{ m_szPath.toStdString() }, &szError, ViewCameraToSave() ) )
 	{
 		QMessageBox::critical( this, tr( "Save failed" ), tr( "Could not write %1:\n%2" ).arg( QDir::fromNativeSeparators( m_szPath ), szError ) );
 		return false;
 	}
+	NoteSavedCameras();
 	RemoveAutosave();
 	emit StatusMessage( tr( "Saved %1" ).arg( QDir::fromNativeSeparators( m_szPath ) ) );
 	return true;
@@ -4830,15 +5027,10 @@ bool CMapEditor::SaveAs()
 	{
 		return false;
 	}
-	if ( IsCompiled() )
-	{
-		emit StatusMessage( tr( "%1 is shown as compiled, read-only: it isn't saved" ).arg( GetTabTitle() ) );
-		return false;
-	}
 	// A bare name starts in the folder the last file window finished in.
 	QString szStart = m_szPath.isEmpty() ? ( m_szUnsavedName.isEmpty() ? QStringLiteral( "untitled.vmf" ) : m_szUnsavedName ) : m_bFromGame ? QFileInfo{ m_szPath }.fileName()
 																																			: m_szPath;
-	if ( IsManifest() )
+	if ( IsManifest() || IsCompiled() )
 		szStart = szStart.chopped( 4 ) + QStringLiteral( ".vmf" );
 	const QString szFile = AskSaveFile( this, tr( "Save Map As" ), szStart, tr( "Hammer maps (*.vmf)" ) );
 	if ( szFile.isEmpty() )
@@ -4858,11 +5050,12 @@ bool CMapEditor::SaveAs()
 	if ( !m_pBrushEdit->CommitPendingOperation() )
 		return false;
 	QString szError;
-	if ( !m_pDocument->Save( std::filesystem::path{ szFile.toStdString() }, &szError ) )
+	if ( !m_pDocument->Save( std::filesystem::path{ szFile.toStdString() }, &szError, ViewCameraToSave() ) )
 	{
 		QMessageBox::critical( this, tr( "Save failed" ), tr( "Could not write %1:\n%2" ).arg( QDir::fromNativeSeparators( szFile ), szError ) );
 		return false;
 	}
+	NoteSavedCameras();
 	RemoveAutosave();
 	m_szPath = QFileInfo{ szFile }.absoluteFilePath();
 	m_bFromGame = false;
@@ -4969,6 +5162,7 @@ void CMapEditor::GameChanged( const vt::vfs::CGameInfo *pGame )
 {
 	LoadPropertySounds( {} );
 	m_pProperties->GetModelProperties().SetFiles( {} );
+	m_pAnimations->SetFiles( {} );
 	m_KeyNames.clear();
 	m_pDocument->SetGame( pGame ? std::optional<vt::vfs::CGameInfo>{ *pGame } : std::nullopt );
 	m_pLighting->SetRadSources( m_pDocument->GetGame(), m_szPath.toStdString() );
@@ -4984,12 +5178,23 @@ void CMapEditor::GameChanged( const vt::vfs::CGameInfo *pGame )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Add the Model tab's pose to this 3D frame only.
+// Purpose: The models that play, posed at the time, then the Model tab's pose (over them, for
+//          what it previews), in this 3D frame only.
 //-----------------------------------------------------------------------------
 void CMapEditor::ApplyModelPreview( MapFrame_t &frame )
 {
+	if ( CPreferences::Instance().GetMapPreferences().m_bAnimateModels )
+		m_pAnimations->Apply( frame, *m_pResources, static_cast<double>( m_AnimationClock.elapsed() ) / 1000.0 );
 	if ( m_pProperties )
 		m_pProperties->GetModelProperties().ApplyPreview( frame, *m_pResources );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Whether the preference has models play and the map has any that do.
+//-----------------------------------------------------------------------------
+bool CMapEditor::IsAnimatingModels()
+{
+	return CPreferences::Instance().GetMapPreferences().m_bAnimateModels && m_pAnimations->HasAnimated( m_pDocument->GetSharedScene(), *m_pResources );
 }
 
 //-----------------------------------------------------------------------------
@@ -5032,13 +5237,22 @@ void CMapEditor::ResourcesArrived()
 void CMapEditor::AnimateMaterials()
 {
 	const bool bParticles = m_Settings.m_bParticles && m_pParticles->IsPlaying();
+	// Particles move every frame in the game: stepped twenty times a second they jerk, so
+	// while any play the views are drawn about sixty times a second (materials and effects go
+	// by the clock, so they don't mind).
+	// Models playing their sequences: about thirty frames a second, as smooth as they need.
+	const bool bModels = IsAnimatingModels();
+	const int nInterval = bParticles ? PARTICLE_FRAME_MS : bModels ? MODEL_FRAME_MS
+																   : MATERIAL_FRAME_MS;
+	if ( m_pAnimationTimer->interval() != nInterval )
+		m_pAnimationTimer->setInterval( nInterval );
 	// A screen effect its proxies move needs drawing again as time passes.
 	const bool bEffect = GetShownScreenEffect() && GetShownScreenEffect()->IsAnimated();
 	// Entities whose renderfx pulses, strobes or fades (map/RenderFx.h), or world texts in a
 	// rainbow.
 	const bool bFx = m_pRenderData->HasRenderFx();
 	const bool bRainbow = bFx && m_pRenderData->HasRainbowText();
-	if ( !m_pResources->HasAnimated() && !m_pParticles->IsPlaying() && !bEffect && !bFx )
+	if ( !m_pResources->HasAnimated() && !m_pParticles->IsPlaying() && !bEffect && !bFx && !bModels )
 	{
 		m_pAnimationTimer->stop();
 		return;
@@ -5074,7 +5288,7 @@ void CMapEditor::AnimateMaterials()
 		m_pParticles->Advance( flStep );
 	}
 	const bool bMaterials = m_pResources->HasAnimated() && m_pResources->Animate( flNow );
-	if ( !bMaterials && !bParticles && !bEffect && !bFx )
+	if ( !bMaterials && !bParticles && !bEffect && !bFx && !bModels )
 	{
 		return;
 	}
@@ -5288,10 +5502,6 @@ void CMapEditor::SetWorldGridEdited( bool bEdited )
 //-----------------------------------------------------------------------------
 void CMapEditor::WantLighting()
 {
-	if ( m_pCompiled )
-	{
-		return; // lit by its own light
-	}
 	if ( !m_pDocument->IsLoaded() )
 	{
 		return;
@@ -5313,16 +5523,16 @@ void CMapEditor::WantLighting()
 	{
 		return;
 	}
-	// An edit alone: the bake lights again only what it can have changed. So do the overlays and
-	// sprites that follow one (they are placed again a moment after it, and only take light:
-	// the bake lights the new ones). Materials read, props placed (they cast shadows the bake
-	// before can't tell apart) or a setting bake everything.
-	const bool bProps = extras[ 0 ] != m_LightingExtras[ 0 ] || extras[ 1 ] != m_LightingExtras[ 1 ];
-	if ( pMaterials != m_pLightingMaterials || wanted != m_LightingPreferences || bProps )
+	// An edit alone: the bake lights again only what it can have changed. So do the props,
+	// overlays and sprites placed again after one: the bake reads each prop's shadow as a face
+	// of its own (a moved prop_static is lit again where its shadow falls; a light's editor
+	// model casts none), and lights the new meshes. Materials read or a setting bake
+	// everything.
+	if ( pMaterials != m_pLightingMaterials || wanted != m_LightingPreferences )
 	{
 		if ( !bFirst )
 		{
-			DebugLog() << "lighting: everything bakes again;" << ( pMaterials != m_pLightingMaterials ? "materials" : "" ) << ( wanted != m_LightingPreferences ? "settings" : "" ) << ( bProps ? "props" : "" ) << "changed";
+			DebugLog() << "lighting: everything bakes again;" << ( pMaterials != m_pLightingMaterials ? "materials" : "" ) << ( wanted != m_LightingPreferences ? "settings" : "" ) << "changed";
 		}
 		m_bLightingWhole = true;
 	}

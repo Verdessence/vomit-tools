@@ -158,16 +158,25 @@ CMapFaceEdit::CMapFaceEdit( CMapEditor &editor, QWidget *pParent )
 	auto *pDispScroll = new QScrollArea;
 	pDispScroll->setWidgetResizable( true );
 	pDispScroll->setFrameShape( QFrame::NoFrame );
-	pDispScroll->setMinimumSize( 320, 400 );
 	pDispScroll->setWidget( pDispPage );
 	m_pTabs->addTab( pDispScroll, tr( "Displacement" ) );
 	pOuter->addWidget( m_pTabs );
 	BuildDisplacementTab( pDispPage );
-	connect( m_pTabs, &QTabWidget::currentChanged, this, [ this ]( int nTab ) {
+	// Each tab as tall as it needs, not as the tallest: the Displacement tab's room (it
+	// scrolls) only while it shows, so Materials leaves no gap under it.
+	auto fitTab = [ this, pTexturePage, pDispScroll ]( int nTab ) {
+		pDispScroll->setMinimumSize( nTab == 1 ? QSize( 320, 400 ) : QSize( 0, 0 ) );
+		pDispScroll->setSizePolicy( QSizePolicy::Preferred, nTab == 1 ? QSizePolicy::Preferred : QSizePolicy::Ignored );
+		pTexturePage->setSizePolicy( QSizePolicy::Preferred, nTab == 0 ? QSizePolicy::Preferred : QSizePolicy::Ignored );
+		m_pTabs->updateGeometry();
+	};
+	connect( m_pTabs, &QTabWidget::currentChanged, this, [ this, fitTab ]( int nTab ) {
+		fitTab( nTab );
 		if ( nTab != 1 )
 			SetDispPaintMode( DispPaintMode_t::DISP_PAINT_NONE );
 		emit PaintModeChanged();
 	} );
+	fitTab( 0 );
 	auto *pLayout = new QVBoxLayout( pTexturePage );
 	pLayout->setContentsMargins( 0, 0, 0, 0 );
 	auto *pGrid = new QGridLayout;
@@ -263,6 +272,10 @@ CMapFaceEdit::CMapFaceEdit( CMapEditor &editor, QWidget *pParent )
 	pPictureRow->addWidget( m_pTextureSize );
 	pPictureRow->addStretch();
 	pLayout->addLayout( pPictureRow );
+	// The Texture panel it sits in shows the picture already; the face's name below says what
+	// the selection has. Kept, hidden, for what reads it.
+	m_pTexturePicture->hide();
+	m_pTextureSize->hide();
 	m_pPictureLoader = new CMaterialPictureLoader( this );
 	connect( m_pPictureLoader, &CMaterialPictureLoader::Ready, this, [ this ]( const QImage &image, QSize size ) {
 		m_pTexturePicture->setPixmap( QPixmap::fromImage( image.scaled( 64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation ) ) );

@@ -484,9 +484,18 @@ std::optional<CModel> LoadModel( std::string_view szMdlPath, const Reader_t &pfn
 		vertex.m_vecPosition = vvd.Vector( nAt + 16 );
 		vertex.m_vecNormal = vvd.Vector( nAt + 28 );
 		vertex.m_Uv = { vvd.Read<float>( nAt + 40 ), vvd.Read<float>( nAt + 44 ) };
-		for ( float flValue : { vertex.m_vecPosition.m_flX, vertex.m_vecPosition.m_flY, vertex.m_vecPosition.m_flZ, vertex.m_vecNormal.m_flX, vertex.m_vecNormal.m_flY, vertex.m_vecNormal.m_flZ, vertex.m_Uv[ 0 ], vertex.m_Uv[ 1 ] } )
-			if ( !std::isfinite( flValue ) || std::abs( flValue ) > 1e7f )
+		const auto bad = []( float flValue ) { return !std::isfinite( flValue ) || std::abs( flValue ) > 1e7f; };
+		// A position out of range means the file isn't what it says. A stray texture
+		// coordinate or normal is drawn by the game regardless (models/statue/throne.mdl has
+		// one v of -9e19): put right here, the model shows as the game shows it.
+		for ( float flValue : { vertex.m_vecPosition.m_flX, vertex.m_vecPosition.m_flY, vertex.m_vecPosition.m_flZ } )
+			if ( bad( flValue ) )
 				bInvalidVertex = true;
+		for ( float &flUv : vertex.m_Uv )
+			if ( bad( flUv ) )
+				flUv = 0.0f;
+		if ( bad( vertex.m_vecNormal.m_flX ) || bad( vertex.m_vecNormal.m_flY ) || bad( vertex.m_vecNormal.m_flZ ) )
+			vertex.m_vecNormal = { 0.0f, 0.0f, 1.0f };
 		for ( int i = 0; i < vertex.m_nBones; i++ )
 			if ( !std::isfinite( vertex.m_Weights[ i ] ) || vertex.m_Weights[ i ] < 0 || vertex.m_Weights[ i ] > 1.001f )
 				bInvalidVertex = true;
@@ -528,7 +537,7 @@ std::optional<CModel> LoadModel( std::string_view szMdlPath, const Reader_t &pfn
 	}
 
 	if ( bInvalidVertex )
-		return Fail( pError, szVvd + ": invalid vertex data or more than three weighted bones per vertex" );
+		return Fail( pError, szVvd + ": invalid vertex positions or weights, or more than three weighted bones per vertex" );
 
 	// Triangles: the .vtx for DirectX 9 first, the others when it's missing.
 	std::optional<std::vector<std::byte>> vtxData;

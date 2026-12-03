@@ -578,6 +578,37 @@ bool CLessNoCase::operator()( std::string_view a, std::string_view b ) const
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: FNV-1a over the name with its letters lowered (ASCII, as the names are).
+//-----------------------------------------------------------------------------
+std::size_t CHashNoCase::operator()( std::string_view szName ) const
+{
+	std::size_t nHash = 1469598103934665603ull;
+	for ( const char c : szName )
+	{
+		nHash ^= static_cast<unsigned char>( c >= 'A' && c <= 'Z' ? c + ( 'a' - 'A' ) : c );
+		nHash *= 1099511628211ull;
+	}
+	return nHash;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+bool CEqualNoCase::operator()( std::string_view a, std::string_view b ) const
+{
+	if ( a.size() != b.size() )
+		return false;
+	for ( std::size_t i = 0; i < a.size(); i++ )
+	{
+		const char x = a[ i ] >= 'A' && a[ i ] <= 'Z' ? static_cast<char>( a[ i ] + ( 'a' - 'A' ) ) : a[ i ];
+		const char y = b[ i ] >= 'A' && b[ i ] <= 'Z' ? static_cast<char>( b[ i ] + ( 'a' - 'A' ) ) : b[ i ];
+		if ( x != y )
+			return false;
+	}
+	return true;
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: How the preview's version of a function falls short of the game's, when it is worth
 //          saying.
 //-----------------------------------------------------------------------------
@@ -769,6 +800,26 @@ void CSimulation::SetControlPoint( int nIndex, CVec3 vecPosition )
 		m_ControlPoints[ static_cast<std::size_t>( nIndex ) ] = vecPosition;
 		// m_PreviousControlPoints keeps the old place, so what is locked to it follows on the next step.
 	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CSimulation::SetControlPointAxes( int nIndex, const ControlPointAxes_t &axes )
+{
+	if ( nIndex >= 0 && nIndex < CONTROL_POINTS )
+	{
+		m_ControlPointAxes[ static_cast<std::size_t>( nIndex ) ] = axes;
+	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: A point's orientation; lined up with the world for one out of range.
+//-----------------------------------------------------------------------------
+const ControlPointAxes_t &CSimulation::ControlPointAxes( int nIndex ) const
+{
+	static const ControlPointAxes_t WORLD{};
+	return nIndex >= 0 && nIndex < CONTROL_POINTS ? m_ControlPointAxes[ static_cast<std::size_t>( nIndex ) ] : WORLD;
 }
 
 //-----------------------------------------------------------------------------
@@ -1029,6 +1080,7 @@ void CSimulation::Restart()
 		}
 	}
 	m_PreviousControlPoints = m_ControlPoints;
+	m_PreviousControlPointAxes = m_ControlPointAxes;
 	m_Root = {};
 	if ( m_nDefinition >= m_pLibrary->m_Definitions.size() )
 	{
@@ -1069,6 +1121,7 @@ void CSimulation::Restart()
 	pfnPlace( m_Root );
 	m_pCurrent = nullptr;
 	m_PreviousControlPoints = m_ControlPoints;
+	m_PreviousControlPointAxes = m_ControlPointAxes;
 	m_PreviousModelAngles = m_ModelAngles;
 }
 
@@ -1094,6 +1147,7 @@ void CSimulation::Advance( float flSeconds )
 			pfnStepAll( m_Root, nullptr );
 		}
 		m_PreviousControlPoints = m_ControlPoints;
+		m_PreviousControlPointAxes = m_ControlPointAxes;
 		m_PreviousModelAngles = m_ModelAngles;
 	}
 }
@@ -1206,12 +1260,19 @@ void CSimulation::Initialize( Instance_t &instance, Particle_t &p, const CCompil
 		{
 			vecDirection.m_flZ = std::abs( vecDirection.m_flZ );
 		}
+		// The bias squashes the sphere along the point's own axes when bias_in_local_system is
+		// set, else the world's.
+		const ControlPointAxes_t &axes = ControlPointAxes( op.Integer( "control_point_number" ) );
+		if ( op.Flag( "bias_in_local_system" ) )
+		{
+			vecDirection = axes.ToWorld( vecDirection );
+		}
 		const float flDistance = Lerp( op.Number( "distance_min" ), op.Number( "distance_max" ), r( 3 ) );
 		p.m_vecPosition = vecCenter + vecDirection * flDistance;
 		const float flSpeed = RandomRange( op.Number( "speed_min" ), op.Number( "speed_max" ), r( 4 ), op.Number( "speed_random_exponent", 1.0f ) );
 		// Placing a particle keeps the speed earlier initializers gave it (the game keeps speed as
 		// the step from the previous position, which moves along with it).
-		p.m_vecVelocity += Normalized( vecDirection ) * flSpeed + randomVector( op.Vector( "speed_in_local_coordinate_system_min" ), op.Vector( "speed_in_local_coordinate_system_max" ), 5 );
+		p.m_vecVelocity += Normalized( vecDirection ) * flSpeed + axes.ToWorld( randomVector( op.Vector( "speed_in_local_coordinate_system_min" ), op.Vector( "speed_in_local_coordinate_system_max" ), 5 ) );
 	}
 	else if ( f == "Position Within Box Random" )
 	{
@@ -1223,6 +1284,10 @@ void CSimulation::Initialize( Instance_t &instance, Particle_t &p, const CCompil
 		if ( op.Flag( "offset proportional to radius 0/1" ) )
 		{
 			vecOffset *= p.m_flRadius;
+		}
+		if ( op.Flag( "offset in local space 0/1" ) )
+		{
+			vecOffset = ControlPointAxes( op.Integer( "control_point_number" ) ).ToWorld( vecOffset );
 		}
 		p.m_vecPosition += vecOffset;
 	}
@@ -1363,7 +1428,8 @@ void CSimulation::Initialize( Instance_t &instance, Particle_t &p, const CCompil
 		const float flFlat = std::sqrt( std::max( 0.0f, 1.0f - z * z ) );
 		const float flSpeed = RandomRange( op.Number( "random_speed_min" ), op.Number( "random_speed_max" ), r( 3 ) );
 		p.m_vecVelocity += CVec3{ flFlat * std::cos( flAngle ), flFlat * std::sin( flAngle ), z } * flSpeed;
-		p.m_vecVelocity += randomVector( op.Vector( "speed_in_local_coordinate_system_min" ), op.Vector( "speed_in_local_coordinate_system_max" ), 4 );
+		// The second speed is in the point's own frame (it turns with the point's entity).
+		p.m_vecVelocity += ControlPointAxes( op.Integer( "control_point_number" ) ).ToWorld( randomVector( op.Vector( "speed_in_local_coordinate_system_min" ), op.Vector( "speed_in_local_coordinate_system_max" ), 4 ) );
 	}
 	else if ( f == "Rotation Speed Random" )
 	{
@@ -1867,14 +1933,19 @@ void CSimulation::Operate( Instance_t &instance, const CCompiledOperator &op, st
 	else if ( f == SET_CONTROL_POINTS )
 	{
 		// The parent only says what the point moves with in the game; the place is measured from
-		// the world or from the offset point.
-		const CVec3 vecOrigin = op.Flag( "Set positions in world space" ) ? CVec3{} : Point( op.Integer( "Control Point to offset positions from" ) );
+		// the world, or in the offset point's own frame (it turns as that point's entity
+		// turns, VDC: "relative to the system's local origin").
+		const bool bWorld = op.Flag( "Set positions in world space" );
+		const int nFrom = op.Integer( "Control Point to offset positions from" );
+		const CVec3 vecOrigin = bWorld ? CVec3{} : Point( nFrom );
+		const ControlPointAxes_t &axes = ControlPointAxes( bWorld ? -1 : nFrom );
 		for ( std::string_view szWhich : CONTROL_POINT_SLOTS )
 		{
 			const int nNumber = op.Integer( std::string{ szWhich } + " Control Point Number", -1 );
 			if ( nNumber > 0 && nNumber < CONTROL_POINTS && !m_HeldControlPoints[ static_cast<std::size_t>( nNumber ) ] )
 			{
-				m_ControlPoints[ static_cast<std::size_t>( nNumber ) ] = vecOrigin + op.Vector( std::string{ szWhich } + " Control Point Location" );
+				m_ControlPoints[ static_cast<std::size_t>( nNumber ) ] = vecOrigin + axes.ToWorld( op.Vector( std::string{ szWhich } + " Control Point Location" ) );
+				m_ControlPointAxes[ static_cast<std::size_t>( nNumber ) ] = axes;
 			}
 		}
 	}
@@ -1931,9 +2002,16 @@ void CSimulation::Operate( Instance_t &instance, const CCompiledOperator &op, st
 	}
 	else if ( f == "Movement Rotate Particle Around Axis" )
 	{
-		// Around an axis through the control point, speed and all.
-		const CVec3 vecCenter = Point( op.Integer( "Control Point" ) );
-		const CVec3 vecAxis = Normalized( op.Vector( "Rotation Axis", { 0, 0, 1 } ) );
+		// Around an axis through the control point, speed and all; with Use Local Space the axis
+		// is in the point's own frame, so it turns with the point's entity.
+		const int nPoint = op.Integer( "Control Point" );
+		const CVec3 vecCenter = Point( nPoint );
+		CVec3 vecAxis = op.Vector( "Rotation Axis", { 0, 0, 1 } );
+		if ( op.Flag( "Use Local Space" ) )
+		{
+			vecAxis = ControlPointAxes( nPoint ).ToWorld( vecAxis );
+		}
+		vecAxis = Normalized( vecAxis );
 		const float flAngle = op.Number( "Rotation Rate", 180.0f ) * DEGREES * flDt;
 		const float c = std::cos( flAngle ), d = std::sin( flAngle );
 		const auto turn = [ & ]( CVec3 v ) { return v * c + Cross( vecAxis, v ) * d + vecAxis * ( Dot( vecAxis, v ) * ( 1.0f - c ) ); };
@@ -2543,6 +2621,13 @@ void CSimulation::Operate( Instance_t &instance, const CCompiledOperator &op, st
 		const int nIndex = std::clamp( op.Integer( "control_point_number" ), 0, CONTROL_POINTS - 1 );
 		const CVec3 vecMoved = Point( nIndex ) - PreviousPoint( nIndex );
 		const float flFadeDistance = op.Number( "distance fade range" );
+		// With lock rotation the particles also turn with the point: where each was in the
+		// point's frame a step ago, it is again in its frame now.
+		const bool bTurn = op.Flag( "lock rotation" );
+		const ControlPointAxes_t &axesNow = m_ControlPointAxes[ static_cast<std::size_t>( nIndex ) ];
+		const ControlPointAxes_t &axesBefore = m_PreviousControlPointAxes[ static_cast<std::size_t>( nIndex ) ];
+		const CVec3 vecBefore = PreviousPoint( nIndex );
+		const CVec3 vecNow = Point( nIndex );
 		for ( Particle_t &p : particles )
 		{
 			const float flStart = RandomRange( op.Number( "start_fadeout_min", 1.0f ), op.Number( "start_fadeout_max", 1.0f ), r( p, 1 ), op.Number( "start_fadeout_exponent", 1.0f ) );
@@ -2552,7 +2637,16 @@ void CSimulation::Operate( Instance_t &instance, const CCompiledOperator &op, st
 			{
 				flHold *= 1.0f - Clamp01( Length( p.m_vecPosition - Point( nIndex ) ) / flFadeDistance );
 			}
-			p.m_vecPosition += vecMoved * flHold;
+			if ( bTurn )
+			{
+				const CVec3 vecFrom = p.m_vecPosition - vecBefore;
+				const CVec3 vecLocal{ Dot( vecFrom, axesBefore.m_vecForward ), Dot( vecFrom, axesBefore.m_vecLeft ), Dot( vecFrom, axesBefore.m_vecUp ) };
+				p.m_vecPosition += ( vecNow + axesNow.ToWorld( vecLocal ) - p.m_vecPosition ) * flHold;
+			}
+			else
+			{
+				p.m_vecPosition += vecMoved * flHold;
+			}
 		}
 	}
 }

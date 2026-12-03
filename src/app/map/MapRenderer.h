@@ -159,6 +159,7 @@ private:
 	std::unique_ptr<QRhiGraphicsPipeline> m_pBlended;
 	std::unique_ptr<QRhiGraphicsPipeline> m_pAdditive;
 	std::unique_ptr<QRhiGraphicsPipeline> m_pMultiply; // what is behind times the colour (Refract and Water's tint)
+	std::unique_ptr<QRhiGraphicsPipeline> m_pModulate; // DecalModulate: what is behind times twice the colour
 	std::unique_ptr<QRhiGraphicsPipeline> m_pPremultiplied;         // particles laid over, their colour weighted by alpha already
 	std::unique_ptr<QRhiGraphicsPipeline> m_pPremultipliedAdditive; // and added
 	std::unique_ptr<QRhiGraphicsPipeline> m_pLines;

@@ -57,7 +57,7 @@ PropList_t ListProps( const CScene &scene )
 			continue;
 		}
 		// The game's file system ignores case; one load serves every spelling.
-		PropKey_t key{ visual.m_szModel, visual.m_nSkin, visual.m_nBody };
+		PropKey_t key{ visual.m_szModel, visual.m_nSkin, visual.m_nBody, visual.m_szSequence };
 		std::ranges::transform( key.m_szModel, key.m_szModel.begin(), []( unsigned char ch ) { return static_cast<char>( std::tolower( ch ) ); } );
 		const auto [ it, bAdded ] = known.try_emplace( key, static_cast<std::uint32_t>( list.m_Keys.size() ) );
 		if ( bAdded )
@@ -87,7 +87,7 @@ CMapMesh BuildPropMesh( std::span<const PropModel_t> models, std::span<const Pro
 			continue;
 		}
 		const PropModel_t &prop = models[ placement.m_nModel ];
-		const model::CModel &model = *prop.m_pModel;
+		const model::CModel &model = prop.m_pPosed ? *prop.m_pPosed : *prop.m_pModel;
 		const Transform_t &place = placement.m_Transform;
 		std::array<std::int64_t, 3> cell{};
 		for ( std::size_t a = 0; a < 3; a++ )
