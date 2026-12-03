@@ -341,7 +341,7 @@ int ModelCommand( int argc, char **argv )
 							const model::Animation_t &anim = studio->m_Animations[ static_cast<std::size_t>( seq.m_Animations.front() ) ];
 							szFrames = "  " + std::to_string( anim.m_nFrames ) + " frames at " + std::to_string( static_cast<int>( anim.m_flFps ) );
 						}
-						std::printf( "  %4zu %s  %s  %dx%d %s %s%s%s\n", i, seq.m_szName.c_str(), seq.m_szActivity.empty() ? "-" : seq.m_szActivity.c_str(), seq.m_Size[ 0 ], seq.m_Size[ 1 ], paramName( seq.m_Parameters[ 0 ] ).c_str(), paramName( seq.m_Parameters[ 1 ] ).c_str(), szFrames.c_str(), seq.m_bHasLayers ? "  layered" : "" );
+						std::printf( "  %4zu %s  %s  %dx%d %s %s%s%s%s\n", i, seq.m_szName.c_str(), seq.m_szActivity.empty() ? "-" : seq.m_szActivity.c_str(), seq.m_Size[ 0 ], seq.m_Size[ 1 ], paramName( seq.m_Parameters[ 0 ] ).c_str(), paramName( seq.m_Parameters[ 1 ] ).c_str(), szFrames.c_str(), ( seq.m_nFlags & 1 ) ? "  loops" : "", seq.m_bHasLayers ? "  layered" : "" );
 					}
 					continue;
 				}

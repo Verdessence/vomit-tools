@@ -353,8 +353,17 @@ bool CModelView::eventFilter( QObject *, QEvent *pEvent )
 //-----------------------------------------------------------------------------
 void CModelView::Redraw()
 {
+	// The bones' names are a see-through widget over the card's picture: while it shows, the
+	// window's picture behind it is painted and sent again with every frame, so it shows only
+	// while there are names to draw.
 	if ( m_pLabels )
-		m_pLabels->update();
+	{
+		const bool bNames = m_bBones && m_pModel;
+		if ( m_pLabels->isVisibleTo( this ) != bNames )
+			m_pLabels->setVisible( bNames );
+		if ( bNames )
+			m_pLabels->update();
+	}
 	if ( m_pGpu )
 		m_pGpu->update();
 	else

@@ -16,6 +16,7 @@ class CLoadingView;
 #include "model/Model.h"
 
 #include <atomic>
+#include <condition_variable>
 #include <deque>
 #include <mutex>
 #include <optional>
@@ -110,7 +111,15 @@ private:
 	void Start( const vt::vfs::CGameInfo &game );
 	void Stop();
 	void Run( vt::vfs::CGameInfo game );
+	// One of the threads that draw pictures, on a game mounted for it alone.
+	void Draw( vt::vfs::CGameInfo game, int nGeneration, const QStringList &names, const std::vector<int> &checksums );
 	void AskForVisible();
+
+public:
+	// Every row's picture, kept ones read too (they otherwise wait for their row to show).
+	void AskForAll();
+
+private:
 	void UpdateCount();
 	void SelectPath( const QString &szPath );
 
@@ -132,9 +141,16 @@ private:
 	QString m_szStart; // selected once listed, when picking
 
 	std::thread m_Worker;
+	std::vector<std::thread> m_Drawers;
 	std::atomic<bool> m_bStop = false;
 	std::atomic<bool> m_bFinished = false;
 	std::atomic<int> m_nGeneration = 0; // which start the thread's calls belong to
 	std::mutex m_Mutex;
 	std::deque<int> m_Wanted; // rows to draw first, guarded by m_Mutex
+	// Guarded by m_Mutex: the rows a picture was put up for, the next row the drawers look at
+	// for one with no picture kept, and how many drawers are busy.
+	std::vector<bool> m_Drawn;
+	std::size_t m_nNext = 0;
+	int m_nBusy = 0;
+	std::condition_variable m_Wake; // a row asked for, or stopping
 };

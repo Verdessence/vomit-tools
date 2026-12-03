@@ -3,6 +3,8 @@
 // Purpose: Studio material resources and GPU skinning, sharing material shading and overlays.
 //===========================================================================//
 #pragma once
+#include <array>
+
 #include "material/Preview.h"
 #include "particles/Render.h"
 struct ModelMaterial_t
@@ -47,5 +49,9 @@ private:
 		quint32 m_nFirst = 0, m_nCount = 0;
 	};
 	std::vector<Run_t> m_Runs;
+	// What the vertex buffer was built from: the bind pose's vertices only change with another
+	// model (or LOD, or a reload); an animation moves the bones, sent as uniforms each frame.
+	std::array<const void *, 3> m_BuiltFrom{};
+	std::array<std::size_t, 3> m_BuiltSizes{};
 };
 #endif

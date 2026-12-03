@@ -22,6 +22,7 @@ class QComboBox;
 class QSlider;
 class QListWidget;
 class QLabel;
+class CTickingText;
 class QCheckBox;
 class QDoubleSpinBox;
 class QTreeWidget;
@@ -89,7 +90,8 @@ private:
 	QComboBox *m_pSkin = nullptr, *m_pLod = nullptr, *m_pHitbox = nullptr;
 	QListWidget *m_pSequences = nullptr;
 	QSlider *m_pTimeline = nullptr;
-	QLabel *m_pPlayback = nullptr, *m_pStatus = nullptr;
+	CTickingText *m_pPlayback = nullptr; // changes every frame while playing
+	QLabel *m_pStatus = nullptr;
 	QPushButton *m_pPlay = nullptr;
 	QCheckBox *m_pLoop = nullptr;
 	QDoubleSpinBox *m_pRate = nullptr;

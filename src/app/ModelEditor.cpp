@@ -3,6 +3,8 @@
 // Purpose: See ModelEditor.h.
 //===========================================================================//
 #include "ModelEditor.h"
+
+#include "TickingText.h"
 #include "ModelWorkflow.h"
 #include "ModelDocument.h"
 #include "ModelView.h"
@@ -167,8 +169,8 @@ CModelEditor::CModelEditor( QString szPath, model::Reader_t pfnRead, QWidget *pP
 	m_pRate->setSingleStep( 0.1 );
 	m_pRate->setValue( 1 );
 	m_pRate->setSuffix( tr( "×" ) );
-	m_pPlayback = new QLabel;
-	m_pPlayback->setMinimumWidth( 180 );
+	m_pPlayback = new CTickingText( tr( "Frame %1 / %2 · %3 fps" ).arg( QStringLiteral( "0000.0" ), QStringLiteral( "0000" ), QStringLiteral( "000" ) ), false );
+	m_pPlayback->setObjectName( QStringLiteral( "modelPlayback" ) );
 	pTransport->addWidget( m_pPlay );
 	pTransport->addWidget( m_pTimeline, 1 );
 	pTransport->addWidget( m_pPlayback );
@@ -269,7 +271,22 @@ CModelEditor::CModelEditor( QString szPath, model::Reader_t pfnRead, QWidget *pP
 			pItem->setToolTip( QString::fromStdString( m_Files[ f ].m_szPath + "\n" + seq.m_szActivity ) );
 		}
 	connect( pSearch, &QLineEdit::textChanged, this, [ this ]( const QString &szText ) {for(int i=0;i<m_pSequences->count();i++){auto *p=m_pSequences->item(i);p->setHidden(!p->text().contains(szText,Qt::CaseInsensitive)&&!p->toolTip().contains(szText,Qt::CaseInsensitive));} } );
-	connect( m_pSequences, &QListWidget::currentRowChanged, this, &CModelEditor::SelectSequence );
+	// A sequence picked in the list plays at once, from its start; a pose (one frame) stands.
+	connect( m_pSequences, &QListWidget::currentRowChanged, this, [ this ] {
+		SelectSequence();
+		if ( m_nSequence < 0 || m_nSource < 0 || static_cast<std::size_t>( m_nSource ) >= m_Files.size() )
+			return;
+		const auto &file = m_Files[ static_cast<std::size_t>( m_nSource ) ];
+		const auto &seq = file.m_Sequences[ static_cast<std::size_t>( m_nSequence ) ];
+		const bool bMoves = !seq.m_Animations.empty() && seq.m_Animations[ 0 ] >= 0 && seq.m_Animations[ 0 ] < static_cast<int>( file.m_Animations.size() ) &&
+			file.m_Animations[ static_cast<std::size_t>( seq.m_Animations[ 0 ] ) ].m_nFrames > 1;
+		if ( !bMoves )
+			return;
+		if ( m_pPlay->isChecked() )
+			m_PlaybackClock.restart();
+		else
+			m_pPlay->setChecked( true );
+	} );
 	m_pEvents = new QTreeWidget;
 	m_pEvents->setHeaderLabels( { tr( "Frame / event" ), tr( "Options" ) } );
 	pSequenceSplit->addWidget( m_pEvents );
@@ -455,7 +472,7 @@ void CModelEditor::Sample()
 			nFrames = anim.m_nFrames;
 			flFps = anim.m_flFps;
 		}
-		m_pPlayback->setText( tr( "Frame %1 / %2 · %3 fps" ).arg( m_flCycle * std::max( 0, nFrames - 1 ), 0, 'f', 1 ).arg( std::max( 0, nFrames - 1 ) ).arg( flFps ) );
+		m_pPlayback->SetText( tr( "Frame %1 / %2 · %3 fps" ).arg( m_flCycle * std::max( 0, nFrames - 1 ), 0, 'f', 1 ).arg( std::max( 0, nFrames - 1 ) ).arg( flFps ) );
 		if ( seq.m_bHasLayers )
 			m_pStatus->setText( tr( "This sequence has animation layers; only its base blend is displayed." ) );
 	}

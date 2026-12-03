@@ -105,10 +105,13 @@ void CModelRenderer::Release()
 //-----------------------------------------------------------------------------
 void CModelRenderer::Prepare( QRhiRenderTarget *pTarget, QRhiResourceUpdateBatch *pUpdates )
 {
-	m_Runs.clear();
 	const auto *pModel = m_Frame.m_pReference;
 	if ( !pModel )
+	{
+		m_Runs.clear();
+		m_BuiltFrom = {};
 		return;
+	}
 	MeshUniforms_t u{};
 	for ( std::size_t i = 0; i < 256; i++ )
 	{
@@ -154,6 +157,15 @@ void CModelRenderer::Prepare( QRhiRenderTarget *pTarget, QRhiResourceUpdateBatch
 		frame.m_Options.m_nSize = std::max( camera.m_nWidth, camera.m_nHeight );
 		m_Materials[ i ]->Prepare( frame, pTarget, pUpdates );
 	}
+	// The vertices as the bind pose has them, built and sent once per model: playing moves
+	// only the bones above.
+	const std::array<const void *, 3> from{ pModel, pModel->m_Vertices.data(), pModel->m_Meshes.data() };
+	const std::array<std::size_t, 3> sizes{ pModel->m_Vertices.size(), pModel->m_Meshes.size(), pModel->m_Meshes.empty() ? 0 : pModel->m_Meshes.front().m_Indices.size() };
+	if ( m_pVertices && from == m_BuiltFrom && sizes == m_BuiltSizes )
+		return;
+	m_Runs.clear();
+	m_BuiltFrom = from;
+	m_BuiltSizes = sizes;
 	std::vector<float> vertices;
 	for ( const auto &mesh : pModel->m_Meshes )
 	{

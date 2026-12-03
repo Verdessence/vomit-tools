@@ -9,7 +9,9 @@
 
 #include "LoadingView.h"
 
+#include <algorithm>
 #include <cstring>
+#include <filesystem>
 #include <map>
 #include <memory>
 
@@ -28,6 +30,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
+#include <QStyledItemDelegate>
 #include <QMenu>
 #include <QPainter>
 #include <QScrollBar>
@@ -37,6 +40,9 @@
 #include <QSplitter>
 #include <QSettings>
 #include <QTimer>
+#include <QHash>
+#include <QDataStream>
+#include <QSaveFile>
 #include <QVBoxLayout>
 
 #include "ImageFiles.h"
@@ -45,6 +51,8 @@
 #include "model/Mdl.h"
 #include "model/Model.h"
 #include "particles/Render.h"
+#include "util/Parallel.h"
+#include "vfs/Vfs.h"
 
 namespace
 {
@@ -58,6 +66,8 @@ constexpr int PICTURE_VERSION = 2;
 constexpr std::size_t HEADER_BATCH = 64;
 // Materials kept loaded while drawing; props of a folder share most of theirs.
 constexpr std::size_t SPRITE_CACHE = 256;
+// Threads drawing pictures at most (each mounts the game for itself).
+constexpr std::size_t MAX_DRAWERS = 4;
 
 //-----------------------------------------------------------------------------
 // Purpose: Where a model's picture is kept: by its path and checksum, so a recompiled model is
@@ -67,6 +77,79 @@ QString PicturePath( const QString &szModel, int nChecksum )
 {
 	const QByteArray hash = QCryptographicHash::hash( szModel.toLower().toUtf8(), QCryptographicHash::Md5 ).toHex();
 	return QStringLiteral( "%1/%2_%3" ).arg( CModelBrowser::CacheFolder(), QString::fromLatin1( hash ) ).arg( static_cast<quint32>( nChecksum ), 8, 16, QChar( u'0' ) );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: What a model's file is, without reading it: where it comes from (a VPK or a
+//          folder), when that changed and the file's size. A header read before is used
+//          again while this stays the same.
+//-----------------------------------------------------------------------------
+QString FileKey( const vt::vfs::CFileSystem &fileSystem, const std::string &szPath )
+{
+	const vt::vfs::CMount *pMount = fileSystem.Resolve( szPath );
+	if ( !pMount )
+		return {};
+	std::error_code ec;
+	const std::filesystem::path where = pMount->GetKind() == vt::vfs::CMount::Kind_t::KIND_VPK ? pMount->GetLocation() : pMount->GetLocation() / szPath;
+	const auto when = std::filesystem::last_write_time( where, ec );
+	const auto size = pMount->FileSize( szPath );
+	return QStringLiteral( "%1|%2|%3" ).arg( QString::fromStdString( pMount->GetLocation().string() ) ).arg( ec ? 0 : static_cast<qint64>( when.time_since_epoch().count() ) ).arg( size ? static_cast<qint64>( *size ) : -1 );
+}
+
+// The headers kept between runs, by the model's path and its file's key.
+constexpr quint32 HEADER_CACHE_MAGIC = 0x76744d48; // "vtMH"
+constexpr quint32 HEADER_CACHE_VERSION = 1;
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+QString HeaderCachePath()
+{
+	return CModelBrowser::CacheFolder() + QStringLiteral( "/headers.dat" );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The headers kept before, by "path|key"; none when the file is missing or old.
+//-----------------------------------------------------------------------------
+QHash<QString, BrowsedModel_t> ReadHeaderCache()
+{
+	QHash<QString, BrowsedModel_t> headers;
+	QFile file( HeaderCachePath() );
+	if ( !file.open( QIODevice::ReadOnly ) )
+		return headers;
+	QDataStream in( &file );
+	quint32 nMagic = 0, nVersion = 0;
+	qint32 nCount = 0;
+	in >> nMagic >> nVersion >> nCount;
+	if ( nMagic != HEADER_CACHE_MAGIC || nVersion != HEADER_CACHE_VERSION || nCount < 0 )
+		return headers;
+	headers.reserve( nCount );
+	for ( qint32 i = 0; i < nCount && in.status() == QDataStream::Ok; i++ )
+	{
+		QString szKey;
+		BrowsedModel_t header;
+		in >> szKey >> header.m_szSurface >> header.m_Textures >> header.m_Folders >> header.m_nChecksum >> header.m_nBones >> header.m_nSequences >> header.m_bHasMesh;
+		header.m_bRead = true;
+		headers.insert( szKey, std::move( header ) );
+	}
+	if ( in.status() != QDataStream::Ok )
+		headers.clear();
+	return headers;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Written whole, to a file next to it first, so a run cut short leaves the old one.
+//-----------------------------------------------------------------------------
+void WriteHeaderCache( const QHash<QString, BrowsedModel_t> &headers )
+{
+	QSaveFile file( HeaderCachePath() );
+	if ( !file.open( QIODevice::WriteOnly ) )
+		return;
+	QDataStream out( &file );
+	out << HEADER_CACHE_MAGIC << HEADER_CACHE_VERSION << static_cast<qint32>( headers.size() );
+	for ( auto it = headers.begin(); it != headers.end(); ++it )
+		out << it.key() << it->m_szSurface << it->m_Textures << it->m_Folders << it->m_nChecksum << it->m_nBones << it->m_nSequences << it->m_bHasMesh;
+	(void)file.commit();
 }
 
 //-----------------------------------------------------------------------------
@@ -285,6 +368,28 @@ private:
 //-----------------------------------------------------------------------------
 // Purpose: The models that match the search: every word somewhere in the fields looked in.
 //-----------------------------------------------------------------------------
+// Every cell as big as the picture and two lines of its name under it. The view measures one
+// item for all (uniform sizes), and the first is measured while it still holds the loading
+// square: left to that, the cells came out smaller than the pictures and the names were cut off.
+class CModelCellDelegate final : public QStyledItemDelegate
+{
+public:
+	explicit CModelCellDelegate( QListView *pView )
+		: QStyledItemDelegate( pView ),
+		  m_pView( pView )
+	{
+	}
+
+	[[nodiscard]] QSize sizeHint( const QStyleOptionViewItem &option, const QModelIndex & ) const override
+	{
+		const QSize icon = m_pView->iconSize();
+		return { icon.width() + 16, icon.height() + 2 * option.fontMetrics.height() + 8 };
+	}
+
+private:
+	QListView *m_pView;
+};
+
 class CModelFilter : public QSortFilterProxyModel
 {
 public:
@@ -393,10 +498,13 @@ CModelBrowser::CModelBrowser( const vt::vfs::CGameInfo &game, QWidget *pParent )
 	m_pView->setTextElideMode( Qt::ElideMiddle );
 	m_pView->setSelectionMode( QAbstractItemView::SingleSelection );
 	m_pView->setContextMenuPolicy( Qt::CustomContextMenu );
+	m_pView->setItemDelegate( new CModelCellDelegate( m_pView ) );
 	const auto resize = [ this ] {
 		const int nSize = m_pSize->value();
 		m_pView->setIconSize( QSize( nSize, nSize ) );
 		m_pView->setGridSize( QSize( nSize + 24, nSize + 3 * fontMetrics().height() + 12 ) );
+		// The cells measured again for the new size.
+		m_pView->doItemsLayout();
 	};
 	resize();
 
@@ -622,16 +730,30 @@ void CModelBrowser::Start( const vt::vfs::CGameInfo &game )
 	{
 		const std::lock_guard lock( m_Mutex );
 		m_Wanted.clear();
+		m_Drawn.clear();
+		m_nNext = 0;
+		m_nBusy = 0;
 	}
 	UpdateCount();
 	m_Worker = std::thread( [ this, game ] { Run( game ); } );
 }
 
+//-----------------------------------------------------------------------------
+// Purpose: The threads told to stop, woken if they wait, and joined.
+//-----------------------------------------------------------------------------
 void CModelBrowser::Stop()
 {
-	m_bStop = true;
+	{
+		const std::lock_guard lock( m_Mutex );
+		m_bStop = true;
+	}
+	m_Wake.notify_all();
 	if ( m_Worker.joinable() )
 		m_Worker.join();
+	for ( std::thread &drawer : m_Drawers )
+		if ( drawer.joinable() )
+			drawer.join();
+	m_Drawers.clear();
 }
 
 //-----------------------------------------------------------------------------
@@ -662,27 +784,41 @@ void CModelBrowser::Run( vt::vfs::CGameInfo game )
 		emit Progress();
 	} );
 
-	// Headers first: searching needs them, and they're quick.
+	// Headers first: searching needs them. Those read on an earlier run are taken from the
+	// cache while their file is unchanged; the rest are read.
+	QHash<QString, BrowsedModel_t> cache = ReadHeaderCache();
+	bool bCacheChanged = false;
 	std::vector<int> checksums( paths.size(), 0 );
 	std::vector<BrowsedModel_t> batch;
 	std::size_t nFirst = 0;
 	for ( std::size_t i = 0; i < paths.size() && !m_bStop; i++ )
 	{
+		const QString szCacheKey = names[ static_cast<qsizetype>( i ) ] + u'|' + FileKey( fileSystem, paths[ i ] );
 		BrowsedModel_t header;
-		header.m_bRead = true;
-		if ( const auto studio = vt::model::ReadStudio( paths[ i ], read ) )
+		if ( const auto found = cache.constFind( szCacheKey ); found != cache.constEnd() )
 		{
-			header.m_szSurface = QString::fromStdString( studio->m_szSurface );
-			for ( const std::string &szFolder : studio->m_Folders )
-				header.m_Folders << QString::fromStdString( szFolder ).replace( u'\\', u'/' );
-			if ( studio->m_pBytes )
-				for ( int t = 0, nCount = TextureCount( *studio->m_pBytes ); t < nCount; t++ )
-					header.m_Textures << QString::fromStdString( vt::model::GetName( *studio->m_pBytes, vt::model::Name_t::NAME_TEXTURE, t ) ).replace( u'\\', u'/' );
-			header.m_nChecksum = checksums[ i ] = studio->m_nChecksum;
-			header.m_nBones = static_cast<int>( studio->m_Bones.size() );
-			header.m_nSequences = static_cast<int>( studio->m_Sequences.size() );
-			header.m_bHasMesh = !studio->m_Bodygroups.empty();
+			header = *found;
 		}
+		else
+		{
+			header.m_bRead = true;
+			if ( const auto studio = vt::model::ReadStudio( paths[ i ], read ) )
+			{
+				header.m_szSurface = QString::fromStdString( studio->m_szSurface );
+				for ( const std::string &szFolder : studio->m_Folders )
+					header.m_Folders << QString::fromStdString( szFolder ).replace( u'\\', u'/' );
+				if ( studio->m_pBytes )
+					for ( int t = 0, nCount = TextureCount( *studio->m_pBytes ); t < nCount; t++ )
+						header.m_Textures << QString::fromStdString( vt::model::GetName( *studio->m_pBytes, vt::model::Name_t::NAME_TEXTURE, t ) ).replace( u'\\', u'/' );
+				header.m_nChecksum = studio->m_nChecksum;
+				header.m_nBones = static_cast<int>( studio->m_Bones.size() );
+				header.m_nSequences = static_cast<int>( studio->m_Sequences.size() );
+				header.m_bHasMesh = !studio->m_Bodygroups.empty();
+			}
+			cache.insert( szCacheKey, header );
+			bCacheChanged = true;
+		}
+		checksums[ i ] = header.m_nChecksum;
 		batch.push_back( std::move( header ) );
 		if ( batch.size() == HEADER_BATCH || i + 1 == paths.size() )
 		{
@@ -695,37 +831,101 @@ void CModelBrowser::Run( vt::vfs::CGameInfo game )
 			nFirst = i + 1;
 		}
 	}
+	if ( m_bStop )
+		return;
+	if ( bCacheChanged )
+		WriteHeaderCache( cache );
 
-	// Then pictures: the rows asked for first, the rest in order.
+	// Then pictures, by several threads: the rows asked for first (those on screen), then
+	// every model with no picture kept yet. A kept picture is read only when its row is asked
+	// for: opening the browser again doesn't read thousands of them.
 	QDir().mkpath( CacheFolder() );
 	// Pictures from earlier versions are never read again.
 	for ( int nOld = 1; nOld < PICTURE_VERSION; nOld++ )
 		QDir( AppCacheFolder() + QStringLiteral( "/model-pictures/v%1" ).arg( nOld ) ).removeRecursively();
+	{
+		const std::lock_guard lock( m_Mutex );
+		m_Drawn.assign( paths.size(), false );
+		m_nNext = 0;
+	}
+	const int nDrawers = static_cast<int>( std::clamp<std::size_t>( vt::ThreadCount() / 2, 1, MAX_DRAWERS ) );
+	for ( int n = 0; n < nDrawers; n++ )
+		m_Drawers.emplace_back( [ this, game, nGeneration, names, checksums ] { Draw( game, nGeneration, names, checksums ); } );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: A drawing thread: the next row asked for, else the next with no picture kept, else
+//          it waits to be asked. The browser is finished when every drawer waits with nothing
+//          left to draw.
+//-----------------------------------------------------------------------------
+void CModelBrowser::Draw( vt::vfs::CGameInfo game, int nGeneration, const QStringList &names, const std::vector<int> &checksums )
+{
+	const auto post = [ this, nGeneration ]( auto pfnCall ) {
+		QMetaObject::invokeMethod( this, [ this, nGeneration, pfnCall = std::move( pfnCall ) ]() mutable {
+			if ( nGeneration == m_nGeneration )
+				pfnCall(); }, Qt::QueuedConnection );
+	};
+	// Mounted the first time a model is drawn: a browser whose pictures are all kept draws none.
+	std::optional<vt::vfs::CFileSystem> fileSystem;
+	const vt::model::Reader_t read = [ &fileSystem, &game ]( std::string_view szPath ) {
+		if ( !fileSystem )
+		{
+			fileSystem.emplace();
+			fileSystem->Mount( game );
+		}
+		return fileSystem->Read( szPath );
+	};
 	CSpriteCache sprites;
-	std::vector<bool> drawn( paths.size(), false );
-	std::size_t nNext = 0;
+	const auto pictureOf = [ & ]( std::size_t nRow ) { return PicturePath( names[ static_cast<qsizetype>( nRow ) ], checksums[ nRow ] ); };
+	const auto isKept = [ & ]( std::size_t nRow ) {
+		const QString szStem = pictureOf( nRow );
+		return QFile::exists( szStem + QStringLiteral( ".jxl" ) ) || QFile::exists( szStem + QStringLiteral( ".png" ) );
+	};
+	std::unique_lock lock( m_Mutex );
+	m_nBusy++;
 	while ( !m_bStop )
 	{
 		int nRow = -1;
+		bool bAsked = false;
+		while ( !m_Wanted.empty() && nRow < 0 )
 		{
-			const std::lock_guard lock( m_Mutex );
-			while ( !m_Wanted.empty() && nRow < 0 )
+			const int nWanted = m_Wanted.front();
+			m_Wanted.pop_front();
+			if ( nWanted >= 0 && static_cast<std::size_t>( nWanted ) < m_Drawn.size() && !m_Drawn[ static_cast<std::size_t>( nWanted ) ] )
 			{
-				const int nWanted = m_Wanted.front();
-				m_Wanted.pop_front();
-				if ( nWanted >= 0 && nWanted < static_cast<int>( paths.size() ) && !drawn[ static_cast<std::size_t>( nWanted ) ] )
-					nRow = nWanted;
+				nRow = nWanted;
+				bAsked = true;
 			}
 		}
-		while ( nRow < 0 && nNext < paths.size() )
-			if ( !drawn[ nNext++ ] )
-				nRow = static_cast<int>( nNext - 1 );
+		// Not asked for: one with nothing kept (drawing it is what the background is for).
+		while ( nRow < 0 && m_nNext < m_Drawn.size() )
+		{
+			const std::size_t nCandidate = m_nNext++;
+			if ( m_Drawn[ nCandidate ] )
+				continue;
+			lock.unlock();
+			const bool bKept = isKept( nCandidate );
+			lock.lock();
+			if ( !bKept && !m_Drawn[ nCandidate ] )
+				nRow = static_cast<int>( nCandidate );
+		}
 		if ( nRow < 0 )
-			break;
-		drawn[ static_cast<std::size_t>( nRow ) ] = true;
+		{
+			// Nothing to draw: finished once no other drawer is at work either.
+			m_nBusy--;
+			if ( m_nBusy == 0 && m_nNext >= m_Drawn.size() )
+				post( [ this ] {
+					m_bFinished = true;
+					emit Progress();
+				} );
+			m_Wake.wait( lock, [ this ] { return m_bStop || !m_Wanted.empty(); } );
+			m_nBusy++;
+			continue;
+		}
+		m_Drawn[ static_cast<std::size_t>( nRow ) ] = true;
+		lock.unlock();
 
-		const QString szPath = names[ nRow ];
-		const QString szPicture = PicturePath( szPath, checksums[ static_cast<std::size_t>( nRow ) ] );
+		const QString szPicture = pictureOf( static_cast<std::size_t>( nRow ) );
 		const QString szNone = szPicture + QStringLiteral( ".none" );
 		QImage picture;
 		int nTriangles = -1;
@@ -734,24 +934,45 @@ void CModelBrowser::Run( vt::vfs::CGameInfo game )
 			szProblem = "no mesh";
 		else if ( ( picture = ReadCachedPicture( szPicture ) ).isNull() )
 		{
-			picture = DrawModel( paths[ static_cast<std::size_t>( nRow ) ], read, sprites, nTriangles, szProblem );
+			picture = DrawModel( names[ nRow ].toStdString(), read, sprites, nTriangles, szProblem );
 			if ( !picture.isNull() )
 				(void)WriteCachedPicture( szPicture, picture );
 			else if ( QFile none( szNone ); none.open( QIODevice::WriteOnly ) )
 				none.write( szProblem.c_str() );
 		}
-		post( [ this, nRow, picture, nTriangles, szProblem = QString::fromStdString( szProblem ) ] {
-			m_pList->SetPicture( nRow, picture, nTriangles, szProblem );
-			if ( picture.isNull() && !m_pWithoutMesh->isChecked() )
-				m_pFilter->Refilter();
-			emit Progress();
-		} );
+		// A picture drawn in the background for a row not on screen is kept on disk only:
+		// it is read again when the row is asked for.
+		if ( bAsked || picture.isNull() )
+			post( [ this, nRow, picture, nTriangles, szProblem = QString::fromStdString( szProblem ) ] {
+				m_pList->SetPicture( nRow, picture, nTriangles, szProblem );
+				if ( picture.isNull() && !m_pWithoutMesh->isChecked() )
+					m_pFilter->Refilter();
+				emit Progress();
+			} );
+		else
+			post( [ this ] { emit Progress(); } );
+		lock.lock();
+		if ( !bAsked && !picture.isNull() )
+			m_Drawn[ static_cast<std::size_t>( nRow ) ] = false; // read when asked for
 	}
-	if ( !m_bStop )
-		post( [ this ] {
-			m_bFinished = true;
-			emit Progress();
-		} );
+	m_nBusy--;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CModelBrowser::AskForAll()
+{
+	std::deque<int> wanted;
+	for ( int i = 0; i < static_cast<int>( m_pList->GetModels().size() ); i++ )
+		if ( !m_pList->GetModels()[ static_cast<std::size_t>( i ) ].m_bPictured )
+			wanted.push_back( i );
+	{
+		const std::lock_guard lock( m_Mutex );
+		m_Wanted = std::move( wanted );
+	}
+	m_bFinished = false;
+	m_Wake.notify_all();
 }
 
 //-----------------------------------------------------------------------------
@@ -770,8 +991,11 @@ void CModelBrowser::AskForVisible()
 		if ( !m_pList->GetModels()[ static_cast<std::size_t>( nRow ) ].m_bPictured )
 			wanted.push_back( nRow );
 	}
-	const std::lock_guard lock( m_Mutex );
-	m_Wanted = std::move( wanted );
+	{
+		const std::lock_guard lock( m_Mutex );
+		m_Wanted = std::move( wanted );
+	}
+	m_Wake.notify_all();
 }
 
 //-----------------------------------------------------------------------------
