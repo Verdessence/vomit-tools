@@ -52,6 +52,8 @@ public:
 	// Each face of the faces lump, whether it can be seen from the cluster (all of them from
 	// -1). Faces in no leaf (displacements) are not marked: the caller keeps those.
 	[[nodiscard]] std::vector<bool> VisibleFaces( int nCluster ) const;
+	// Each cluster, whether it may be seen from nCluster (all of them from -1).
+	[[nodiscard]] std::vector<bool> VisibleClusters( int nCluster ) const;
 
 private:
 	std::vector<std::byte> m_Planes, m_Nodes, m_Leafs, m_Visibility;

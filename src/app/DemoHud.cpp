@@ -6,6 +6,8 @@
 //===========================================================================//
 #include "DemoHud.h"
 
+#include <QTextDocumentFragment>
+
 #include <algorithm>
 #include <cmath>
 
@@ -241,8 +243,10 @@ CDemoLog::CDemoLog( QWidget *pParent )
 void CDemoLog::SetEntries( std::vector<Entry_t> entries, std::function<QString( int )> pfnTime )
 {
 	m_Entries = std::move( entries );
+	m_PlainText.clear();
 	m_pfnTime = std::move( pfnTime );
 	m_nShown = -1;
+	m_nFilteredUpTo = -1;
 }
 
 //-----------------------------------------------------------------------------
@@ -259,6 +263,12 @@ QString CDemoLog::LineHtml( const Entry_t &entry ) const
 //-----------------------------------------------------------------------------
 void CDemoLog::ShowUpTo( int nTick )
 {
+	m_nTick = nTick;
+	if ( !m_szFilter.isEmpty() )
+	{
+		ShowFiltered( nTick );
+		return;
+	}
 	const int nCount = static_cast<int>( CFeed::CountUpTo( m_Entries, nTick ) );
 	if ( nCount == m_nShown )
 		return;
@@ -280,6 +290,55 @@ void CDemoLog::ShowUpTo( int nTick )
 	}
 	m_nShown = nCount;
 	pBar->setValue( bAtEnd ? pBar->maximum() : nKeep );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CDemoLog::SetFilter( const QString &szFilter )
+{
+	const QString szTrimmed = szFilter.trimmed();
+	if ( szTrimmed == m_szFilter )
+		return;
+	m_szFilter = szTrimmed;
+	m_nShown = -1;
+	m_nFilteredUpTo = -1;
+	ShowUpTo( m_nTick );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The lines the filter finds in the whole demo, those yet to come faded; written
+//          again only when the playhead passes one of them.
+//-----------------------------------------------------------------------------
+void CDemoLog::ShowFiltered( int nTick )
+{
+	if ( m_PlainText.size() != m_Entries.size() )
+	{
+		m_PlainText.clear();
+		m_PlainText.reserve( m_Entries.size() );
+		for ( const Entry_t &entry : m_Entries )
+			m_PlainText.push_back( QTextDocumentFragment::fromHtml( entry.m_szHtml ).toPlainText() );
+	}
+	std::vector<std::size_t> found;
+	for ( std::size_t i = 0; i < m_Entries.size(); i++ )
+		if ( m_PlainText[ i ].contains( m_szFilter, Qt::CaseInsensitive ) )
+			found.push_back( i );
+	const int nBefore = static_cast<int>( std::ranges::count_if( found, [ & ]( std::size_t i ) { return m_Entries[ i ].m_nTick <= nTick; } ) );
+	if ( nBefore == m_nFilteredUpTo )
+		return;
+	m_nFilteredUpTo = nBefore;
+	m_nMatches = static_cast<int>( found.size() );
+	QStringList lines;
+	lines.reserve( static_cast<qsizetype>( found.size() ) );
+	for ( const std::size_t i : found )
+	{
+		const QString szLine = LineHtml( m_Entries[ i ] );
+		lines << ( m_Entries[ i ].m_nTick <= nTick ? szLine : QStringLiteral( "<span style=\"opacity:0.5;color:gray\">%1</span>" ).arg( szLine ) );
+	}
+	const int nKeep = verticalScrollBar()->value();
+	setHtml( lines.isEmpty() ? QStringLiteral( "<i style=\"color:gray\">%1</i>" ).arg( tr( "Nothing holds \u201c%1\u201d." ).arg( m_szFilter.toHtmlEscaped() ) ) : lines.join( QStringLiteral( "<br>" ) ) );
+	verticalScrollBar()->setValue( nKeep );
+	m_nShown = nBefore;
 }
 
 //-----------------------------------------------------------------------------

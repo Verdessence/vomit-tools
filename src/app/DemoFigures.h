@@ -57,6 +57,23 @@ public:
 	// The figure posed and placed in the world, its vertices object nObject; null when its
 	// model isn't loaded.
 	[[nodiscard]] std::shared_ptr<const vt::map::CMapMesh> Build( const Figure_t &figure, std::uint32_t nObject );
+	// Build in parts, so many figures can be posed and placed at once: Prepare (the caches,
+	// one thread) finds the pose, or what is left to pose; Finish (any thread) poses it;
+	// Place (no state, any thread) turns and moves a posed mesh; Keep (one thread) remembers
+	// the pose and what was placed.
+	struct Pending_t;
+	struct Prepared_t
+	{
+		std::shared_ptr<const vt::map::CMapMesh> m_pPosed;  // null: not posed yet, or no model
+		std::shared_ptr<const vt::map::CMapMesh> m_pPlaced; // set: placed as last time
+		std::shared_ptr<const std::vector<vt::model::CTransform>> m_pPose;
+		std::shared_ptr<const Pending_t> m_pPending;       // a pose to make in Finish
+		[[nodiscard]] bool IsEmpty() const { return !m_pPosed && !m_pPending; }
+	};
+	[[nodiscard]] Prepared_t Prepare( const Figure_t &figure, std::uint32_t nObject );
+	void Finish( Prepared_t &prepared, const Figure_t &figure ) const;
+	[[nodiscard]] static std::shared_ptr<const vt::map::CMapMesh> Place( const vt::map::CMapMesh &posed, const Figure_t &figure, std::uint32_t nObject );
+	void Keep( const Figure_t &figure, const Prepared_t &prepared, std::shared_ptr<const vt::map::CMapMesh> pPlaced );
 
 	// Where an attachment of a figure's model (by index) is in the world, as last built: its
 	// place, its bone in the pose, the attachment's own place on the bone. nullopt when the
@@ -115,7 +132,8 @@ private:
 		std::shared_ptr<const vt::map::CMapMesh> m_pMesh;
 		std::shared_ptr<const std::vector<vt::model::CTransform>> m_pPose;
 	};
-	[[nodiscard]] Posed_t Pose( const Figure_t &figure, const Studio_t &studio, const Choice_t &choice, int nCycleStep, int nPitchStep, std::uint32_t nObject );
+	struct Template_t;
+	[[nodiscard]] Posed_t Pose( const Figure_t &figure, const Studio_t &studio, const Choice_t &choice, int nCycleStep, int nPitchStep, const Template_t &shape ) const;
 	[[nodiscard]] std::optional<vt::map::Transform_t> BoneOf( int nEntity, int nBone, const vt::model::CTransform &local ) const;
 
 	// A model with its weapon in the reference pose, in model space, and where each vertex of

@@ -5,6 +5,7 @@
 //
 //===========================================================================//
 #include "DemoViewer.h"
+#include "util/Memory.h"
 #include "util/Parallel.h"
 
 #include <algorithm>
@@ -53,6 +54,8 @@
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QUrl>
+#include <QHideEvent>
+#include <QShowEvent>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -72,6 +75,10 @@
 
 namespace
 {
+
+// How long a demo's tab is in the background before its map, textures and decoded sounds are
+// let go: long enough that flicking between tabs doesn't read the map again each time.
+constexpr int BACKGROUND_RELEASE_MS = 30 * 1000;
 
 constexpr int TIMELINE_TALL = 72;
 constexpr int PATH_MARGIN = 24;
@@ -2219,13 +2226,18 @@ CDemoViewer::CDemoViewer( const QString &szName, vt::demo::CDemo demo, const std
 	std::stable_sort( m_PacketTicks.begin(), m_PacketTicks.end() );
 	IndexConnections();
 	m_pSound = std::make_unique<CDemoSound>( m_pContents.get(), m_Players, [ this ]( int nEntity, int nTick ) { return IsPlayerMuted( nEntity, nTick ); } );
+	vt::ProbeMemory( "viewer: sound" );
 
 	m_pPages = new QTabWidget;
 	m_pPages->setObjectName( QStringLiteral( "demoPages" ) );
 	m_pPages->addTab( BuildWorld(), tr( "World" ) );
+	vt::ProbeMemory( "viewer: world page" );
 	m_pPages->addTab( BuildPaths(), tr( "Paths" ) );
+	vt::ProbeMemory( "viewer: paths page" );
 	m_pPages->addTab( BuildGraphs(), tr( "Graphs" ) );
+	vt::ProbeMemory( "viewer: graphs page" );
 	QWidget *pSide = BuildSide();
+	vt::ProbeMemory( "viewer: side" );
 	connect( &CPreferences::Instance(), &CPreferences::MutedDemoPlayersChanged, this, &CDemoViewer::UpdatePlayerMutes );
 	// A demo with no camera and no players opens its side on what it does have: the summary
 	// (with its frames), the commands.
@@ -2249,6 +2261,7 @@ CDemoViewer::CDemoViewer( const QString &szName, vt::demo::CDemo demo, const std
 		}
 	} );
 	BuildFeed();
+	vt::ProbeMemory( "viewer: feed" );
 
 	auto *pSplitter = new QSplitter( Qt::Horizontal );
 	pSplitter->setObjectName( QStringLiteral( "demoSplitter" ) );
@@ -2309,6 +2322,14 @@ CDemoViewer::CDemoViewer( const QString &szName, vt::demo::CDemo demo, const std
 	m_pPlayTimer = new QTimer( this );
 	m_pPlayTimer->setInterval( 16 );
 	connect( m_pPlayTimer, &QTimer::timeout, this, &CDemoViewer::Advance );
+	m_pBackgroundTimer = new QTimer( this );
+	m_pBackgroundTimer->setSingleShot( true );
+	m_pBackgroundTimer->setInterval( BACKGROUND_RELEASE_MS );
+	connect( m_pBackgroundTimer, &QTimer::timeout, this, [ this ] {
+		// Still being read, or playing: tried again later.
+		if ( !isVisible() && !ReleaseInBackground() && !m_pWorld->IsMapUnloaded() )
+			m_pBackgroundTimer->start();
+	} );
 	UpdateTimeLabel();
 }
 
@@ -2679,12 +2700,33 @@ QWidget *CDemoViewer::BuildSide()
 	m_pSide->setStretchFactor( SIDE_TOP, 0 );
 	m_pSide->setStretchFactor( SIDE_MIDDLE, 2 );
 	m_pSide->setStretchFactor( SIDE_BOTTOM, 1 );
-	const auto addLog = [ & ]( CDemoLog *&pLog, const char *pszName, const QString &szTip ) {
+	// Each log with a search over it: the whole demo's lines that hold what is typed.
+	const auto addLog = [ & ]( CDemoLog *&pLog, const char *pszName, const QString &szTip ) -> QWidget * {
 		pLog = new CDemoLog;
 		pLog->setObjectName( QString::fromLatin1( pszName ) );
 		pLog->setToolTip( szTip );
 		connect( pLog, &CDemoLog::TickPicked, this, &CDemoViewer::SetTick );
-		return pLog;
+		auto *pPage = new QWidget;
+		auto *pLayout = new QVBoxLayout( pPage );
+		pLayout->setContentsMargins( 0, 0, 0, 0 );
+		pLayout->setSpacing( 2 );
+		auto *pRow = new QHBoxLayout;
+		auto *pSearch = new QLineEdit;
+		pSearch->setObjectName( QString::fromLatin1( pszName ) + QStringLiteral( "Search" ) );
+		pSearch->setPlaceholderText( tr( "Search the whole demo…" ) );
+		pSearch->setClearButtonEnabled( true );
+		auto *pFound = new QLabel;
+		pFound->setObjectName( QString::fromLatin1( pszName ) + QStringLiteral( "Found" ) );
+		pRow->addWidget( pSearch, 1 );
+		pRow->addWidget( pFound );
+		pLayout->addLayout( pRow );
+		pLayout->addWidget( pLog, 1 );
+		CDemoLog *pThisLog = pLog;
+		connect( pSearch, &QLineEdit::textChanged, pThisLog, [ pThisLog, pFound ]( const QString &szText ) {
+			pThisLog->SetFilter( szText );
+			pFound->setText( pThisLog->GetFilter().isEmpty() ? QString{} : tr( "%n found", nullptr, pThisLog->GetMatchCount() ) );
+		} );
+		return pPage;
 	};
 	m_SidePages = {
 		{ "summary", tr( "Summary" ), BuildSummary(), SIDE_TOP },
@@ -4022,6 +4064,39 @@ void CDemoViewer::changeEvent( QEvent *pEvent )
 	QWidget::changeEvent( pEvent );
 	if ( pEvent->type() == QEvent::PaletteChange )
 		BuildLogs();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Shown again: the map comes back if it was let go.
+//-----------------------------------------------------------------------------
+void CDemoViewer::showEvent( QShowEvent *pEvent )
+{
+	QWidget::showEvent( pEvent );
+	m_pBackgroundTimer->stop();
+	if ( m_pWorld->IsMapUnloaded() )
+		m_pWorld->ReloadMap();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Another tab took this one's place; a window minimized (a hide the system sends,
+//          not the tabs) keeps everything.
+//-----------------------------------------------------------------------------
+void CDemoViewer::hideEvent( QHideEvent *pEvent )
+{
+	QWidget::hideEvent( pEvent );
+	if ( !pEvent->spontaneous() )
+		m_pBackgroundTimer->start();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+bool CDemoViewer::ReleaseInBackground()
+{
+	if ( IsPlaying() )
+		return false;
+	m_pSound->ReleaseDecoded();
+	return m_pWorld->UnloadMap();
 }
 
 //-----------------------------------------------------------------------------

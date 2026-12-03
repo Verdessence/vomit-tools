@@ -297,7 +297,7 @@ std::pair<std::string, std::string> CDemoFigures::SequencesFor( const Figure_t &
 //          upper body's over it where its weights say (bone by bone, relative to the parents,
 //          so the upper body rides on the legs' hips), the weapon merged onto the hand.
 //-----------------------------------------------------------------------------
-CDemoFigures::Posed_t CDemoFigures::Pose( const Figure_t &figure, const Studio_t &studio, const Choice_t &choice, int nCycleStep, int nPitchStep, std::uint32_t nObject )
+CDemoFigures::Posed_t CDemoFigures::Pose( const Figure_t &figure, const Studio_t &studio, const Choice_t &choice, int nCycleStep, int nPitchStep, const Template_t &shape ) const
 {
 	const vt::model::CModel &model = *figure.m_pModel->m_pModel;
 	const float flCycle = static_cast<float>( nCycleStep ) / static_cast<float>( CYCLE_STEPS );
@@ -365,7 +365,6 @@ CDemoFigures::Posed_t CDemoFigures::Pose( const Figure_t &figure, const Studio_t
 	}
 	// The model and its weapon in this pose, written over the vertices of their mesh as made
 	// in the reference pose.
-	const Template_t &shape = TemplateFor( figure, nObject );
 	const vt::model::CModel posed = vt::model::Deform( model, *pose );
 	std::optional<vt::model::CModel> weaponPosed;
 	if ( figure.m_pWeapon && figure.m_pWeapon->m_pModel )
@@ -526,15 +525,45 @@ std::shared_ptr<const vt::map::CMapMesh> CDemoFigures::PoseProp( const PropPose_
 	return pOut;
 }
 
+// A pose still to make: what it is, and what it is made from (kept alive by the studio's
+// shared pointer; templates are never dropped).
+struct CDemoFigures::Pending_t
+{
+	PoseKey_t m_Key;
+	Choice_t m_Choice;
+	int m_nCycleStep = 0;
+	int m_nPitchStep = 0;
+	std::shared_ptr<const Studio_t> m_pStudio;
+	const Template_t *m_pShape = nullptr;
+	Posed_t m_Made; // filled by Finish
+};
+
 //-----------------------------------------------------------------------------
-// Purpose: The cycles run with the demo's time (each sequence at its own rate), the same for
-//          every figure, so figures in the same pose share it.
+// Purpose: The figure posed and placed: every part on this thread.
 //-----------------------------------------------------------------------------
 std::shared_ptr<const vt::map::CMapMesh> CDemoFigures::Build( const Figure_t &figure, std::uint32_t nObject )
 {
+	Prepared_t prepared = Prepare( figure, nObject );
+	Finish( prepared, figure );
+	if ( !prepared.m_pPosed || prepared.m_pPlaced )
+	{
+		return prepared.m_pPlaced;
+	}
+	auto pPlaced = Place( *prepared.m_pPosed, figure, nObject );
+	Keep( figure, prepared, pPlaced );
+	return pPlaced;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The posed mesh (from the cache of poses, made when missing), and the placed one
+//          when the figure stands as it did last time with the same pose.
+//-----------------------------------------------------------------------------
+CDemoFigures::Prepared_t CDemoFigures::Prepare( const Figure_t &figure, std::uint32_t nObject )
+{
+	Prepared_t prepared;
 	if ( !figure.m_pModel || !figure.m_pModel->m_pModel )
 	{
-		return nullptr;
+		return prepared;
 	}
 	const auto found = m_Studios.find( figure.m_szModel );
 	std::shared_ptr<const vt::map::CMapMesh> pPosed;
@@ -558,17 +587,17 @@ std::shared_ptr<const vt::map::CMapMesh> CDemoFigures::Build( const Figure_t &fi
 			const int nCycleStep = static_cast<int>( std::floor( flCycle * CYCLE_STEPS ) ) % CYCLE_STEPS;
 			const int nPitchStep = static_cast<int>( std::lround( std::clamp( figure.m_flPitch, -89.0f, 89.0f ) / PITCH_STEP ) );
 			const PoseKey_t key{ figure.m_szModel, figure.m_nSkin, figure.m_szWeapon, choice->m_Lower.m_nFile, choice->m_Lower.m_nSequence, choice->m_Upper.m_nFile, choice->m_Upper.m_nSequence, nCycleStep, nPitchStep, static_cast<int>( choice->m_flMoveX * MOVE_STEPS ), static_cast<int>( choice->m_flMoveY * MOVE_STEPS ) };
-			auto posed = m_Posed.find( key );
-			if ( posed == m_Posed.end() )
+			if ( const auto posed = m_Posed.find( key ); posed != m_Posed.end() )
 			{
-				if ( m_Posed.size() >= POSED_KEPT )
-				{
-					m_Posed.clear();
-				}
-				posed = m_Posed.emplace( key, Pose( figure, studio, *choice, nCycleStep, nPitchStep, nObject ) ).first;
+				pPosed = posed->second.m_pMesh;
+				pPose = posed->second.m_pPose;
 			}
-			pPosed = posed->second.m_pMesh;
-			pPose = posed->second.m_pPose;
+			else
+			{
+				// Posed in Finish, on any thread; the shape it is written over is made here.
+				prepared.m_pPending = std::make_shared<const Pending_t>( Pending_t{ key, *choice, nCycleStep, nPitchStep, found->second, &TemplateFor( figure, nObject ) } );
+				return prepared;
+			}
 		}
 	}
 	if ( !pPosed )
@@ -576,12 +605,45 @@ std::shared_ptr<const vt::map::CMapMesh> CDemoFigures::Build( const Figure_t &fi
 		// No sequences to be had: the model as it was made.
 		pPosed = TemplateFor( figure, nObject ).m_pMesh;
 	}
+	prepared.m_pPosed = pPosed;
+	prepared.m_pPose = pPose;
 	if ( const auto last = m_Placed.find( figure.m_nEntity ); last != m_Placed.end() && last->second.m_pPosed == pPosed && last->second.m_vecOrigin == figure.m_vecOrigin && last->second.m_flYaw == figure.m_flYaw )
 	{
-		return last->second.m_pPlaced;
+		prepared.m_pPlaced = last->second.m_pPlaced;
 	}
-	// Turned to where the player looks (about up) and put where it stands.
-	auto pPlaced = std::make_shared<vt::map::CMapMesh>( *pPosed );
+	return prepared;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Makes a pose Prepare left to make. It reads the studio and the template only, so
+//          figures can be posed on many threads at once.
+//-----------------------------------------------------------------------------
+void CDemoFigures::Finish( Prepared_t &prepared, const Figure_t &figure ) const
+{
+	if ( !prepared.m_pPending || prepared.m_pPosed )
+	{
+		return;
+	}
+	const Pending_t &pending = *prepared.m_pPending;
+	auto pMade = std::make_shared<Pending_t>( pending );
+	pMade->m_Made = Pose( figure, *pending.m_pStudio, pending.m_Choice, pending.m_nCycleStep, pending.m_nPitchStep, *pending.m_pShape );
+	prepared.m_pPosed = pMade->m_Made.m_pMesh;
+	prepared.m_pPose = pMade->m_Made.m_pPose;
+	if ( !prepared.m_pPosed )
+	{
+		// No pose could be had: the model as it was made.
+		prepared.m_pPosed = pending.m_pShape->m_pMesh;
+	}
+	prepared.m_pPending = std::move( pMade );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: A posed mesh turned to where the player looks (about up) and put where it stands.
+//          Touches nothing else, so figures can be placed on many threads.
+//-----------------------------------------------------------------------------
+std::shared_ptr<const vt::map::CMapMesh> CDemoFigures::Place( const vt::map::CMapMesh &posed, const Figure_t &figure, std::uint32_t nObject )
+{
+	auto pPlaced = std::make_shared<vt::map::CMapMesh>( posed );
 	const float flYaw = figure.m_flYaw * std::numbers::pi_v<float> / 180.0f;
 	const float flCos = std::cos( flYaw );
 	const float flSin = std::sin( flYaw );
@@ -598,8 +660,25 @@ std::shared_ptr<const vt::map::CMapMesh> CDemoFigures::Build( const Figure_t &fi
 	{
 		chunk.m_Bounds = bounds;
 	}
-	m_Placed[ figure.m_nEntity ] = { pPosed, pPlaced, figure.m_vecOrigin, figure.m_flYaw, pPose, figure.m_pModel->m_pModel };
 	return pPlaced;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Remembers what a figure was placed as, for its attachments and the next frame.
+//-----------------------------------------------------------------------------
+void CDemoFigures::Keep( const Figure_t &figure, const Prepared_t &prepared, std::shared_ptr<const vt::map::CMapMesh> pPlaced )
+{
+	// A pose made this frame joins the cache (the first of several figures in it wins).
+	// One that couldn't be posed is kept too, so it isn't tried again each frame.
+	if ( prepared.m_pPending && !m_Posed.contains( prepared.m_pPending->m_Key ) )
+	{
+		if ( m_Posed.size() >= POSED_KEPT )
+		{
+			m_Posed.clear();
+		}
+		m_Posed.emplace( prepared.m_pPending->m_Key, prepared.m_pPending->m_Made );
+	}
+	m_Placed[ figure.m_nEntity ] = { prepared.m_pPosed, std::move( pPlaced ), figure.m_vecOrigin, figure.m_flYaw, prepared.m_pPose, figure.m_pModel->m_pModel };
 }
 
 //-----------------------------------------------------------------------------

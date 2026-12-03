@@ -44,8 +44,10 @@ constexpr double SPEED_MOST = 2.0;
 constexpr double STEP_MOST_SECONDS = 0.5;
 // A place further out than this on any axis is the field's least (no place given).
 constexpr float PLACE_MOST = 16000.0f;
-// Decoded sounds kept, at most, and their samples' bytes at most (a map's music decodes to
-// tens of megabytes a track); past either, the cache starts over (what plays keeps its own).
+// Decoded sounds a demo keeps, at most, and their samples' bytes at most for every open demo
+// together (a map's music decodes to tens of megabytes a track): past the count, a demo's
+// cache starts over; past the bytes, the demos used least lately let theirs go first (what
+// plays keeps its own).
 constexpr std::size_t CLIPS_KEPT = 512;
 constexpr std::size_t CLIP_BYTES_KEPT = std::size_t{ 384 } << 20;
 // After a seek, sounds that play once are looked for back this far (seconds): longer than a
@@ -69,6 +71,14 @@ std::optional<double> SoundLevel( int nLevel )
 	return nDb == 0 ? std::nullopt : std::optional<double>( nDb );
 }
 
+// Every demo's sound, for the budget they share; on the main thread only.
+std::vector<CDemoSound *> &AllSounds()
+{
+	static std::vector<CDemoSound *> sounds;
+	return sounds;
+}
+std::uint64_t g_nLastUse = 0;
+
 } // namespace
 
 //-----------------------------------------------------------------------------
@@ -79,12 +89,71 @@ CDemoSound::CDemoSound( const CContents *pContents, const CPlayers &players, std
 	  m_Players( players ),
 	  m_pfnPlayerMuted( std::move( pfnPlayerMuted ) )
 {
+	AllSounds().push_back( this );
 }
 
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-CDemoSound::~CDemoSound() = default;
+CDemoSound::~CDemoSound()
+{
+	std::erase( AllSounds(), this );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The clips let go; what plays keeps its own. Which clips were decoded, and how long
+//          they are, stays known (resuming after a seek asks).
+//-----------------------------------------------------------------------------
+void CDemoSound::DropClips()
+{
+	m_Clips.clear();
+	m_nClipBytes = 0;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Everything decoded let go, talking too: the tab is in the background.
+//-----------------------------------------------------------------------------
+void CDemoSound::ReleaseDecoded()
+{
+	DropClips();
+	m_Speech.clear();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+std::size_t CDemoSound::GetAllClipBytes()
+{
+	std::size_t nBytes = 0;
+	for ( const CDemoSound *pSound : AllSounds() )
+		nBytes += pSound->m_nClipBytes;
+	return nBytes;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Under the shared budget before another clip comes: the other demos' caches go
+//          first, the one used least lately first, then this one's.
+//-----------------------------------------------------------------------------
+void CDemoSound::MakeRoom()
+{
+	if ( m_Clips.size() >= CLIPS_KEPT )
+		DropClips();
+	while ( GetAllClipBytes() >= CLIP_BYTES_KEPT )
+	{
+		CDemoSound *pOldest = nullptr;
+		for ( CDemoSound *pSound : AllSounds() )
+		{
+			if ( pSound != this && pSound->m_nClipBytes > 0 && ( !pOldest || pSound->m_nLastUse < pOldest->m_nLastUse ) )
+				pOldest = pSound;
+		}
+		if ( !pOldest )
+		{
+			DropClips();
+			return;
+		}
+		pOldest->DropClips();
+	}
+}
 
 //-----------------------------------------------------------------------------
 // Purpose:
@@ -98,8 +167,7 @@ void CDemoSound::SetFiles( CHudEditor::ReadFile_t pfnRead, vt::audio::CEngine::O
 	m_Speech.clear();
 	m_SpeechDecoding.clear();
 	m_Decoding.clear();
-	m_Clips.clear();
-	m_nClipBytes = 0;
+	DropClips();
 	m_ClipSeconds.clear();
 	m_SoundscapeFiles.clear();
 	m_bSoundscapesRead = false;
@@ -226,15 +294,12 @@ std::shared_ptr<const vt::audio::CClip> CDemoSound::Clip( const std::string &szG
 {
 	if ( szGamePath.empty() || !m_pfnRead )
 		return nullptr;
+	m_nLastUse = ++g_nLastUse;
 	if ( const auto found = m_Clips.find( szGamePath ); found != m_Clips.end() )
 		return found->second;
 	if ( IsDecoding( szGamePath ) )
 		return nullptr;
-	if ( m_Clips.size() >= CLIPS_KEPT || m_nClipBytes >= CLIP_BYTES_KEPT )
-	{
-		m_Clips.clear();
-		m_nClipBytes = 0;
-	}
+	MakeRoom();
 	std::optional<std::vector<std::byte>> bytes = m_pfnRead( szGamePath );
 	if ( bytes && m_bDecodeOnThreads )
 	{

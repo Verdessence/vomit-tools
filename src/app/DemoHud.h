@@ -57,6 +57,12 @@ public:
 	// Shows the lines up to a tick, kept scrolled to the newest unless scrolled back.
 	void ShowUpTo( int nTick );
 	[[nodiscard]] int GetShownCount() const { return m_nShown; }
+	// Only the lines holding the text (any case), from the whole demo: those after the
+	// playhead faded. Empty shows the log as it was.
+	void SetFilter( const QString &szFilter );
+	[[nodiscard]] const QString &GetFilter() const { return m_szFilter; }
+	// How many lines the filter found.
+	[[nodiscard]] int GetMatchCount() const { return m_nMatches; }
 
 signals:
 	void TickPicked( int nTick );
@@ -65,10 +71,16 @@ signals:
 
 private:
 	[[nodiscard]] QString LineHtml( const Entry_t &entry ) const;
+	void ShowFiltered( int nTick );
 
 	std::vector<Entry_t> m_Entries;
+	std::vector<QString> m_PlainText; // each line's words, for the filter (made when first asked)
 	std::function<QString( int )> m_pfnTime;
 	int m_nShown = 0;
+	QString m_szFilter;
+	int m_nTick = 0;           // the playhead last shown
+	int m_nFilteredUpTo = -1;  // matches before the playhead when the filtered log was written
+	int m_nMatches = 0;
 };
 
 // What the HUD shows of the player it is for, at a moment.

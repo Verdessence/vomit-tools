@@ -227,6 +227,35 @@ int CVisibility::ClusterAt( map::Point_t point ) const
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: The cluster's row of the visibility lump, run-length decoded (a zero byte, then
+//          how many zero bytes it stands for).
+//-----------------------------------------------------------------------------
+std::vector<bool> CVisibility::VisibleClusters( int nCluster ) const
+{
+	std::vector<bool> visible( static_cast<std::size_t>( std::max( 0, m_nClusters ) ), nCluster < 0 || nCluster >= m_nClusters );
+	if ( nCluster < 0 || nCluster >= m_nClusters )
+		return visible;
+	std::size_t nAt = static_cast<std::size_t>( ReadAt<std::int32_t>( m_Visibility, 4 + static_cast<std::size_t>( nCluster ) * 8 ) );
+	for ( int nOther = 0; nOther < m_nClusters && nAt < m_Visibility.size(); )
+	{
+		const auto nByte = static_cast<std::uint8_t>( m_Visibility[ nAt++ ] );
+		if ( nByte == 0 )
+		{
+			const int nZeros = nAt < m_Visibility.size() ? static_cast<std::uint8_t>( m_Visibility[ nAt++ ] ) : 0;
+			nOther += nZeros * 8;
+			if ( nZeros == 0 )
+				break;
+			continue;
+		}
+		for ( int nBit = 0; nBit < 8 && nOther < m_nClusters; nBit++, nOther++ )
+			if ( nByte & ( 1u << nBit ) )
+				visible[ static_cast<std::size_t>( nOther ) ] = true;
+	}
+	visible[ static_cast<std::size_t>( nCluster ) ] = true; // its own, whatever the row says
+	return visible;
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: The cluster's set unpacked (a zero byte, then how many zero bytes it stands for),
 //          then every face of every cluster in it. A cluster outside the map's (in solid, or
 //          the map not vised) sees everything.

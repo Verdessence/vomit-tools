@@ -19,6 +19,7 @@ class CLoadingView;
 #include <condition_variable>
 #include <filesystem>
 #include <map>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -95,6 +96,13 @@ public:
 	// Stops the reading under way.
 	void Stop();
 	[[nodiscard]] bool HasMap() const;
+	// The map, its textures and models let go while the tab is in the background (the demo's
+	// own data, the map's logic and its mounted files stay); ReloadMap reads them again from
+	// the same .bsp. False, with nothing done, while the map is still being read, or when it
+	// can't be read again (it came from bytes no longer at hand).
+	bool UnloadMap();
+	[[nodiscard]] bool IsMapUnloaded() const { return m_bUnloaded; }
+	void ReloadMap();
 	// What the view says of its map while it is read, or why there is none; empty once it is in.
 	[[nodiscard]] const QString &GetStatus() const { return m_szStatus; }
 
@@ -143,6 +151,21 @@ public:
 	// The picture as it would be drawn now, in software (tests, and comparisons).
 	[[nodiscard]] QImage RenderNow( QSize size );
 	[[nodiscard]] bool IsUsingGpu() const { return m_pGpu != nullptr; }
+	// What the last MakeFrame spent its time on, in milliseconds, stage by stage.
+	struct FrameCosts_t
+	{
+		double m_flSnapshot = 0.0;  // the map's frame and the demo's sky
+		double m_flParticles = 0.0; // stepping the systems and their mesh
+		double m_flSprays = 0.0;    // sprays, env_sprites and the material table
+		double m_flPlayers = 0.0;   // the players posed as their models; of it:
+		double m_flPosing = 0.0;    //   posing (and finding each one's state and light)
+		double m_flPlacing = 0.0;   //   placing and lighting the meshes
+		double m_flMerge = 0.0;     // figures and the meshes put together
+		double m_flEntities = 0.0;  // brush models and props placed
+		double m_flApply = 0.0;     // what can be seen, and the compiled map put in the frame
+		double m_flShots = 0.0;     // tracers and the rest
+	};
+	[[nodiscard]] const FrameCosts_t &GetFrameCosts() const { return m_Costs; }
 	[[nodiscard]] MapFrame_t MakeFrame( QSize size );
 	// The demo's fog and sky camera over the map's, in a frame made for camera.
 	void ApplyDemoSky( MapFrame_t &frame, const vt::map::CViewCamera &camera );
@@ -182,6 +205,8 @@ public:
 		std::string m_szModel, m_szWeapon, m_szLegs, m_szUpper;
 	};
 	[[nodiscard]] const std::vector<DrawnFigure_t> &GetLastFigures() const { return m_LastFigures; }
+	// The players the last frame left out as out of the camera's sight.
+	[[nodiscard]] int GetFiguresOutOfSight() const { return m_nFiguresOutOfSight; }
 
 signals:
 	void StatusChanged();
@@ -229,6 +254,10 @@ protected:
 	void focusOutEvent( QFocusEvent *pEvent ) override;
 
 private:
+	// The map's document, what a frame draws of it, its textures' reader and its particles,
+	// made and wired;
+	// again when the map is let go, which drops the old ones whole.
+	void MakeMapObjects();
 	void SetUseGpu( bool bOn );
 	void SetStatus( const QString &szStatus );
 	void MapLoaded();
@@ -297,6 +326,13 @@ private:
 	bool m_bPlaced = false; // the free camera has been put somewhere
 	bool m_bNames = true;
 	bool m_bThroughWalls = false;
+	FrameCosts_t m_Costs;
+	// What the camera can see this frame, by the map's visibility from its cluster and the 3D
+	// skybox camera's (none when the map has no visibility, or it is off): particle systems and
+	// players elsewhere aren't simulated, posed or drawn, as the game doesn't draw them.
+	void UpdateSight( const vt::map::CViewCamera &camera, const vt::map::CViewCamera *pSkyCamera );
+	std::function<bool( const vt::CVec3 & )> m_pfnSeen;
+	vt::CVec3 m_vecSightEye, m_vecSightForward;
 	bool m_bFog = true;
 	bool m_bSkybox3D = true;
 	bool m_bFullbright = false;
@@ -318,6 +354,12 @@ private:
 	vt::demo::LogicMap_t m_LogicMap;
 	// Keeps a BSP opened from another archive available for its pakfile mount.
 	std::shared_ptr<QTemporaryDir> m_pMapSnapshot;
+	// What the map was loaded from, to read it again after UnloadMap: its .bsp on disk (empty
+	// for one from inside an archive, which m_pMapSnapshot keeps), the game as given, its name.
+	std::filesystem::path m_MapDisk;
+	std::optional<vt::vfs::CGameInfo> m_MapGame;
+	QString m_szMapName;
+	bool m_bUnloaded = false;
 	std::shared_ptr<const vt::vfs::CFileSystem> m_pMapFiles;
 	std::vector<Highlight_t> m_Highlights;
 
@@ -346,6 +388,7 @@ private:
 	std::map<vt::map::PropKey_t, std::shared_ptr<const vt::map::CMapMesh>> m_ViewModelDefaults;
 	CDemoFigures m_Figures; // the players' models, posed
 	std::vector<DrawnFigure_t> m_LastFigures;
+	int m_nFiguresOutOfSight = 0;
 	// Each player's light, and the cell where it was looked up.
 	std::map<int, std::pair<std::array<int, 3>, CMapCompiled::ModelLight_t>> m_FigureLight;
 	// Each player's mesh last frame and its light (and the cell that light was for).

@@ -879,6 +879,11 @@ std::vector<int> CContentsReader::Watch( const ServerClass_t &serverClass, std::
 		{
 			nCode = ENTITY_FIELD_ANGLES * 4;
 		}
+		else if ( !bPlayer && prop.m_nKind == PropKind_t::PROP_KIND_FLOAT && szName.size() == 16 && szName.starts_with( "m_angRotation[" ) && szName[ 14 ] >= '0' && szName[ 14 ] <= '2' && szName[ 15 ] == ']' )
+		{
+			// A func_rotating sends its angles one at a time (DT_FuncRotating), not as a vector.
+			nCode = ENTITY_FIELD_ANGLES * 4 + ( szName[ 14 ] - '0' );
+		}
 		else if ( bPlayer && ( szName == "m_angEyeAngles[0]" || ( szName == "m_angEyeAngles" && bVector ) ) )
 		{
 			nCode = ENTITY_FIELD_ANGLES * 4;

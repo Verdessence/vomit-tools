@@ -5,6 +5,7 @@
 //
 //===========================================================================//
 #include "DemoWorld.h"
+#include "util/Parallel.h"
 
 #include "LoadingView.h"
 
@@ -30,6 +31,7 @@
 #include <QToolTip>
 #include <QTemporaryDir>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
@@ -49,6 +51,7 @@
 #include "map/Instance.h"
 #include "map/MapResources.h"
 #include "map/Raster.h"
+#include "util/Memory.h"
 
 namespace
 {
@@ -75,6 +78,9 @@ constexpr double CLICK_SLACK = 4.0; // pixels a press may move and still be a cl
 // The packets' view within this many units of the recorder's feet is its feet (between
 // snapshots the two are interpolated apart a little).
 constexpr float RECORDER_FEET_SLACK = 12.0f;
+// How far behind the camera a player's middle may be and still be posed: a body reaching
+// round its edge still shows.
+constexpr float FIGURE_BEHIND_SLACK = 96.0f;
 // A spray: its size on the wall, how far from its point the surface is looked for, and how
 // far off it it is drawn.
 constexpr double SPRAY_SIZE = 64.0;
@@ -106,6 +112,8 @@ constexpr std::array<std::uint8_t, 3> DEATH_COLOR{ 230, 40, 40 };
 constexpr float FIGURE_LIGHT_CELL = 16.0f;
 // A handle's serial number is above its entity number's bits.
 constexpr int HANDLE_SERIAL_SHIFT = 11;
+// Figures placed and lit by one task: a few, so a full server spreads over the cores.
+constexpr std::size_t FIGURES_PER_TASK = 4;
 // Parents followed this far up, at most.
 constexpr int PARENT_DEPTH = 8;
 // Source's render modes: none draws nothing; any but normal fades with the colour's alpha.
@@ -564,6 +572,22 @@ CDemoWorld::CDemoWorld( CDemoViewer &viewer, QWidget *pParent )
 	setObjectName( QStringLiteral( "demoWorld" ) );
 	setFocusPolicy( Qt::ClickFocus );
 	setMinimumSize( 320, 200 );
+	MakeMapObjects();
+	m_pFly = new QTimer( this );
+	m_pFly->setInterval( FLY_INTERVAL );
+	connect( m_pFly, &QTimer::timeout, this, &CDemoWorld::Fly );
+	m_Camera.m_flYaw = 0.0;
+	m_nMode = m_Viewer.GetDemo().HasCamera() ? DemoCamera_t::DEMO_CAMERA_RECORDER : DemoCamera_t::DEMO_CAMERA_FREE;
+	m_Worker = std::thread( [ this ] { WorkerLoop(); } );
+	SetUseGpu( CGraphics::Instance().IsGpu() );
+	m_pLoading = new CLoadingView( this, LoadingLayout_t::LOADING_LAYOUT_PREVIEW );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CDemoWorld::MakeMapObjects()
+{
 	m_pDocument = new CMapDocument( this );
 	m_pRenderData = std::make_unique<CMapRenderData>( *m_pDocument );
 	m_pResources = new CMapResources( this );
@@ -584,16 +608,85 @@ CDemoWorld::CDemoWorld( CDemoViewer &viewer, QWidget *pParent )
 	connect( m_pResources, &CMapResources::Arrived, this, &CDemoWorld::ResourcesArrived );
 	connect( m_pResources, &CMapResources::Finished, this, [ this ] {
 		m_pRenderData->CompactEntityBoxes();
+		vt::ProbeMemory( "world: textures and models in" );
 		SetStatus( {} );
 	} );
-	m_pFly = new QTimer( this );
-	m_pFly->setInterval( FLY_INTERVAL );
-	connect( m_pFly, &QTimer::timeout, this, &CDemoWorld::Fly );
-	m_Camera.m_flYaw = 0.0;
-	m_nMode = m_Viewer.GetDemo().HasCamera() ? DemoCamera_t::DEMO_CAMERA_RECORDER : DemoCamera_t::DEMO_CAMERA_FREE;
-	m_Worker = std::thread( [ this ] { WorkerLoop(); } );
-	SetUseGpu( CGraphics::Instance().IsGpu() );
-	m_pLoading = new CLoadingView( this, LoadingLayout_t::LOADING_LAYOUT_PREVIEW );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The map's objects (the document, its textures' reader, the particles) are dropped
+//          and made anew (empty) rather than emptied one cache at a time; the card's view too, which keeps what it uploaded. What stays is what the
+//          tab needs without the map: the camera, the logic map the sound and Map Logic tab
+//          read, and the mounted files the sound and HUD read from.
+//-----------------------------------------------------------------------------
+bool CDemoWorld::UnloadMap()
+{
+	if ( m_bUnloaded || !HasMap() || !m_szStatus.isEmpty() || ( m_MapDisk.empty() && !m_pMapSnapshot ) )
+	{
+		return false;
+	}
+	Stop();
+	{
+		const std::lock_guard lock( m_Mutex );
+		m_Pending.reset();
+	}
+	m_pRenderData.reset();
+	delete m_pResources;
+	delete m_pDocument;
+	delete m_pParticles;
+	MakeMapObjects();
+	m_flParticlesTick = -1.0;
+	m_pCompiled.reset();
+	m_PropTemplates.clear();
+	m_HiddenObjects.clear();
+	m_Placed.clear();
+	m_LastPlaced.clear();
+	m_Figures.Clear();
+	m_LastFigures.clear();
+	m_ViewModelDefaults.clear();
+	m_FigureLight.clear();
+	m_FigureLit.clear();
+	m_FigureLitCell.clear();
+	m_pMaterials.reset();
+	m_Image = QImage();
+	// The card's view keeps its last frame (the map's meshes and textures) until it draws
+	// again, which a tab in the background doesn't: a new one starts with nothing.
+	if ( m_pGpu )
+	{
+		SetUseGpu( true );
+	}
+	m_bUnloaded = true;
+	SetStatus( tr( "The map was let go while the tab was in the background." ) );
+	vt::ReleaseFreedMemory();
+	vt::ProbeMemory( "world: map let go" );
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The same .bsp read and loaded again, as when the tab opened.
+//-----------------------------------------------------------------------------
+void CDemoWorld::ReloadMap()
+{
+	if ( !m_bUnloaded )
+	{
+		return;
+	}
+	m_bUnloaded = false;
+	const std::filesystem::path from = !m_MapDisk.empty() ? m_MapDisk : std::filesystem::path( m_pMapSnapshot->filePath( QStringLiteral( "map.bsp" ) ).toStdU16String() );
+	QFile file( QString::fromStdU16String( from.u16string() ) );
+	std::vector<std::byte> bsp;
+	if ( file.open( QIODevice::ReadOnly ) )
+	{
+		bsp.resize( static_cast<std::size_t>( file.size() ) );
+		if ( file.read( reinterpret_cast<char *>( bsp.data() ), file.size() ) != file.size() )
+			bsp.clear();
+	}
+	if ( bsp.empty() )
+	{
+		SetNoMap( tr( "%1 couldn't be read again: the players are shown without their map." ).arg( QString::fromStdU16String( from.u16string() ) ) );
+		return;
+	}
+	LoadCompiledMap( std::move( bsp ), m_MapGame, m_szMapName, m_MapDisk );
 }
 
 //-----------------------------------------------------------------------------
@@ -687,6 +780,10 @@ void CDemoWorld::LoadCompiledMap( std::vector<std::byte> bsp, std::optional<vt::
 		emit MapFilesMounted();
 	}
 	m_pMapSnapshot.reset();
+	m_MapDisk = disk;
+	m_MapGame = game;
+	m_szMapName = szName;
+	m_bUnloaded = false;
 	SetStatus( tr( "Reading %1…" ).arg( szName ) );
 	m_pLoading->Begin( m_szStatus );
 	if ( game && !disk.empty() )
@@ -780,6 +877,7 @@ void CDemoWorld::LoadCompiledMap( std::vector<std::byte> bsp, std::optional<vt::
 				{
 					return;
 				}
+				vt::ProbeMemory( "world: map decompiled (text, faces, logic)" );
 				m_LogicMap = std::move( logicMap );
 				emit LogicMapRead();
 				if ( pFiles )
@@ -811,6 +909,7 @@ void CDemoWorld::LoadCompiledMap( std::vector<std::byte> bsp, std::optional<vt::
 					source.m_Fgds.push_back( std::filesystem::path( szFgd.toStdU16String() ) );
 				}
 				m_Figures.SetStudios( std::move( studios ) );
+				vt::ProbeMemory( "world: compiled map kept" );
 				m_pDocument->Load( std::move( source ) );
 			},
 			Qt::QueuedConnection );
@@ -848,7 +947,9 @@ void CDemoWorld::Stop()
 //-----------------------------------------------------------------------------
 void CDemoWorld::MapLoaded()
 {
+	vt::ProbeMemory( "world: map document loaded" );
 	BuildCompiledMeshes();
+	vt::ProbeMemory( "world: compiled meshes built" );
 	m_pLoading->End();
 	SetStatus( tr( "Reading the map's textures…" ) );
 	const bool bDecoded = !m_pGpu || qEnvironmentVariableIsSet( "VOMIT_TOOLS_DECODE_TEXTURES" );
@@ -1156,6 +1257,11 @@ std::shared_ptr<const vt::map::CMapMesh> CDemoWorld::BuildPlayerMesh( const std:
 //-----------------------------------------------------------------------------
 MapFrame_t CDemoWorld::MakeFrame( QSize size )
 {
+	// Each stage's time, for finding where a slow frame goes.
+	QElapsedTimer clock;
+	clock.start();
+	m_Costs = {};
+	const auto lap = [ &clock ]( double &flMs ) { flMs += static_cast<double>( clock.nsecsElapsed() ) / 1e6; clock.restart(); };
 	vt::map::CViewCamera camera = GetCamera();
 	camera.m_nWidth = std::max( 1, size.width() );
 	camera.m_nHeight = std::max( 1, size.height() );
@@ -1174,6 +1280,8 @@ MapFrame_t CDemoWorld::MakeFrame( QSize size )
 	settings.m_bSkybox3D = m_bSkybox3D;
 	MapFrame_t frame = m_pRenderData->Snapshot( camera, options, settings );
 	ApplyDemoSky( frame, camera );
+	UpdateSight( camera, frame.m_Options.m_SkyboxCamera ? &*frame.m_Options.m_SkyboxCamera : nullptr );
+	lap( m_Costs.m_flSnapshot );
 	frame.m_pEntityBaseMesh = nullptr;
 	frame.m_pEntityParts = nullptr;
 	frame.m_pEntityPreviewMesh = nullptr;
@@ -1190,6 +1298,7 @@ MapFrame_t CDemoWorld::MakeFrame( QSize size )
 	{
 		pParticles = StepParticles( camera, static_cast<std::uint32_t>( frame.m_pMaterials->size() ) );
 	}
+	lap( m_Costs.m_flParticles );
 	if ( frame.m_pScene && frame.m_pMaterials )
 	{
 		const auto &pParticleMaterials = m_pParticles->GetMaterials();
@@ -1213,6 +1322,7 @@ MapFrame_t CDemoWorld::MakeFrame( QSize size )
 		}
 		frame.m_pMaterials = m_pMaterials;
 	}
+	lap( m_Costs.m_flSprays );
 	// The players as their models where those are loaded (drawn with the map's own faces),
 	// else as figures; seen through walls, the figures stay over the models.
 	std::vector<CMapCompiled::Drawn_t> placed;
@@ -1225,15 +1335,18 @@ MapFrame_t CDemoWorld::MakeFrame( QSize size )
 			std::erase_if( figures, [ & ]( const PlayerState_t &player ) { return modelled.contains( player.m_nEntity ); } );
 		}
 	}
+	lap( m_Costs.m_flPlayers );
 	if ( frame.m_pScene && frame.m_pMaterials )
 	{
 		frame.m_pParticleMesh = MergeMeshes( MergeMeshes( BuildPlayerMesh( figures, static_cast<std::uint32_t>( m_pMaterials->size() - 1 ) ), pParticles ), pSprays );
 	}
+	lap( m_Costs.m_flMerge );
 	if ( IsDrawingCompiled() && frame.m_pScene )
 	{
 		// The map's own faces in place of its brushes, lit by its own lightmaps, with the
 		// brush models and props where the demo has them.
 		PlaceEntities( placed );
+		lap( m_Costs.m_flEntities );
 		// Only what can be seen from where the camera is, as the game draws: the clusters of
 		// the camera and of the 3D skybox's camera.
 		std::vector<int> clusters;
@@ -1245,6 +1358,7 @@ MapFrame_t CDemoWorld::MakeFrame( QSize size )
 		}
 		m_pCompiled->SetClusters( std::move( clusters ) );
 		m_pCompiled->Apply( frame, placed, m_HiddenObjects );
+		lap( m_Costs.m_flApply );
 		AddShots( frame );
 		if ( m_bFullbright )
 		{
@@ -1259,6 +1373,7 @@ MapFrame_t CDemoWorld::MakeFrame( QSize size )
 			frame.m_Options.m_Shade.m_flLightScale *= m_flExposure;
 		}
 	}
+	lap( m_Costs.m_flShots );
 	return frame;
 }
 
@@ -1294,6 +1409,38 @@ void CDemoWorld::ApplyDemoSky( MapFrame_t &frame, const vt::map::CViewCamera &ca
 			frame.m_Options.m_SkyboxCamera = vt::map::SkyboxCamera( camera, given );
 		}
 	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The clusters the camera and the 3D skybox's camera may see, as the game decides
+//          what to draw: ze_mist turns 48 busy particle systems on at once, and a full server
+//          is dozens of players, most of them far from wherever the camera is. A point in no
+//          cluster (in solid, outside the map) can't be judged: it is seen.
+//-----------------------------------------------------------------------------
+void CDemoWorld::UpdateSight( const vt::map::CViewCamera &camera, const vt::map::CViewCamera *pSkyCamera )
+{
+	m_pfnSeen = nullptr;
+	m_vecSightEye = vt::map::ToVec3( camera.m_Eye );
+	m_vecSightForward = vt::map::ToVec3( camera.GetForward() );
+	const vt::bsp::CVisibility *pVisibility = m_pCompiled && m_pCompiled->IsBuilt() && m_bVisibility ? m_pCompiled->GetMap().m_pVisibility.get() : nullptr;
+	if ( !pVisibility || !pVisibility->IsUsable() )
+		return;
+	auto pSeen = std::make_shared<std::vector<bool>>();
+	for ( const vt::map::CViewCamera *pEye : { &camera, pSkyCamera } )
+	{
+		if ( !pEye )
+			continue;
+		const std::vector<bool> visible = pVisibility->VisibleClusters( pVisibility->ClusterAt( pEye->m_Eye ) );
+		if ( pSeen->empty() )
+			*pSeen = visible;
+		else
+			for ( std::size_t i = 0; i < visible.size() && i < pSeen->size(); i++ )
+				( *pSeen )[ i ] = ( *pSeen )[ i ] || visible[ i ];
+	}
+	m_pfnSeen = [ pVisibility, pSeen ]( const vt::CVec3 &vecAt ) {
+		const int nCluster = pVisibility->ClusterAt( vt::map::ToPoint( vecAt ) );
+		return nCluster < 0 || static_cast<std::size_t>( nCluster ) >= pSeen->size() || ( *pSeen )[ static_cast<std::size_t>( nCluster ) ];
+	};
 }
 
 //-----------------------------------------------------------------------------
@@ -1336,19 +1483,32 @@ std::shared_ptr<const vt::map::CMapMesh> CDemoWorld::StepParticles( const vt::ma
 	for ( const vt::demo::DemoParticles_t &system : vt::demo::ParticlesAt( *pContents, nTick, nDispatchTicks ) )
 	{
 		std::optional<vt::CVec3> at;
+		vt::particles::ControlPointAxes_t axes;
+		// The system's own frame: its angles and its parents', so what it places in that frame
+		// turns as they do.
+		const auto axesOf = []( const vt::map::Transform_t &transform ) {
+			return vt::particles::ControlPointAxes_t{ vt::map::ToVec3( transform.Rotate( { 1, 0, 0 } ) ), vt::map::ToVec3( transform.Rotate( { 0, 1, 0 } ) ), vt::map::ToVec3( transform.Rotate( { 0, 0, 1 } ) ) };
+		};
 		if ( system.m_pLife )
 		{
 			if ( const auto transform = EntityTransform( *system.m_pLife, flTick ) )
+			{
 				at = vt::map::ToVec3( transform->Apply( { 0, 0, 0 } ) );
+				axes = axesOf( *transform );
+			}
 		}
 		else if ( system.m_vecOrigin != vt::CVec3{} || system.m_nEntity <= 0 )
 		{
 			at = system.m_vecOrigin;
+			axes = axesOf( vt::map::Transform_t::FromAngles( {}, { system.m_vecAngles.m_flX, system.m_vecAngles.m_flY, system.m_vecAngles.m_flZ } ) );
 		}
 		else if ( const vt::demo::EntityLife_t *pLife = pContents->LifeAt( system.m_nEntity, nTick ) )
 		{
 			if ( const auto transform = EntityTransform( *pLife, flTick ) )
+			{
 				at = vt::map::ToVec3( transform->Apply( { 0, 0, 0 } ) );
+				axes = axesOf( *transform );
+			}
 		}
 		if ( !at )
 			continue;
@@ -1356,6 +1516,7 @@ std::shared_ptr<const vt::map::CMapMesh> CDemoWorld::StepParticles( const vt::ma
 		want.m_nKey = system.m_nKey;
 		want.m_szEffect = std::string( system.m_szEffect );
 		want.m_Points = { at };
+		want.m_Axes = axes;
 		if ( system.m_pLife )
 		{
 			for ( const auto &[ nStat, nPoint ] : pointStats )
@@ -1380,7 +1541,7 @@ std::shared_ptr<const vt::map::CMapMesh> CDemoWorld::StepParticles( const vt::ma
 	}
 	// Object zero can be a hidden editor brush. Use the compiled geometry's visible object.
 	m_pParticles->PlayDemo( wanted, static_cast<float>( std::max( 0.0, flStep ) ), bJumped, vt::map::ToVec3( camera.m_Eye ),
-		m_pCompiled && m_pCompiled->IsBuilt() ? m_pCompiled->GetObject() : 0 );
+		m_pCompiled && m_pCompiled->IsBuilt() ? m_pCompiled->GetObject() : 0, m_pfnSeen );
 	return m_pParticles->BuildMesh( camera.m_Eye, camera.GetRight(), camera.GetUp(), nFirstMaterial, nullptr, true, false );
 }
 
@@ -1393,6 +1554,7 @@ std::set<int> CDemoWorld::PlaceFigures( std::vector<CMapCompiled::Drawn_t> &draw
 {
 	std::set<int> modelled;
 	m_LastFigures.clear();
+	m_nFiguresOutOfSight = 0;
 	const vt::demo::CContents *pContents = m_Viewer.GetContents();
 	if ( !pContents || !m_pResources )
 	{
@@ -1403,10 +1565,31 @@ std::set<int> CDemoWorld::PlaceFigures( std::vector<CMapCompiled::Drawn_t> &draw
 	const double flInterval = m_Viewer.GetDemo().GetTickInterval() > 0.0 ? m_Viewer.GetDemo().GetTickInterval() : 1.0 / 66.0;
 	const double flSpan = std::max( 1.0, 0.1 / flInterval ); // ticks either side
 	const vt::demo::CPlayers &players = m_Viewer.GetPlayers();
+	struct Job_t
+	{
+		CDemoFigures::Figure_t m_Figure;
+		CDemoFigures::Prepared_t m_Prepared;
+		const CMapCompiled::ModelLight_t *m_pLight = nullptr;
+		bool m_bCellChanged = false;
+		std::shared_ptr<const vt::map::CMapMesh> m_pPlaced;
+		std::pair<std::shared_ptr<const vt::map::CMapMesh>, std::shared_ptr<const std::vector<vt::map::LightVertex_t>>> m_Lit;
+	};
+	std::vector<Job_t> jobs;
+	QElapsedTimer clock;
+	clock.start();
 	for ( const PlayerState_t &player : GetPlayersShown() )
 	{
 		if ( player.m_nEntity == GetEarPlayer() )
 		{
+			continue;
+		}
+		// Out of the camera's sight (another part of the map, or behind it by more than a
+		// body's length): handled, with no model to pose and no box in its place.
+		const vt::CVec3 vecBody = player.m_vecOrigin + vt::CVec3{ 0.0f, 0.0f, 36.0f };
+		if ( ( m_pfnSeen && !m_pfnSeen( vecBody ) ) || Dot( vecBody - m_vecSightEye, m_vecSightForward ) < -FIGURE_BEHIND_SLACK )
+		{
+			modelled.insert( player.m_nEntity );
+			m_nFiguresOutOfSight++;
 			continue;
 		}
 		const vt::demo::EntityLife_t *pLife = pContents->LifeAt( player.m_nEntity, nTick );
@@ -1447,23 +1630,53 @@ std::set<int> CDemoWorld::PlaceFigures( std::vector<CMapCompiled::Drawn_t> &draw
 		{
 			figure.m_vecVelocity = ( after->m_vecOrigin - before->m_vecOrigin ) * static_cast<float>( 1.0 / ( 2.0 * flSpan * flInterval ) );
 		}
-		if ( auto pMesh = m_Figures.Build( figure, m_pCompiled->GetObject() ) )
+		// Posed here (the caches are one thread's); placed and lit below, all at once.
+		Job_t job;
+		job.m_Prepared = m_Figures.Prepare( figure, m_pCompiled->GetObject() );
+		if ( job.m_Prepared.IsEmpty() )
 		{
-			const auto &light = FigureLightAt( player.m_nEntity, figure.m_vecOrigin );
-			const auto &cell = m_FigureLight.at( player.m_nEntity ).first;
-			// The same mesh in the same light as last frame keeps its light.
-			auto &lit = m_FigureLit[ player.m_nEntity ];
-			if ( lit.first != pMesh || cell != m_FigureLitCell[ player.m_nEntity ] )
-			{
-				lit = { pMesh, CMapCompiled::LightModel( *pMesh, light ) };
-				m_FigureLitCell[ player.m_nEntity ] = cell;
-			}
-			auto pLights = lit.second;
-			drawn.push_back( { std::move( pMesh ), std::move( pLights ) } );
-			modelled.insert( player.m_nEntity );
-			auto [ szLower, szUpper ] = m_Figures.SequencesFor( figure );
-			m_LastFigures.push_back( { player.m_nEntity, figure.m_szModel, figure.m_szWeapon, std::move( szLower ), std::move( szUpper ) } );
+			continue;
 		}
+		job.m_pLight = &FigureLightAt( player.m_nEntity, figure.m_vecOrigin );
+		const auto &cell = m_FigureLight.at( player.m_nEntity ).first;
+		job.m_bCellChanged = cell != m_FigureLitCell[ player.m_nEntity ];
+		m_FigureLitCell[ player.m_nEntity ] = cell;
+		job.m_Lit = m_FigureLit[ player.m_nEntity ];
+		job.m_Figure = std::move( figure );
+		jobs.push_back( std::move( job ) );
+	}
+	// Each moved figure posed (when its pose is new), turned and put in place, then lit: a
+	// frame of a full server is dozens of them, each thousands of vertices.
+	m_Costs.m_flPosing += static_cast<double>( clock.nsecsElapsed() ) / 1e6;
+	clock.restart();
+	const std::uint32_t nObject = m_pCompiled->GetObject();
+	const CDemoFigures &figures = m_Figures;
+	vt::ParallelFor( jobs.size(), FIGURES_PER_TASK, [ &jobs, &figures, nObject ]( std::size_t nBegin, std::size_t nEnd ) {
+		for ( std::size_t i = nBegin; i < nEnd; i++ )
+		{
+			Job_t &job = jobs[ i ];
+			figures.Finish( job.m_Prepared, job.m_Figure );
+			job.m_pPlaced = job.m_Prepared.m_pPlaced ? job.m_Prepared.m_pPlaced : CDemoFigures::Place( *job.m_Prepared.m_pPosed, job.m_Figure, nObject );
+			// The same mesh in the same light as last frame keeps its light.
+			if ( job.m_Lit.first != job.m_pPlaced || job.m_bCellChanged )
+			{
+				job.m_Lit = { job.m_pPlaced, CMapCompiled::LightModel( *job.m_pPlaced, *job.m_pLight ) };
+			}
+		}
+	} );
+	m_Costs.m_flPlacing += static_cast<double>( clock.nsecsElapsed() ) / 1e6;
+	for ( Job_t &job : jobs )
+	{
+		const int nEntity = job.m_Figure.m_nEntity;
+		if ( !job.m_Prepared.m_pPlaced )
+		{
+			m_Figures.Keep( job.m_Figure, job.m_Prepared, job.m_pPlaced );
+		}
+		m_FigureLit[ nEntity ] = job.m_Lit;
+		drawn.push_back( { job.m_pPlaced, job.m_Lit.second } );
+		modelled.insert( nEntity );
+		auto [ szLower, szUpper ] = m_Figures.SequencesFor( job.m_Figure );
+		m_LastFigures.push_back( { nEntity, job.m_Figure.m_szModel, job.m_Figure.m_szWeapon, std::move( szLower ), std::move( szUpper ) } );
 	}
 	return modelled;
 }

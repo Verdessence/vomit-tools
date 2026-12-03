@@ -428,6 +428,10 @@ public:
 	[[nodiscard]] QString GetSessionEntry() const override;
 	[[nodiscard]] bool IsFromGame() const override { return m_bFromGame; }
 	void StopWork() override;
+	// The tab in the background: its map, the map's textures and models and its decoded sounds
+	// let go (they come back when it is shown). False when there was nothing to let go yet, or
+	// the demo is playing.
+	bool ReleaseInBackground();
 
 signals:
 	void TickChanged( int nTick );
@@ -438,6 +442,8 @@ protected:
 	void keyPressEvent( QKeyEvent *pEvent ) override;
 	bool eventFilter( QObject *pWatched, QEvent *pEvent ) override;
 	void changeEvent( QEvent *pEvent ) override;
+	void showEvent( QShowEvent *pEvent ) override;
+	void hideEvent( QHideEvent *pEvent ) override;
 
 private:
 	[[nodiscard]] QWidget *BuildSummary();
@@ -490,6 +496,7 @@ private:
 	double m_flPlayTick = 0.0;
 	QElapsedTimer m_PlayClock;
 	QTimer *m_pPlayTimer = nullptr;
+	QTimer *m_pBackgroundTimer = nullptr; // from when the tab went to the background
 	CDemoTimeline *m_pTimeline = nullptr;
 	CDemoPathView *m_pPath = nullptr;
 	QTabWidget *m_pPages = nullptr;

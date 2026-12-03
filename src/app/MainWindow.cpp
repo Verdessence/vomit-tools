@@ -23,6 +23,7 @@
 
 #include <QApplication>
 #include <QDateTime>
+#include <QScopeGuard>
 #include <QTimer>
 #include <QCloseEvent>
 #include <QCryptographicHash>
@@ -132,6 +133,7 @@
 #include "sound/SoundLint.h"
 #include "model/Model.h"
 #include "vfs/Package.h"
+#include "util/Memory.h"
 
 namespace fs = std::filesystem;
 using vt::sound::FileKind_t;
@@ -3914,6 +3916,9 @@ bool CMainWindow::ConfirmClose( CParticleEditor *pEditor )
 //-----------------------------------------------------------------------------
 bool CMainWindow::CloseTab( int nIndex )
 {
+	// Once the tab is deleted (later, in the event loop), what it freed goes back to the
+	// system; glibc would keep it for the program's next allocations.
+	const auto release = qScopeGuard( [] { QTimer::singleShot( 250, QCoreApplication::instance(), [] { vt::ReleaseFreedMemory(); } ); } );
 	if ( IEditorTab *pTab = AsEditorTab( m_pTabs->widget( nIndex ) ) )
 	{
 		if ( !pTab->ConfirmClose() )
@@ -6260,11 +6265,15 @@ CDemoViewer *CMainWindow::OpenDemoFile( const QString &szPath )
 	// The players and the rest are followed through the packets while the bytes are at hand
 	// (about a second for an hour's demo).
 	const auto read = [ & ]( std::span<const std::byte> bytes ) {
+		vt::ProbeMemory( "demo: before" );
 		demo = vt::demo::CDemo::Parse( bytes, &szError );
+		vt::ProbeMemory( "demo: frames parsed" );
 		if ( demo )
 		{
 			players = vt::demo::CPlayers::Read( *demo, bytes );
+			vt::ProbeMemory( "demo: players read" );
 			pContents = std::make_shared<const vt::demo::CContents>( vt::demo::CContents::Read( *demo, bytes ) );
+			vt::ProbeMemory( "demo: contents read" );
 		}
 	};
 	if ( bDisk )
@@ -6290,13 +6299,17 @@ CDemoViewer *CMainWindow::OpenDemoFile( const QString &szPath )
 		return nullptr;
 	}
 	const QString szMap = QString::fromUtf8( demo->GetHeader().m_szMap );
+	vt::ProbeMemory( "demo: file let go" );
 	auto *pViewer = new CDemoViewer( szName, std::move( *demo ), bDisk ? ToPath( info.absoluteFilePath() ) : fs::path{}, !bDisk, std::move( players ), std::move( pContents ) );
+	vt::ProbeMemory( "demo: viewer made" );
 	const QString szDemoFolder = bDisk ? info.absolutePath() : QString{};
 	LoadDemoMap( *pViewer, szMap, szDemoFolder );
+	vt::ProbeMemory( "demo: map asked for" );
 	connect( pViewer, &CDemoViewer::MapFileWanted, this, [ this, pViewer, szMap, szDemoFolder ] { ChooseDemoMap( *pViewer, szMap, szDemoFolder ); } );
 	// The HUD and the language come from the mounted game.
 	if ( m_Game )
 		pViewer->SetGameFiles( [ this ]( const std::string &szFile ) { return m_pFileSystem->Read( szFile ); }, m_nAudio );
+	vt::ProbeMemory( "demo: game files set" );
 	const int nIndex = m_pTabs->addTab( pViewer, pViewer->GetTabTitle() );
 	m_pTabs->setTabToolTip( nIndex, szName );
 	m_pTabs->setCurrentIndex( nIndex );

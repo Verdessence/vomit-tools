@@ -16,6 +16,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <functional>
 #include <future>
 #include <map>
@@ -100,6 +101,13 @@ public:
 	void SetDecodeOnThreads( bool bOnThreads ) { m_bDecodeOnThreads = bOnThreads; }
 	// For tests: sounds waiting for their clips.
 	[[nodiscard]] std::size_t GetWaitingCount() const { return m_Waiting.size(); }
+	// Every decoded sound and stretch of talking let go (the tab went to the background); they
+	// decode again when next due.
+	void ReleaseDecoded();
+	// The decoded sounds' bytes kept by this demo, and by every open demo together (one budget
+	// for all of them).
+	[[nodiscard]] std::size_t GetClipBytes() const { return m_nClipBytes; }
+	[[nodiscard]] static std::size_t GetAllClipBytes();
 
 private:
 	struct Playing_t
@@ -119,6 +127,9 @@ private:
 	};
 	[[nodiscard]] bool OpenEngine();
 	[[nodiscard]] std::shared_ptr<const vt::audio::CClip> Clip( const std::string &szGamePath );
+	// Under the budget all demos share before another clip is kept.
+	void MakeRoom();
+	void DropClips();
 	void Start( const vt::demo::Sound_t &sound, double flTick, double flSpeed, double flStartSeconds = 0.0 );
 	// A soundscape's looping sound, as the soundscape starts it.
 	void StartSoundscapeLoop( const vt::sound::PlayRequest_t &request, std::shared_ptr<const vt::audio::CClip> pClip, double flStartSeconds );
@@ -157,6 +168,7 @@ private:
 	std::set<std::string> m_Muted;
 	std::map<std::string, std::shared_ptr<const vt::audio::CClip>> m_Clips; // null: won't load
 	std::size_t m_nClipBytes = 0;                                            // m_Clips' samples
+	std::uint64_t m_nLastUse = 0;                                            // when a clip was last asked for, among every demo
 	std::map<std::string, double> m_ClipSeconds;                             // every clip decoded, kept or not
 	bool m_bDecodeOnThreads = true;
 	std::map<std::string, std::future<std::shared_ptr<const vt::audio::CClip>>> m_Decoding; // by game path
