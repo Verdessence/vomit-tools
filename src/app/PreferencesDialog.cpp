@@ -382,6 +382,26 @@ QWidget *CPreferencesDialog::BuildInterfacePage()
 	connect( pGroups, &QCheckBox::toggled, pAllGroups, &QCheckBox::setEnabled );
 	pLayout->addWidget( pAllGroups );
 
+	// Discord's Rich Presence: off unless asked for; the file open is a second step, as it
+	// says more about what the user is working on.
+	auto *pDiscord = new QCheckBox( tr( "Show what I'm doing on Discord" ) );
+	pDiscord->setObjectName( QStringLiteral( "preferencesDiscord" ) );
+	pDiscord->setChecked( CPreferences::Instance().IsDiscordPresence() );
+	pDiscord->setToolTip( tr( "Shows vomit-tools and how long it has been open on your Discord profile, through the Discord app running on this computer (Vesktop's arRPC too)." ) );
+	connect( pDiscord, &QCheckBox::toggled, this, [ this ]( bool bOn ) { Stage( QStringLiteral( "DiscordPresence" ), [ bOn ] { CPreferences::Instance().SetDiscordPresence( bOn ); } ); } );
+	pLayout->addWidget( pDiscord );
+	auto *pDiscordFile = new QCheckBox( tr( "With the file open and its editor's icon" ) );
+	pDiscordFile->setObjectName( QStringLiteral( "preferencesDiscordFile" ) );
+	pDiscordFile->setChecked( CPreferences::Instance().IsDiscordShowFile() );
+	pDiscordFile->setEnabled( CPreferences::Instance().IsDiscordPresence() );
+	pDiscordFile->setToolTip( tr( "Adds what you are doing and the tab's file (Mapping dr_dust.vmf), with the editor's logo in the corner." ) );
+	connect( pDiscordFile, &QCheckBox::toggled, this, [ this ]( bool bOn ) { Stage( QStringLiteral( "DiscordShowFile" ), [ bOn ] { CPreferences::Instance().SetDiscordShowFile( bOn ); } ); } );
+	connect( pDiscord, &QCheckBox::toggled, pDiscordFile, &QCheckBox::setEnabled );
+	auto *pDiscordFileRow = new QHBoxLayout;
+	pDiscordFileRow->addSpacing( 20 ); // under the switch it depends on
+	pDiscordFileRow->addWidget( pDiscordFile );
+	pLayout->addLayout( pDiscordFileRow );
+
 	auto *pFooter = new QComboBox;
 	pFooter->setObjectName( QStringLiteral( "preferencesFooterInfo" ) );
 	pFooter->addItem( tr( "Full details" ) );

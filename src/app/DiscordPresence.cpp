@@ -19,6 +19,8 @@
 #include <QTimer>
 #include <QtEndian>
 
+#include <utility>
+
 #include "DebugLog.h"
 #include "Preferences.h"
 
@@ -38,37 +40,6 @@ constexpr int RETRY_MS = 15000;
 constexpr int SEND_MS = 1500;
 
 } // namespace
-
-//-----------------------------------------------------------------------------
-// Purpose: A button that leads nowhere much and a picture under the key "icon" until the user
-//          says otherwise.
-//-----------------------------------------------------------------------------
-DiscordSettings_t DiscordSettings_t::Load()
-{
-	QSettings settings;
-	DiscordSettings_t out;
-	out.m_bEnabled = settings.value( QStringLiteral( "discord/enabled" ), true ).toBool();
-	out.m_szClientId = settings.value( QStringLiteral( "discord/clientId" ) ).toString().trimmed();
-	out.m_szDetails = settings.value( QStringLiteral( "discord/details" ), QStringLiteral( "Source modding tools" ) ).toString();
-	out.m_szImage = settings.value( QStringLiteral( "discord/image" ), QStringLiteral( "icon" ) ).toString().trimmed();
-	out.m_szButtonLabel = settings.value( QStringLiteral( "discord/buttonLabel" ), QStringLiteral( "BUTTON THAT DOES NOTHING" ) ).toString();
-	out.m_szButtonUrl = settings.value( QStringLiteral( "discord/buttonUrl" ), QStringLiteral( "http://localhost/" ) ).toString().trimmed();
-	return out;
-}
-
-//-----------------------------------------------------------------------------
-// Purpose:
-//-----------------------------------------------------------------------------
-void DiscordSettings_t::Save() const
-{
-	QSettings settings;
-	settings.setValue( QStringLiteral( "discord/enabled" ), m_bEnabled );
-	settings.setValue( QStringLiteral( "discord/clientId" ), m_szClientId );
-	settings.setValue( QStringLiteral( "discord/details" ), m_szDetails );
-	settings.setValue( QStringLiteral( "discord/image" ), m_szImage );
-	settings.setValue( QStringLiteral( "discord/buttonLabel" ), m_szButtonLabel );
-	settings.setValue( QStringLiteral( "discord/buttonUrl" ), m_szButtonUrl );
-}
 
 //-----------------------------------------------------------------------------
 // Purpose:
@@ -101,6 +72,12 @@ QJsonObject DiscordActivityJson( const DiscordActivity_t &activity )
 		QJsonObject assets{ { QStringLiteral( "large_image" ), activity.m_szImage } };
 		if ( const QString sz = text( activity.m_szImageText ); !sz.isEmpty() )
 			assets.insert( QStringLiteral( "large_text" ), sz );
+		if ( !activity.m_szSmallImage.isEmpty() )
+		{
+			assets.insert( QStringLiteral( "small_image" ), activity.m_szSmallImage );
+			if ( const QString sz = text( activity.m_szSmallText ); !sz.isEmpty() )
+				assets.insert( QStringLiteral( "small_text" ), sz );
+		}
 		json.insert( QStringLiteral( "assets" ), assets );
 	}
 	const bool bUrl = activity.m_szButtonUrl.startsWith( QStringLiteral( "http://" ) ) || activity.m_szButtonUrl.startsWith( QStringLiteral( "https://" ) );
@@ -164,7 +141,38 @@ QString DiscordVerb( const QString &szKind )
 		return QStringLiteral( "Skyboxing" );
 	if ( szKind == QLatin1String( "Stripper" ) )
 		return QStringLiteral( "Stripping" );
+	if ( szKind == QLatin1String( "Scripts" ) )
+		return QStringLiteral( "Scripting" );
 	return QStringLiteral( "Viewing" );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Each tab kind's logo: the key of its art asset on the Discord application. A key the
+//          application has no art for shows no small picture. Kinds as CTabGroups names them.
+//-----------------------------------------------------------------------------
+QString DiscordKindImage( const QString &szKind )
+{
+	static constexpr std::pair<const char *, const char *> IMAGES[] = {
+		{ "Maps", "map" },
+		{ "Demos", "demo" },
+		{ "Models", "model" },
+		{ "Textures", "material" },
+		{ "Particles", "particle" },
+		{ "Sounds", "soundscape" },
+		{ "Skies", "skybox" },
+		{ "Details", "detail" },
+		{ "Archives", "archive" },
+		{ "Stripper", "stripper" },
+		{ "HUD", "hud" },
+		{ "Scripts", "script" },
+		{ "Other", "other" },
+	};
+	for ( const auto &[ pszKind, pszImage ] : IMAGES )
+	{
+		if ( szKind == QLatin1String( pszKind ) )
+			return QLatin1String( pszImage );
+	}
+	return {};
 }
 
 //-----------------------------------------------------------------------------
@@ -188,6 +196,9 @@ CDiscordPresence::CDiscordPresence( QObject *pParent )
 	} );
 	connect( m_pRetry, &QTimer::timeout, this, &CDiscordPresence::TryConnect );
 	connect( m_pSend, &QTimer::timeout, this, &CDiscordPresence::SendActivity );
+	// What a local build's Dev page used to set (the ID, details, a button) is the app's own
+	// now, and the switch is in Preferences: the old keys go.
+	QSettings{}.remove( QStringLiteral( "discord" ) );
 	Reload();
 }
 
@@ -196,10 +207,8 @@ CDiscordPresence::CDiscordPresence( QObject *pParent )
 //-----------------------------------------------------------------------------
 void CDiscordPresence::Reload()
 {
-	const DiscordSettings_t settings = DiscordSettings_t::Load();
-	const bool bOtherApp = settings.m_szClientId != m_Settings.m_szClientId;
-	m_Settings = settings;
-	if ( !m_Settings.m_bEnabled || m_Settings.m_szClientId.isEmpty() || bOtherApp )
+	m_bEnabled = CPreferences::Instance().IsDiscordPresence();
+	if ( !IsWanted() )
 	{
 		m_pRetry->stop();
 		m_Paths.clear();
@@ -210,14 +219,34 @@ void CDiscordPresence::Reload()
 			emit ReadyChanged( false );
 		}
 	}
-	if ( m_Settings.m_bEnabled && !m_Settings.m_szClientId.isEmpty() && m_pSocket->state() == QLocalSocket::UnconnectedState )
+	if ( IsWanted() && m_pSocket->state() == QLocalSocket::UnconnectedState )
 	{
 		TryConnect();
 	}
 	else if ( m_bReady && !m_pSend->isActive() )
 	{
-		m_pSend->start( SEND_MS ); // the details or the button changed
+		m_pSend->start( SEND_MS ); // what is shown changed
 	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Another application (tests'): connects again as it.
+//-----------------------------------------------------------------------------
+void CDiscordPresence::SetClientId( const QString &szClientId )
+{
+	const QString szWanted = szClientId.isEmpty() ? QString::fromLatin1( DISCORD_CLIENT_ID ) : szClientId;
+	if ( szWanted == m_szClientId )
+		return;
+	m_szClientId = szWanted;
+	m_pRetry->stop();
+	m_Paths.clear();
+	m_pSocket->abort();
+	if ( m_bReady )
+	{
+		m_bReady = false;
+		emit ReadyChanged( false );
+	}
+	Reload();
 }
 
 //-----------------------------------------------------------------------------
@@ -237,7 +266,7 @@ void CDiscordPresence::SetActivity( const DiscordActivity_t &activity )
 //-----------------------------------------------------------------------------
 void CDiscordPresence::TryConnect()
 {
-	if ( !m_Settings.m_bEnabled || m_Settings.m_szClientId.isEmpty() )
+	if ( !IsWanted() )
 		return;
 	if ( m_Paths.isEmpty() )
 	{
@@ -263,7 +292,7 @@ void CDiscordPresence::Connected()
 	m_Paths.clear();
 	m_pRetry->stop();
 	DebugLog() << "Discord: connected to" << m_pSocket->serverName();
-	m_pSocket->write( DiscordFrame( OPCODE_HANDSHAKE, QJsonObject{ { QStringLiteral( "v" ), 1 }, { QStringLiteral( "client_id" ), m_Settings.m_szClientId } } ) );
+	m_pSocket->write( DiscordFrame( OPCODE_HANDSHAKE, QJsonObject{ { QStringLiteral( "v" ), 1 }, { QStringLiteral( "client_id" ), m_szClientId } } ) );
 }
 
 //-----------------------------------------------------------------------------
@@ -315,7 +344,7 @@ void CDiscordPresence::Disconnected()
 		m_bReady = false;
 		emit ReadyChanged( false );
 	}
-	if ( m_Settings.m_bEnabled && !m_Settings.m_szClientId.isEmpty() && !m_pRetry->isActive() )
+	if ( IsWanted() && !m_pRetry->isActive() )
 	{
 		m_Paths.clear();
 		m_pRetry->start( RETRY_MS );
@@ -323,72 +352,14 @@ void CDiscordPresence::Disconnected()
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: The activity with the user's details, picture and button.
+// Purpose: The activity with the app's picture.
 //-----------------------------------------------------------------------------
 void CDiscordPresence::SendActivity()
 {
 	if ( !m_bReady )
 		return;
 	DiscordActivity_t activity = m_Activity;
-	activity.m_szDetails = m_Settings.m_szDetails;
-	activity.m_szImage = m_Settings.m_szImage;
-	activity.m_szButtonLabel = m_Settings.m_szButtonLabel;
-	activity.m_szButtonUrl = m_Settings.m_szButtonUrl;
+	activity.m_szImage = QString::fromLatin1( DISCORD_IMAGE );
 	const QJsonObject args{ { QStringLiteral( "pid" ), static_cast<qint64>( QCoreApplication::applicationPid() ) }, { QStringLiteral( "activity" ), DiscordActivityJson( activity ) } };
 	m_pSocket->write( DiscordFrame( OPCODE_FRAME, QJsonObject{ { QStringLiteral( "cmd" ), QStringLiteral( "SET_ACTIVITY" ) }, { QStringLiteral( "args" ), args }, { QStringLiteral( "nonce" ), QString::number( ++m_nNonce ) } } ) );
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: Each field is kept when it is left; the presence reloads.
-//-----------------------------------------------------------------------------
-QWidget *MakeDiscordSettings()
-{
-	auto *pPage = new QWidget;
-	auto *pLayout = new QVBoxLayout( pPage );
-	pLayout->setContentsMargins( 0, 0, 0, 0 );
-	auto hint = []( const QString &szText ) {
-		auto *pLabel = new QLabel( szText );
-		pLabel->setWordWrap( true );
-		return pLabel;
-	};
-	pLayout->addWidget( hint( QCoreApplication::translate( "CDiscordPresence", "Shows what you are doing on your Discord profile, through the Discord app running on this computer (Vesktop's arRPC too). It needs the ID of an application you made at discord.com/developers: its name is the title shown, its Rich Presence art the picture." ) ) );
-	const DiscordSettings_t settings = DiscordSettings_t::Load();
-	auto *pEnabled = new QCheckBox( QCoreApplication::translate( "CDiscordPresence", "Show my activity on Discord" ) );
-	pEnabled->setObjectName( QStringLiteral( "discordEnabled" ) );
-	pEnabled->setChecked( settings.m_bEnabled );
-	pLayout->addWidget( pEnabled );
-	auto *pForm = new QFormLayout;
-	auto field = [ & ]( const char *pszName, const QString &szValue, const QString &szPlaceholder ) {
-		auto *pEdit = new QLineEdit( szValue );
-		pEdit->setObjectName( QLatin1String( pszName ) );
-		pEdit->setPlaceholderText( szPlaceholder );
-		return pEdit;
-	};
-	auto *pId = field( "discordClientId", settings.m_szClientId, QCoreApplication::translate( "CDiscordPresence", "Off until given" ) );
-	auto *pDetails = field( "discordDetails", settings.m_szDetails, QString{} );
-	auto *pImage = field( "discordImage", settings.m_szImage, QCoreApplication::translate( "CDiscordPresence", "An art asset's key, or an https address" ) );
-	auto *pLabel = field( "discordButtonLabel", settings.m_szButtonLabel, QCoreApplication::translate( "CDiscordPresence", "No button" ) );
-	auto *pUrl = field( "discordButtonUrl", settings.m_szButtonUrl, QStringLiteral( "https://" ) );
-	pForm->addRow( QCoreApplication::translate( "CDiscordPresence", "Application ID" ), pId );
-	pForm->addRow( QCoreApplication::translate( "CDiscordPresence", "Details" ), pDetails );
-	pForm->addRow( QCoreApplication::translate( "CDiscordPresence", "Picture" ), pImage );
-	pForm->addRow( QCoreApplication::translate( "CDiscordPresence", "Button" ), pLabel );
-	pForm->addRow( QCoreApplication::translate( "CDiscordPresence", "Button opens" ), pUrl );
-	pLayout->addLayout( pForm );
-	pLayout->addWidget( hint( QCoreApplication::translate( "CDiscordPresence", "Under the details: what you are doing and the tab's file (Mapping dr_dust.vmf), and the time since the app started. Only others see the button." ) ) );
-	auto save = [ = ] {
-		DiscordSettings_t changed;
-		changed.m_bEnabled = pEnabled->isChecked();
-		changed.m_szClientId = pId->text().trimmed();
-		changed.m_szDetails = pDetails->text();
-		changed.m_szImage = pImage->text().trimmed();
-		changed.m_szButtonLabel = pLabel->text();
-		changed.m_szButtonUrl = pUrl->text().trimmed();
-		changed.Save();
-		CPreferences::Instance().NotifyDiscordChanged();
-	};
-	QObject::connect( pEnabled, &QCheckBox::toggled, pPage, save );
-	for ( QLineEdit *pEdit : { pId, pDetails, pImage, pLabel, pUrl } )
-		QObject::connect( pEdit, &QLineEdit::editingFinished, pPage, save );
-	return pPage;
 }

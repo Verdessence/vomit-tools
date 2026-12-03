@@ -748,6 +748,7 @@ CMainWindow::CMainWindow( QWidget *pParent, vt::audio::CEngine::Output_t nAudio 
 	m_pDiscord = new CDiscordPresence( this );
 	m_nStartedAt = QDateTime::currentSecsSinceEpoch();
 	connect( &CPreferences::Instance(), &CPreferences::DiscordChanged, m_pDiscord, &CDiscordPresence::Reload );
+	connect( &CPreferences::Instance(), &CPreferences::DiscordChanged, this, &CMainWindow::UpdateDiscord );
 	connect( m_pTabs, &QTabWidget::currentChanged, this, &CMainWindow::UpdateDiscord );
 	auto *pDiscordTimer = new QTimer( this );
 	connect( pDiscordTimer, &QTimer::timeout, this, &CMainWindow::UpdateDiscord );
@@ -1642,8 +1643,9 @@ CVpkEditor *CMainWindow::OpenPackage( const QString &szPath )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: What Discord shows: the verb for the tab's kind and its file (as the tab names it,
-//          without the unsaved mark), or the file browser's.
+// Purpose: What Discord shows: when the file open is to be shown, the verb for the tab's kind
+//          and its file (as the tab names it, without the unsaved mark) with the editor's logo,
+//          or the file browser's; else only the time since the app started.
 //-----------------------------------------------------------------------------
 void CMainWindow::UpdateDiscord()
 {
@@ -1651,7 +1653,11 @@ void CMainWindow::UpdateDiscord()
 	DiscordActivity_t activity;
 	activity.m_nStart = m_nStartedAt;
 	activity.m_szImageText = QStringLiteral( "vomit-tools " ) + QCoreApplication::applicationVersion();
-	if ( nIndex <= 0 )
+	if ( !CPreferences::Instance().IsDiscordShowFile() )
+	{
+		// Only that the app is open, and for how long.
+	}
+	else if ( nIndex <= 0 )
 	{
 		activity.m_szState = tr( "Viewing the game's files" );
 	}
@@ -1661,7 +1667,11 @@ void CMainWindow::UpdateDiscord()
 		szFile.remove( u'&' );
 		szFile.remove( u'*' );
 		szFile = szFile.trimmed();
-		activity.m_szState = DiscordVerb( CTabGroups::KindOf( m_pTabs->widget( nIndex ) ) ) + u' ' + szFile;
+		// Stripper configs share the Scripts workspace but keep their own verb and picture.
+		const QString szKind = CTabGroups::EditorNameOf( m_pTabs->widget( nIndex ) ) == QLatin1String( "stripper" ) ? QStringLiteral( "Stripper" ) : CTabGroups::KindOf( m_pTabs->widget( nIndex ) );
+		activity.m_szState = DiscordVerb( szKind ) + u' ' + szFile;
+		activity.m_szSmallImage = DiscordKindImage( szKind );
+		activity.m_szSmallText = szKind;
 	}
 	m_pDiscord->SetActivity( activity );
 }

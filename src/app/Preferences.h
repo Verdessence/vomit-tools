@@ -65,6 +65,8 @@ struct GeneralPreferences_t
 	bool m_bAllTabGroups = true; // every kind's group in the strip, those without tabs too
 	bool m_bEditorWindows = false; // each kind of editor in a window of its own
 	bool m_bManifestReminder = true;
+	bool m_bDiscordPresence = false; // what the app is doing shown on the user's Discord profile
+	bool m_bDiscordShowFile = false; // and the tab open: its file and its editor's logo
 	bool m_bDesktopFileChooser = true;
 	bool m_bDebugLog = false;
 	bool m_bSimpleInterface = false;
@@ -372,6 +374,10 @@ public:
 	// Whether saving a file the game's manifest doesn't list offers to add it.
 	[[nodiscard]] bool IsManifestReminder() const { return m_General.m_bManifestReminder; }
 	void SetManifestReminder( bool bRemind );
+	[[nodiscard]] bool IsDiscordPresence() const { return m_General.m_bDiscordPresence; }
+	void SetDiscordPresence( bool bOn );
+	[[nodiscard]] bool IsDiscordShowFile() const { return m_General.m_bDiscordShowFile; }
+	void SetDiscordShowFile( bool bOn );
 
 	// Whether the files open at closing open again at the next start.
 	[[nodiscard]] bool IsReopenSession() const { return m_General.m_bReopenSession; }
@@ -434,16 +440,13 @@ public:
 	[[nodiscard]] bool IsCodeCompletion( const QString &szEditor = {} ) const;
 	void SetCodeCompletion( bool bOn );
 
-	// Says that the Discord settings changed.
-	void NotifyDiscordChanged() { emit DiscordChanged(); }
-
 signals:
 	void GridAnimationChanged( bool bAll );
 	void MaterialEditingChanged();
 	void MapPreferencesChanged();
 	void TabGroupsChanged( bool bGroups );
 	void EditorWindowsChanged( bool bWindows );
-	// The Discord settings changed (they live in QSettings under discord/).
+	// Discord's presence was turned on or off, or the file open shown or not.
 	void DiscordChanged();
 	void MutedDemoPlayersChanged();
 	void CodeEditorChanged();

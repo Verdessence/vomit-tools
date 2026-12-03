@@ -309,6 +309,8 @@ void ForEachGeneralPreference( Visit_t &&pfnVisit, General_t &...generals )
 	pfnVisit( "general:all_tab_groups", nullptr, "every kind's group in the strip, even with no tabs open", generals.m_bAllTabGroups... );
 	pfnVisit( "general:editor_windows", nullptr, "each kind of editor (maps, particles...) in a window of its own", generals.m_bEditorWindows... );
 	pfnVisit( "general:manifest_reminder", "manifestReminder", "offer to add saved files to the game's manifest", generals.m_bManifestReminder... );
+	pfnVisit( "general:discord_presence", nullptr, "show what you are doing on your Discord profile", generals.m_bDiscordPresence... );
+	pfnVisit( "general:discord_show_file", nullptr, "and the file open, with its editor's logo", generals.m_bDiscordShowFile... );
 	pfnVisit( "general:desktop_file_chooser", "desktopFileChooser", "the desktop's own open and save windows", generals.m_bDesktopFileChooser... );
 	pfnVisit( "general:debug_log", "debugLog", "log what goes on in the background", generals.m_bDebugLog... );
 	pfnVisit( "general:simple_interface", "simpleInterface", "fewer, plainer controls", generals.m_bSimpleInterface... );
@@ -1607,6 +1609,26 @@ void CPreferences::SetManifestReminder( bool bRemind )
 {
 	m_General.m_bManifestReminder = bRemind;
 	Store( "general:manifest_reminder", bRemind );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CPreferences::SetDiscordPresence( bool bOn )
+{
+	m_General.m_bDiscordPresence = bOn;
+	Store( "general:discord_presence", bOn );
+	emit DiscordChanged();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CPreferences::SetDiscordShowFile( bool bOn )
+{
+	m_General.m_bDiscordShowFile = bOn;
+	Store( "general:discord_show_file", bOn );
+	emit DiscordChanged();
 }
 
 //-----------------------------------------------------------------------------
