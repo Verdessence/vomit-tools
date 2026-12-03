@@ -54,6 +54,11 @@
 #include <execinfo.h>
 #define VOMIT_TOOLS_BACKTRACE 1
 #endif
+#if defined( __linux__ ) && ( defined( __x86_64__ ) || defined( __aarch64__ ) )
+#include <dlfcn.h>
+#include <ucontext.h>
+#define VOMIT_TOOLS_CRASH_REGISTERS 1
+#endif
 #endif
 
 namespace
@@ -130,10 +135,56 @@ const char *SignalName( int nSignal )
 	}
 }
 
+#if defined( VOMIT_TOOLS_BACKTRACE )
+//-----------------------------------------------------------------------------
+// Purpose: The stack into a crash log. A crash that jumped to an address in no loaded file (a
+//          call through a broken pointer) can't be walked: the walk reads the code there and
+//          faults again, which kills the process with the log half written. Then the stack's
+//          words that are addresses in the program's files stand in, the caller's first.
+//-----------------------------------------------------------------------------
+void WriteStack( int nFile, void *pContext )
+{
+#if defined( VOMIT_TOOLS_CRASH_REGISTERS )
+	if ( pContext )
+	{
+		const mcontext_t &registers = static_cast<const ucontext_t *>( pContext )->uc_mcontext;
+#if defined( __x86_64__ )
+		void *pCode = reinterpret_cast<void *>( registers.gregs[ REG_RIP ] );
+		const auto *pStack = reinterpret_cast<void *const *>( registers.gregs[ REG_RSP ] );
+#else
+		void *pCode = reinterpret_cast<void *>( registers.pc );
+		const auto *pStack = reinterpret_cast<void *const *>( registers.sp );
+#endif
+		Dl_info info{};
+		if ( dladdr( pCode, &info ) == 0 )
+		{
+			Put( nFile, "(it jumped to 0x" );
+			PutNumber( nFile, reinterpret_cast<unsigned long long>( pCode ), 16 );
+			Put( nFile, ", in no loaded file; the code addresses on the stack, nearest first:)\n" );
+			void *found[ 48 ];
+			int nFound = 0;
+			for ( int i = 0; i < 1024 && nFound < 48; i++ )
+			{
+				if ( dladdr( pStack[ i ], &info ) != 0 && info.dli_fbase != nullptr )
+					found[ nFound++ ] = pStack[ i ];
+			}
+			backtrace_symbols_fd( found, nFound, nFile );
+			return;
+		}
+	}
+#else
+	(void)pContext;
+#endif
+	void *frames[ 64 ];
+	const int nFrames = backtrace( frames, 64 );
+	backtrace_symbols_fd( frames, nFrames, nFile );
+}
+#endif
+
 //-----------------------------------------------------------------------------
 // Purpose: The log, written with system calls alone; then the signal as it would have gone.
 //-----------------------------------------------------------------------------
-void OnSignal( int nSignal, siginfo_t *pInfo, void * )
+void OnSignal( int nSignal, siginfo_t *pInfo, void *pContext )
 {
 	if ( !g_bCrashing.exchange( true ) )
 	{
@@ -179,9 +230,9 @@ void OnSignal( int nSignal, siginfo_t *pInfo, void * )
 			Put( nFile, g_szContext[ 0 ] ? g_szContext : "(nothing)\n" );
 #if defined( VOMIT_TOOLS_BACKTRACE )
 			Put( nFile, "\nStack:\n" );
-			void *frames[ 64 ];
-			const int nFrames = backtrace( frames, 64 );
-			backtrace_symbols_fd( frames, nFrames, nFile );
+			WriteStack( nFile, pContext );
+#else
+			(void)pContext;
 #endif
 			close( nFile );
 		}
