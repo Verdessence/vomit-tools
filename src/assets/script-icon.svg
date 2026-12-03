@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="32" height="32" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="linear-gradient-1" x1="16" y1="27" x2="16" y2="5" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff0000"/>
+      <stop offset="1" stop-color="#7a0000"/>
+    </linearGradient>
+    <!-- Each stroke is laid twice: a wider green one for the outline, the red over it. -->
+    <style>
+      .cls-1{fill:none;stroke:#00ff00;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
+      .cls-2{fill:none;stroke:url(#linear-gradient-1);stroke-width:2.75;stroke-linecap:round;stroke-linejoin:round}
+    </style>
+  </defs>
+  <title>script-icon.svg</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <g class="cls-1">
+      <polyline points="9.5,9 3,16 9.5,23"/>
+      <polyline points="22.5,9 29,16 22.5,23"/>
+      <line x1="18" y1="7" x2="14" y2="25"/>
+    </g>
+    <g class="cls-2">
+      <polyline points="9.5,9 3,16 9.5,23"/>
+      <polyline points="22.5,9 29,16 22.5,23"/>
+      <line x1="18" y1="7" x2="14" y2="25"/>
+    </g>
+  </g>
+</svg>

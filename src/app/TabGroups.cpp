@@ -7,19 +7,23 @@
 #include "TabGroups.h"
 
 #include "FileIcons.h"
+#include "PictureCache.h"
 #include "Preferences.h"
 #include "map/MapToolBars.h"
 
 #include <algorithm>
 #include <iterator>
+#include <vector>
 
 #include <QApplication>
 #include <QCloseEvent>
 #include <QPainter>
 #include <QRegion>
 #include <QStyleOptionTab>
+#include <QSvgRenderer>
 #include <QToolButton>
 #include <QGuiApplication>
+#include <QHash>
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QMenu>
@@ -33,9 +37,11 @@
 namespace
 {
 
-// Room around each workspace button: across between neighbours, and above and below.
-constexpr int WORKSPACE_GAP = 10;
-constexpr int WORKSPACE_PAD = 3;
+// Room between workspace buttons; above and below they fill the pad.
+constexpr int WORKSPACE_GAP = 4;
+// Room inside a button: around the icon, and after the count.
+constexpr int WORKSPACE_INSET = 5;
+constexpr int WORKSPACE_TRAIL = 9;
 
 class CWorkspaceTabs final : public QTabBar
 {
@@ -44,17 +50,27 @@ public:
 	QSize minimumTabSizeHint( int nIndex ) const override;
 	QSize minimumSizeHint() const override;
 	void paintEvent( QPaintEvent *pEvent ) override;
+
+private:
+	[[nodiscard]] int ButtonHeight() const;
 };
 
 //-----------------------------------------------------------------------------
-// Purpose: Give each circle room for its count badge, including multi-digit counts.
+// Purpose: The buttons' height: the icon with room round it, or the pad's own when
+//          it is taller (it matches the file browser's header beside it).
+//-----------------------------------------------------------------------------
+int CWorkspaceTabs::ButtonHeight() const
+{
+	return std::max( { iconSize().height() + 2 * WORKSPACE_INSET, fontMetrics().height() + 6, height() } );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The icon's circle, then the count beside it.
 //-----------------------------------------------------------------------------
 QSize CWorkspaceTabs::tabSizeHint( int nIndex ) const
 {
-	const QFontMetrics metrics = fontMetrics();
-	const int nBadgeSize = std::max( metrics.height(), metrics.horizontalAdvance( tabText( nIndex ) ) + 4 );
-	const int nDiameter = std::max( iconSize().height() + 9, metrics.height() + 8 );
-	return { nDiameter + std::max( 4, nBadgeSize / 2 ) + WORKSPACE_GAP, nDiameter + WORKSPACE_PAD * 2 };
+	const int nHeight = std::max( iconSize().height() + 2 * WORKSPACE_INSET, fontMetrics().height() + 6 );
+	return { nHeight + fontMetrics().horizontalAdvance( tabText( nIndex ) ) + WORKSPACE_TRAIL + WORKSPACE_GAP, nHeight };
 }
 
 //-----------------------------------------------------------------------------
@@ -76,7 +92,8 @@ QSize CWorkspaceTabs::minimumSizeHint() const
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Draw circular workspace buttons with tab selection and a smaller count circle.
+// Purpose: Each workspace as a pill the pad's height: its icon, then how many tabs
+//          it has, at the text's own size; an empty one's count dimmed.
 //-----------------------------------------------------------------------------
 void CWorkspaceTabs::paintEvent( QPaintEvent * )
 {
@@ -90,40 +107,40 @@ void CWorkspaceTabs::paintEvent( QPaintEvent * )
 	painter.setClipRegion( available );
 	painter.setRenderHint( QPainter::Antialiasing );
 	const QPalette colors = palette();
-	const QFontMetrics metrics = fontMetrics();
+	const int nHeight = std::min( ButtonHeight(), height() );
 	for ( int i = 0; i < count(); i++ )
 	{
 		const QRect whole = tabRect( i );
 		if ( !available.intersects( whole ) )
 			continue;
-		const QRect tab = whole.adjusted( WORKSPACE_GAP / 2, WORKSPACE_PAD, -( WORKSPACE_GAP - WORKSPACE_GAP / 2 ), -WORKSPACE_PAD );
+		const QRect pill = QStyle::visualRect( layoutDirection(), whole, QRect( whole.left() + WORKSPACE_GAP / 2, ( height() - nHeight ) / 2, whole.width() - WORKSPACE_GAP, nHeight ) );
 
 		QStyleOptionTab option;
 		initStyleOption( &option, i );
 		const bool bSelected = option.state.testFlag( QStyle::State_Selected );
 		const bool bHovered = option.state.testFlag( QStyle::State_MouseOver );
-		const QRect circle = QStyle::visualRect( layoutDirection(), tab, QRect( tab.topLeft() + QPoint( 1, 1 ), QSize( tab.height() - 2, tab.height() - 2 ) ) );
+		const QRectF outline = QRectF( pill ).adjusted( 0.5, 0.5, -0.5, -0.5 );
+		const double flRadius = outline.height() / 2;
 		painter.setPen( colors.color( bSelected ? QPalette::Highlight : QPalette::Mid ) );
 		painter.setBrush( colors.brush( bHovered || bSelected ? QPalette::AlternateBase : QPalette::Button ) );
-		painter.drawEllipse( QRectF( circle ) );
+		painter.drawRoundedRect( outline, flRadius, flRadius );
 		if ( bSelected && option.state.testFlag( QStyle::State_HasFocus ) )
 		{
 			painter.setPen( QPen( colors.color( QPalette::Highlight ), 1, Qt::DotLine ) );
 			painter.setBrush( Qt::NoBrush );
-			painter.drawEllipse( QRectF( circle.adjusted( 2, 2, -2, -2 ) ) );
+			painter.drawRoundedRect( outline.adjusted( 2, 2, -2, -2 ), flRadius - 2, flRadius - 2 );
 		}
 
+		const QRect circle = QStyle::visualRect( layoutDirection(), pill, QRect( pill.topLeft(), QSize( pill.height(), pill.height() ) ) );
 		QRect icon( QPoint{}, iconSize() );
 		icon.moveCenter( circle.center() );
 		tabIcon( i ).paint( &painter, icon, Qt::AlignCenter, isTabEnabled( i ) ? QIcon::Normal : QIcon::Disabled );
 		const QString szCount = tabText( i );
-		const int nBadgeSize = std::max( metrics.height(), metrics.horizontalAdvance( szCount ) + 4 );
-		const QRect badge = QStyle::visualRect( layoutDirection(), tab, QRect( tab.right() - nBadgeSize, tab.bottom() - nBadgeSize, nBadgeSize, nBadgeSize ) );
-		painter.setPen( colors.color( bSelected ? QPalette::Base : QPalette::Mid ) );
-		painter.setBrush( colors.brush( bSelected ? QPalette::Highlight : QPalette::Button ) );
-		painter.drawEllipse( QRectF( badge ) );
-		painter.setPen( colors.color( bSelected ? QPalette::HighlightedText : QPalette::ButtonText ) );
-		painter.drawText( badge, Qt::AlignCenter, szCount );
+		const QRect number = QStyle::visualRect( layoutDirection(), pill, QRect( pill.left() + pill.height() - 2, pill.top(), pill.width() - pill.height() - WORKSPACE_TRAIL + 6, pill.height() ) );
+		const bool bEmpty = szCount == QLatin1String( "0" );
+		painter.setPen( colors.color( bSelected ? QPalette::Highlight : bEmpty ? QPalette::PlaceholderText
+																			   : QPalette::ButtonText ) );
+		painter.drawText( number, Qt::AlignVCenter | Qt::AlignLeft, szCount );
 	}
 }
 
@@ -184,19 +201,134 @@ constexpr Kind_t KINDS[] = {
 	{ "CSkyEditor", QT_TRANSLATE_NOOP( "CTabGroups", "Skies" ), MapIcon_t::MAP_ICON_SKY_2D },
 	{ "CDetailEditor", QT_TRANSLATE_NOOP( "CTabGroups", "Details" ), MapIcon_t::MAP_ICON_DETAIL_PROPS },
 	{ "CVpkEditor", QT_TRANSLATE_NOOP( "CTabGroups", "Archives" ), MapIcon_t::MAP_ICON_ARCHIVE },
-	{ "CStripperEditor", QT_TRANSLATE_NOOP( "CTabGroups", "Stripper" ), MapIcon_t::MAP_ICON_STRIPPER },
 	{ "CHudEditor", QT_TRANSLATE_NOOP( "CTabGroups", "HUD" ), MapIcon_t::MAP_ICON_SCREEN_EFFECT },
 	{ "CSchemeEditor", QT_TRANSLATE_NOOP( "CTabGroups", "HUD" ), MapIcon_t::MAP_ICON_SCREEN_EFFECT },
+	{ "CScriptEditor", QT_TRANSLATE_NOOP( "CTabGroups", "Scripts" ), MapIcon_t::MAP_ICON_SCRIPT },
+	// Stripper configs change a map's entities as scripts do, so they share its workspace.
+	{ "CStripperEditor", QT_TRANSLATE_NOOP( "CTabGroups", "Scripts" ), MapIcon_t::MAP_ICON_STRIPPER },
 };
 constexpr char OTHER[] = QT_TRANSLATE_NOOP( "CTabGroups", "Other" );
 
 //-----------------------------------------------------------------------------
-// Purpose: Use the map toolbar's glyphs for built-in groups and a folder for custom groups.
+// Purpose: An editor's logo as a white line drawing like the strip's others:
+//          its outlines (green in the logo), thickened to still show at the
+//          strip's size, cropped to the drawing. Made once.
+//-----------------------------------------------------------------------------
+QImage LogoOutlineImage( const QString &szPath )
+{
+	// Drawn this large, then scaled down; the outlines are widened by WIDEN
+	// pixels each side, about a pixel at the strip's 17.
+	constexpr int WORK = 128;
+	constexpr int WIDEN = 2;
+
+	static QHash<QString, QImage> s_Images;
+	if ( const auto it = s_Images.constFind( szPath ); it != s_Images.constEnd() )
+		return *it;
+	s_Images.insert( szPath, {} );
+
+	// Where the drawing is on its canvas, from a small picture of all of it.
+	constexpr int PROBE = 256;
+	const QImage probe = ReadPicture( szPath, QSize( PROBE, PROBE ) );
+	const QSvgRenderer renderer( szPath );
+	if ( probe.isNull() || !renderer.isValid() )
+		return {};
+	QRect used;
+	for ( int y = 0; y < PROBE; ++y )
+	{
+		const auto *pRow = reinterpret_cast<const QRgb *>( probe.constScanLine( y ) );
+		for ( int x = 0; x < PROBE; ++x )
+			if ( qAlpha( pRow[ x ] ) > 0 )
+				used |= QRect( x, y, 1, 1 );
+	}
+	if ( used.isEmpty() )
+		return {};
+	const QRectF canvas = renderer.viewBoxF();
+	const double flScale = canvas.width() / PROBE;
+	const double flSide = std::max( used.width(), used.height() ) * flScale * 1.04;
+	const QPointF centre = canvas.topLeft() + QPointF( used.center().x() + 0.5, used.center().y() + 0.5 ) * flScale;
+	const QImage drawn = ReadPicture( szPath, QSize( WORK, WORK ), QRectF( centre.x() - flSide / 2, centre.y() - flSide / 2, flSide, flSide ) ).convertToFormat( QImage::Format_ARGB32 );
+
+	// The outlines, then thickened.
+	std::vector<uchar> outline( WORK * WORK, 0 );
+	for ( int y = 0; y < WORK; ++y )
+	{
+		const auto *pRow = reinterpret_cast<const QRgb *>( drawn.constScanLine( y ) );
+		for ( int x = 0; x < WORK; ++x )
+			outline[ y * WORK + x ] = qAlpha( pRow[ x ] ) > 32 && qGreen( pRow[ x ] ) > qRed( pRow[ x ] ) + 32;
+	}
+	std::vector<uchar> line( WORK * WORK, 0 );
+	for ( int y = 0; y < WORK; ++y )
+		for ( int x = 0; x < WORK; ++x )
+		{
+			if ( !outline[ y * WORK + x ] )
+				continue;
+			for ( int dy = -WIDEN; dy <= WIDEN; ++dy )
+				for ( int dx = -WIDEN; dx <= WIDEN; ++dx )
+				{
+					const int nX = x + dx, nY = y + dy;
+					if ( dx * dx + dy * dy <= WIDEN * WIDEN && nX >= 0 && nY >= 0 && nX < WORK && nY < WORK )
+						line[ nY * WORK + nX ] = 1;
+				}
+		}
+
+	QImage glyph( WORK, WORK, QImage::Format_ARGB32 );
+	for ( int y = 0; y < WORK; ++y )
+	{
+		auto *pOut = reinterpret_cast<QRgb *>( glyph.scanLine( y ) );
+		for ( int x = 0; x < WORK; ++x )
+			pOut[ x ] = qRgba( 255, 255, 255, line[ y * WORK + x ] ? 255 : 0 );
+	}
+	s_Images.insert( szPath, glyph );
+	return glyph;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The outline at the strip's sizes, in the text's colour.
+//-----------------------------------------------------------------------------
+QIcon LogoGlyph( const QString &szPath )
+{
+	static QHash<QString, QIcon> s_Icons;
+	if ( const auto it = s_Icons.constFind( szPath ); it != s_Icons.constEnd() )
+		return *it;
+	const QImage glyph = LogoOutlineImage( szPath );
+	if ( glyph.isNull() )
+		return {};
+	QIcon icon;
+	for ( const int nSize : { 16, 17, 24, 32, 34, 48, 64 } )
+		icon.addPixmap( QPixmap::fromImage( glyph.scaled( nSize, nSize, Qt::KeepAspectRatio, Qt::SmoothTransformation ) ) );
+	icon = ForegroundIcon( icon );
+	s_Icons.insert( szPath, icon );
+	return icon;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Use the map toolbar's glyphs for built-in groups and a folder for custom groups,
+//          or an editor's own logo where it has one.
 //-----------------------------------------------------------------------------
 QIcon GroupIcon( const QString &szGroup )
 {
 	if ( szGroup == QLatin1String( CTabGroups::ALL ) )
 		return ForegroundIcon( MakeMapIcon( MapIcon_t::MAP_ICON_AUTOSIZE, Qt::white ) );
+	static constexpr std::pair<const char *, const char *> LOGOS[] = {
+		{ QT_TRANSLATE_NOOP( "CTabGroups", "Sounds" ), ":/assets/soundscape-icon.svg" },
+		{ QT_TRANSLATE_NOOP( "CTabGroups", "Skies" ), ":/assets/skybox-icon.svg" },
+		{ QT_TRANSLATE_NOOP( "CTabGroups", "Textures" ), ":/assets/texture-icon.svg" },
+		{ QT_TRANSLATE_NOOP( "CTabGroups", "Particles" ), ":/assets/particle-icon.svg" },
+		{ QT_TRANSLATE_NOOP( "CTabGroups", "Details" ), ":/assets/detail-icon.svg" },
+		{ QT_TRANSLATE_NOOP( "CTabGroups", "Models" ), ":/assets/model-icon.svg" },
+		{ QT_TRANSLATE_NOOP( "CTabGroups", "Archives" ), ":/assets/archive-icon.svg" },
+		{ QT_TRANSLATE_NOOP( "CTabGroups", "Maps" ), ":/assets/map-icon.svg" },
+		{ QT_TRANSLATE_NOOP( "CTabGroups", "Demos" ), ":/assets/demo-icon.svg" },
+		{ QT_TRANSLATE_NOOP( "CTabGroups", "HUD" ), ":/assets/hud-icon.svg" },
+		{ QT_TRANSLATE_NOOP( "CTabGroups", "Scripts" ), ":/assets/script-icon.svg" },
+	};
+	for ( const auto &[ pszKind, pszLogo ] : LOGOS )
+	{
+		if ( szGroup != QCoreApplication::translate( "CTabGroups", pszKind ) )
+			continue;
+		if ( const QIcon logo = LogoGlyph( QLatin1String( pszLogo ) ); !logo.isNull() )
+			return logo;
+	}
 	for ( const Kind_t &kind : KINDS )
 		if ( szGroup == QCoreApplication::translate( "CTabGroups", kind.m_pszKind ) )
 			return ForegroundIcon( MakeMapIcon( kind.m_nIcon, Qt::white ) );
@@ -412,6 +544,15 @@ QString CEditorTabWidget::tabText( int nIndex ) const
 {
 	const Place_t place = PlaceOf( nIndex );
 	return place.m_pTabs ? place.m_pTabs->tabText( place.m_nIndex ) : QString{};
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+QIcon CEditorTabWidget::tabIcon( int nIndex ) const
+{
+	const Place_t place = PlaceOf( nIndex );
+	return place.m_pTabs ? place.m_pTabs->tabIcon( place.m_nIndex ) : QIcon{};
 }
 
 //-----------------------------------------------------------------------------
@@ -743,10 +884,8 @@ CTabGroups::CTabGroups( CEditorTabWidget *pTabs )
 	m_pBar->setDrawBase( false );
 	m_pBar->setExpanding( false );
 	m_pBar->setUsesScrollButtons( true );
-	QFont font = m_pBar->font();
-	if ( font.pointSizeF() > 0 )
-		font.setPointSizeF( font.pointSizeF() * 0.85 );
-	m_pBar->setFont( font );
+	// As tall as the pad lets it be: the buttons fill it.
+	m_pBar->setSizePolicy( QSizePolicy::Preferred, QSizePolicy::Expanding );
 	m_pBar->setContextMenuPolicy( Qt::CustomContextMenu );
 	m_pBar->hide();
 	connect( m_pBar, &QTabBar::currentChanged, this, [ this ]( int nIndex ) {
@@ -816,6 +955,22 @@ QString CTabGroups::KindOf( const QWidget *pTab )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
+QImage CTabGroups::LogoOutline( const QString &szPath )
+{
+	return LogoOutlineImage( szPath );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+QIcon CTabGroups::IconOf( const QString &szGroup )
+{
+	return GroupIcon( szGroup );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
 QString CTabGroups::GroupOf( const QWidget *pTab ) const
 {
 	const QString szUser = m_UserGroups.value( pTab );
@@ -848,6 +1003,7 @@ QString CTabGroups::EditorNameOf( const QWidget *pWidget )
 		{ "CDetailEditor", "detail" },
 		{ "CVpkEditor", "archive" },
 		{ "CStripperEditor", "stripper" },
+		{ "CScriptEditor", "script" },
 	};
 	for ( const QWidget *p = pWidget; p; p = p->parentWidget() )
 	{
@@ -1007,6 +1163,8 @@ void CTabGroups::ShowGroup( const QString &szGroup )
 			return;
 		}
 	}
+	// Nothing open in it: its Home.
+	m_pTabs->setCurrentIndex( 0 );
 }
 
 //-----------------------------------------------------------------------------
@@ -1071,11 +1229,14 @@ void CTabGroups::Refresh()
 	// Its width follows its buttons at once, the pad round it with it.
 	m_pBar->updateGeometry();
 	const bool bAll = !bStrip || m_szCurrent == QLatin1String( ALL );
+	// The first tab is in every group: All's preview, a workspace's Home.
+	m_pTabs->setTabVisible( 0, true );
 	for ( int i = 1; i < m_pTabs->count(); i++ )
 	{
 		m_pTabs->setTabVisible( i, bAll || GroupOf( m_pTabs->widget( i ) ) == m_szCurrent );
 	}
 	m_bRefreshing = false;
+	emit Refreshed();
 }
 
 //-----------------------------------------------------------------------------

@@ -47,6 +47,7 @@
 #include <QFormLayout>
 #include <QInputDialog>
 #include <QLabel>
+#include <QPainter>
 #include <QLineEdit>
 #include <QMenuBar>
 #include <QCheckBox>
@@ -108,7 +109,9 @@
 #include "map/Write.h"
 #include "PreferencesDialog.h"
 #include "PremiumDialog.h"
+#include "WelcomeDialog.h"
 #include "QtPaths.h"
+#include "LogoPlaceholder.h"
 #include "SkyDocument.h"
 #include "SkyEditor.h"
 #include "SoundDocument.h"
@@ -143,6 +146,10 @@ using vt::sound::FileKind_t;
 
 namespace
 {
+
+// Whether the file tree was open (QSettings), and its width when first shown.
+constexpr char FILE_TREE_SHOWN_KEY[] = "layout/fileTreeShown";
+constexpr int FILE_TREE_WIDTH = 420;
 
 //-----------------------------------------------------------------------------
 // Purpose: A file in a folder by its path from it, whatever the case of each part on disk (a
@@ -199,6 +206,7 @@ constexpr auto RECENT_KEY = "recentPaths";
 constexpr auto OPEN_FILTER_KEY = "openFileFilter";
 constexpr auto SKY_EXPORT_KEY = "skyExportFolder";
 constexpr auto RECENT_EDITED_KEY = "recentEdited"; // path: when it was last saved here
+constexpr auto RECENT_OPENED_KEY = "recentOpened"; // path: when it was last opened here
 constexpr int RECENT_LIMIT = 100;
 
 //-----------------------------------------------------------------------------
@@ -208,6 +216,53 @@ QString WriteFolderKey( const fs::path &gameInfo )
 {
 	const QByteArray hash = QCryptographicHash::hash( ToQString( gameInfo ).toUtf8(), QCryptographicHash::Md5 ).toHex();
 	return QStringLiteral( "writeFolders/" ) + QString::fromLatin1( hash );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The mark stamped into the empty Preview tab for a workspace: the
+//          editor's own where it has one, none where the sink stands alone,
+//          else the app's.
+//-----------------------------------------------------------------------------
+QString WorkspaceMark( const QString &szGroup )
+{
+	if ( szGroup == QCoreApplication::translate( "CTabGroups", "Sounds" ) )
+		return QStringLiteral( ":/assets/soundscape-icon.svg" );
+	if ( szGroup == QCoreApplication::translate( "CTabGroups", "Skies" ) )
+		return QStringLiteral( ":/assets/skybox-icon.svg" );
+	if ( szGroup == QCoreApplication::translate( "CTabGroups", "Details" ) )
+		return QStringLiteral( ":/assets/detail-icon.svg" );
+	if ( szGroup == QCoreApplication::translate( "CTabGroups", "Models" ) )
+		return QStringLiteral( ":/assets/model-icon.svg" );
+	if ( szGroup == QCoreApplication::translate( "CTabGroups", "Demos" ) )
+		return QStringLiteral( ":/assets/demo-icon.svg" );
+	if ( szGroup == QCoreApplication::translate( "CTabGroups", "HUD" ) )
+		return QStringLiteral( ":/assets/hud-icon.svg" );
+	if ( szGroup == QCoreApplication::translate( "CTabGroups", "Scripts" ) )
+		return QStringLiteral( ":/assets/script-icon.svg" );
+	// Their sinks are the picture on its own: nothing is stamped into them.
+	if ( szGroup == QCoreApplication::translate( "CTabGroups", "Textures" ) ||
+		szGroup == QCoreApplication::translate( "CTabGroups", "Particles" ) ||
+		szGroup == QCoreApplication::translate( "CTabGroups", "Archives" ) ||
+		szGroup == QCoreApplication::translate( "CTabGroups", "Maps" ) )
+		return {};
+	return QStringLiteral( ":/assets/logo_text_condensed.png" );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The picture sunk into the empty Preview tab for a workspace: the
+//          editor's own where it has one, else the bricks.
+//-----------------------------------------------------------------------------
+QString WorkspaceSink( const QString &szGroup )
+{
+	if ( szGroup == QCoreApplication::translate( "CTabGroups", "Textures" ) )
+		return QStringLiteral( ":/assets/texture-bg-sink-mask.jxl" );
+	if ( szGroup == QCoreApplication::translate( "CTabGroups", "Particles" ) )
+		return QStringLiteral( ":/assets/particle-sink-mask.svg" );
+	if ( szGroup == QCoreApplication::translate( "CTabGroups", "Archives" ) )
+		return QStringLiteral( ":/assets/archive-sink-mask.svg" );
+	if ( szGroup == QCoreApplication::translate( "CTabGroups", "Maps" ) )
+		return QStringLiteral( ":/assets/map-bg-sink-mask.jxl" );
+	return QStringLiteral( ":/assets/logo-bg-sink-mask.jxl" );
 }
 
 //-----------------------------------------------------------------------------
@@ -391,6 +446,105 @@ QString SkyNameFor( const QString &szGamePath )
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: The workspace a recent file opens in, by its name alone (Home lists many, and
+//          reading each to tell a HUD layout from a script would be slow): empty when
+//          only its contents could say.
+//-----------------------------------------------------------------------------
+QString WorkspaceOfFile( const QString &szPath )
+{
+	const auto group = []( const char *pszGroup ) { return QCoreApplication::translate( "CTabGroups", pszGroup ); };
+	const QFileInfo info( szPath );
+	const QString szSuffix = info.suffix().toLower();
+	const QString szLower = QDir::fromNativeSeparators( szPath ).toLower();
+	if ( szSuffix == u"vmf" || szSuffix == u"vmm" )
+		return group( "Maps" );
+	if ( szSuffix == u"dem" )
+		return group( "Demos" );
+	if ( szSuffix == u"mdl" || szSuffix == u"vvd" || szSuffix == u"vtx" || szSuffix == u"phy" || szSuffix == u"ani" )
+		return group( "Models" );
+	if ( szSuffix == u"pcf" )
+		return group( "Particles" );
+	if ( szSuffix == u"vbsp" )
+		return group( "Details" );
+	if ( szSuffix == u"res" )
+		return group( "HUD" );
+	if ( vt::vfs::CPackage::IsPackageFile( ToPath( szPath ) ) )
+		return group( "Archives" );
+	if ( szSuffix == u"vmt" || szSuffix == u"vtf" )
+	{
+		const int nSky = szLower.lastIndexOf( u"materials/skybox/" );
+		return nSky >= 0 && !SkyNameFor( szLower.mid( nSky ) ).isEmpty() ? group( "Skies" ) : group( "Textures" );
+	}
+	if ( vt::sound::FileKindForPath( vt::vfs::NormalizePath( szLower.toStdString() ) ) != FileKind_t::FILE_KIND_UNKNOWN )
+		return group( "Sounds" );
+	if ( CScriptEditor::IsScriptFile( szPath ) )
+		return group( "Scripts" );
+	return {};
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: A setting of the map viewer's, as a workspace's Home offers it.
+//-----------------------------------------------------------------------------
+QuickSetting_t MapQuickSetting( const QString &szText, bool MapPreferences_t::*pMember )
+{
+	return { szText, {}, [ pMember ] { return CPreferences::Instance().GetMapPreferences().*pMember; },
+		[ pMember ]( bool bOn ) {
+			MapPreferences_t preferences = CPreferences::Instance().GetMapPreferences();
+			preferences.*pMember = bOn;
+			CPreferences::Instance().SetMapPreferences( preferences );
+		} };
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: What a workspace's Home shows: its logo as its empty page had it, the recent
+//          files it opens, and the settings its editors read. Empty: the app's Home.
+//-----------------------------------------------------------------------------
+HomeWorkspace_t WorkspaceHome( const QString &szGroup )
+{
+	HomeWorkspace_t home;
+	if ( szGroup.isEmpty() || szGroup == QLatin1String( CTabGroups::ALL ) )
+		return home;
+	home.m_szGroup = szGroup;
+	home.m_szMark = WorkspaceMark( szGroup );
+	home.m_szSink = WorkspaceSink( szGroup );
+	// A group of the user's holds any kind: all the recent files are its.
+	static constexpr const char *KINDS[] = { "Maps", "Demos", "Models", "Textures", "Particles", "Sounds", "Skies", "Details", "Archives", "HUD", "Scripts" };
+	if ( std::ranges::any_of( KINDS, [ &szGroup ]( const char *pszKind ) { return szGroup == QCoreApplication::translate( "CTabGroups", pszKind ); } ) )
+		home.m_pfnTakes = [ szGroup ]( const QString &szPath ) { return WorkspaceOfFile( szPath ) == szGroup; };
+	CPreferences &preferences = CPreferences::Instance();
+	const auto is = [ &szGroup ]( const char *pszGroup ) { return szGroup == QCoreApplication::translate( "CTabGroups", pszGroup ); };
+	std::vector<QuickSetting_t> &settings = home.m_Settings;
+	if ( is( "Maps" ) )
+	{
+		settings.push_back( MapQuickSetting( QCoreApplication::translate( "CMainWindow", "Show Object Properties when an entity is selected" ), &MapPreferences_t::m_bPropertiesFollowSelection ) );
+		settings.push_back( MapQuickSetting( QCoreApplication::translate( "CMainWindow", "Fit Object Properties' names and values to its width" ), &MapPreferences_t::m_bPropertiesFitColumns ) );
+		settings.push_back( MapQuickSetting( QCoreApplication::translate( "CMainWindow", "Draw the 3D skybox" ), &MapPreferences_t::m_bSkybox3D ) );
+		settings.push_back( MapQuickSetting( QCoreApplication::translate( "CMainWindow", "Draw the map's fog" ), &MapPreferences_t::m_bFog ) );
+		settings.push_back( MapQuickSetting( QCoreApplication::translate( "CMainWindow", "Draw sprites" ), &MapPreferences_t::m_bSprites ) );
+		settings.push_back( MapQuickSetting( QCoreApplication::translate( "CMainWindow", "Play models' animations" ), &MapPreferences_t::m_bAnimateModels ) );
+		settings.push_back( MapQuickSetting( QCoreApplication::translate( "CMainWindow", "Lighting preview with HDR" ), &MapPreferences_t::m_bLightHdr ) );
+	}
+	else if ( is( "Textures" ) )
+	{
+		settings.push_back( { QCoreApplication::translate( "CMainWindow", "Edit materials as a list of parameters" ), {}, [ &preferences ] { return preferences.IsMaterialVisual(); }, [ &preferences ]( bool bOn ) { preferences.SetMaterialVisual( bOn ); } } );
+		settings.push_back( { QCoreApplication::translate( "CMainWindow", "Redraw the preview at every edit" ), {}, [ &preferences ] { return preferences.IsMaterialLive(); }, [ &preferences ]( bool bOn ) { preferences.SetMaterialLive( bOn ); } } );
+	}
+	else if ( is( "Particles" ) )
+	{
+		settings.push_back( { QCoreApplication::translate( "CMainWindow", "Every system in the grid plays" ), {}, [ &preferences ] { return preferences.IsGridAnimatingAll(); }, [ &preferences ]( bool bOn ) { preferences.SetGridAnimatingAll( bOn ); } } );
+	}
+	else if ( is( "Scripts" ) || is( "HUD" ) )
+	{
+		settings.push_back( { QCoreApplication::translate( "CMainWindow", "Suggest words while typing" ), {}, [ &preferences ] { return preferences.IsCodeCompletion(); }, [ &preferences ]( bool bOn ) { preferences.SetCodeCompletion( bOn ); } } );
+	}
+	// Saving what the game loads through a manifest asks to add it there.
+	if ( is( "Sounds" ) || is( "Particles" ) || is( "Details" ) )
+		settings.push_back( { QCoreApplication::translate( "CMainWindow", "Offer to add saved files to the manifest" ), {}, [ &preferences ] { return preferences.IsManifestReminder(); }, [ &preferences ]( bool bOn ) { preferences.SetManifestReminder( bOn ); } } );
+	settings.push_back( { QCoreApplication::translate( "CMainWindow", "Open the files open at closing again" ), {}, [ &preferences ] { return preferences.IsReopenSession(); }, [ &preferences ]( bool bOn ) { preferences.SetReopenSession( bOn ); } } );
+	return home;
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: The .mdl a model's other file (.vvd, .vtx, .phy, .ani) belongs to: the first guess
 //          pfnFind finds, as it gives it back. Empty for other files or when none is there.
 //-----------------------------------------------------------------------------
@@ -540,6 +694,7 @@ CMainWindow::CMainWindow( QWidget *pParent, vt::audio::CEngine::Output_t nAudio 
 	m_pTree->setModel( m_pFilter );
 	m_pGameLoading = new CLoadingView( m_pTree->viewport(), LoadingLayout_t::LOADING_LAYOUT_ROWS );
 	m_pTree->setUniformRowHeights( true );
+	m_pTree->setTextElideMode( Qt::ElideMiddle ); // a long name keeps its end, often its kind
 	new CStickyTreeParents( m_pTree ); // the open folders over the rows they hold
 	// Every column can be sized; the widths are kept between runs.
 	m_pTree->header()->setSectionResizeMode( QHeaderView::Interactive );
@@ -679,7 +834,6 @@ CMainWindow::CMainWindow( QWidget *pParent, vt::audio::CEngine::Output_t nAudio 
 	pBrowserLayout->addWidget( m_pTree );
 
 	m_pFolders = new CFolderBrowser;
-	connect( m_pFolders, &CFolderBrowser::OpenFolderRequested, this, &CMainWindow::ChooseFolder );
 	connect( m_pFolders, &CFolderBrowser::FileSelected, this, &CMainWindow::PreviewDiskFile );
 	connect( m_pFolders, &CFolderBrowser::FileActivated, this, &CMainWindow::OpenDiskFile );
 
@@ -701,17 +855,52 @@ CMainWindow::CMainWindow( QWidget *pParent, vt::audio::CEngine::Output_t nAudio 
 	m_pPreviewHost = new QWidget;
 	auto *pPreviewLayout = new QVBoxLayout( m_pPreviewHost );
 	pPreviewLayout->setContentsMargins( 0, 0, 0, 0 );
-	pPreviewLayout->addWidget( Placeholder( tr( "Open a game, a folder or a file from the File menu, or drop files and folders here.\n\n"
-												"Soundscapes (soundscapes_*.txt) and soundscripts (game_sounds_*.txt) open in the sound editor, skies "
-												"in the skybox editor (File → New… → Skybox) and particle files (.pcf) in the particle editor; sounds, "
-												"textures and other files show here." ) ) );
+	auto *pEmpty = new CLogoPlaceholder;
+	pEmpty->setObjectName( QStringLiteral( "welcome" ) );
+	pEmpty->SetMark( WorkspaceMark( QString::fromLatin1( CTabGroups::ALL ) ), WorkspaceSink( QString::fromLatin1( CTabGroups::ALL ) ) );
+	m_pWelcome = pEmpty;
+	pPreviewLayout->addWidget( pEmpty );
+
+	// Home, a page of its own (the Home button's), and a workspace's Home, the first tab in
+	// each workspace where All has the preview: the same page, kept to its own files and tabs.
+	m_pHome = new CHomePage;
+	m_pWorkspaceHome = new CHomePage;
+	m_pWorkspaceHome->setObjectName( QStringLiteral( "workspaceHome" ) );
+	for ( CHomePage *pHome : { m_pHome, m_pWorkspaceHome } )
+	{
+		connect( pHome, &CHomePage::OpenRequested, this, [ this ]( const QString &szPath ) {
+			OpenPath( szPath );
+			m_bHome = false;
+			UpdatePage();
+		} );
+		connect( pHome, &CHomePage::RemoveRequested, this, [ this ]( const QString &szPath ) {
+			RemoveRecent( szPath );
+			SetHomeEntries( RecentEntries() );
+		} );
+		connect( pHome, &CHomePage::ContinueRequested, this, [ this ]( QWidget *pTab ) {
+			if ( m_pTabs->indexOf( pTab ) <= 0 )
+				return;
+			if ( m_pTabGroups->IsEnabled() && m_pTabGroups->GetCurrentGroup() != QLatin1String( CTabGroups::ALL ) )
+				m_pTabGroups->ShowGroup( m_pTabGroups->GroupOf( pTab ) );
+			m_pTabs->setCurrentWidget( pTab );
+			m_bHome = false;
+			UpdatePage();
+		} );
+		connect( pHome->GetNewPanel(), &CNewPanel::CreateRequested, this, &CMainWindow::CreateNew );
+		connect( pHome->GetWorkspaceNewPanel(), &CNewPanel::CreateRequested, this, &CMainWindow::CreateNew );
+		connect( pHome, &CHomePage::PreferencesRequested, this, &CMainWindow::ShowPreferences );
+	}
+	m_pFirstTab = new QStackedWidget;
+	m_pFirstTab->setObjectName( QStringLiteral( "firstTab" ) );
+	m_pFirstTab->addWidget( m_pPreviewHost );
+	m_pFirstTab->addWidget( m_pWorkspaceHome );
 
 	m_pTabs = new CEditorTabWidget;
 	m_pTabs->setObjectName( QStringLiteral( "editorTabs" ) );
 	m_pEditorLoading = new CLoadingView( m_pTabs, LoadingLayout_t::LOADING_LAYOUT_PREVIEW );
 	m_pTabs->setDocumentMode( true );
 	m_pTabs->setTabsClosable( true );
-	m_pTabs->addTab( m_pPreviewHost, tr( "Preview" ) );
+	m_pTabs->addTab( m_pFirstTab, tr( "Preview" ) );
 	m_pTabs->tabBar()->setTabButton( 0, QTabBar::RightSide, nullptr );
 	m_pTabs->tabBar()->setTabButton( 0, QTabBar::LeftSide, nullptr );
 	connect( m_pTabs, &QTabWidget::tabCloseRequested, this, &CMainWindow::CloseTab );
@@ -732,8 +921,20 @@ CMainWindow::CMainWindow( QWidget *pParent, vt::audio::CEngine::Output_t nAudio 
 		UpdateMapMenu();
 	} );
 
-	// The header switches between groups and the preview.
+	// The header switches between groups; the preview is All's.
 	m_pTabGroups = new CTabGroups( m_pTabs );
+	// A workspace picked leaves Home, even the one already picked.
+	connect( m_pTabGroups->GetBar(), &QTabBar::tabBarClicked, this, [ this ] {
+		m_bHome = false;
+		UpdatePage();
+	} );
+	connect( m_pTabGroups, &CTabGroups::Refreshed, this, &CMainWindow::UpdatePage );
+	// A tab made current (opened, restored, picked from a menu) leaves Home.
+	connect( m_pTabs, &QTabWidget::currentChanged, this, [ this ]( int nIndex ) {
+		if ( nIndex > 0 )
+			m_bHome = false;
+		UpdatePage();
+	} );
 	m_pTabGroups->SetKeyFunction( [ this ]( QWidget *pTab ) { return SessionEntryFor( m_pTabs->indexOf( pTab ) ); } );
 	// With each kind of editor in a window of its own, the windows are the groups.
 	const auto groupTabs = [ this ] { m_pTabGroups->SetEnabled( CPreferences::Instance().IsTabGroups() && !CPreferences::Instance().IsEditorWindows() ); };
@@ -775,16 +976,14 @@ CMainWindow::CMainWindow( QWidget *pParent, vt::audio::CEngine::Output_t nAudio 
 	pPadLayout->setContentsMargins( 4, 1, 4, 1 );
 	pPadLayout->setSpacing( 1 );
 	auto *pHome = new QToolButton;
-	pHome->setStyleSheet( QStringLiteral(
-		"QToolButton { background: palette(button); border: 1px solid palette(mid); border-radius: 13px; }"
-		"QToolButton:hover { background: palette(alternate-base); }"
-		"QToolButton:focus, QToolButton:pressed { border-color: palette(highlight); }" ) );
+	m_pHomeButton = pHome;
 	pHome->setIcon( ForegroundIcon( MakeMapIcon( MapIcon_t::MAP_ICON_HOME, Qt::white ) ) );
 	pHome->setIconSize( QSize( 17, 17 ) );
-	pHome->setFixedSize( 26, 26 );
-	pHome->setToolTip( tr( "Home and Preview" ) );
-	pHome->setAccessibleName( pHome->toolTip() );
-	connect( pHome, &QToolButton::clicked, this, [ this ] { m_pTabs->setCurrentWidget( m_pPreviewHost ); } );
+	pHome->setObjectName( QStringLiteral( "homeButton" ) );
+	pHome->setCheckable( true );
+	pHome->setToolTip( tr( "Home: the files opened lately" ) );
+	pHome->setAccessibleName( tr( "Home" ) );
+	connect( pHome, &QToolButton::clicked, this, &CMainWindow::ShowHome );
 	pPadLayout->addWidget( pHome );
 	pPadLayout->addWidget( m_pTabGroups->GetBar() );
 	pHeaderLayout->addStretch( 1 );
@@ -795,6 +994,13 @@ CMainWindow::CMainWindow( QWidget *pParent, vt::audio::CEngine::Output_t nAudio 
 	const int nHeaderHeight = std::max( pPad->sizeHint().height(), pBrowserTabs->sizeHint().height() );
 	pHeader->setFixedHeight( nHeaderHeight );
 	pSideHeader->setFixedHeight( nHeaderHeight );
+	// Home is a circle the workspace buttons' height: the pad's, inside its margins.
+	const int nHome = nHeaderHeight - pPadLayout->contentsMargins().top() - pPadLayout->contentsMargins().bottom();
+	pHome->setFixedSize( nHome, nHome );
+	pHome->setStyleSheet( QStringLiteral( "QToolButton { background: palette(button); border: 1px solid palette(mid); border-radius: %1px; }"
+										  "QToolButton:hover { background: palette(alternate-base); }"
+										  "QToolButton:focus, QToolButton:pressed, QToolButton:checked { border-color: palette(highlight); }" )
+			.arg( nHome / 2 ) );
 	auto *pSideColumn = new QWidget;
 	pSideColumn->setObjectName( QStringLiteral( "fileBrowserColumn" ) );
 	auto *pSideLayout = new QVBoxLayout( pSideColumn );
@@ -809,18 +1015,25 @@ CMainWindow::CMainWindow( QWidget *pParent, vt::audio::CEngine::Output_t nAudio 
 	pEditorLayout->setSpacing( 0 );
 	pEditorLayout->addWidget( pHeader );
 	pEditorLayout->addWidget( BuildConfigBar() );
-	pEditorLayout->addWidget( m_pTabs, 1 );
+	m_pPages = new QStackedWidget;
+	m_pPages->setObjectName( QStringLiteral( "mainPages" ) );
+	m_pPages->addWidget( m_pHome );
+	m_pPages->addWidget( m_pTabs );
+	pEditorLayout->addWidget( m_pPages, 1 );
+	SetHomeEntries( RecentEntries() );
+	UpdatePage();
 
-	auto *pSplitter = new QSplitter;
-	pSplitter->addWidget( pSideColumn );
-	pSplitter->addWidget( pEditorColumn );
-	pSplitter->setStretchFactor( 1, 3 );
-	pSplitter->setSizes( { 420, 980 } );
+	m_pSplitter = new QSplitter;
+	m_pSplitter->setObjectName( QStringLiteral( "fileTreeSplitter" ) );
+	m_pSplitter->addWidget( pSideColumn );
+	m_pSplitter->addWidget( pEditorColumn );
+	m_pSplitter->setStretchFactor( 1, 3 );
+	m_pSplitter->setSizes( { QSettings{}.value( QLatin1String( FILE_TREE_SHOWN_KEY ), true ).toBool() ? FILE_TREE_WIDTH : 0, 980 } );
 	auto *pCentral = new QWidget;
 	auto *pCentralLayout = new QVBoxLayout( pCentral );
 	pCentralLayout->setContentsMargins( 0, 0, 0, 0 );
 	pCentralLayout->setSpacing( 0 );
-	pCentralLayout->addWidget( pSplitter, 1 );
+	pCentralLayout->addWidget( m_pSplitter, 1 );
 	setCentralWidget( pCentral );
 
 	m_pMounts = new QTableWidget( 0, 4 );
@@ -843,10 +1056,6 @@ CMainWindow::CMainWindow( QWidget *pParent, vt::audio::CEngine::Output_t nAudio 
 	pMountsDock->hide();
 
 	ConnectPlaybackStatus();
-	m_pGameIcon = new QLabel;
-	statusBar()->addWidget( m_pGameIcon );
-	m_pGameLabel = new QLabel;
-	statusBar()->addWidget( m_pGameLabel );
 	UpdateGameLabel();
 	statusBar()->addPermanentWidget( BuildFooter() );
 
@@ -1266,8 +1475,54 @@ void CMainWindow::BuildMenus( QAction *pSearchPathsToggle )
 							 "Off: the files' own names and every setting. Either way the files are edited the same" ) );
 	connect( pSimple, &QAction::toggled, this, []( bool bOn ) { CInterfaceMode::Instance().SetSimple( bOn ); } );
 	connect( &CInterfaceMode::Instance(), &CInterfaceMode::Changed, pSimple, &QAction::setChecked );
+	pView->addSeparator();
+	QAction *pHomeAction = pView->addAction( tr( "&Home" ), this, &CMainWindow::ShowHome );
+	pHomeAction->setObjectName( QStringLiteral( "showHome" ) );
+	pHomeAction->setShortcut( QKeySequence( Qt::ALT | Qt::Key_Home ) );
+	pHomeAction->setToolTip( tr( "The Home page: the files opened lately" ) );
+	pView->addSeparator();
+	// Checked while the file tree has any width: dragging the splitter shut unchecks it.
+	QAction *pFileTree = pView->addAction( tr( "&File Tree" ) );
+	pFileTree->setObjectName( QStringLiteral( "fileTreeToggle" ) );
+	pFileTree->setCheckable( true );
+	pFileTree->setChecked( m_pSplitter->sizes().value( 0 ) > 0 );
+	pFileTree->setToolTip( tr( "The game's and folders' files beside the editors" ) );
+	connect( pFileTree, &QAction::toggled, this, [ this ]( bool bShow ) {
+		QSettings{}.setValue( QLatin1String( FILE_TREE_SHOWN_KEY ), bShow );
+		const QList<int> sizes = m_pSplitter->sizes();
+		const int nTotal = sizes.value( 0 ) + sizes.value( 1 );
+		if ( bShow == ( sizes.value( 0 ) > 0 ) )
+			return;
+		if ( !bShow )
+			m_nFileTreeWidth = sizes.value( 0 );
+		const int nWidth = bShow ? std::min( m_nFileTreeWidth > 0 ? m_nFileTreeWidth : FILE_TREE_WIDTH, nTotal / 2 ) : 0;
+		m_pSplitter->setSizes( { nWidth, nTotal - nWidth } );
+	} );
+	// The current tab's panes (the Stripper editor's: entities, keys and values, config, problems).
+	QMenu *pPanes = pView->addMenu( tr( "&Panes" ) );
+	pPanes->setObjectName( QStringLiteral( "panesMenu" ) );
+	const auto fillPanes = [ this, pPanes ] {
+		pPanes->clear();
+		IEditorTab *pTab = AsEditorTab( m_pTabs->currentWidget() );
+		const QList<QAction *> actions = pTab ? pTab->GetPaneActions() : QList<QAction *>{};
+		pPanes->addActions( actions );
+		pPanes->menuAction()->setEnabled( !actions.isEmpty() );
+	};
+	connect( pPanes, &QMenu::aboutToShow, this, fillPanes );
+	connect( pView, &QMenu::aboutToShow, this, fillPanes );
+	connect( m_pSplitter, &QSplitter::splitterMoved, pFileTree, [ this, pFileTree ] {
+		const bool bShown = m_pSplitter->sizes().value( 0 ) > 0;
+		if ( bShown != pFileTree->isChecked() )
+		{
+			if ( !bShown )
+				m_nFileTreeWidth = 0;
+			pFileTree->setChecked( bShown );
+		}
+	} );
 
 	auto *pHelp = menuBar()->addMenu( tr( "&Help" ) );
+	pHelp->addAction( tr( "&Welcome Setup…" ), this, &CMainWindow::ShowWelcomeSetup )->setObjectName( QStringLiteral( "actionWelcomeSetup" ) );
+	pHelp->addSeparator();
 	pHelp->addAction( tr( "&About Vomit Tools" ), this, [ this ] { CAboutDialog{ this }.exec(); } );
 	pHelp->addAction( tr( "About &Premium…" ), this, [ this ] { CPremiumDialog{ this }.exec(); } );
 	pHelp->addAction( tr( "About &Qt" ), qApp, &QApplication::aboutQt );
@@ -1301,7 +1556,14 @@ QWidget *CMainWindow::BuildFooter()
 	pLayout->addWidget( pMadeIn );
 	pLayout->addSpacing( 5 );
 	auto *pFlag = new QLabel;
-	pFlag->setPixmap( QIcon( QStringLiteral( ":/assets/flag-ph.png" ) ).pixmap( QSize( 20, 10 ), devicePixelRatioF() ) );
+	{
+		// Twemoji draws the flag across the middle of a square; only the flag is shown.
+		const QRectF flag( 0, 5, 36, 26 );
+		const qreal flRatio = devicePixelRatioF();
+		QImage picture = ReadPicture( QStringLiteral( ":/assets/flag-ph.svg" ), QSize( qRound( 14 * flRatio ), qRound( 10 * flRatio ) ), flag );
+		picture.setDevicePixelRatio( flRatio );
+		pFlag->setPixmap( QPixmap::fromImage( picture ) );
+	}
 	pFlag->setToolTip( tr( "Made in the Philippines" ) );
 	pFlag->setAccessibleName( tr( "Philippines" ) );
 	pLayout->addWidget( pFlag );
@@ -1336,11 +1598,10 @@ void CMainWindow::ConnectPlaybackStatus()
 }
 
 //-----------------------------------------------------------------------------
-// Purpose:
+// Purpose: The Source games in every Steam library, looked for once.
 //-----------------------------------------------------------------------------
-void CMainWindow::FillGameMenu( QMenu *pMenu )
+const std::vector<vt::vfs::SteamGame_t> &CMainWindow::FindSteamGames()
 {
-	ClearMenu( pMenu );
 	if ( !m_SteamGames )
 	{
 		std::vector<fs::path> libraries;
@@ -1356,6 +1617,34 @@ void CMainWindow::FillGameMenu( QMenu *pMenu )
 		}
 		m_SteamGames = vt::vfs::FindSourceGames( libraries );
 	}
+	return *m_SteamGames;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The setup's pages, then the game picked opened (unless it is the one open).
+//-----------------------------------------------------------------------------
+void CMainWindow::ShowWelcomeSetup()
+{
+	const QString szCurrent = m_Game ? QSettings{}.value( LAST_GAME_KEY ).toString() : QString{};
+	CWelcomeDialog dialog( FindSteamGames(), szCurrent, this );
+	if ( dialog.exec() != QDialog::Accepted )
+	{
+		return;
+	}
+	const QString szGame = dialog.GetChosenGame();
+	if ( !szGame.isEmpty() && !( m_Game && QFileInfo{ szGame } == QFileInfo{ szCurrent } ) )
+	{
+		OpenGame( szGame );
+	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CMainWindow::FillGameMenu( QMenu *pMenu )
+{
+	ClearMenu( pMenu );
+	FindSteamGames();
 	if ( m_SteamGames->empty() )
 	{
 		pMenu->addAction( tr( "No Source games found in Steam libraries" ) )->setEnabled( false );
@@ -1405,10 +1694,12 @@ void CMainWindow::FillRecentMenu( QMenu *pMenu )
 	}
 	FillPicker( pMenu, std::move( items ), tr( "Nothing yet" ), std::move( icons ) );
 	pMenu->addSeparator();
-	pMenu->addAction( tr( "Clear" ), this, [] {
+	pMenu->addAction( tr( "Clear" ), this, [ this ] {
 		QSettings cleared;
 		cleared.remove( RECENT_KEY );
 		cleared.remove( RECENT_EDITED_KEY );
+		cleared.remove( RECENT_OPENED_KEY );
+		SetHomeEntries( {} );
 	} );
 }
 
@@ -1449,12 +1740,81 @@ void CMainWindow::AddRecent( const QString &szPath, bool bSaved )
 	}
 	settings.setValue( RECENT_KEY, recent );
 	QVariantMap edited = settings.value( RECENT_EDITED_KEY ).toMap();
+	QVariantMap opened = settings.value( RECENT_OPENED_KEY ).toMap();
 	if ( bSaved )
 		edited.insert( szClean, QDateTime::currentDateTime() );
+	else
+		opened.insert( szClean, QDateTime::currentDateTime() );
 	// Only those still listed.
-	for ( auto it = edited.begin(); it != edited.end(); )
-		it = recent.contains( it.key() ) ? std::next( it ) : edited.erase( it );
+	for ( QVariantMap *pTimes : { &edited, &opened } )
+	{
+		for ( auto it = pTimes->begin(); it != pTimes->end(); )
+			it = recent.contains( it.key() ) ? std::next( it ) : pTimes->erase( it );
+	}
 	settings.setValue( RECENT_EDITED_KEY, edited );
+	settings.setValue( RECENT_OPENED_KEY, opened );
+	if ( m_bHome )
+		SetHomeEntries( RecentEntries() );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Takes a file off the recent list (Home's right-click).
+//-----------------------------------------------------------------------------
+void CMainWindow::RemoveRecent( const QString &szPath )
+{
+	QSettings settings;
+	QStringList recent = settings.value( RECENT_KEY ).toStringList();
+	recent.removeAll( szPath );
+	settings.setValue( RECENT_KEY, recent );
+	for ( const char *pszKey : { RECENT_EDITED_KEY, RECENT_OPENED_KEY } )
+	{
+		QVariantMap times = settings.value( pszKey ).toMap();
+		times.remove( szPath );
+		settings.setValue( pszKey, times );
+	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The tabs open now for Home's Continue card: by workspace in the strip's order when
+//          there are workspaces, else as the tabs are.
+//-----------------------------------------------------------------------------
+std::vector<OpenTab_t> CMainWindow::OpenTabs() const
+{
+	std::vector<OpenTab_t> tabs;
+	const auto add = [ this, &tabs ]( int i, const QString &szGroup ) {
+		QString szText = m_pTabs->tabText( i );
+		szText.remove( u'&' );
+		tabs.push_back( { szGroup, szGroup.isEmpty() ? QIcon{} : CTabGroups::IconOf( szGroup ), szText.trimmed(), m_pTabs->tabIcon( i ), m_pTabs->widget( i ) } );
+	};
+	if ( !m_pTabGroups->IsEnabled() )
+	{
+		for ( int i = 1; i < m_pTabs->count(); i++ )
+			add( i, {} );
+		return tabs;
+	}
+	for ( const QString &szGroup : m_pTabGroups->GetGroups() )
+	{
+		for ( int i = 1; i < m_pTabs->count(); i++ )
+		{
+			if ( m_pTabGroups->GroupOf( m_pTabs->widget( i ) ) == szGroup )
+				add( i, szGroup );
+		}
+	}
+	return tabs;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The recent list, newest first, with when each was opened and saved here.
+//-----------------------------------------------------------------------------
+std::vector<RecentEntry_t> CMainWindow::RecentEntries() const
+{
+	QSettings settings;
+	const QVariantMap edited = settings.value( RECENT_EDITED_KEY ).toMap();
+	const QVariantMap opened = settings.value( RECENT_OPENED_KEY ).toMap();
+	std::vector<RecentEntry_t> entries;
+	for ( const QString &szPath : settings.value( RECENT_KEY ).toStringList() )
+		entries.push_back( { szPath, opened.value( szPath ).toDateTime(), edited.value( szPath ).toDateTime() } );
+	return entries;
 }
 
 //-----------------------------------------------------------------------------
@@ -1471,79 +1831,51 @@ void CMainWindow::ChooseGameInfo()
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Choose a document to create or an image import in one dialog.
+// Purpose: File > New: Home's New card floating over the window, narrowed to the workspace
+//          shown.
 //-----------------------------------------------------------------------------
 void CMainWindow::ChooseNewFile()
 {
-	enum NewFile_t
+	if ( !m_pNewPopup )
 	{
-		NEW_FILE_MAP,
-		NEW_FILE_PARTICLES,
-		NEW_FILE_SKY,
-		NEW_FILE_DETAILS,
-		NEW_FILE_SOUNDSCAPE,
-		NEW_FILE_SOUNDSCRIPT,
-		NEW_FILE_TEXTURE,
-		NEW_FILE_BATCH
-	};
-	QDialog dialog( this );
-	dialog.setWindowTitle( tr( "New File" ) );
-	dialog.setObjectName( QStringLiteral( "newFileDialog" ) );
-	auto *pType = new QComboBox;
-	pType->addItem( tr( "Map (VMF)" ), NEW_FILE_MAP );
-	pType->addItem( tr( "Particle file (PCF)" ), NEW_FILE_PARTICLES );
-	pType->addItem( tr( "Skybox" ), NEW_FILE_SKY );
-	pType->addItem( tr( "Detail file (VBSP)" ), NEW_FILE_DETAILS );
-	pType->addItem( tr( "Soundscape" ), NEW_FILE_SOUNDSCAPE );
-	pType->addItem( tr( "Soundscript" ), NEW_FILE_SOUNDSCRIPT );
-	pType->insertSeparator( pType->count() );
-	pType->addItem( tr( "VTF from pictures" ), NEW_FILE_TEXTURE );
-	pType->addItem( tr( "Convert a folder of textures" ), NEW_FILE_BATCH );
-	auto *pName = new QLineEdit;
-	auto *pForm = new QFormLayout;
-	pForm->addRow( tr( "Type" ), pType );
-	pForm->addRow( tr( "Name" ), pName );
-	auto *pButtons = new QDialogButtonBox( QDialogButtonBox::Ok | QDialogButtonBox::Cancel );
-	auto *pAccept = pButtons->button( QDialogButtonBox::Ok );
-	const auto update = [ & ] {
-		const int nType = pType->currentData().toInt();
-		const bool bImport = nType >= NEW_FILE_TEXTURE;
-		const bool bRequired = nType == NEW_FILE_PARTICLES || nType == NEW_FILE_SOUNDSCAPE || nType == NEW_FILE_SOUNDSCRIPT;
-		pForm->setRowVisible( pName, nType != NEW_FILE_BATCH );
-		pName->setPlaceholderText( bRequired ? tr( "Required" ) : nType == NEW_FILE_DETAILS ? QStringLiteral( "detail.vbsp" )
-																							: tr( "Optional" ) );
-		pAccept->setText( bImport ? tr( "Import…" ) : tr( "Create" ) );
-		const QString szName = pName->text().trimmed();
-		static const QRegularExpression invalid( QStringLiteral( R"([/\\:*?"<>|])" ) );
-		pAccept->setEnabled( nType == NEW_FILE_BATCH || ( ( !bRequired || !szName.isEmpty() ) && !invalid.match( szName ).hasMatch() ) );
-	};
-	connect( pType, &QComboBox::currentIndexChanged, &dialog, update );
-	connect( pName, &QLineEdit::textChanged, &dialog, update );
-	connect( pButtons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept );
-	connect( pButtons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject );
-	auto *pLayout = new QVBoxLayout( &dialog );
-	pLayout->addLayout( pForm );
-	pLayout->addWidget( pButtons );
-	update();
-	if ( dialog.exec() != QDialog::Accepted )
-		return;
-	const QString szName = pName->text().trimmed();
-	switch ( pType->currentData().toInt() )
+		m_pNewPopup = new CNewPopup( this );
+		connect( m_pNewPopup->GetPanel(), &CNewPanel::CreateRequested, this, &CMainWindow::CreateNew );
+	}
+	const QString szGroup = m_pTabGroups->IsEnabled() ? m_pTabGroups->GetCurrentGroup() : QString{};
+	m_pNewPopup->GetPanel()->SetWorkspace( m_bHome || szGroup == QLatin1String( CTabGroups::ALL ) ? QString{} : szGroup );
+	m_pNewPopup->ShowOver( this );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: A document made from nothing, or an import of pictures, in a tab of its own; a
+//          tab opened leaves Home.
+//-----------------------------------------------------------------------------
+void CMainWindow::CreateNew( NewFile_t nKind, const QString &szName )
+{
+	const int nTabs = m_pTabs->count();
+	switch ( nKind )
 	{
-		case NEW_FILE_MAP: NewMap( szName ); break;
-		case NEW_FILE_PARTICLES: NewParticleFile( szName.toLower() ); break;
-		case NEW_FILE_SKY:
+		case NewFile_t::NEW_FILE_MAP: NewMap( szName ); break;
+		case NewFile_t::NEW_FILE_PARTICLES: NewParticleFile( szName.toLower() ); break;
+		case NewFile_t::NEW_FILE_SKY:
 		{
 			auto *pDocument = new CSkyDocument;
 			pDocument->SetName( szName );
 			NewSky( pDocument );
 			break;
 		}
-		case NEW_FILE_DETAILS: NewDetailFile( szName ); break;
-		case NEW_FILE_SOUNDSCAPE: NewSoundFile( FileKind_t::FILE_KIND_SOUNDSCAPE, szName.toLower() ); break;
-		case NEW_FILE_SOUNDSCRIPT: NewSoundFile( FileKind_t::FILE_KIND_SOUNDSCRIPT, szName.toLower() ); break;
-		case NEW_FILE_TEXTURE: ChooseNewTexture( szName ); break;
-		case NEW_FILE_BATCH: ChooseBatchConvert(); break;
+		case NewFile_t::NEW_FILE_DETAILS: NewDetailFile( szName ); break;
+		case NewFile_t::NEW_FILE_SOUNDSCAPE: NewSoundFile( FileKind_t::FILE_KIND_SOUNDSCAPE, szName.toLower() ); break;
+		case NewFile_t::NEW_FILE_SOUNDSCRIPT: NewSoundFile( FileKind_t::FILE_KIND_SOUNDSCRIPT, szName.toLower() ); break;
+		case NewFile_t::NEW_FILE_SCRIPT: NewScript( szName ); break;
+		case NewFile_t::NEW_FILE_STRIPPER: NewStripper( szName ); break;
+		case NewFile_t::NEW_FILE_TEXTURE: ChooseNewTexture( szName ); break;
+		case NewFile_t::NEW_FILE_BATCH: ChooseBatchConvert(); break;
+	}
+	if ( m_bHome && m_pTabs->count() > nTabs )
+	{
+		m_bHome = false;
+		UpdatePage();
 	}
 }
 
@@ -2063,6 +2395,11 @@ bool CMainWindow::OpenGame( const QString &szGameInfoPath )
 	}
 	DebugLog() << "opening the game" << szGameInfoPath;
 	m_Game = std::move( info );
+	// The Models home's browser read the game before: another is made for this one.
+	if ( m_pWorkspaceHome && m_pHomeModels && m_pWorkspaceHome->GetSideWidget() == m_pHomeModels )
+		m_pWorkspaceHome->SetSideWidget( {}, nullptr );
+	delete m_pHomeModels.data();
+	UpdatePage();
 	QSettings{}.setValue( LAST_GAME_KEY, szGameInfoPath );
 	AddRecent( szGameInfoPath );
 	m_pSides->setCurrentWidget( m_pGameBrowser );
@@ -2214,9 +2551,8 @@ void CMainWindow::UpdateGameLabel()
 {
 	if ( !m_Game )
 	{
-		m_pGameIcon->hide();
-		m_pGameLabel->setText( tr( "No game mounted" ) );
-		m_pGameLabel->setToolTip( {} );
+		for ( CHomePage *pHome : { m_pHome, m_pWorkspaceHome } )
+			pHome->SetGame( {}, tr( "No game mounted" ), {} );
 		return;
 	}
 	QIcon icon;
@@ -2231,12 +2567,8 @@ void CMainWindow::UpdateGameLabel()
 	if ( icon.isNull() )
 		icon = QIcon::fromTheme( QStringLiteral( "applications-games" ), style()->standardIcon( QStyle::SP_DriveHDIcon ) );
 	const QString szGame = QString::fromStdString( m_Game->m_szGame );
-	m_pGameIcon->setPixmap( icon.pixmap( QSize( 16, 16 ), devicePixelRatioF() ) );
-	m_pGameIcon->setToolTip( szGame );
-	m_pGameIcon->setAccessibleName( szGame );
-	m_pGameIcon->show();
-	m_pGameLabel->setText( tr( "%L1 files" ).arg( m_pModel->GetFileCount() ) );
-	m_pGameLabel->setToolTip( ToQString( m_Game->m_File ) );
+	for ( CHomePage *pHome : { m_pHome, m_pWorkspaceHome } )
+		pHome->SetGame( icon, tr( "%L1 files" ).arg( m_pModel->GetFileCount() ), szGame + u'\n' + ToQString( m_Game->m_File ) );
 }
 
 //-----------------------------------------------------------------------------
@@ -2280,6 +2612,9 @@ void CMainWindow::ShowMounts()
 //-----------------------------------------------------------------------------
 void CMainWindow::SetPreview( QWidget *pView )
 {
+	if ( m_pTabGroups && m_pTabGroups->GetCurrentGroup() != QLatin1String( CTabGroups::ALL ) )
+		m_pTabGroups->ShowGroup( QString::fromLatin1( CTabGroups::ALL ) );
+	m_bHome = false;
 	QLayout *pLayout = m_pPreviewHost->layout();
 	while ( QLayoutItem *pItem = pLayout->takeAt( 0 ) )
 	{
@@ -2288,11 +2623,90 @@ void CMainWindow::SetPreview( QWidget *pView )
 		if ( QWidget *pOld = pItem->widget() )
 		{
 			pOld->hide();
-			pOld->deleteLater();
+			// The welcome screen is kept for the next time nothing is previewed.
+			if ( pOld != m_pWelcome )
+				pOld->deleteLater();
 		}
 		delete pItem;
 	}
 	pLayout->addWidget( pView );
+	pView->show();
+	UpdatePage();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The Home page, its recent files read again.
+//-----------------------------------------------------------------------------
+void CMainWindow::ShowHome()
+{
+	m_bHome = true;
+	SetHomeEntries( RecentEntries() );
+	UpdatePage();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The recent files, for Home and the workspace's Home alike.
+//-----------------------------------------------------------------------------
+void CMainWindow::SetHomeEntries( const std::vector<RecentEntry_t> &entries )
+{
+	m_pHome->SetEntries( entries );
+	m_pWorkspaceHome->SetEntries( entries );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Home, or the tabs: the first of them All's preview, or in a workspace its Home.
+//-----------------------------------------------------------------------------
+void CMainWindow::UpdatePage()
+{
+	if ( !m_pPages )
+		return;
+	m_pHomeButton->setChecked( m_bHome );
+	// The first tab: All's preview, or the workspace's Home.
+	const QString szGroup = m_pTabGroups->IsEnabled() ? m_pTabGroups->GetCurrentGroup() : QString{};
+	const bool bWorkspace = !szGroup.isEmpty() && szGroup != QLatin1String( CTabGroups::ALL );
+	m_pTabs->setTabText( 0, bWorkspace ? tr( "Home" ) : tr( "Preview" ) );
+	static_cast<QTabWidget *>( m_pTabs )->setTabIcon( 0, bWorkspace ? CTabGroups::IconOf( szGroup ) : QIcon{} );
+	if ( bWorkspace )
+	{
+		if ( m_pWorkspaceHome->GetWorkspace() != szGroup )
+		{
+			m_pWorkspaceHome->SetWorkspace( WorkspaceHome( szGroup ) );
+			m_pWorkspaceHome->SetEntries( RecentEntries() );
+		}
+		m_pWorkspaceHome->SetOpenTabs( OpenTabs() );
+		// The Models home browses the game's models in its right column.
+		if ( szGroup == QCoreApplication::translate( "CTabGroups", "Models" ) )
+		{
+			if ( !m_pHomeModels && m_Game )
+			{
+				m_pHomeModels = new CModelBrowser( *m_Game );
+				m_pHomeModels->setObjectName( QStringLiteral( "homeModelBrowser" ) );
+				ConnectModelBrowser( m_pHomeModels );
+			}
+			if ( !m_pHomeModelsNoGame )
+			{
+				m_pHomeModelsNoGame = new QLabel( tr( "Open a game to browse its models." ) );
+				m_pHomeModelsNoGame->setWordWrap( true );
+			}
+			m_pWorkspaceHome->SetSideWidget( tr( "Browse Models" ), m_pHomeModels ? static_cast<QWidget *>( m_pHomeModels ) : m_pHomeModelsNoGame );
+		}
+		else
+		{
+			m_pWorkspaceHome->SetSideWidget( {}, nullptr );
+		}
+		m_pFirstTab->setCurrentWidget( m_pWorkspaceHome );
+	}
+	else
+	{
+		m_pFirstTab->setCurrentWidget( m_pPreviewHost );
+	}
+	if ( m_bHome )
+	{
+		m_pHome->SetOpenTabs( OpenTabs() );
+		m_pPages->setCurrentWidget( m_pHome );
+		return;
+	}
+	m_pPages->setCurrentWidget( m_pTabs );
 }
 
 //-----------------------------------------------------------------------------
@@ -2418,7 +2832,7 @@ void CMainWindow::PreviewGameFile( const QString &szPath, const QString &szSourc
 		pView = WithEditButton( pView, tr( "This is a material." ), tr( "Edit Material" ), [ this, szPath ] { OpenMaterialFile( szPath ); } );
 	}
 	SetPreview( pView );
-	m_pTabs->setCurrentWidget( m_pPreviewHost );
+	m_pTabs->setCurrentWidget( m_pFirstTab );
 }
 
 //-----------------------------------------------------------------------------
@@ -2465,9 +2879,27 @@ void CMainWindow::PreviewDiskFile( const QString &szPath )
 	if ( vt::vfs::CPackage::IsPackageFile( ToPath( szPath ) ) )
 	{
 		const QFileInfo info{ szPath };
+		// A map is read for its packed files: the lumps sit in one file of tens of megabytes.
+		if ( szPath.endsWith( u".bsp", Qt::CaseInsensitive ) )
+		{
+			CWaitCursor wait( m_pEditorLoading, tr( "Reading the map's packed files…" ) );
+			std::string szError;
+			if ( const auto pPackage = vt::vfs::CPackage::Open( ToPath( szPath ), &szError ) )
+			{
+				auto *pTree = new CPackageTreeView( info.fileName(), *pPackage );
+				connect( pTree, &CPackageTreeView::FileActivated, this, [ this, szPath ]( const QString &szFile ) {
+					if ( CVpkEditor *pEditor = OpenPackage( szPath ) )
+						pEditor->Preview( szFile );
+				} );
+				SetPreview( WithEditButton( pTree, tr( "This is a compiled map." ), tr( "Open" ), [ this, szPath ] { OpenPackage( szPath ); }, tr( "Open in Map Viewer" ), [ this, szPath ] { OpenMapFile( QFileInfo( szPath ).absoluteFilePath() ); } ) );
+				m_pTabs->setCurrentWidget( m_pFirstTab );
+				return;
+			}
+			DebugLog() << "map preview:" << QString::fromStdString( szError );
+		}
 		SetPreview( WithEditButton( new CFileInfoView( info.fileName(), QDir::fromNativeSeparators( info.absolutePath() ), static_cast<std::size_t>( info.size() ) ),
 			szPath.endsWith( u".bsp", Qt::CaseInsensitive ) ? tr( "This is a map." ) : tr( "This is an archive." ), tr( "Open" ), [ this, szPath ] { OpenPackage( szPath ); } ) );
-		m_pTabs->setCurrentWidget( m_pPreviewHost );
+		m_pTabs->setCurrentWidget( m_pFirstTab );
 		return;
 	}
 	CWaitCursor wait( m_pEditorLoading, tr( "Reading the preview…" ) );
@@ -2508,7 +2940,7 @@ void CMainWindow::PreviewDiskFile( const QString &szPath )
 	}
 	else if ( info.suffix().compare( u"bsp", Qt::CaseInsensitive ) == 0 )
 	{
-		pView = WithEditButton( pView, tr( "This is a compiled map." ), tr( "Open in Map Viewer" ), [ this, szPath ] { OpenMapFile( QFileInfo( szPath ).absoluteFilePath() ); } );
+		pView = WithEditButton( pView, tr( "This is a compiled map." ), tr( "Open in Map Viewer" ), [ this, szPath ] { OpenMapFile( QFileInfo( szPath ).absoluteFilePath() ); }, tr( "Open Without Recovery" ), [ this, szPath ] { OpenMapFile( QFileInfo( szPath ).absoluteFilePath(), false ); } );
 	}
 	else if ( info.suffix().compare( u"vmf", Qt::CaseInsensitive ) == 0 || info.suffix().compare( u"vmm", Qt::CaseInsensitive ) == 0 )
 	{
@@ -2547,7 +2979,7 @@ void CMainWindow::PreviewDiskFile( const QString &szPath )
 		pView = WithEditButton( pView, tr( "This is a picture." ), tr( "Create VTF…" ), [ this, szPath ] { NewTextureFromFiles( { szPath } ); } );
 	}
 	SetPreview( pView );
-	m_pTabs->setCurrentWidget( m_pPreviewHost );
+	m_pTabs->setCurrentWidget( m_pFirstTab );
 }
 
 //-----------------------------------------------------------------------------
@@ -3490,18 +3922,17 @@ void CMainWindow::NewParticleFile( QString szName )
 {
 	if ( szName.endsWith( QStringLiteral( ".pcf" ) ) )
 		szName.chop( 4 );
-	if ( szName.isEmpty() )
-	{
-		QMessageBox::warning( this, tr( "No name" ), tr( "Give the particle file a name." ) );
-		return;
-	}
+	// No name is fine: a new file is saved through Save As, which asks where and as what.
+	const bool bNamed = !szName.isEmpty();
+	if ( !bNamed )
+		szName = QStringLiteral( "untitled" );
 	if ( !QRegularExpression( QStringLiteral( "^[a-z0-9_.-]+$" ) ).match( szName ).hasMatch() )
 	{
 		QMessageBox::warning( this, tr( "Invalid name" ), tr( "Use letters, digits, '_', '-' and '.' only." ) );
 		return;
 	}
 	const QString szGamePath = QStringLiteral( "particles/%1.pcf" ).arg( szName );
-	if ( m_Game && m_pFileSystem->Resolve( szGamePath.toStdString() ) )
+	if ( bNamed && m_Game && m_pFileSystem->Resolve( szGamePath.toStdString() ) )
 	{
 		if ( QMessageBox::question( this, tr( "File exists" ), tr( "%1 already exists in the game. Open it instead?" ).arg( szGamePath ) ) == QMessageBox::Yes )
 		{
@@ -5859,6 +6290,17 @@ CModelBrowser *CMainWindow::OpenModelBrowser()
 			return p;
 		}
 	auto *pBrowser = new CModelBrowser( *m_Game );
+	ConnectModelBrowser( pBrowser );
+	m_pTabs->setCurrentIndex( m_pTabs->addTab( pBrowser, tr( "Models" ) ) );
+	return pBrowser;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: A model browser (a tab's, or the Models home's) reading the game, opening what is
+//          picked here.
+//-----------------------------------------------------------------------------
+void CMainWindow::ConnectModelBrowser( CModelBrowser *pBrowser )
+{
 	pBrowser->SetDetailsReader( [ this ]( std::string_view szPath ) { return m_pFileSystem->Read( szPath ); }, [ this ]( std::string_view szPath ) {const auto *p=m_pFileSystem->Resolve(szPath);return p?ToQString(p->GetLocation()):QString{}; } );
 	connect( pBrowser, &CModelBrowser::OpenMaterialRequested, this, &CMainWindow::OpenMaterialFile );
 	connect( pBrowser, &CModelBrowser::ShowInGameBrowser, this, [ this ]( const QString &szPath ) {
@@ -5873,8 +6315,6 @@ CModelBrowser *CMainWindow::OpenModelBrowser()
 		}
 	} );
 	connect( pBrowser, &CModelBrowser::OpenModelRequested, this, &CMainWindow::OpenModelFile );
-	m_pTabs->setCurrentIndex( m_pTabs->addTab( pBrowser, tr( "Models" ) ) );
-	return pBrowser;
 }
 
 //-----------------------------------------------------------------------------

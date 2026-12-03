@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The lines under "Vomit Tools" on the Home page, one picked each time Home shows.
+// One a line; a line starting with // is a comment.
+I vibe the tools, you make the game.
+@grok make hammer++ linux make no mistakes

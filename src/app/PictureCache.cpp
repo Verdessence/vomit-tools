@@ -12,7 +12,9 @@
 #include <memory>
 
 #include <QFile>
+#include <QPainter>
 #include <QSaveFile>
+#include <QSvgRenderer>
 #include <QtEndian>
 
 #include <jxl/decode.h>
@@ -87,6 +89,33 @@ QImage ReadJxl( const QString &szFile, QSize *pSourceSize )
 	}
 }
 } // namespace
+
+//-----------------------------------------------------------------------------
+// Purpose: Read a picture whatever Qt's image plugins are: JPEG XL needs one Qt
+//          doesn't ship, so it goes through libjxl here, and SVG is drawn at the
+//          size asked for rather than scaled from a fixed one.
+//-----------------------------------------------------------------------------
+QImage ReadPicture( const QString &szPath, QSize size, QRectF viewBox )
+{
+	if ( szPath.endsWith( QLatin1String( ".jxl" ), Qt::CaseInsensitive ) )
+		return ReadJxl( szPath, nullptr );
+	if ( szPath.endsWith( QLatin1String( ".svg" ), Qt::CaseInsensitive ) )
+	{
+		QSvgRenderer renderer( szPath );
+		if ( !renderer.isValid() )
+			return {};
+		if ( !viewBox.isEmpty() )
+			renderer.setViewBox( viewBox );
+		if ( size.isEmpty() )
+			size = renderer.defaultSize();
+		QImage image( size, QImage::Format_ARGB32_Premultiplied );
+		image.fill( Qt::transparent );
+		QPainter painter( &image );
+		renderer.render( &painter );
+		return image;
+	}
+	return QImage( szPath );
+}
 
 //-----------------------------------------------------------------------------
 // Purpose: Read the current version, migrating a usable PNG as it is requested.

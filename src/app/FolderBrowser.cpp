@@ -9,15 +9,23 @@
 #include "LoadingView.h"
 #include "StickyTreeParents.h"
 
+#include <algorithm>
+#include <functional>
+#include <vector>
+
 #include <QDir>
 #include <QFileInfo>
 #include <QFileSystemModel>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
-#include <QPushButton>
+#include <QMenu>
+#include <QMouseEvent>
+#include <QPainter>
 #include <QSettings>
+#include <QStyle>
 #include <QToolButton>
 #include <QTreeView>
 #include <QVBoxLayout>
@@ -29,6 +37,293 @@ namespace
 {
 
 constexpr auto HEADER_KEY = "folderBrowserColumns";
+// The path's share of the field; the filter has the rest.
+constexpr double CRUMBS_SHARE = 0.5;
+// Thin spaces either side: the path gets more of its share.
+constexpr auto SEPARATOR = u"\u2009\u203a\u2009";
+constexpr auto ELLIPSIS = u"…";
+
+// The open folder's path as segments to click, drawn at the left of the filter field. A path
+// too long for it loses segments from the middle, the first and the last kept.
+class CPathCrumbs final : public QWidget
+{
+public:
+	explicit CPathCrumbs( QWidget *pParent, std::function<void( const QString & )> pfnOpen )
+		: QWidget( pParent ),
+		  m_pfnOpen( std::move( pfnOpen ) )
+	{
+		setMouseTracking( true );
+		setCursor( Qt::PointingHandCursor );
+	}
+
+	void SetPath( const QString &szPath );
+
+protected:
+	void paintEvent( QPaintEvent *pEvent ) override;
+	void resizeEvent( QResizeEvent *pEvent ) override;
+	void mouseMoveEvent( QMouseEvent *pEvent ) override;
+	void mousePressEvent( QMouseEvent *pEvent ) override;
+	void leaveEvent( QEvent *pEvent ) override;
+
+private:
+	// What one piece on screen is: a segment (its index), or the ellipsis standing for some.
+	struct Piece_t
+	{
+		QString m_szText;
+		QRect m_Rect;
+		int m_nSegment = -1;         // -1: the ellipsis
+	};
+
+	void Layout();
+	[[nodiscard]] QFont BoldFont() const
+	{
+		QFont bold = font();
+		bold.setBold( true );
+		return bold;
+	}
+	[[nodiscard]] QString PathUpTo( int nSegment ) const;
+	[[nodiscard]] int PieceAt( const QPoint &at ) const;
+
+	std::function<void( const QString & )> m_pfnOpen;
+	QStringList m_Segments;
+	QString m_szRoot;                // "/" on Unix, empty where the first segment is a drive
+	std::vector<Piece_t> m_Pieces;
+	std::vector<int> m_Hidden;       // the segments the ellipsis stands for
+	int m_nHover = -1;
+};
+
+//-----------------------------------------------------------------------------
+// Purpose: Split the path into the folders it goes through.
+//-----------------------------------------------------------------------------
+void CPathCrumbs::SetPath( const QString &szPath )
+{
+	const QString szClean = QDir::fromNativeSeparators( szPath );
+	m_szRoot = szClean.startsWith( u'/' ) ? QStringLiteral( "/" ) : QString{};
+	m_Segments = szClean.split( u'/', Qt::SkipEmptyParts );
+	setToolTip( QDir::toNativeSeparators( szClean ) );
+	Layout();
+	update();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The folder a segment stands for.
+//-----------------------------------------------------------------------------
+QString CPathCrumbs::PathUpTo( int nSegment ) const
+{
+	return m_szRoot + m_Segments.mid( 0, nSegment + 1 ).join( u'/' ) + ( m_szRoot.isEmpty() && nSegment == 0 ? QStringLiteral( "/" ) : QString{} );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Fit the segments to the width: the first and last always, then as many from
+//          the end as there is room for, an ellipsis for those left out.
+//-----------------------------------------------------------------------------
+void CPathCrumbs::Layout()
+{
+	m_Pieces.clear();
+	m_Hidden.clear();
+	const int nCount = static_cast<int>( m_Segments.size() );
+	if ( nCount == 0 )
+		return;
+	const QFontMetrics metrics = fontMetrics();
+	const QFontMetrics boldMetrics( BoldFont() );
+	const int nSeparator = metrics.horizontalAdvance( QString( SEPARATOR ) );
+	// The open folder is bold, so it is measured so.
+	const auto widthOf = [ & ]( const QString &sz, bool bLast ) { return nSeparator + ( bLast ? boldMetrics : metrics ).horizontalAdvance( sz ); };
+
+	std::vector<bool> shown( nCount, true );
+	int nTotal = 0;
+	for ( int i = 0; i < nCount; ++i )
+		nTotal += widthOf( m_Segments[ i ], i == nCount - 1 );
+	// Room for the separator after the open folder too.
+	const int nAvailable = width() - 4 - nSeparator;
+	if ( nTotal > nAvailable && nCount > 2 )
+	{
+		// Leave out from the middle outwards, nearer the start first.
+		nTotal += widthOf( QString( ELLIPSIS ), false );
+		for ( int i = 1; i < nCount - 1 && nTotal > nAvailable; ++i )
+		{
+			shown[ i ] = false;
+			nTotal -= widthOf( m_Segments[ i ], false );
+			m_Hidden.push_back( i );
+		}
+	}
+	if ( nTotal > nAvailable && nCount > 1 && shown[ 0 ] )
+	{
+		// Still too long: the first goes too before the open folder's name is shortened.
+		if ( std::ranges::all_of( shown, []( bool b ) { return b; } ) )
+			nTotal += widthOf( QString( ELLIPSIS ), false );
+		shown[ 0 ] = false;
+		nTotal -= widthOf( m_Segments[ 0 ], false );
+		m_Hidden.insert( m_Hidden.begin(), 0 );
+	}
+	int x = 2;
+	bool bEllipsis = false;
+	for ( int i = 0; i < nCount; ++i )
+	{
+		if ( !shown[ i ] )
+		{
+			if ( !bEllipsis )
+			{
+				const int nWidth = widthOf( QString( ELLIPSIS ), false );
+				m_Pieces.push_back( { QString( ELLIPSIS ), QRect( x, 0, nWidth, height() ), -1 } );
+				x += nWidth;
+				bEllipsis = true;
+			}
+			continue;
+		}
+		const bool bLast = i == nCount - 1;
+		QString szText = m_Segments[ i ];
+		int nWidth = widthOf( szText, bLast );
+		const int nRight = width() - 2 - ( bLast ? nSeparator : 0 );
+		if ( x + nWidth > nRight )
+		{
+			// Still too long: shorten this name in the middle.
+			szText = ( bLast ? boldMetrics : metrics ).elidedText( szText, Qt::ElideMiddle, std::max( 0, nRight - x - nSeparator ) );
+			nWidth = widthOf( szText, bLast );
+		}
+		m_Pieces.push_back( { szText, QRect( x, 0, nWidth, height() ), i } );
+		x += nWidth;
+	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+int CPathCrumbs::PieceAt( const QPoint &at ) const
+{
+	for ( std::size_t i = 0; i < m_Pieces.size(); ++i )
+		if ( m_Pieces[ i ].m_Rect.contains( at ) )
+			return static_cast<int>( i );
+	return -1;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Each piece after its separator; the one under the pointer underlined.
+//-----------------------------------------------------------------------------
+void CPathCrumbs::paintEvent( QPaintEvent * )
+{
+	QPainter painter( this );
+	const QFontMetrics metrics = fontMetrics();
+	const int nSeparator = metrics.horizontalAdvance( QString( SEPARATOR ) );
+	for ( std::size_t i = 0; i < m_Pieces.size(); ++i )
+	{
+		const Piece_t &piece = m_Pieces[ i ];
+		const QRect separator( piece.m_Rect.left(), 0, nSeparator, height() );
+		const QRect text = piece.m_Rect.adjusted( nSeparator, 0, 0, 0 );
+		painter.setPen( palette().color( QPalette::PlaceholderText ) );
+		painter.drawText( separator, Qt::AlignCenter, QString( SEPARATOR ).trimmed() );
+		const bool bLast = i + 1 == m_Pieces.size();
+		painter.setPen( palette().color( bLast ? QPalette::Text : QPalette::PlaceholderText ) );
+		QFont font = bLast ? BoldFont() : this->font();
+		font.setUnderline( static_cast<int>( i ) == m_nHover );
+		painter.setFont( font );
+		painter.drawText( text, Qt::AlignVCenter | Qt::AlignLeft, piece.m_szText );
+		painter.setFont( this->font() );
+		if ( bLast )
+		{
+			// A separator after the open folder: what is typed next is inside it.
+			painter.setPen( palette().color( QPalette::PlaceholderText ) );
+			painter.drawText( QRect( piece.m_Rect.right() + 1, 0, nSeparator, height() ), Qt::AlignCenter, QString( SEPARATOR ).trimmed() );
+		}
+	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CPathCrumbs::resizeEvent( QResizeEvent *pEvent )
+{
+	QWidget::resizeEvent( pEvent );
+	Layout();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CPathCrumbs::mouseMoveEvent( QMouseEvent *pEvent )
+{
+	const int nHover = PieceAt( pEvent->position().toPoint() );
+	if ( nHover != m_nHover )
+	{
+		m_nHover = nHover;
+		update();
+	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: A segment opens its folder; the ellipsis lists the folders it stands for.
+//-----------------------------------------------------------------------------
+void CPathCrumbs::mousePressEvent( QMouseEvent *pEvent )
+{
+	const int nPiece = PieceAt( pEvent->position().toPoint() );
+	if ( pEvent->button() != Qt::LeftButton || nPiece < 0 )
+		return;
+	const Piece_t &piece = m_Pieces[ static_cast<std::size_t>( nPiece ) ];
+	if ( piece.m_nSegment >= 0 )
+	{
+		m_pfnOpen( PathUpTo( piece.m_nSegment ) );
+		return;
+	}
+	QMenu menu( this );
+	for ( const int nSegment : m_Hidden )
+	{
+		const QString szPath = PathUpTo( nSegment );
+		menu.addAction( m_Segments[ nSegment ], this, [ this, szPath ] { m_pfnOpen( szPath ); } );
+	}
+	menu.exec( mapToGlobal( piece.m_Rect.bottomLeft() ) );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CPathCrumbs::leaveEvent( QEvent *pEvent )
+{
+	QWidget::leaveEvent( pEvent );
+	m_nHover = -1;
+	update();
+}
+
+// The filter field with the path at its left: one field, as the game tab's filter is.
+class CPathField final : public QLineEdit
+{
+public:
+	explicit CPathField( std::function<void( const QString & )> pfnOpen )
+		: m_pCrumbs( new CPathCrumbs( this, std::move( pfnOpen ) ) )
+	{
+	}
+
+	//-----------------------------------------------------------------------------
+	// Purpose:
+	//-----------------------------------------------------------------------------
+	void SetPath( const QString &szPath )
+	{
+		m_pCrumbs->SetPath( szPath );
+		Place();
+	}
+
+protected:
+	//-----------------------------------------------------------------------------
+	// Purpose:
+	//-----------------------------------------------------------------------------
+	void resizeEvent( QResizeEvent *pEvent ) override
+	{
+		QLineEdit::resizeEvent( pEvent );
+		Place();
+	}
+
+private:
+	//-----------------------------------------------------------------------------
+	// Purpose: The path has its share whatever its length; the typing starts after it.
+	//-----------------------------------------------------------------------------
+	void Place()
+	{
+		const int nWidth = static_cast<int>( width() * CRUMBS_SHARE );
+		m_pCrumbs->setGeometry( 2, 1, nWidth, height() - 2 );
+		setTextMargins( nWidth, 0, 0, 0 );
+	}
+
+	CPathCrumbs *m_pCrumbs;
+};
 
 } // namespace
 
@@ -43,15 +338,13 @@ CFolderBrowser::CFolderBrowser( QWidget *pParent )
 	// Lives as long as the program: the model's own thread may still ask it while the model goes.
 	static CFileIconProvider s_IconProvider;
 	m_pModel->setIconProvider( &s_IconProvider );
-	m_pModel->setFilter( QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden );
+	m_pModel->setFilter( QDir::AllEntries | QDir::AllDirs | QDir::NoDotAndDotDot | QDir::Hidden );
 
-	auto *pOpen = new QToolButton;
-	pOpen->setText( tr( "Open Folder…" ) );
-	pOpen->setToolButtonStyle( Qt::ToolButtonTextOnly );
-	connect( pOpen, &QToolButton::clicked, this, &CFolderBrowser::OpenFolderRequested );
 	auto *pUp = new QToolButton;
-	pUp->setText( QStringLiteral( "↑" ) );
+	pUp->setObjectName( QStringLiteral( "folderUp" ) );
+	pUp->setIcon( QIcon::fromTheme( QStringLiteral( "go-up" ), style()->standardIcon( QStyle::SP_FileDialogToParent ) ) );
 	pUp->setToolTip( tr( "Parent folder" ) );
+	pUp->setAutoRaise( true );
 	connect( pUp, &QToolButton::clicked, this, [ this ] {
 		if ( !m_szFolder.isEmpty() )
 		{
@@ -64,8 +357,9 @@ CFolderBrowser::CFolderBrowser( QWidget *pParent )
 	} );
 	auto *pReveal = new QToolButton;
 	pReveal->setObjectName( QStringLiteral( "folderReveal" ) );
-	pReveal->setText( tr( "Show in File Manager" ) );
-	pReveal->setToolTip( tr( "Open the picked file's folder in the system's file manager, the file selected" ) );
+	pReveal->setIcon( QIcon::fromTheme( QStringLiteral( "document-open-folder" ), style()->standardIcon( QStyle::SP_DirOpenIcon ) ) );
+	pReveal->setToolTip( tr( "Show in the system's file manager, the picked file selected" ) );
+	pReveal->setAutoRaise( true );
 	connect( pReveal, &QToolButton::clicked, this, [ this ] {
 		const QModelIndex current = m_pView->currentIndex();
 		const QString szPath = current.isValid() ? m_pModel->filePath( current ) : m_szFolder;
@@ -74,15 +368,23 @@ CFolderBrowser::CFolderBrowser( QWidget *pParent )
 			RevealInFileManager( szPath );
 		}
 	} );
-	m_pPath = new QLabel;
-	m_pPath->setTextInteractionFlags( Qt::TextSelectableByMouse );
-	m_pPath->setSizePolicy( QSizePolicy::Ignored, QSizePolicy::Preferred );
+	auto *pField = new CPathField( [ this ]( const QString &szFolder ) { SetFolder( szFolder ); } );
+	pField->setObjectName( QStringLiteral( "folderSearch" ) );
+	pField->setPlaceholderText( tr( "Filter files…" ) );
+	pField->setClearButtonEnabled( true );
+	m_pPath = pField;
+	// Files in the folders read so far, by name; folders stay so their files can be found.
+	m_pModel->setNameFilterDisables( false );
+	connect( pField, &QLineEdit::textChanged, this, [ this ]( const QString &szText ) {
+		const QString szTrimmed = szText.trimmed();
+		m_pModel->setNameFilters( szTrimmed.isEmpty() ? QStringList{} : QStringList{ u'*' + szTrimmed + u'*' } );
+	} );
 
 	auto *pBar = new QHBoxLayout;
 	pBar->setContentsMargins( 0, 0, 0, 0 );
-	pBar->addWidget( pOpen );
+	pBar->setSpacing( 0 );
+	pBar->addWidget( pField, 1 );
 	pBar->addWidget( pUp );
-	pBar->addWidget( m_pPath, 1 );
 	pBar->addWidget( pReveal );
 
 	m_pView = new QTreeView;
@@ -95,6 +397,7 @@ CFolderBrowser::CFolderBrowser( QWidget *pParent )
 			m_pLoading->End();
 	} );
 	m_pView->setUniformRowHeights( true );
+	m_pView->setTextElideMode( Qt::ElideMiddle ); // a long name keeps its end, often its kind
 	new CStickyTreeParents( m_pView ); // the open folders over the rows they hold
 	m_pView->setSortingEnabled( true );
 	m_pView->sortByColumn( 0, Qt::AscendingOrder );
@@ -104,7 +407,10 @@ CFolderBrowser::CFolderBrowser( QWidget *pParent )
 	m_pView->setColumnWidth( 0, 220 );
 	m_pView->setColumnWidth( 1, 76 );
 	m_pView->setColumnWidth( 2, 110 );
-	m_pView->header()->restoreState( QSettings{}.value( HEADER_KEY ).toByteArray() );
+	if ( const QByteArray state = QSettings{}.value( HEADER_KEY ).toByteArray(); !state.isEmpty() )
+		m_pView->header()->restoreState( state );
+	else
+		m_pView->header()->moveSection( 2, 1 ); // Name, Type, Size, as the game tab has them
 	// A saved layout carries whether the headers can be clicked: they sort, so they can.
 	m_pView->header()->setSectionsClickable( true );
 	// Shown, as in the other trees (layouts saved before hid it).
@@ -165,8 +471,7 @@ void CFolderBrowser::SetFolder( const QString &szFolder )
 	m_szFolder = QDir::cleanPath( QFileInfo{ szFolder }.absoluteFilePath() );
 	m_pModel->setRootPath( m_szFolder );
 	m_pView->setRootIndex( m_pModel->index( m_szFolder ) );
-	m_pPath->setText( QDir::fromNativeSeparators( m_szFolder ) );
-	m_pPath->setToolTip( m_pPath->text() );
+	static_cast<CPathField *>( m_pPath )->SetPath( m_szFolder );
 	m_pView->show();
 	m_pEmpty->hide();
 	if ( m_pView->rootIndex().isValid() && !m_LoadedFolders.contains( m_szFolder ) )

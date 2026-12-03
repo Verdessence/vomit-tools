@@ -7,6 +7,8 @@
 //===========================================================================//
 #include "FileIcons.h"
 
+#include <QSvgRenderer>
+
 #include <utility>
 
 #include <algorithm>
@@ -32,19 +34,21 @@ struct Kind_t
 	const char *m_pszKind;
 	std::initializer_list<const char *> m_IconNames;
 	QStyle::StandardPixmap m_nFallback = QStyle::SP_FileIcon;
+	const char *m_pszPicture = nullptr; // our own picture, in place of the theme's
 };
 
 // The game's own formats first; anything else goes to the system's MIME database.
 const std::array KINDS{
-	Kind_t{ "vmt", QT_TRANSLATE_NOOP( "FileIcons", "Material" ), { "text-x-generic" } },
-	Kind_t{ "vtf", QT_TRANSLATE_NOOP( "FileIcons", "Texture" ), { "image-x-generic" } },
-	Kind_t{ "mdl", QT_TRANSLATE_NOOP( "FileIcons", "Model" ), { "application-x-model", "model", "x-office-drawing", "image-x-generic" } },
+	Kind_t{ "vmt", QT_TRANSLATE_NOOP( "FileIcons", "Material" ), { "text-x-generic" }, QStyle::SP_FileIcon, ":/assets/texture-icon.svg" },
+	Kind_t{ "vtf", QT_TRANSLATE_NOOP( "FileIcons", "Texture" ), { "image-x-generic" }, QStyle::SP_FileIcon, ":/assets/texture-icon.svg" },
+	Kind_t{ "mdl", QT_TRANSLATE_NOOP( "FileIcons", "Model" ), { "application-x-model", "model", "x-office-drawing", "image-x-generic" }, QStyle::SP_FileIcon, ":/assets/model-icon.svg" },
 	Kind_t{ "vvd vtx phy ani", QT_TRANSLATE_NOOP( "FileIcons", "Model data" ), { "application-x-model", "model", "x-office-drawing", "application-octet-stream" } },
-	Kind_t{ "pcf", QT_TRANSLATE_NOOP( "FileIcons", "Particles" ), { "applications-graphics", "image-x-generic" } },
-	Kind_t{ "bsp", QT_TRANSLATE_NOOP( "FileIcons", "Map" ), { "applications-games", "application-x-executable" }, QStyle::SP_DriveHDIcon },
+	Kind_t{ "pcf", QT_TRANSLATE_NOOP( "FileIcons", "Particles" ), { "applications-graphics", "image-x-generic" }, QStyle::SP_FileIcon, ":/assets/particle-icon.svg" },
+	Kind_t{ "bsp", QT_TRANSLATE_NOOP( "FileIcons", "Map" ), { "applications-games", "application-x-executable" }, QStyle::SP_DriveHDIcon, ":/assets/archive-icon.svg" },
 	Kind_t{ "vmf vmm vmx", QT_TRANSLATE_NOOP( "FileIcons", "Map source" ), { "text-x-generic" } },
-	Kind_t{ "vpk", QT_TRANSLATE_NOOP( "FileIcons", "Archive" ), { "package-x-generic", "application-x-archive" } },
-	Kind_t{ "nut", QT_TRANSLATE_NOOP( "FileIcons", "Squirrel script" ), { "text-x-script", "text-x-generic" } },
+	Kind_t{ "vpk", QT_TRANSLATE_NOOP( "FileIcons", "Archive" ), { "package-x-generic", "application-x-archive" }, QStyle::SP_FileIcon, ":/assets/archive-icon.svg" },
+	Kind_t{ "nut", QT_TRANSLATE_NOOP( "FileIcons", "Squirrel script" ), { "text-x-script", "text-x-generic" }, QStyle::SP_FileIcon, ":/assets/script-icon.svg" },
+	Kind_t{ "dem", QT_TRANSLATE_NOOP( "FileIcons", "Demo" ), { "video-x-generic", "application-octet-stream" }, QStyle::SP_FileIcon, ":/assets/demo-icon.svg" },
 	Kind_t{ "res cfg rad lst vdf manifest", QT_TRANSLATE_NOOP( "FileIcons", "Settings" ), { "text-x-generic" } },
 	Kind_t{ "qc qci smd dmx fgd", QT_TRANSLATE_NOOP( "FileIcons", "Source text" ), { "text-x-generic" } },
 	Kind_t{ "vcs", QT_TRANSLATE_NOOP( "FileIcons", "Shader" ), { "text-x-script", "application-octet-stream" } },
@@ -75,7 +79,9 @@ const Kind_t *KindFor( const QString &szExtension )
 {
 	for ( const Kind_t &kind : KINDS )
 	{
-		for ( QStringView szOne : QStringView{ QString::fromLatin1( kind.m_pszExtensions ) }.split( u' ' ) )
+		// The pieces split off point into the list's text: it has to outlive the loop.
+		const QString szExtensions = QString::fromLatin1( kind.m_pszExtensions );
+		for ( QStringView szOne : QStringView{ szExtensions }.split( u' ' ) )
 		{
 			if ( szOne == szExtension )
 			{
@@ -102,6 +108,32 @@ struct Cached_t
 };
 
 //-----------------------------------------------------------------------------
+// Purpose: One of our SVGs as an icon, drawn at the sizes the trees ask for (no icon engine
+//          plugin needed).
+//-----------------------------------------------------------------------------
+QIcon PictureIcon( const QString &szPath )
+{
+	QSvgRenderer renderer( szPath );
+	if ( !renderer.isValid() )
+		return {};
+	QIcon icon;
+	for ( const int nSize : { 16, 20, 22, 24, 32, 48, 64, 96, 128 } )
+	{
+		QPixmap pixmap( nSize, nSize );
+		pixmap.fill( Qt::transparent );
+		QPainter painter( &pixmap );
+		painter.setRenderHint( QPainter::Antialiasing );
+		renderer.render( &painter );
+		painter.end();
+		icon.addPixmap( pixmap );
+	}
+	return icon;
+}
+
+// A theme's icon that follows the palette when it is a plain glyph (defined below).
+QIcon PaletteAware( QIcon icon );
+
+//-----------------------------------------------------------------------------
 // Purpose: An extension's icon and kind, worked out once (trees ask for every row they draw).
 //-----------------------------------------------------------------------------
 const Cached_t &Lookup( QStringView szName )
@@ -115,12 +147,14 @@ const Cached_t &Lookup( QStringView szName )
 	Cached_t entry;
 	if ( const Kind_t *pKind = KindFor( szExtension ) )
 	{
-		entry.m_Icon = ThemeIcon( pKind->m_IconNames, pKind->m_nFallback );
+		entry.m_Icon = pKind->m_pszPicture ? PictureIcon( QLatin1String( pKind->m_pszPicture ) ) : QIcon{};
+		if ( entry.m_Icon.isNull() )
+			entry.m_Icon = PaletteAware( ThemeIcon( pKind->m_IconNames, pKind->m_nFallback ) );
 		entry.m_szKind = QCoreApplication::translate( "FileIcons", pKind->m_pszKind );
 	}
 	else if ( szExtension.isEmpty() )
 	{
-		entry.m_Icon = ThemeIcon( { "text-x-generic" }, QStyle::SP_FileIcon );
+		entry.m_Icon = PaletteAware( ThemeIcon( { "text-x-generic" }, QStyle::SP_FileIcon ) );
 		entry.m_szKind = QCoreApplication::translate( "FileIcons", "File" );
 	}
 	else
@@ -128,7 +162,7 @@ const Cached_t &Lookup( QStringView szName )
 		const QMimeType mime = QMimeDatabase{}.mimeTypeForFile( QStringLiteral( "x." ) + szExtension, QMimeDatabase::MatchExtension );
 		const QByteArray icon = mime.iconName().toLatin1();
 		const QByteArray generic = mime.genericIconName().toLatin1();
-		entry.m_Icon = mime.isDefault() ? ThemeIcon( { "text-x-generic" }, QStyle::SP_FileIcon ) : ThemeIcon( { icon.constData(), generic.constData() }, QStyle::SP_FileIcon );
+		entry.m_Icon = mime.isDefault() ? PaletteAware( ThemeIcon( { "text-x-generic" }, QStyle::SP_FileIcon ) ) : PaletteAware( ThemeIcon( { icon.constData(), generic.constData() }, QStyle::SP_FileIcon ) );
 		// The MIME database's comments are long ("Microsoft Windows audio"); the extension says it shorter.
 		entry.m_szKind = mime.isDefault() ? QCoreApplication::translate( "FileIcons", "%1 file" ).arg( szExtension.toUpper() ) : mime.comment();
 	}
@@ -250,6 +284,84 @@ void CForegroundIconEngine::paint( QPainter *pPainter, const QRect &rect, QIcon:
 		tint.fillRect( QRectF( QPointF{}, pixmap.deviceIndependentSize() ), color );
 	}
 	pPainter->drawPixmap( rect.topLeft() + QPointF( ( rect.width() - pixmap.deviceIndependentSize().width() ) / 2, ( rect.height() - pixmap.deviceIndependentSize().height() ) / 2 ), pixmap );
+}
+
+class CThemeIconEngine final : public CPaletteIconEngine
+{
+public:
+	explicit CThemeIconEngine( QIcon icon );
+	[[nodiscard]] QIconEngine *clone() const override;
+	void paint( QPainter *pPainter, const QRect &rect, QIcon::Mode nMode, QIcon::State nState ) override;
+
+private:
+	QIcon m_Icon;
+};
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+CThemeIconEngine::CThemeIconEngine( QIcon icon )
+	: m_Icon( std::move( icon ) )
+{}
+
+//-----------------------------------------------------------------------------
+// Purpose: Qt copies icon engines when an icon is changed.
+//-----------------------------------------------------------------------------
+QIconEngine *CThemeIconEngine::clone() const
+{
+	return new CThemeIconEngine( m_Icon );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Whether a picture is a glyph in one grey (a light theme's dark lines, a dark
+//          theme's light ones), not a coloured icon.
+//-----------------------------------------------------------------------------
+bool IsGlyph( const QImage &image )
+{
+	bool bAny = false;
+	for ( int y = 0; y < image.height(); y++ )
+	{
+		for ( int x = 0; x < image.width(); x++ )
+		{
+			const QColor colour = image.pixelColor( x, y );
+			if ( colour.alpha() < 64 )
+				continue;
+			if ( colour.hsvSaturation() > 48 )
+				return false;
+			bAny = true;
+		}
+	}
+	return bAny;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The theme's picture as it is when it has colours; a plain glyph is drawn in the
+//          list's text colour instead, so a light icon theme's dark lines still show on a dark
+//          palette (and the other way round).
+//-----------------------------------------------------------------------------
+void CThemeIconEngine::paint( QPainter *pPainter, const QRect &rect, QIcon::Mode nMode, QIcon::State nState )
+{
+	const qreal flRatio = pPainter->device() ? pPainter->device()->devicePixelRatioF() : 1.0;
+	QPixmap pixmap = m_Icon.pixmap( rect.size(), flRatio, nMode, nState );
+	if ( pixmap.isNull() )
+		return;
+	if ( IsGlyph( pixmap.toImage() ) )
+	{
+		const QPalette palette = QApplication::palette( "QTreeView" );
+		const QPalette::ColorGroup nGroup = nMode == QIcon::Disabled ? QPalette::Disabled : QPalette::Active;
+		QPainter tint( &pixmap );
+		tint.setCompositionMode( QPainter::CompositionMode_SourceIn );
+		tint.fillRect( QRectF( QPointF{}, pixmap.deviceIndependentSize() ), palette.color( nGroup, nMode == QIcon::Selected ? QPalette::HighlightedText : QPalette::Text ) );
+	}
+	pPainter->drawPixmap( rect.topLeft() + QPointF( ( rect.width() - pixmap.deviceIndependentSize().width() ) / 2, ( rect.height() - pixmap.deviceIndependentSize().height() ) / 2 ), pixmap );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+QIcon PaletteAware( QIcon icon )
+{
+	return icon.isNull() ? icon : QIcon( new CThemeIconEngine( std::move( icon ) ) );
 }
 
 } // namespace

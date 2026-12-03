@@ -8,9 +8,11 @@
 //===========================================================================//
 #pragma once
 
+#include <QList>
 #include <QString>
 #include <QWidget>
 
+class QAction;
 class QUndoStack;
 
 namespace vt::vfs
@@ -39,6 +41,8 @@ public:
 	virtual void StopWork() {}
 	// The game's files were mounted again, or another game opened (pGame null: none).
 	virtual void GameChanged( const vt::vfs::CGameInfo *pGame ) { (void)pGame; }
+	// Its panes, each shown or hidden by its action (View > Panes); none by default.
+	[[nodiscard]] virtual QList<QAction *> GetPaneActions() const { return {}; }
 };
 
 [[nodiscard]] inline IEditorTab *AsEditorTab( QWidget *pWidget )

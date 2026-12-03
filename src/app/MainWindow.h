@@ -16,6 +16,8 @@
 #include <QVariantMap>
 
 #include "ChoiceBoxes.h"
+#include "HomePage.h"
+#include "NewPanel.h"
 #include "ManifestDialog.h"
 #include "ParticleEditor.h"
 #include "SoundIndex.h"
@@ -27,9 +29,12 @@
 #include "vfs/Vfs.h"
 
 class CDiscordPresence;
+class CHomePage;
+class CLogoPlaceholder;
 class CMapEditor;
 class CModelBrowser;
 class CStripperEditor;
+class CScriptEditor;
 class CDemoViewer;
 class CHudEditor;
 class CSchemeEditor;
@@ -44,8 +49,10 @@ class CPreferencesDialog;
 class QLabel;
 class QMenu;
 class QSortFilterProxyModel;
+class QSplitter;
 class QStackedWidget;
 class QTableWidget;
+class QToolButton;
 class QTreeView;
 class QUndoGroup;
 class CSkyDocument;
@@ -85,6 +92,8 @@ public:
 	void OpenPaths( const QStringList &paths );
 	// Mounts the game whose gameinfo.txt is given. Returns false (and says why) on failure.
 	bool OpenGame( const QString &szGameInfoPath );
+	// Help > Welcome Setup… (and the first start's): the look, the game, the map editor.
+	void ShowWelcomeSetup();
 	void OpenFolder( const QString &szFolder );
 	void OpenDiskFile( const QString &szPath );
 	// A sky face's material or texture in the material or texture editor, rather than its sky
@@ -132,6 +141,7 @@ public:
 	[[nodiscard]] CMapEditor *GetCurrentMap() const;
 	// The tab of every model in the game; null without a game.
 	CModelBrowser *OpenModelBrowser();
+	void ConnectModelBrowser( CModelBrowser *pBrowser );
 	// Opens a soundscape or soundscript from the mounted game in an editor tab.
 	CDetailEditor *OpenDetailFile( const QString &szGamePath );
 	CDetailEditor *NewDetailFile( QString szName = {} );
@@ -218,6 +228,7 @@ private:
 	// "VOMIT TOOLS - FREE EDITION - <version> - <OS> - MADE IN THE PHILIPPINES", bottom right.
 	[[nodiscard]] QWidget *BuildFooter();
 	void FillGameMenu( QMenu *pMenu );
+	const std::vector<vt::vfs::SteamGame_t> &FindSteamGames();
 	void FillRecentMenu( QMenu *pMenu );
 	void AddMapTab( CMapEditor *pEditor );
 	QVariantMap m_MapSideState;
@@ -229,9 +240,13 @@ private:
 	QMenu *m_pMapMenu = nullptr;
 	// bSaved: the file was edited and saved here (the list marks it).
 	void AddRecent( const QString &szPath, bool bSaved = false );
+	void RemoveRecent( const QString &szPath );
+	[[nodiscard]] std::vector<RecentEntry_t> RecentEntries() const;
+	[[nodiscard]] std::vector<OpenTab_t> OpenTabs() const;
 	void ChooseGameInfo();
 	void ChooseFiles();
 	void ChooseNewFile();
+	void CreateNew( NewFile_t nKind, const QString &szName );
 	void ChooseFolder();
 	// Asks which map, then generates its <map>_particles.txt.
 	void ChooseMapParticles();
@@ -337,6 +352,11 @@ private:
 	[[nodiscard]] CSoundEditor *EditorFor( const QString &szGamePath ) const;
 	[[nodiscard]] CSoundEditor *EditorForDisk( const std::filesystem::path &file ) const;
 	void SetPreview( QWidget *pView );
+	// The Home page: the recent files and the app's logo.
+	void ShowHome();
+	void SetHomeEntries( const std::vector<RecentEntry_t> &entries );
+	// Shows Home, the editor tabs, or an empty workspace's logo, whichever is due.
+	void UpdatePage();
 	CSoundEditor *AddEditor( CSoundDocument *pDocument );
 
 	std::optional<vt::vfs::CGameInfo> m_Game;
@@ -348,6 +368,8 @@ private:
 	QSortFilterProxyModel *m_pFilter = nullptr;
 	QTreeView *m_pTree = nullptr;
 	QStackedWidget *m_pSides = nullptr;
+	QSplitter *m_pSplitter = nullptr; // the file tree beside the editors
+	int m_nFileTreeWidth = 0;          // the file tree's width before View > File Tree hid it
 	CLoadingView *m_pGameLoading = nullptr;
 	CLoadingView *m_pEditorLoading = nullptr;
 	QPointer<QWidget> m_pRestoredCurrent; // the tab to show once the last session is reopened
@@ -358,9 +380,17 @@ private:
 	CDiscordPresence *m_pDiscord = nullptr;
 	qint64 m_nStartedAt = 0; // for Discord's timer
 	QWidget *m_pPreviewHost = nullptr;
+	QWidget *m_pWelcome = nullptr; // the Preview tab with nothing previewed: the app's logo; kept
+	QStackedWidget *m_pPages = nullptr; // Home, the editor tabs, an empty workspace's logo
+	CHomePage *m_pHome = nullptr;
+	CHomePage *m_pWorkspaceHome = nullptr; // the first tab in a workspace
+	QPointer<CModelBrowser> m_pHomeModels;  // the Models home's browser, made when it first shows
+	QLabel *m_pHomeModelsNoGame = nullptr;  // in its place with no game mounted
+	QStackedWidget *m_pFirstTab = nullptr; // the preview (All's) or the workspace's Home
+	QToolButton *m_pHomeButton = nullptr;
+	QPointer<CNewPopup> m_pNewPopup;
+	bool m_bHome = true; // Home shows until a tab is opened, picked or previewed
 	QTableWidget *m_pMounts = nullptr;
-	QLabel *m_pGameIcon = nullptr;
-	QLabel *m_pGameLabel = nullptr;
 	QUndoGroup *m_pUndoGroup = nullptr;
 	std::optional<std::vector<vt::vfs::SteamGame_t>> m_SteamGames;
 	std::optional<ParticleGame_t> m_ParticleGame;

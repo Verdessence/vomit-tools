@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="32" height="32" viewBox="0 0 32 32">
+  <!-- models/editor/camera.mdl from its side (seen from +X): the model's -Y, where its lens
+       points, to the right, +Z up. Each part is its own outline, in model units. -->
+  <defs>
+    <linearGradient id="linear-gradient-1" x1="0" y1="4" x2="0" y2="-11" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff0000"/>
+      <stop offset="1" stop-color="#7a0000"/>
+    </linearGradient>
+    <style>
+      .cls-1{fill:url(#linear-gradient-1);stroke:#00ff00;stroke-width:0.333;stroke-linecap:round;stroke-linejoin:round}
+    </style>
+  </defs>
+  <title>demo-icon.svg</title>
+  <g id="Layer_1" data-name="Layer 1" transform="translate(16,16) scale(1.5) translate(-1.94,3.5)">
+    <polygon points="4.912,-1.067 8.712,-1.067 9.072,-2.008 10.892,-2.008 10.892,2.008 9.072,2.008 8.712,1.067 4.912,1.067" class="cls-1"/>
+    <polygon points="-7.015,-8.715 -5.813,-10.369 -3.87,-11 -1.926,-10.369 -0.725,-8.715 -0.725,-6.672 -1.926,-5.019 -3.87,-4.387 -5.813,-5.019 -7.015,-6.672" class="cls-1"/>
+    <polygon points="-0.015,-8.715 1.187,-10.369 3.13,-11 5.074,-10.369 6.275,-8.715 6.275,-6.672 5.074,-5.019 3.13,-4.387 1.187,-5.019 -0.015,-6.672" class="cls-1"/>
+    <rect x="-5.857" y="-4" width="11.714" height="8" class="cls-1"/>
+  </g>
+</svg>

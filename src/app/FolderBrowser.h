@@ -12,7 +12,7 @@ class CLoadingView;
 #include <QWidget>
 
 class QFileSystemModel;
-class QLabel;
+class QLineEdit;
 class QSortFilterProxyModel;
 class QTreeView;
 
@@ -31,13 +31,12 @@ public:
 signals:
 	void FileSelected( const QString &szPath );  // single click: preview
 	void FileActivated( const QString &szPath ); // double click or Enter: open
-	void OpenFolderRequested();
 
 private:
 	QFileSystemModel *m_pModel = nullptr;
 	QTreeView *m_pView = nullptr;
 	CLoadingView *m_pLoading = nullptr;
-	QLabel *m_pPath = nullptr;
+	QLineEdit *m_pPath = nullptr; // the path and the filter, in one field
 	QWidget *m_pEmpty = nullptr;
 	QString m_szFolder;
 	QSet<QString> m_LoadedFolders;

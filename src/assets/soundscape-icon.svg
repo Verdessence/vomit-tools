@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="1080" viewBox="0 0 1080 1080">
+  <defs>
+    <linearGradient id="linear-gradient-1" x1="720.023" y1="784.139" x2="720.023" y2="295.249" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#bc0000"/>
+      <stop offset="1" stop-color="#ff0000"/>
+    </linearGradient>
+    <radialGradient id="radial-gradient-1" cx="659.7" cy="443.397" r="114.643" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#bc0000"/>
+      <stop offset="1" stop-color="#ff0000"/>
+    </radialGradient>
+    <radialGradient id="radial-gradient-2" cx="659.7" cy="667.228" r="72.031" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#bc0000"/>
+      <stop offset="1" stop-color="#ff0000"/>
+    </radialGradient>
+    <clipPath id="clip-path-5">
+      <path d="M629.73 443.397 C629.73 426.836 643.156 413.428 659.7 413.428 C676.262 413.428 689.67 426.836 689.67 443.397 C689.67 459.942 676.262 473.367 659.7 473.367 C643.156 473.367 629.73 459.942 629.73 443.397 Z"/>
+    </clipPath>
+    <clipPath id="clip-path-6">
+      <path d="M648.459 667.228 C648.459 661.025 653.496 655.988 659.7 655.988 C665.921 655.988 670.957 661.025 670.957 667.228 C670.957 673.45 665.921 678.486 659.7 678.486 C653.496 678.486 648.459 673.45 648.459 667.228 Z"/>
+    </clipPath>
+    <linearGradient id="linear-gradient-2" x1="332.768" y1="755.321" x2="332.768" y2="339.962" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#bc0000"/>
+      <stop offset="1" stop-color="#ff0000"/>
+    </linearGradient>
+    <radialGradient id="radial-gradient-3" cx="384.001" cy="465.828" r="97.398" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#bc0000"/>
+      <stop offset="1" stop-color="#ff0000"/>
+    </radialGradient>
+    <radialGradient id="radial-gradient-4" cx="384.001" cy="656.005" r="61.19" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#bc0000"/>
+      <stop offset="1" stop-color="#ff0000"/>
+    </radialGradient>
+    <clipPath id="clip-path-7">
+      <path d="M409.468 465.828 C409.468 451.77 398.077 440.362 384.001 440.362 C369.942 440.362 358.534 451.77 358.534 465.828 C358.534 479.888 369.942 491.296 384.001 491.296 C398.077 491.296 409.468 479.888 409.468 465.828 Z"/>
+    </clipPath>
+    <clipPath id="clip-path-8">
+      <path d="M393.557 656.005 C393.557 650.717 389.288 646.448 384.001 646.448 C378.731 646.448 374.444 650.717 374.444 656.005 C374.444 661.274 378.731 665.561 384.001 665.561 C389.288 665.561 393.557 661.274 393.557 656.005 Z"/>
+    </clipPath>
+  </defs>
+  <title>vomit-soundscape.svg</title>
+  <g id="Layer_2" data-name="Layer 2">
+    <polygon points="533.784,314.963 793.689,295.249 906.247,344.348 906.247,728.669 793.689,784.139 533.784,728.669" fill="url(#linear-gradient-1)" stroke="#00ff00" stroke-width="5" stroke-linejoin="round"/>
+    <line x1="793.689" y1="295.9" x2="793.689" y2="784.79" fill="#ffffff" stroke="#00ff00" stroke-width="5" stroke-miterlimit="10"/>
+    <path d="M659.7 328.754 L659.7 328.754 C723.025 328.754 774.343 380.089 774.343 443.397 L774.343 443.397 C774.343 506.705 723.025 558.023 659.7 558.023 L659.7 558.023 C596.392 558.023 545.074 506.705 545.074 443.397 L545.074 443.397 C545.074 380.089 596.392 328.754 659.7 328.754 Z" fill="url(#radial-gradient-1)" stroke="#00ff00" stroke-width="5" stroke-miterlimit="10"/>
+    <path d="M659.7 595.198 L659.7 595.198 C699.493 595.198 731.732 627.453 731.732 667.228 L731.732 667.228 C731.732 707.005 699.493 739.26 659.7 739.26 L659.7 739.26 C619.924 739.26 587.686 707.005 587.686 667.228 L587.686 667.228 C587.686 627.453 619.924 595.198 659.7 595.198 Z" fill="url(#radial-gradient-2)" stroke="#00ff00" stroke-width="5" stroke-miterlimit="10"/>
+    <g clip-path="url(#clip-path-5)">
+      <image width="8" height="8" transform="matrix(7.492 0 0 7.492 629.73 413.428)" preserveAspectRatio="none" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAzElEQVR4Ae3AA6AkWZbG8f937o3IzKdyS2Oubdu2bdu2bdu2bWmMnpZKr54yMyLu+Xa3anqmhztr1a9eeOQjXSMY12uO9vdZLZcctcYlm0s2te86FosF61JYX7zIfL1mBEaJQ5vqTDKTNo4wDHTTBKWwZ3PWpq729xn395mWS0ZgVStnbc7anM2kjgcHaBxZrNckcC9wH3AEFImYhgENAxvTxCyTfZsLNvs2tqnrTADWpXDW5i6bizbNxkBd2hwBg8S9wMVMjmx6iQL8I3yYgJBAGAsmAAAAAElFTkSuQmCC"/>
+    </g>
+    <g clip-path="url(#clip-path-6)">
+      <image width="8" height="8" transform="matrix(2.812 0 0 2.812 648.459 655.988)" preserveAspectRatio="none" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAzElEQVR4Ae3AA6AkWZbG8f937o3IzKdyS2Oubdu2bdu2bdu2bWmMnpZKr54yMyLu+Xa3anqmhztr1a9eeOQjXSMY12uO9vdZLZcctcYlm0s2te86FosF61JYX7zIfL1mBEaJQ5vqTDKTNo4wDHTTBKWwZ3PWpq729xn395mWS0ZgVStnbc7anM2kjgcHaBxZrNckcC9wH3AEFImYhgENAxvTxCyTfZsLNvs2tqnrTADWpXDW5i6bizbNxkBd2hwBg8S9wMVMjmx6iQL8I3yYgJBAGAsmAAAAAElFTkSuQmCC"/>
+    </g>
+  </g>
+  <g id="Layer_3" data-name="Layer 3">
+    <polygon points="490.989,356.723 270.175,339.962 174.546,381.69 174.546,708.19 270.175,755.321 490.989,708.19" fill="url(#linear-gradient-2)" stroke="#00ff00" stroke-width="5" stroke-linejoin="round"/>
+    <line x1="270.175" y1="340.513" x2="270.175" y2="755.87" fill="#ffffff" stroke="#00ff00" stroke-width="5" stroke-miterlimit="10"/>
+    <path d="M384.001 368.431 L384.001 368.431 C330.216 368.431 286.604 412.043 286.604 465.828 L286.604 465.828 C286.604 519.615 330.216 563.227 384.001 563.227 L384.001 563.227 C437.803 563.227 481.399 519.615 481.399 465.828 L481.399 465.828 C481.399 412.043 437.803 368.431 384.001 368.431 Z" fill="url(#radial-gradient-3)" stroke="#00ff00" stroke-width="5" stroke-miterlimit="10"/>
+    <path d="M384.001 594.798 L384.001 594.798 C350.212 594.798 322.81 622.199 322.81 656.005 L322.81 656.005 C322.81 689.794 350.212 717.195 384.001 717.195 L384.001 717.195 C417.807 717.195 445.191 689.794 445.191 656.005 L445.191 656.005 C445.191 622.199 417.807 594.798 384.001 594.798 Z" fill="url(#radial-gradient-4)" stroke="#00ff00" stroke-width="5" stroke-miterlimit="10"/>
+    <g clip-path="url(#clip-path-7)">
+      <image width="8" height="8" transform="matrix(6.367 0 0 6.367 358.534 440.362)" preserveAspectRatio="none" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAyUlEQVR4Ae3AA6AkWZbG8f937o3IzKdyS2Oubdu2bdu2bdu2bWmMnpZKr54yMyLu+Xa3anqmhztr1a/+XN/7mMQxiY1SmC8WbGxv081mTJnUw0w2JDqb+TRRuo7FxgazxYLlckmczWQvE2y6aYJhoI0jmYkzqWczmUVwUqLUyhxYnj/PeHREA2qROALuAxbAsWFgMQysVyvGrqPaZh+4AJwEZjYbmQwSk0010GwuAncBp4EzpTAB60zqXKIBRzYXgdsjGCR6QDb/CO2eV4gX5NrOAAAAAElFTkSuQmCC"/>
+    </g>
+    <g clip-path="url(#clip-path-8)">
+      <image width="8" height="8" transform="matrix(2.389 0 0 2.389 374.444 646.448)" preserveAspectRatio="none" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAyUlEQVR4Ae3AA6AkWZbG8f937o3IzKdyS2Oubdu2bdu2bdu2bWmMnpZKr54yMyLu+Xa3anqmhztr1a/+XN/7mMQxiY1SmC8WbGxv081mTJnUw0w2JDqb+TRRuo7FxgazxYLlckmczWQvE2y6aYJhoI0jmYkzqWczmUVwUqLUyhxYnj/PeHREA2qROALuAxbAsWFgMQysVyvGrqPaZh+4AJwEZjYbmQwSk0010GwuAncBp4EzpTAB60zqXKIBRzYXgdsjGCR6QDb/CO2eV4gX5NrOAAAAAElFTkSuQmCC"/>
+    </g>
+  </g>
+</svg>

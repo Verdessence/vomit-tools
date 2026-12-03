@@ -24,6 +24,7 @@
 #include "StateFormat.h"
 #include "AppFolders.h"
 #include "PremiumDialog.h"
+#include "WelcomeDialog.h"
 #include "SingleInstance.h"
 #include "Splash.h"
 #include "util/Memory.h"
@@ -150,10 +151,17 @@ int main( int nArgc, char *argv[] )
 		ShowCrashLogs( &window, crashes );
 		window.OfferNewMapAutosaves();
 	} );
-	// Keep offering the dialog at startup until it has been accepted.
-	if ( !CPremiumDialog::HasCompleted() )
+	// The first start sets things up, then the Premium dialog (offered at each start until
+	// accepted) follows it.
+	const bool bWelcome = !CWelcomeDialog::HasCompleted();
+	if ( bWelcome || !CPremiumDialog::HasCompleted() )
 	{
-		QTimer::singleShot( 600, &window, [ &window ] { CPremiumDialog{ &window }.exec(); } );
+		QTimer::singleShot( 600, &window, [ &window, bWelcome ] {
+			if ( bWelcome )
+				window.ShowWelcomeSetup();
+			if ( !CPremiumDialog::HasCompleted() )
+				CPremiumDialog{ &window }.exec();
+		} );
 	}
 	return QApplication::exec();
 }

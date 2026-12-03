@@ -14,6 +14,7 @@
 #include <vector>
 
 #include <QHash>
+#include <QIcon>
 #include <QMainWindow>
 #include <QPointer>
 #include <QStringList>
@@ -46,6 +47,7 @@ public:
 	int addTab( QWidget *pWidget, const QString &szText );
 	void removeTab( int nIndex );
 	[[nodiscard]] QString tabText( int nIndex ) const;
+	[[nodiscard]] QIcon tabIcon( int nIndex ) const;
 	void setTabText( int nIndex, const QString &szText );
 	[[nodiscard]] QString tabToolTip( int nIndex ) const;
 	void setTabToolTip( int nIndex, const QString &szTip );
@@ -133,7 +135,7 @@ class CTabGroups : public QObject
 	Q_OBJECT
 
 public:
-	// The first tab (the preview) belongs to every group.
+	// The first tab is every group's: All's preview, a workspace's Home (the window says which).
 	explicit CTabGroups( CEditorTabWidget *pTabs );
 
 	// The group picker in the window header, hidden when grouping is off.
@@ -143,6 +145,11 @@ public:
 	// The editor a widget sits in, as vomit_tools.conf names editors ("map", "sound"...), or
 	// empty outside one.
 	[[nodiscard]] static QString EditorNameOf( const QWidget *pWidget );
+	// A group's icon in the strip.
+	[[nodiscard]] static QIcon IconOf( const QString &szGroup );
+	// An editor's logo (":/assets/map-icon.svg") as a white line drawing of its outlines,
+	// cropped to it; null when it can't be read.
+	[[nodiscard]] static QImage LogoOutline( const QString &szPath );
 	// Its group: the user's when it has one, else its kind.
 	[[nodiscard]] QString GroupOf( const QWidget *pTab ) const;
 	// Puts a tab in a group of the user's (empty: back to its kind's).
@@ -162,6 +169,10 @@ public:
 	void SetKeyFunction( std::function<QString( QWidget * )> pfnKey ) { m_pfnKey = std::move( pfnKey ); }
 
 	static constexpr char ALL[] = "All";
+
+signals:
+	// The strip and the tabs shown were brought up to date (a group picked, tabs come or gone).
+	void Refreshed();
 
 private:
 	void Refresh();

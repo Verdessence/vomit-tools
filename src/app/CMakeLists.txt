@@ -53,6 +53,8 @@ add_library(vomit_tools_ui STATIC
         FileDialogs.cpp
         FileDialogs.h
         FileViews.cpp
+        TickingText.cpp
+        TickingText.h
         FileViews.h
         FolderBrowser.cpp
         FileIcons.cpp
@@ -64,6 +66,10 @@ add_library(vomit_tools_ui STATIC
         GpuView.h
         Graphics.cpp
         Graphics.h
+        HomePage.cpp
+        HomePage.h
+        NewPanel.cpp
+        NewPanel.h
         FramesDialog.cpp
         FramesDialog.h
         ImageExport.cpp
@@ -76,6 +82,8 @@ add_library(vomit_tools_ui STATIC
         Language.cpp
         ListenCanvas.cpp
         ListenCanvas.h
+        LogoPlaceholder.cpp
+        LogoPlaceholder.h
         Language.h
         KvCard.h
         KvClipboard.cpp
@@ -148,6 +156,8 @@ add_library(vomit_tools_ui STATIC
         PreferencesDialog.h
         PremiumDialog.cpp
         PremiumDialog.h
+        WelcomeDialog.cpp
+        WelcomeDialog.h
         QtPaths.h
         SingleInstance.cpp
         SingleInstance.h
@@ -348,19 +358,40 @@ endif()
 qt_add_resources(vomit_tools_ui "vomit_tools_data"
         PREFIX "/data"
         BASE data
-        FILES data/detail_parameters.txt data/lang_en.txt data/material_parameters.txt data/particle_inputs.txt data/premium.txt)
-# The splash screen's logo and the window icon.
+        FILES data/detail_parameters.txt data/lang_en.txt data/material_parameters.txt data/particle_inputs.txt data/premium.txt data/splashes.txt)
+# The splash screen's logo, the window icon and the workspaces' logos (SVG or JPEG XL where we can).
 qt_add_resources(vomit_tools_ui "vomit_tools_assets"
         PREFIX "/assets"
         BASE ../assets
-        FILES ../assets/logo_wide.png ../assets/premium_character.gif ../assets/vomit-tools.png ../assets/flag-ph.png)
+        FILES ../assets/logo_wide.png ../assets/premium_character.gif ../assets/vomit-tools.png ../assets/flag-ph.svg
+              ../assets/logo-bg-sink-mask.jxl ../assets/logo_text_condensed.png ../assets/soundscape-icon.svg
+              ../assets/skybox-icon.svg
+              ../assets/texture-bg-sink-mask.jxl
+              ../assets/texture-icon.svg
+              ../assets/particle-icon.svg
+              ../assets/particle-sink-mask.svg
+              ../assets/detail-icon.svg
+              ../assets/model-icon.svg
+              ../assets/archive-icon.svg
+              ../assets/archive-sink-mask.svg
+              ../assets/map-icon.svg
+              ../assets/map-bg-sink-mask.jxl
+              ../assets/demo-icon.svg
+              ../assets/hud-icon.svg
+              ../assets/script-icon.svg
+              ../assets/icons/discord.svg ../assets/icons/github.svg)
+# The changelog, for Home's What's New.
+set_source_files_properties("${CMAKE_SOURCE_DIR}/CHANGELOG.md" PROPERTIES QT_RESOURCE_ALIAS CHANGELOG.md)
+qt_add_resources(vomit_tools_ui "vomit_tools_docs"
+        PREFIX "/docs"
+        FILES "${CMAKE_SOURCE_DIR}/CHANGELOG.md")
 # Our license and the third-party notices, for Help > About > Licenses.
 set_source_files_properties("${CMAKE_SOURCE_DIR}/LICENSE" PROPERTIES QT_RESOURCE_ALIAS LICENSE.txt)
 set_source_files_properties("${VOMIT_TOOLS_NOTICES}" PROPERTIES QT_RESOURCE_ALIAS THIRD-PARTY-NOTICES.txt)
 qt_add_resources(vomit_tools_ui "vomit_tools_licenses"
         PREFIX "/licenses"
         FILES "${CMAKE_SOURCE_DIR}/LICENSE" "${VOMIT_TOOLS_NOTICES}")
-target_link_libraries(vomit_tools_ui PUBLIC vomit_tools::core Qt6::Widgets Qt6::Network
+target_link_libraries(vomit_tools_ui PUBLIC vomit_tools::core Qt6::Widgets Qt6::Network Qt6::Svg
         PRIVATE ${VOMIT_TOOLS_JXL_TARGET})
 # AVIF pictures through libavif when the system has it (cmake/Dependencies.cmake).
 if(VOMIT_TOOLS_AVIF_TARGET)

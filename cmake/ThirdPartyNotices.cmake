@@ -85,6 +85,12 @@ vomit_tools_add_notice(NAME "Twemoji (Philippine flag artwork)"
         NOTE "Artwork by Twitter and the Twemoji contributors. The original SVG is in src/assets/flag-ph.svg.
 The app uses a PNG rendered from it with the surrounding transparent margin cropped.
 https://creativecommons.org/licenses/by/4.0/")
+vomit_tools_add_notice(NAME "Simple Icons (Discord and GitHub logos)"
+        URL "https://github.com/simple-icons/simple-icons (simple-icons@13 on npm)"
+        LICENSE "CC0-1.0"
+        NOTE "The icon artwork is dedicated to the public domain (CC0 1.0); the logos stay their
+owners' trademarks. The SVGs are in src/assets/icons/.
+https://creativecommons.org/publicdomain/zero/1.0/")
 vomit_tools_add_notice(NAME "sourcepp (vpkpp, kvpp and their support code)" FETCH sourcepp FILE ./LICENSE
         URL "https://github.com/craftablescience/sourcepp/archive/5dcbbe8ac556b1c833cccf31a2b016e114dbc3f0.tar.gz" LICENSE "MIT")
 vomit_tools_add_notice(NAME "BufferStream" FETCH bufferstream FILE ./LICENSE
