@@ -38,12 +38,15 @@ struct CompiledModel_t
 	std::vector<std::int32_t> m_FaceNumbers; // each of m_pMesh's faces' number in the faces lump
 };
 
+// The world's tree of planes, nodes and leafs (Faces.cpp), shared by the two below.
+struct CompiledTree_t;
+
 // What the compiler worked out can be seen from where (the visibility lump): the map's leafs
 // in clusters, each cluster's set of the clusters it may see, and the faces in each leaf.
 class CVisibility
 {
 public:
-	CVisibility( std::vector<std::byte> planes, std::vector<std::byte> nodes, std::vector<std::byte> leafs, const std::vector<std::byte> &leafFaces, std::vector<std::byte> visibility, int nHeadNode, std::size_t nFaces );
+	CVisibility( std::shared_ptr<const CompiledTree_t> pTree, const std::vector<std::uint16_t> &leafFaces, std::vector<std::byte> visibility, std::size_t nFaces );
 	// The map was vised: it has clusters and their sets.
 	[[nodiscard]] bool IsUsable() const { return m_nClusters > 0; }
 	[[nodiscard]] int GetClusterCount() const { return m_nClusters; }
@@ -56,8 +59,10 @@ public:
 	[[nodiscard]] std::vector<bool> VisibleClusters( int nCluster ) const;
 
 private:
-	std::vector<std::byte> m_Planes, m_Nodes, m_Leafs, m_Visibility;
-	int m_nHeadNode = 0;
+	[[nodiscard]] std::vector<std::uint8_t> Row( int nCluster ) const;
+
+	std::shared_ptr<const CompiledTree_t> m_pTree;
+	std::vector<std::byte> m_Visibility;
 	std::size_t m_nFaces = 0;
 	int m_nClusters = 0;
 	std::vector<std::vector<std::uint32_t>> m_ClusterFaces; // by cluster, sorted
@@ -71,15 +76,26 @@ public:
 	// The light from each way, +x, -x, +y, -y, +z, -z: linear, over 255 as the lightmaps are.
 	using Cube_t = std::array<CVec3, 6>;
 
+	// Each leaf's samples (their count, then the first's index) and the samples: six colours
+	// (red, green, blue and an exponent each), then where in the leaf, in 255ths of its box.
+	struct Index_t
+	{
+		std::uint16_t m_nSamples;
+		std::uint16_t m_nFirst;
+	};
+	struct Sample_t
+	{
+		std::uint8_t m_Cube[ 6 ][ 4 ];
+		std::uint8_t m_Position[ 3 ];
+		std::uint8_t m_nPad;
+	};
+
 	CAmbientLighting() = default;
-	// The map's planes, nodes and leafs, and the compile's ambient index and samples.
-	CAmbientLighting( std::vector<std::byte> planes, std::vector<std::byte> nodes, std::vector<std::byte> leafs, std::vector<std::byte> index, std::vector<std::byte> samples, int nHeadNode )
-		: m_Planes( std::move( planes ) ),
-		  m_Nodes( std::move( nodes ) ),
-		  m_Leafs( std::move( leafs ) ),
+	// The map's tree, and the compile's ambient index and samples.
+	CAmbientLighting( std::shared_ptr<const CompiledTree_t> pTree, std::vector<Index_t> index, std::vector<Sample_t> samples )
+		: m_pTree( std::move( pTree ) ),
 		  m_Index( std::move( index ) ),
-		  m_Samples( std::move( samples ) ),
-		  m_nHeadNode( nHeadNode )
+		  m_Samples( std::move( samples ) )
 	{
 	}
 
@@ -91,8 +107,9 @@ public:
 	[[nodiscard]] static CVec3 LightFor( const Cube_t &cube, CVec3 vecNormal );
 
 private:
-	std::vector<std::byte> m_Planes, m_Nodes, m_Leafs, m_Index, m_Samples;
-	int m_nHeadNode = 0;
+	std::shared_ptr<const CompiledTree_t> m_pTree;
+	std::vector<Index_t> m_Index;
+	std::vector<Sample_t> m_Samples;
 };
 
 // The light the compiler baked on the world's surfaces, looked up at a point: on the face a

@@ -10,6 +10,7 @@ publish = false
 crate-type = ["staticlib"]
 
 [dependencies]
+vt_bsp = { path = "../vt_bsp" }
 vt_demo = { path = "../vt_demo" }
 vt_lighting = { path = "../vt_lighting" }
 vt_shader = { path = "../vt_shader" }

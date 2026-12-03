@@ -18,6 +18,7 @@
 
 #include "bsp/Bsp.h"
 #include "bsp/Decompile.h"
+#include "bsp/Lumps.h"
 #include "map/Displacement.h"
 
 namespace vt::bsp
@@ -52,17 +53,6 @@ constexpr int LUMP_FACES_HDR = 58;
 constexpr int LUMP_VISIBILITY = 4;
 constexpr int LUMP_LEAFFACES = 16;
 
-constexpr std::size_t PLANE_SIZE = 20;
-constexpr std::size_t TEXDATA_SIZE = 32;
-constexpr std::size_t TEXINFO_SIZE = 72;
-constexpr std::size_t FACE_SIZE = 56;
-constexpr std::size_t MODEL_SIZE = 48;
-constexpr std::size_t DISPINFO_SIZE = 176;
-constexpr std::size_t DISP_VERT_SIZE = 20;
-constexpr std::size_t NODE_SIZE = 32;
-constexpr std::size_t LEAF_SIZE = 32;
-constexpr std::size_t AMBIENT_INDEX_SIZE = 4;
-constexpr std::size_t AMBIENT_SAMPLE_SIZE = 28; // six colours, then where in the leaf
 constexpr int TREE_DEPTH = 4096;
 
 constexpr std::uint32_t SURF_NODRAW = 0x80;
@@ -74,22 +64,11 @@ constexpr double CHUNK_SIZE = 1024.0;
 constexpr int MAX_ATLAS_SIDE = 16384;
 
 //-----------------------------------------------------------------------------
-// Purpose: A value at a byte offset of a lump; zero past its end.
+// Purpose:
 //-----------------------------------------------------------------------------
-template <typename T>
-T ReadAt( const std::vector<std::byte> &bytes, std::size_t nAt )
+Point_t ToPoint( const float ( &v )[ 3 ] )
 {
-	T value{};
-	if ( nAt + sizeof( T ) <= bytes.size() )
-	{
-		std::memcpy( &value, bytes.data() + nAt, sizeof( T ) );
-	}
-	return value;
-}
-
-Point_t ReadPoint( const std::vector<std::byte> &bytes, std::size_t nAt )
-{
-	return { ReadAt<float>( bytes, nAt ), ReadAt<float>( bytes, nAt + 4 ), ReadAt<float>( bytes, nAt + 8 ) };
+	return { v[ 0 ], v[ 1 ], v[ 2 ] };
 }
 
 // A face as read, before it is drawn.
@@ -156,45 +135,72 @@ bool PackRects( std::vector<Rect_t> &rects, int nWidth, int &nHeight )
 //-----------------------------------------------------------------------------
 // Purpose: A ColorRGBExp32 as linear light over 255.
 //-----------------------------------------------------------------------------
-CVec3 ReadLight( const std::vector<std::byte> &bytes, std::size_t nAt )
+CVec3 ReadLight( const std::uint8_t ( &colour )[ 4 ] )
 {
-	const int nExponent = static_cast<std::int8_t>( ReadAt<std::uint8_t>( bytes, nAt + 3 ) );
-	const auto channel = [ & ]( std::size_t k ) { return static_cast<float>( std::ldexp( static_cast<double>( ReadAt<std::uint8_t>( bytes, nAt + k ) ), nExponent ) / 255.0 ); };
+	const int nExponent = static_cast<std::int8_t>( colour[ 3 ] );
+	const auto channel = [ & ]( std::size_t k ) { return static_cast<float>( std::ldexp( static_cast<double>( colour[ k ] ), nExponent ) / 255.0 ); };
 	return { channel( 0 ), channel( 1 ), channel( 2 ) };
 }
 
 } // namespace
 
+// The world's tree, which both the visibility and the ambient light walk down.
+struct CompiledTree_t
+{
+	std::vector<VtRsBspPlane_t> m_Planes;
+	std::vector<VtRsBspNode_t> m_Nodes;
+	std::vector<VtRsBspLeaf_t> m_Leafs;
+	int m_nHeadNode = 0;
+
+	// Down the tree to the leaf the point is in (a node's front child when the point is on or
+	// before its plane); nullopt in a broken tree.
+	[[nodiscard]] std::optional<std::size_t> LeafAt( map::Point_t point ) const;
+};
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+std::optional<std::size_t> CompiledTree_t::LeafAt( map::Point_t point ) const
+{
+	int nNode = m_nHeadNode;
+	for ( int nDepth = 0; nNode >= 0; nDepth++ )
+	{
+		if ( nDepth > TREE_DEPTH || static_cast<std::size_t>( nNode ) >= m_Nodes.size() )
+			return std::nullopt;
+		const VtRsBspNode_t &node = m_Nodes[ static_cast<std::size_t>( nNode ) ];
+		if ( node.m_nPlane < 0 || static_cast<std::size_t>( node.m_nPlane ) >= m_Planes.size() )
+			return std::nullopt;
+		const VtRsBspPlane_t &plane = m_Planes[ static_cast<std::size_t>( node.m_nPlane ) ];
+		const double flSide = map::Dot( ToPoint( plane.m_Normal ), point ) - plane.m_flDist;
+		nNode = node.m_Children[ flSide >= 0.0 ? 0 : 1 ];
+	}
+	const std::size_t nLeaf = static_cast<std::size_t>( -1 - static_cast<std::int64_t>( nNode ) );
+	if ( nLeaf >= m_Leafs.size() )
+		return std::nullopt;
+	return nLeaf;
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: Each leaf's cluster and faces gathered by cluster; the visibility sets stay
 //          compressed until one is asked for.
 //-----------------------------------------------------------------------------
-CVisibility::CVisibility( std::vector<std::byte> planes, std::vector<std::byte> nodes, std::vector<std::byte> leafs, const std::vector<std::byte> &leafFaces, std::vector<std::byte> visibility, int nHeadNode, std::size_t nFaces )
-	: m_Planes( std::move( planes ) ),
-	  m_Nodes( std::move( nodes ) ),
-	  m_Leafs( std::move( leafs ) ),
+CVisibility::CVisibility( std::shared_ptr<const CompiledTree_t> pTree, const std::vector<std::uint16_t> &leafFaces, std::vector<std::byte> visibility, std::size_t nFaces )
+	: m_pTree( std::move( pTree ) ),
 	  m_Visibility( std::move( visibility ) ),
-	  m_nHeadNode( nHeadNode ),
 	  m_nFaces( nFaces )
 {
-	if ( m_Visibility.size() < 4 )
-		return;
-	const int nClusters = ReadAt<std::int32_t>( m_Visibility, 0 );
-	if ( nClusters <= 0 || static_cast<std::size_t>( nClusters ) * 8 + 4 > m_Visibility.size() )
+	const int nClusters = vt_rs_bsp_vis_clusters( reinterpret_cast<const std::uint8_t *>( m_Visibility.data() ), m_Visibility.size() );
+	if ( nClusters <= 0 )
 		return;
 	m_nClusters = nClusters;
 	m_ClusterFaces.resize( static_cast<std::size_t>( nClusters ) );
-	const std::size_t nLeafs = m_Leafs.size() / LEAF_SIZE;
-	for ( std::size_t nLeaf = 0; nLeaf < nLeafs; nLeaf++ )
+	for ( const VtRsBspLeaf_t &leaf : m_pTree->m_Leafs )
 	{
-		const int nCluster = ReadAt<std::int16_t>( m_Leafs, nLeaf * LEAF_SIZE + 4 );
-		if ( nCluster < 0 || nCluster >= nClusters )
+		if ( leaf.m_nCluster < 0 || leaf.m_nCluster >= nClusters )
 			continue;
-		const std::size_t nFirst = ReadAt<std::uint16_t>( m_Leafs, nLeaf * LEAF_SIZE + 20 );
-		const std::size_t nCount = ReadAt<std::uint16_t>( m_Leafs, nLeaf * LEAF_SIZE + 22 );
-		std::vector<std::uint32_t> &faces = m_ClusterFaces[ static_cast<std::size_t>( nCluster ) ];
-		for ( std::size_t i = nFirst; i < nFirst + nCount && ( i + 1 ) * 2 <= leafFaces.size(); i++ )
-			faces.push_back( ReadAt<std::uint16_t>( leafFaces, i * 2 ) );
+		std::vector<std::uint32_t> &faces = m_ClusterFaces[ static_cast<std::size_t>( leaf.m_nCluster ) ];
+		for ( std::size_t i = leaf.m_nFirstFace; i < std::size_t{ leaf.m_nFirstFace } + leaf.m_nFaces && i < leafFaces.size(); i++ )
+			faces.push_back( leafFaces[ i ] );
 	}
 	for ( std::vector<std::uint32_t> &faces : m_ClusterFaces )
 	{
@@ -204,26 +210,23 @@ CVisibility::CVisibility( std::vector<std::byte> planes, std::vector<std::byte> 
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: The cluster's row as stored, decoded by the Rust reader; empty for a cluster
+//          outside the map's.
+//-----------------------------------------------------------------------------
+std::vector<std::uint8_t> CVisibility::Row( int nCluster ) const
+{
+	std::vector<std::uint8_t> row( static_cast<std::size_t>( std::max( 0, m_nClusters ) ) );
+	vt_rs_bsp_vis_row( reinterpret_cast<const std::uint8_t *>( m_Visibility.data() ), m_Visibility.size(), nCluster, row.data(), row.size() );
+	return row;
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: Down the tree as CAmbientLighting does; the leaf's cluster.
 //-----------------------------------------------------------------------------
 int CVisibility::ClusterAt( map::Point_t point ) const
 {
-	int nNode = m_nHeadNode;
-	for ( int nDepth = 0; nNode >= 0; nDepth++ )
-	{
-		const std::size_t nAt = static_cast<std::size_t>( nNode ) * NODE_SIZE;
-		if ( nDepth > TREE_DEPTH || nAt + NODE_SIZE > m_Nodes.size() )
-			return -1;
-		const std::size_t nPlane = static_cast<std::size_t>( ReadAt<std::int32_t>( m_Nodes, nAt ) );
-		if ( ( nPlane + 1 ) * PLANE_SIZE > m_Planes.size() )
-			return -1;
-		const double flSide = map::Dot( ReadPoint( m_Planes, nPlane * PLANE_SIZE ), point ) - ReadAt<float>( m_Planes, nPlane * PLANE_SIZE + 12 );
-		nNode = ReadAt<std::int32_t>( m_Nodes, nAt + ( flSide >= 0.0 ? 4 : 8 ) );
-	}
-	const std::size_t nLeaf = static_cast<std::size_t>( -1 - nNode );
-	if ( ( nLeaf + 1 ) * LEAF_SIZE > m_Leafs.size() )
-		return -1;
-	return ReadAt<std::int16_t>( m_Leafs, nLeaf * LEAF_SIZE + 4 );
+	const auto nLeaf = m_pTree->LeafAt( point );
+	return nLeaf ? m_pTree->m_Leafs[ *nLeaf ].m_nCluster : -1;
 }
 
 //-----------------------------------------------------------------------------
@@ -235,22 +238,9 @@ std::vector<bool> CVisibility::VisibleClusters( int nCluster ) const
 	std::vector<bool> visible( static_cast<std::size_t>( std::max( 0, m_nClusters ) ), nCluster < 0 || nCluster >= m_nClusters );
 	if ( nCluster < 0 || nCluster >= m_nClusters )
 		return visible;
-	std::size_t nAt = static_cast<std::size_t>( ReadAt<std::int32_t>( m_Visibility, 4 + static_cast<std::size_t>( nCluster ) * 8 ) );
-	for ( int nOther = 0; nOther < m_nClusters && nAt < m_Visibility.size(); )
-	{
-		const auto nByte = static_cast<std::uint8_t>( m_Visibility[ nAt++ ] );
-		if ( nByte == 0 )
-		{
-			const int nZeros = nAt < m_Visibility.size() ? static_cast<std::uint8_t>( m_Visibility[ nAt++ ] ) : 0;
-			nOther += nZeros * 8;
-			if ( nZeros == 0 )
-				break;
-			continue;
-		}
-		for ( int nBit = 0; nBit < 8 && nOther < m_nClusters; nBit++, nOther++ )
-			if ( nByte & ( 1u << nBit ) )
-				visible[ static_cast<std::size_t>( nOther ) ] = true;
-	}
+	const std::vector<std::uint8_t> row = Row( nCluster );
+	for ( std::size_t i = 0; i < row.size(); i++ )
+		visible[ i ] = row[ i ] != 0;
 	visible[ static_cast<std::size_t>( nCluster ) ] = true; // its own, whatever the row says
 	return visible;
 }
@@ -265,27 +255,15 @@ std::vector<bool> CVisibility::VisibleFaces( int nCluster ) const
 	std::vector<bool> visible( m_nFaces, nCluster < 0 || nCluster >= m_nClusters );
 	if ( nCluster < 0 || nCluster >= m_nClusters )
 		return visible;
-	std::size_t nAt = static_cast<std::size_t>( ReadAt<std::int32_t>( m_Visibility, 4 + static_cast<std::size_t>( nCluster ) * 8 ) );
-	for ( int nOther = 0; nOther < m_nClusters && nAt < m_Visibility.size(); )
+	const std::vector<std::uint8_t> row = Row( nCluster );
+	for ( std::size_t nOther = 0; nOther < row.size(); nOther++ )
 	{
-		const auto nByte = static_cast<std::uint8_t>( m_Visibility[ nAt++ ] );
-		if ( nByte == 0 )
-		{
-			const int nZeros = nAt < m_Visibility.size() ? static_cast<std::uint8_t>( m_Visibility[ nAt++ ] ) : 0;
-			nOther += nZeros * 8;
-			if ( nZeros == 0 )
-				break;
+		if ( !row[ nOther ] )
 			continue;
-		}
-		for ( int nBit = 0; nBit < 8 && nOther < m_nClusters; nBit++, nOther++ )
+		for ( const std::uint32_t nFace : m_ClusterFaces[ nOther ] )
 		{
-			if ( !( nByte & ( 1u << nBit ) ) )
-				continue;
-			for ( const std::uint32_t nFace : m_ClusterFaces[ static_cast<std::size_t>( nOther ) ] )
-			{
-				if ( nFace < visible.size() )
-					visible[ nFace ] = true;
-			}
+			if ( nFace < visible.size() )
+				visible[ nFace ] = true;
 		}
 	}
 	return visible;
@@ -298,55 +276,41 @@ std::vector<bool> CVisibility::VisibleFaces( int nCluster ) const
 //-----------------------------------------------------------------------------
 std::optional<CAmbientLighting::Cube_t> CAmbientLighting::CubeAt( map::Point_t point ) const
 {
-	int nNode = m_nHeadNode;
-	for ( int nDepth = 0; nNode >= 0; nDepth++ )
-	{
-		const std::size_t nAt = static_cast<std::size_t>( nNode ) * NODE_SIZE;
-		if ( nDepth > TREE_DEPTH || nAt + NODE_SIZE > m_Nodes.size() )
-		{
-			return std::nullopt;
-		}
-		const std::size_t nPlane = static_cast<std::size_t>( ReadAt<std::int32_t>( m_Nodes, nAt ) );
-		const double flSide = map::Dot( ReadPoint( m_Planes, nPlane * PLANE_SIZE ), point ) - ReadAt<float>( m_Planes, nPlane * PLANE_SIZE + 12 );
-		nNode = ReadAt<std::int32_t>( m_Nodes, nAt + ( flSide >= 0.0 ? 4 : 8 ) );
-	}
-	const std::size_t nLeaf = static_cast<std::size_t>( -1 - nNode );
-	if ( ( nLeaf + 1 ) * AMBIENT_INDEX_SIZE > m_Index.size() || ( nLeaf + 1 ) * LEAF_SIZE > m_Leafs.size() )
+	if ( !m_pTree )
 	{
 		return std::nullopt;
 	}
-	const std::size_t nCount = ReadAt<std::uint16_t>( m_Index, nLeaf * AMBIENT_INDEX_SIZE );
-	const std::size_t nFirst = ReadAt<std::uint16_t>( m_Index, nLeaf * AMBIENT_INDEX_SIZE + 2 );
-	map::Point_t mins{}, maxs{};
-	for ( std::size_t a = 0; a < 3; a++ )
+	const auto nLeaf = m_pTree->LeafAt( point );
+	if ( !nLeaf || *nLeaf >= m_Index.size() )
 	{
-		mins[ a ] = ReadAt<std::int16_t>( m_Leafs, nLeaf * LEAF_SIZE + 8 + a * 2 );
-		maxs[ a ] = ReadAt<std::int16_t>( m_Leafs, nLeaf * LEAF_SIZE + 14 + a * 2 );
+		return std::nullopt;
 	}
-	std::optional<std::size_t> nBest;
+	const Index_t &index = m_Index[ *nLeaf ];
+	const VtRsBspLeaf_t &leaf = m_pTree->m_Leafs[ *nLeaf ];
+	const Sample_t *pBest = nullptr;
 	double flBest = 0.0;
-	for ( std::size_t i = nFirst; i < nFirst + nCount && ( i + 1 ) * AMBIENT_SAMPLE_SIZE <= m_Samples.size(); i++ )
+	for ( std::size_t i = index.m_nFirst; i < std::size_t{ index.m_nFirst } + index.m_nSamples && i < m_Samples.size(); i++ )
 	{
 		double flDistance = 0.0;
 		for ( std::size_t a = 0; a < 3; a++ )
 		{
-			const double flAt = mins[ a ] + ( maxs[ a ] - mins[ a ] ) * ReadAt<std::uint8_t>( m_Samples, i * AMBIENT_SAMPLE_SIZE + 24 + a ) / 255.0;
+			const double flAt = leaf.m_Mins[ a ] + ( leaf.m_Maxs[ a ] - leaf.m_Mins[ a ] ) * m_Samples[ i ].m_Position[ a ] / 255.0;
 			flDistance += ( flAt - point[ a ] ) * ( flAt - point[ a ] );
 		}
-		if ( !nBest || flDistance < flBest )
+		if ( !pBest || flDistance < flBest )
 		{
-			nBest = i;
+			pBest = &m_Samples[ i ];
 			flBest = flDistance;
 		}
 	}
-	if ( !nBest )
+	if ( !pBest )
 	{
 		return std::nullopt;
 	}
 	Cube_t cube;
 	for ( std::size_t k = 0; k < 6; k++ )
 	{
-		cube[ k ] = ReadLight( m_Samples, *nBest * AMBIENT_SAMPLE_SIZE + k * 4 );
+		cube[ k ] = ReadLight( pBest->m_Cube[ k ] );
 	}
 	return cube;
 }
@@ -586,8 +550,17 @@ private:
 	std::span<const std::byte> m_File;
 	const CBsp &m_Bsp;
 	const CompiledOptions_t &m_Options;
-	std::vector<std::byte> m_Planes, m_TexData, m_Vertexes, m_TexInfo, m_Faces, m_LightFaces, m_Lighting, m_Edges, m_SurfEdges, m_Models;
-	std::vector<std::byte> m_DispInfo, m_DispVerts, m_StringData, m_StringTable;
+	std::vector<VtRsBspPlane_t> m_Planes;
+	std::vector<VtRsBspTexData_t> m_TexData;
+	std::vector<VtRsBspVertex_t> m_Vertexes;
+	std::vector<VtRsBspTexInfo_t> m_TexInfo;
+	std::vector<VtRsBspFace_t> m_Faces, m_LightFaces;
+	std::vector<VtRsBspEdge_t> m_Edges;
+	std::vector<std::int32_t> m_SurfEdges, m_StringTable;
+	std::vector<VtRsBspModel_t> m_Models;
+	std::vector<VtRsBspDispInfo_t> m_DispInfo;
+	std::vector<VtRsBspDispVert_t> m_DispVerts;
+	std::vector<std::byte> m_Lighting, m_StringData;
 	std::vector<std::string> m_Materials;
 	std::unordered_map<std::string, std::uint32_t> m_MaterialByName; // lower case
 	std::unordered_map<int, std::uint32_t> m_MaterialByTexData;
@@ -608,18 +581,18 @@ std::vector<std::byte> CCompiledReader::Lump( int nLump ) const
 //-----------------------------------------------------------------------------
 std::uint32_t CCompiledReader::MaterialOf( int nTexInfo )
 {
-	const int nTexData = nTexInfo >= 0 && static_cast<std::size_t>( nTexInfo ) < m_TexInfo.size() / TEXINFO_SIZE ? ReadAt<std::int32_t>( m_TexInfo, static_cast<std::size_t>( nTexInfo ) * TEXINFO_SIZE + 68 ) : -1;
+	const int nTexData = nTexInfo >= 0 && static_cast<std::size_t>( nTexInfo ) < m_TexInfo.size() ? m_TexInfo[ static_cast<std::size_t>( nTexInfo ) ].m_nTexData : -1;
 	if ( const auto found = m_MaterialByTexData.find( nTexData ); found != m_MaterialByTexData.end() )
 	{
 		return found->second;
 	}
 	std::string szName = "TOOLS/TOOLSNODRAW";
-	if ( nTexData >= 0 && static_cast<std::size_t>( nTexData ) < m_TexData.size() / TEXDATA_SIZE )
+	if ( nTexData >= 0 && static_cast<std::size_t>( nTexData ) < m_TexData.size() )
 	{
-		const int nString = ReadAt<std::int32_t>( m_TexData, static_cast<std::size_t>( nTexData ) * TEXDATA_SIZE + 12 );
-		if ( nString >= 0 && static_cast<std::size_t>( nString ) < m_StringTable.size() / 4 )
+		const int nString = m_TexData[ static_cast<std::size_t>( nTexData ) ].m_nNameString;
+		if ( nString >= 0 && static_cast<std::size_t>( nString ) < m_StringTable.size() )
 		{
-			const int nAt = ReadAt<std::int32_t>( m_StringTable, static_cast<std::size_t>( nString ) * 4 );
+			const int nAt = m_StringTable[ static_cast<std::size_t>( nString ) ];
 			if ( nAt >= 0 && static_cast<std::size_t>( nAt ) < m_StringData.size() )
 			{
 				const char *pszName = reinterpret_cast<const char *>( m_StringData.data() ) + nAt;
@@ -643,7 +616,7 @@ std::uint32_t CCompiledReader::MaterialOf( int nTexInfo )
 //-----------------------------------------------------------------------------
 std::uint32_t CCompiledReader::FlagsOf( int nTexInfo ) const
 {
-	return nTexInfo >= 0 && static_cast<std::size_t>( nTexInfo ) < m_TexInfo.size() / TEXINFO_SIZE ? ReadAt<std::uint32_t>( m_TexInfo, static_cast<std::size_t>( nTexInfo ) * TEXINFO_SIZE + 64 ) : SURF_NODRAW;
+	return nTexInfo >= 0 && static_cast<std::size_t>( nTexInfo ) < m_TexInfo.size() ? m_TexInfo[ static_cast<std::size_t>( nTexInfo ) ].m_nFlags : SURF_NODRAW;
 }
 
 //-----------------------------------------------------------------------------
@@ -653,40 +626,40 @@ std::uint32_t CCompiledReader::FlagsOf( int nTexInfo ) const
 //-----------------------------------------------------------------------------
 std::optional<Face_t> CCompiledReader::ReadFace( std::size_t nFace, int nModel ) const
 {
-	const std::size_t nAt = nFace * FACE_SIZE;
-	if ( nAt + FACE_SIZE > m_Faces.size() )
+	if ( nFace >= m_Faces.size() )
 	{
 		return std::nullopt;
 	}
+	const VtRsBspFace_t &read = m_Faces[ nFace ];
 	Face_t face;
 	face.m_nModel = nModel;
 	face.m_nFace = nFace;
-	const std::size_t nPlane = ReadAt<std::uint16_t>( m_Faces, nAt );
-	const int nFirstEdge = ReadAt<std::int32_t>( m_Faces, nAt + 4 );
-	const int nEdges = ReadAt<std::int16_t>( m_Faces, nAt + 8 );
-	face.m_nTexInfo = ReadAt<std::int16_t>( m_Faces, nAt + 10 );
-	face.m_nDisp = ReadAt<std::int16_t>( m_Faces, nAt + 12 );
-	if ( nPlane >= m_Planes.size() / PLANE_SIZE || nFirstEdge < 0 || nEdges < 3 || static_cast<std::size_t>( nFirstEdge ) + static_cast<std::size_t>( nEdges ) > m_SurfEdges.size() / 4 )
+	const std::size_t nPlane = read.m_nPlane;
+	const int nFirstEdge = read.m_nFirstEdge;
+	const int nEdges = read.m_nEdges;
+	face.m_nTexInfo = read.m_nTexInfo;
+	face.m_nDisp = read.m_nDisp;
+	if ( nPlane >= m_Planes.size() || nFirstEdge < 0 || nEdges < 3 || static_cast<std::size_t>( nFirstEdge ) + static_cast<std::size_t>( nEdges ) > m_SurfEdges.size() )
 	{
 		return std::nullopt;
 	}
 	// The face names the plane of the pair it faces along.
-	face.m_Plane = { ReadPoint( m_Planes, nPlane * PLANE_SIZE ), ReadAt<float>( m_Planes, nPlane * PLANE_SIZE + 12 ) };
+	face.m_Plane = { ToPoint( m_Planes[ nPlane ].m_Normal ), m_Planes[ nPlane ].m_flDist };
 	for ( int i = 0; i < nEdges; i++ )
 	{
 		// A surface edge is an edge's number, negative when the face goes along it backwards.
-		const int nSurfEdge = ReadAt<std::int32_t>( m_SurfEdges, ( static_cast<std::size_t>( nFirstEdge ) + static_cast<std::size_t>( i ) ) * 4 );
-		const std::size_t nEdge = static_cast<std::size_t>( std::abs( nSurfEdge ) );
-		if ( nEdge >= m_Edges.size() / 4 )
+		const int nSurfEdge = m_SurfEdges[ static_cast<std::size_t>( nFirstEdge ) + static_cast<std::size_t>( i ) ];
+		const std::size_t nEdge = static_cast<std::size_t>( std::abs( static_cast<std::int64_t>( nSurfEdge ) ) );
+		if ( nEdge >= m_Edges.size() )
 		{
 			return std::nullopt;
 		}
-		const std::size_t nVertex = ReadAt<std::uint16_t>( m_Edges, nEdge * 4 + ( nSurfEdge < 0 ? 2 : 0 ) );
-		if ( nVertex >= m_Vertexes.size() / 12 )
+		const std::size_t nVertex = m_Edges[ nEdge ].m_Vertices[ nSurfEdge < 0 ? 1 : 0 ];
+		if ( nVertex >= m_Vertexes.size() )
 		{
 			return std::nullopt;
 		}
-		face.m_Points.push_back( ReadPoint( m_Vertexes, nVertex * 12 ) );
+		face.m_Points.push_back( ToPoint( m_Vertexes[ nVertex ].m_Point ) );
 	}
 	// Turned to go clockwise seen from the front (its corners' turn against the normal).
 	Point_t vecTurn{};
@@ -699,13 +672,13 @@ std::optional<Face_t> CCompiledReader::ReadFace( std::size_t nFace, int nModel )
 		std::ranges::reverse( face.m_Points );
 	}
 
-	const std::size_t nLightAt = m_LightFaces.size() == m_Faces.size() ? nAt : ~std::size_t{ 0 };
-	if ( nLightAt != ~std::size_t{ 0 } )
+	if ( m_LightFaces.size() == m_Faces.size() )
 	{
-		face.m_nLightOffset = ReadAt<std::int32_t>( m_LightFaces, nLightAt + 20 );
-		face.m_LuxelMins = { ReadAt<std::int32_t>( m_LightFaces, nLightAt + 28 ), ReadAt<std::int32_t>( m_LightFaces, nLightAt + 32 ) };
-		face.m_LuxelSize = { ReadAt<std::int32_t>( m_LightFaces, nLightAt + 36 ), ReadAt<std::int32_t>( m_LightFaces, nLightAt + 40 ) };
-		const auto nStyle = ReadAt<std::uint8_t>( m_LightFaces, nLightAt + 16 );
+		const VtRsBspFace_t &light = m_LightFaces[ nFace ];
+		face.m_nLightOffset = light.m_nLightOffset;
+		face.m_LuxelMins = { light.m_LuxelMins[ 0 ], light.m_LuxelMins[ 1 ] };
+		face.m_LuxelSize = { light.m_LuxelSize[ 0 ], light.m_LuxelSize[ 1 ] };
+		const auto nStyle = light.m_Styles[ 0 ];
 		const std::size_t nLuxels = static_cast<std::size_t>( std::max( face.m_LuxelSize[ 0 ] + 1, 0 ) ) * static_cast<std::size_t>( std::max( face.m_LuxelSize[ 1 ] + 1, 0 ) );
 		face.m_bLit = nStyle != NO_STYLE && face.m_nLightOffset >= 0 && ( FlagsOf( face.m_nTexInfo ) & SURF_NOLIGHT ) == 0 && nLuxels > 0 &&
 			face.m_LuxelSize[ 0 ] < MAX_ATLAS_SIDE && face.m_LuxelSize[ 1 ] < MAX_ATLAS_SIDE &&
@@ -735,13 +708,13 @@ void CCompiledReader::BuildModel( std::span<Face_t> faces, int nModel, const std
 	std::unordered_map<std::uint64_t, std::uint32_t> chunkOf;
 	for ( Face_t &face : faces )
 	{
-		const std::size_t nTexInfoAt = static_cast<std::size_t>( std::max( face.m_nTexInfo, 0 ) ) * TEXINFO_SIZE;
+		const VtRsBspTexInfo_t texInfo = RecordAt( m_TexInfo, static_cast<std::size_t>( std::max( face.m_nTexInfo, 0 ) ) );
 		std::array<std::array<double, 4>, 4> axes{}; // texture s, t, then lightmap s, t
 		for ( std::size_t a = 0; a < 4; a++ )
 		{
 			for ( std::size_t k = 0; k < 4; k++ )
 			{
-				axes[ a ][ k ] = ReadAt<float>( m_TexInfo, nTexInfoAt + a * 16 + k * 4 );
+				axes[ a ][ k ] = texInfo.m_Axes[ a ][ k ];
 			}
 		}
 		const auto project = [ & ]( std::size_t a, Point_t p ) { return axes[ a ][ 0 ] * p[ 0 ] + axes[ a ][ 1 ] * p[ 1 ] + axes[ a ][ 2 ] * p[ 2 ] + axes[ a ][ 3 ]; };
@@ -774,15 +747,15 @@ void CCompiledReader::BuildModel( std::span<Face_t> faces, int nModel, const std
 
 		std::vector<std::array<std::uint32_t, 3>> faceTriangles;
 		std::optional<map::DispMesh_t> disp;
-		if ( face.m_nDisp >= 0 && static_cast<std::size_t>( face.m_nDisp ) < m_DispInfo.size() / DISPINFO_SIZE )
+		if ( face.m_nDisp >= 0 && static_cast<std::size_t>( face.m_nDisp ) < m_DispInfo.size() )
 		{
-			const std::size_t nDispAt = static_cast<std::size_t>( face.m_nDisp ) * DISPINFO_SIZE;
+			const VtRsBspDispInfo_t &dispInfo = m_DispInfo[ static_cast<std::size_t>( face.m_nDisp ) ];
 			map::DispInfo_t info;
-			info.m_nPower = ReadAt<std::int32_t>( m_DispInfo, nDispAt + 20 );
-			info.m_Start = ReadPoint( m_DispInfo, nDispAt );
-			const int nFirstVert = ReadAt<std::int32_t>( m_DispInfo, nDispAt + 12 );
+			info.m_nPower = dispInfo.m_nPower;
+			info.m_Start = ToPoint( dispInfo.m_Start );
+			const int nFirstVert = dispInfo.m_nFirstVert;
 			const std::size_t nSize = info.m_nPower >= 2 && info.m_nPower <= 4 ? ( std::size_t{ 1 } << info.m_nPower ) + 1 : 0;
-			if ( nSize == 0 || nFirstVert < 0 || static_cast<std::size_t>( nFirstVert ) + nSize * nSize > m_DispVerts.size() / DISP_VERT_SIZE )
+			if ( nSize == 0 || nFirstVert < 0 || static_cast<std::size_t>( nFirstVert ) + nSize * nSize > m_DispVerts.size() )
 			{
 				out.m_Problems.push_back( "face " + std::to_string( face.m_nFace ) + ": its displacement's power or points don't read" );
 			}
@@ -790,12 +763,12 @@ void CCompiledReader::BuildModel( std::span<Face_t> faces, int nModel, const std
 			{
 				for ( std::size_t i = 0; i < nSize * nSize; i++ )
 				{
-					const std::size_t nVertAt = ( static_cast<std::size_t>( nFirstVert ) + i ) * DISP_VERT_SIZE;
-					info.m_Normals.push_back( map::ToVec3( ReadPoint( m_DispVerts, nVertAt ) ) );
-					info.m_Distances.push_back( ReadAt<float>( m_DispVerts, nVertAt + 12 ) );
+					const VtRsBspDispVert_t &vert = m_DispVerts[ static_cast<std::size_t>( nFirstVert ) + i ];
+					info.m_Normals.push_back( map::ToVec3( ToPoint( vert.m_Normal ) ) );
+					info.m_Distances.push_back( vert.m_flDistance );
 					info.m_Offsets.emplace_back();
 					info.m_OffsetNormals.push_back( map::ToVec3( face.m_Plane.m_Normal ) );
-					info.m_Alphas.push_back( ReadAt<float>( m_DispVerts, nVertAt + 16 ) );
+					info.m_Alphas.push_back( vert.m_flAlpha );
 				}
 				info.m_bValid = true;
 				map::FaceGeometry_t geometry;
@@ -908,18 +881,18 @@ void CCompiledReader::BuildModel( std::span<Face_t> faces, int nModel, const std
 //-----------------------------------------------------------------------------
 bool CCompiledReader::Run( CompiledMap_t &out, std::string &szError )
 {
-	m_Planes = Lump( LUMP_PLANES );
-	m_TexData = Lump( LUMP_TEXDATA );
-	m_Vertexes = Lump( LUMP_VERTEXES );
-	m_TexInfo = Lump( LUMP_TEXINFO );
-	m_Faces = Lump( LUMP_FACES );
-	m_Edges = Lump( LUMP_EDGES );
-	m_SurfEdges = Lump( LUMP_SURFEDGES );
-	m_Models = Lump( LUMP_MODELS );
-	m_DispInfo = Lump( LUMP_DISPINFO );
-	m_DispVerts = Lump( LUMP_DISP_VERTS );
+	m_Planes = ReadRecords<VtRsBspPlane_t>( VT_RS_BSP_KIND_PLANE, Lump( LUMP_PLANES ) );
+	m_TexData = ReadRecords<VtRsBspTexData_t>( VT_RS_BSP_KIND_TEXDATA, Lump( LUMP_TEXDATA ) );
+	m_Vertexes = ReadRecords<VtRsBspVertex_t>( VT_RS_BSP_KIND_VERTEX, Lump( LUMP_VERTEXES ) );
+	m_TexInfo = ReadRecords<VtRsBspTexInfo_t>( VT_RS_BSP_KIND_TEXINFO, Lump( LUMP_TEXINFO ) );
+	m_Faces = ReadRecords<VtRsBspFace_t>( VT_RS_BSP_KIND_FACE, Lump( LUMP_FACES ) );
+	m_Edges = ReadRecords<VtRsBspEdge_t>( VT_RS_BSP_KIND_EDGE, Lump( LUMP_EDGES ) );
+	m_SurfEdges = ReadRecords<std::int32_t>( VT_RS_BSP_KIND_INT32, Lump( LUMP_SURFEDGES ) );
+	m_Models = ReadRecords<VtRsBspModel_t>( VT_RS_BSP_KIND_MODEL, Lump( LUMP_MODELS ) );
+	m_DispInfo = ReadRecords<VtRsBspDispInfo_t>( VT_RS_BSP_KIND_DISPINFO, Lump( LUMP_DISPINFO ) );
+	m_DispVerts = ReadRecords<VtRsBspDispVert_t>( VT_RS_BSP_KIND_DISPVERT, Lump( LUMP_DISP_VERTS ) );
 	m_StringData = Lump( LUMP_TEXDATA_STRING_DATA );
-	m_StringTable = Lump( LUMP_TEXDATA_STRING_TABLE );
+	m_StringTable = ReadRecords<std::int32_t>( VT_RS_BSP_KIND_INT32, Lump( LUMP_TEXDATA_STRING_TABLE ) );
 	if ( m_Faces.empty() || m_Models.empty() || m_Planes.empty() || m_Vertexes.empty() || m_Edges.empty() || m_SurfEdges.empty() )
 	{
 		szError = "the map has no faces to draw (its lumps are missing or cut short)";
@@ -929,7 +902,7 @@ bool CCompiledReader::Run( CompiledMap_t &out, std::string &szError )
 	if ( m_Options.m_bHdr )
 	{
 		m_Lighting = Lump( LUMP_LIGHTING_HDR );
-		m_LightFaces = Lump( LUMP_FACES_HDR );
+		m_LightFaces = ReadRecords<VtRsBspFace_t>( VT_RS_BSP_KIND_FACE, Lump( LUMP_FACES_HDR ) );
 		if ( m_LightFaces.empty() )
 		{
 			m_LightFaces = m_Faces;
@@ -943,19 +916,19 @@ bool CCompiledReader::Run( CompiledMap_t &out, std::string &szError )
 		out.m_bHdr = false;
 	}
 
-	const std::size_t nModels = m_Models.size() / MODEL_SIZE;
-	const std::size_t nFaces = m_Faces.size() / FACE_SIZE;
+	const std::size_t nModels = m_Models.size();
+	const std::size_t nFaces = m_Faces.size();
 	std::vector<std::vector<Face_t>> modelFaces( nModels );
 	std::vector<Rect_t> rects;
 	std::vector<std::pair<int, std::size_t>> lit; // (model, its face) by rect
 	out.m_Models.resize( nModels );
 	for ( std::size_t nModel = 0; nModel < nModels; nModel++ )
 	{
-		const std::size_t nAt = nModel * MODEL_SIZE;
-		out.m_Models[ nModel ].m_Bounds.Add( ReadPoint( m_Models, nAt ) );
-		out.m_Models[ nModel ].m_Bounds.Add( ReadPoint( m_Models, nAt + 12 ) );
-		const int nFirst = ReadAt<std::int32_t>( m_Models, nAt + 40 );
-		const int nCount = ReadAt<std::int32_t>( m_Models, nAt + 44 );
+		const VtRsBspModel_t &model = m_Models[ nModel ];
+		out.m_Models[ nModel ].m_Bounds.Add( ToPoint( model.m_Mins ) );
+		out.m_Models[ nModel ].m_Bounds.Add( ToPoint( model.m_Maxs ) );
+		const int nFirst = model.m_nFirstFace;
+		const int nCount = model.m_nFaces;
 		for ( int i = 0; i < nCount; i++ )
 		{
 			const std::size_t nFace = static_cast<std::size_t>( nFirst ) + static_cast<std::size_t>( i );
@@ -1041,9 +1014,15 @@ bool CCompiledReader::Run( CompiledMap_t &out, std::string &szError )
 	}
 	out.m_Materials = std::move( m_Materials );
 
-	if ( auto pVisibility = std::make_shared<CVisibility>( m_Planes, Lump( LUMP_NODES ), Lump( LUMP_LEAFS ), Lump( LUMP_LEAFFACES ), Lump( LUMP_VISIBILITY ), ReadAt<std::int32_t>( m_Models, 36 ), m_Faces.size() / FACE_SIZE ); pVisibility->IsUsable() )
+	auto pTree = std::make_shared<CompiledTree_t>();
+	pTree->m_Planes = m_Planes;
+	pTree->m_Nodes = ReadRecords<VtRsBspNode_t>( VT_RS_BSP_KIND_NODE, Lump( LUMP_NODES ) );
+	pTree->m_Leafs = ReadRecords<VtRsBspLeaf_t>( VT_RS_BSP_KIND_LEAF, Lump( LUMP_LEAFS ) );
+	pTree->m_nHeadNode = m_Models.front().m_nHeadNode;
+	if ( auto pVisibility = std::make_shared<CVisibility>( pTree, ReadRecords<std::uint16_t>( VT_RS_BSP_KIND_UINT16, Lump( LUMP_LEAFFACES ) ), Lump( LUMP_VISIBILITY ), m_Faces.size() ); pVisibility->IsUsable() )
 		out.m_pVisibility = std::move( pVisibility );
-	out.m_pAmbient = std::make_shared<const CAmbientLighting>( m_Planes, Lump( LUMP_NODES ), Lump( LUMP_LEAFS ), Lump( out.m_bHdr ? LUMP_LEAF_AMBIENT_INDEX_HDR : LUMP_LEAF_AMBIENT_INDEX ), Lump( out.m_bHdr ? LUMP_LEAF_AMBIENT_LIGHTING_HDR : LUMP_LEAF_AMBIENT_LIGHTING ), ReadAt<std::int32_t>( m_Models, 36 ) );
+	static_assert( sizeof( CAmbientLighting::Index_t ) == sizeof( VtRsBspAmbientIndex_t ) && sizeof( CAmbientLighting::Sample_t ) == sizeof( VtRsBspAmbientSample_t ) );
+	out.m_pAmbient = std::make_shared<const CAmbientLighting>( pTree, ReadRecords<CAmbientLighting::Index_t>( VT_RS_BSP_KIND_AMBIENT_INDEX, Lump( out.m_bHdr ? LUMP_LEAF_AMBIENT_INDEX_HDR : LUMP_LEAF_AMBIENT_INDEX ) ), ReadRecords<CAmbientLighting::Sample_t>( VT_RS_BSP_KIND_AMBIENT_SAMPLE, Lump( out.m_bHdr ? LUMP_LEAF_AMBIENT_LIGHTING_HDR : LUMP_LEAF_AMBIENT_LIGHTING ) ) );
 
 	const auto numbers = []( std::string_view szText ) {
 		std::array<double, 3> values{};

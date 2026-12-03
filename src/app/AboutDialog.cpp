@@ -197,11 +197,11 @@ QString CAboutDialog::BuildDetails()
 
 //-----------------------------------------------------------------------------
 // Purpose: The Rust the demo reader, the lighting preview's whole bakes, the compiled shader
-//          reader and the VTF reader were built with.
+//          reader, the VTF reader and the compiled map reader were built with.
 //-----------------------------------------------------------------------------
 QString CAboutDialog::RustText()
 {
-	return QStringLiteral( "Rust: %1 (demo players, whole lighting bakes, compiled shaders, textures)" ).arg( QString::fromStdString( vt::demo::CPlayers::GetRustVersion() ) );
+	return QStringLiteral( "Rust: %1 (demo players, whole lighting bakes, compiled shaders, textures, compiled maps)" ).arg( QString::fromStdString( vt::demo::CPlayers::GetRustVersion() ) );
 }
 
 //-----------------------------------------------------------------------------

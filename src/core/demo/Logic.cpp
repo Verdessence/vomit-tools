@@ -15,6 +15,7 @@
 #include <optional>
 #include <tuple>
 
+#include "bsp/Lumps.h"
 #include "map/Io.h"
 
 namespace vt::demo
@@ -600,12 +601,11 @@ bool InputFits( std::string_view szInput, LogicChange_t nChange )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: The models lump is 48 bytes a model: its box's two corners first.
+// Purpose: The map's entities and its models' boxes (the models lump's records).
 //-----------------------------------------------------------------------------
 LogicMap_t ReadLogicMap( std::span<const std::byte> bsp )
 {
 	constexpr int LUMP_MODELS = 14;
-	constexpr std::size_t MODEL_BYTES = 48;
 	LogicMap_t map;
 	const std::optional<bsp::CBsp> file = bsp::CBsp::Parse( bsp );
 	if ( !file )
@@ -613,13 +613,11 @@ LogicMap_t ReadLogicMap( std::span<const std::byte> bsp )
 	map.m_Entities = file->GetEntities();
 	if ( const auto lump = bsp::ReadLump( bsp, file->GetLumps()[ LUMP_MODELS ] ) )
 	{
-		for ( std::size_t nAt = 0; nAt + MODEL_BYTES <= lump->size(); nAt += MODEL_BYTES )
+		for ( const VtRsBspModel_t &model : bsp::ReadRecords<VtRsBspModel_t>( VT_RS_BSP_KIND_MODEL, *lump ) )
 		{
-			float fl[ 6 ];
-			std::memcpy( fl, lump->data() + nAt, sizeof( fl ) );
 			map::Box_t box;
-			box.Add( map::Point_t{ fl[ 0 ], fl[ 1 ], fl[ 2 ] } );
-			box.Add( map::Point_t{ fl[ 3 ], fl[ 4 ], fl[ 5 ] } );
+			box.Add( map::Point_t{ model.m_Mins[ 0 ], model.m_Mins[ 1 ], model.m_Mins[ 2 ] } );
+			box.Add( map::Point_t{ model.m_Maxs[ 0 ], model.m_Maxs[ 1 ], model.m_Maxs[ 2 ] } );
 			map.m_ModelBounds.push_back( box );
 		}
 	}

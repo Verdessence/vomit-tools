@@ -21,6 +21,7 @@
 #include <unordered_map>
 
 #include "bsp/Bsp.h"
+#include "bsp/Lumps.h"
 #include "bsp/Missing.h"
 #include "map/Geometry.h"
 
@@ -58,26 +59,8 @@ constexpr int LUMP_DISP_TRIS = 48;
 constexpr int LUMP_CLIP_PORTAL_VERTS = 50;
 constexpr int LUMP_FACES_HDR = 58;
 
-// The size of one record in each lump.
-constexpr std::size_t PLANE_SIZE = 20;
-constexpr std::size_t TEXDATA_SIZE = 32;
-constexpr std::size_t NODE_SIZE = 32;
-constexpr std::size_t TEXINFO_SIZE = 72;
-constexpr std::size_t FACE_SIZE = 56;
-constexpr std::size_t MODEL_SIZE = 48;
-constexpr std::size_t BRUSH_SIZE = 12;
-constexpr std::size_t BRUSHSIDE_SIZE = 8;
-constexpr std::size_t AREAPORTAL_SIZE = 12;
-constexpr std::size_t DISPINFO_SIZE = 176;
-constexpr std::size_t DISP_VERT_SIZE = 20;
-constexpr std::size_t CUBEMAP_SIZE = 16;
-constexpr std::size_t OVERLAY_SIZE = 352;
+// The faces an overlay lists at most.
 constexpr int OVERLAY_FACES = 64;
-constexpr std::size_t STATIC_PROP_NAME_SIZE = 128;
-// Every version of a static prop begins with these bytes: where it is, its model, how it
-// collides and fades.
-constexpr std::size_t STATIC_PROP_BASE_SIZE = 56;
-constexpr std::uint32_t STATIC_PROP_LUMP_ID = ( 's' << 24 ) | ( 'p' << 16 ) | ( 'r' << 8 ) | 'p';
 
 constexpr std::uint32_t CONTENTS_AREAPORTAL = 0x8000;
 constexpr std::uint32_t CONTENTS_PLAYERCLIP = 0x10000;
@@ -160,22 +143,11 @@ constexpr std::array RECOVERED_GROUPS = {
 };
 
 //-----------------------------------------------------------------------------
-// Purpose: A value at a place the caller has checked.
+// Purpose: A record's three floats as a point.
 //-----------------------------------------------------------------------------
-template <typename T>
-T ReadAt( const std::vector<std::byte> &bytes, std::size_t nAt )
+Point_t ToPoint( const float ( &v )[ 3 ] )
 {
-	T value{};
-	std::memcpy( &value, bytes.data() + nAt, sizeof( T ) );
-	return value;
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: Three floats as a point.
-//-----------------------------------------------------------------------------
-Point_t ReadPoint( const std::vector<std::byte> &bytes, std::size_t nAt )
-{
-	return { ReadAt<float>( bytes, nAt ), ReadAt<float>( bytes, nAt + 4 ), ReadAt<float>( bytes, nAt + 8 ) };
+	return { v[ 0 ], v[ 1 ], v[ 2 ] };
 }
 
 //-----------------------------------------------------------------------------
@@ -384,7 +356,6 @@ public:
 
 private:
 	[[nodiscard]] std::vector<std::byte> Lump( int nLump ) const;
-	[[nodiscard]] std::size_t CountOf( const std::vector<std::byte> &lump, std::size_t nSize ) const { return lump.size() / nSize; }
 	[[nodiscard]] Plane_t PlaneAt( std::size_t nPlane ) const;
 	[[nodiscard]] std::string MaterialOf( int nTexInfo );
 	[[nodiscard]] std::optional<Face_t> FaceAt( int nFace ) const;
@@ -459,9 +430,22 @@ private:
 	std::vector<Plane_t> m_ShapePlanes;
 	std::unordered_map<std::int64_t, std::vector<int>> m_ShapeCells;
 
-	std::vector<std::byte> m_Planes, m_TexData, m_Vertexes, m_Nodes, m_TexInfo, m_Faces, m_Leafs, m_Edges, m_SurfEdges, m_Models;
-	std::vector<std::byte> m_LeafBrushes, m_Brushes, m_BrushSides, m_DispInfo, m_DispVerts, m_DispTris, m_StringData, m_StringTable;
-	std::size_t m_nLeafSize = 32;
+	std::vector<VtRsBspPlane_t> m_Planes;
+	std::vector<VtRsBspTexData_t> m_TexData;
+	std::vector<VtRsBspVertex_t> m_Vertexes;
+	std::vector<VtRsBspNode_t> m_Nodes;
+	std::vector<VtRsBspTexInfo_t> m_TexInfo;
+	std::vector<VtRsBspFace_t> m_Faces;
+	std::vector<VtRsBspLeaf_t> m_Leafs;
+	std::vector<VtRsBspEdge_t> m_Edges;
+	std::vector<std::int32_t> m_SurfEdges, m_StringTable;
+	std::vector<VtRsBspModel_t> m_Models;
+	std::vector<std::uint16_t> m_LeafBrushes, m_DispTris;
+	std::vector<VtRsBspBrush_t> m_Brushes;
+	std::vector<VtRsBspBrushSide_t> m_BrushSides;
+	std::vector<VtRsBspDispInfo_t> m_DispInfo;
+	std::vector<VtRsBspDispVert_t> m_DispVerts;
+	std::vector<std::byte> m_StringData;
 
 	std::vector<int> m_BrushModels;          // by brush: the model whose tree holds it; -1 for none
 	std::vector<OutEntity_t> m_Entities;     // [ 0 ] is the world
@@ -496,7 +480,8 @@ std::vector<std::byte> CDecompiler::Lump( int nLump ) const
 //-----------------------------------------------------------------------------
 Plane_t CDecompiler::PlaneAt( std::size_t nPlane ) const
 {
-	return { ReadPoint( m_Planes, nPlane * PLANE_SIZE ), ReadAt<float>( m_Planes, nPlane * PLANE_SIZE + 12 ) };
+	const VtRsBspPlane_t plane = RecordAt( m_Planes, nPlane );
+	return { ToPoint( plane.m_Normal ), plane.m_flDist };
 }
 
 //-----------------------------------------------------------------------------
@@ -517,22 +502,22 @@ int CDecompiler::NextId()
 //-----------------------------------------------------------------------------
 std::string CDecompiler::MaterialOf( int nTexInfo )
 {
-	if ( nTexInfo < 0 || static_cast<std::size_t>( nTexInfo ) >= CountOf( m_TexInfo, TEXINFO_SIZE ) )
+	if ( nTexInfo < 0 || static_cast<std::size_t>( nTexInfo ) >= m_TexInfo.size() )
 	{
 		return std::string( NODRAW );
 	}
-	const int nTexData = ReadAt<std::int32_t>( m_TexInfo, static_cast<std::size_t>( nTexInfo ) * TEXINFO_SIZE + 68 );
+	const int nTexData = m_TexInfo[ static_cast<std::size_t>( nTexInfo ) ].m_nTexData;
 	if ( const auto found = m_MaterialNames.find( nTexData ); found != m_MaterialNames.end() )
 	{
 		return found->second;
 	}
 	std::string szName( NODRAW );
-	if ( nTexData >= 0 && static_cast<std::size_t>( nTexData ) < CountOf( m_TexData, TEXDATA_SIZE ) )
+	if ( nTexData >= 0 && static_cast<std::size_t>( nTexData ) < m_TexData.size() )
 	{
-		const int nString = ReadAt<std::int32_t>( m_TexData, static_cast<std::size_t>( nTexData ) * TEXDATA_SIZE + 12 );
-		if ( nString >= 0 && static_cast<std::size_t>( nString ) < m_StringTable.size() / 4 )
+		const int nString = m_TexData[ static_cast<std::size_t>( nTexData ) ].m_nNameString;
+		if ( nString >= 0 && static_cast<std::size_t>( nString ) < m_StringTable.size() )
 		{
-			const int nAt = ReadAt<std::int32_t>( m_StringTable, static_cast<std::size_t>( nString ) * 4 );
+			const int nAt = m_StringTable[ static_cast<std::size_t>( nString ) ];
 			if ( nAt >= 0 && static_cast<std::size_t>( nAt ) < m_StringData.size() )
 			{
 				const char *pszName = reinterpret_cast<const char *>( m_StringData.data() ) + nAt;
@@ -574,15 +559,15 @@ std::optional<Plane_t> PlaneOfCorners( const std::vector<Point_t> &points )
 //-----------------------------------------------------------------------------
 std::optional<Face_t> CDecompiler::FaceAt( int nFace ) const
 {
-	if ( nFace < 0 || static_cast<std::size_t>( nFace ) >= CountOf( m_Faces, FACE_SIZE ) )
+	if ( nFace < 0 || static_cast<std::size_t>( nFace ) >= m_Faces.size() )
 	{
 		return std::nullopt;
 	}
-	const std::size_t nAt = static_cast<std::size_t>( nFace ) * FACE_SIZE;
-	const std::size_t nPlane = ReadAt<std::uint16_t>( m_Faces, nAt );
-	const int nFirstEdge = ReadAt<std::int32_t>( m_Faces, nAt + 4 );
-	const int nEdges = ReadAt<std::int16_t>( m_Faces, nAt + 8 );
-	if ( nPlane >= CountOf( m_Planes, PLANE_SIZE ) || nFirstEdge < 0 || nEdges < 3 || static_cast<std::size_t>( nFirstEdge ) + static_cast<std::size_t>( nEdges ) > m_SurfEdges.size() / 4 )
+	const VtRsBspFace_t &read = m_Faces[ static_cast<std::size_t>( nFace ) ];
+	const std::size_t nPlane = read.m_nPlane;
+	const int nFirstEdge = read.m_nFirstEdge;
+	const int nEdges = read.m_nEdges;
+	if ( nPlane >= m_Planes.size() || nFirstEdge < 0 || nEdges < 3 || static_cast<std::size_t>( nFirstEdge ) + static_cast<std::size_t>( nEdges ) > m_SurfEdges.size() )
 	{
 		return std::nullopt;
 	}
@@ -591,22 +576,22 @@ std::optional<Face_t> CDecompiler::FaceAt( int nFace ) const
 	// The face's plane is the one facing its way already (planes come in opposite pairs, and
 	// the face names the one of the pair it faces along).
 	face.m_vecNormal = PlaneAt( nPlane ).m_Normal;
-	face.m_nTexInfo = ReadAt<std::int16_t>( m_Faces, nAt + 10 );
+	face.m_nTexInfo = read.m_nTexInfo;
 	for ( int i = 0; i < nEdges; i++ )
 	{
 		// A surface edge is an edge's number, negative when the face goes along it backwards.
-		const int nSurfEdge = ReadAt<std::int32_t>( m_SurfEdges, ( static_cast<std::size_t>( nFirstEdge ) + static_cast<std::size_t>( i ) ) * 4 );
-		const std::size_t nEdge = static_cast<std::size_t>( std::abs( nSurfEdge ) );
-		if ( nEdge >= m_Edges.size() / 4 )
+		const int nSurfEdge = m_SurfEdges[ static_cast<std::size_t>( nFirstEdge ) + static_cast<std::size_t>( i ) ];
+		const std::size_t nEdge = static_cast<std::size_t>( std::abs( static_cast<std::int64_t>( nSurfEdge ) ) );
+		if ( nEdge >= m_Edges.size() )
 		{
 			return std::nullopt;
 		}
-		const std::size_t nVertex = ReadAt<std::uint16_t>( m_Edges, nEdge * 4 + ( nSurfEdge < 0 ? 2 : 0 ) );
-		if ( nVertex >= m_Vertexes.size() / 12 )
+		const std::size_t nVertex = m_Edges[ nEdge ].m_Vertices[ nSurfEdge < 0 ? 1 : 0 ];
+		if ( nVertex >= m_Vertexes.size() )
 		{
 			return std::nullopt;
 		}
-		face.m_Points.push_back( ReadPoint( m_Vertexes, nVertex * 12 ) );
+		face.m_Points.push_back( ToPoint( m_Vertexes[ nVertex ].m_Point ) );
 	}
 	// A map whose faces name the wrong planes (one made hard to read can name plane 0 for
 	// every face) has them found again by their corners, which are what the game draws.
@@ -672,7 +657,7 @@ void CDecompiler::ReadLumpFiles()
 //-----------------------------------------------------------------------------
 bool CDecompiler::ArePlanesMoved() const
 {
-	const std::size_t nPairs = CountOf( m_Planes, PLANE_SIZE ) / 2;
+	const std::size_t nPairs = m_Planes.size() / 2;
 	std::size_t nAgreeing = 0;
 	for ( std::size_t i = 0; i < nPairs; i++ )
 	{
@@ -694,7 +679,7 @@ bool CDecompiler::AreFacePlanesWrong() const
 {
 	std::size_t nFaces = 0;
 	std::size_t nWrong = 0;
-	for ( std::size_t nFace = 0; nFace < CountOf( m_Faces, FACE_SIZE ); nFace++ )
+	for ( std::size_t nFace = 0; nFace < m_Faces.size(); nFace++ )
 	{
 		const auto face = FaceAt( static_cast<int>( nFace ) );
 		const auto own = face ? PlaneOfCorners( face->m_Points ) : std::nullopt;
@@ -702,7 +687,7 @@ bool CDecompiler::AreFacePlanesWrong() const
 		{
 			continue;
 		}
-		const Plane_t stored = PlaneAt( ReadAt<std::uint16_t>( m_Faces, nFace * FACE_SIZE ) );
+		const Plane_t stored = PlaneAt( m_Faces[ nFace ].m_nPlane );
 		nFaces++;
 		nWrong += map::Dot( stored.m_Normal, own->m_Normal ) < FACE_PLANE_WRONG_AGREEMENT || std::abs( stored.m_flDistance - own->m_flDistance ) > FACE_PLANE_WRONG_APART ? 1 : 0;
 	}
@@ -716,19 +701,19 @@ bool CDecompiler::AreFacePlanesWrong() const
 //-----------------------------------------------------------------------------
 void CDecompiler::MeasurePlaneMoves()
 {
-	const std::size_t nPlanes = CountOf( m_Planes, PLANE_SIZE );
+	const std::size_t nPlanes = m_Planes.size();
 	std::vector<double> lowest( nPlanes, std::numeric_limits<double>::infinity() );
 	std::vector<double> highest( nPlanes, -std::numeric_limits<double>::infinity() );
 	double flLeast = std::numeric_limits<double>::infinity();
 	double flMost = -std::numeric_limits<double>::infinity();
-	for ( std::size_t nFace = 0; nFace < CountOf( m_Faces, FACE_SIZE ); nFace++ )
+	for ( std::size_t nFace = 0; nFace < m_Faces.size(); nFace++ )
 	{
 		// A displacement's face isn't on its plane.
-		if ( ReadAt<std::int16_t>( m_Faces, nFace * FACE_SIZE + 12 ) >= 0 )
+		if ( m_Faces[ nFace ].m_nDisp >= 0 )
 		{
 			continue;
 		}
-		const std::size_t nPlane = ReadAt<std::uint16_t>( m_Faces, nFace * FACE_SIZE );
+		const std::size_t nPlane = m_Faces[ nFace ].m_nPlane;
 		const auto face = FaceAt( static_cast<int>( nFace ) );
 		if ( nPlane >= nPlanes || !face || face->m_Points.size() < 3 )
 		{
@@ -939,7 +924,7 @@ int CDecompiler::FindPlaneNear( Point_t vecNormal, double flDistance ) const
 	const auto bucket = []( int x, int y, int z ) { return ( x + 8 ) * 289 + ( y + 8 ) * 17 + ( z + 8 ); };
 	if ( m_PlanesByNormal.empty() )
 	{
-		for ( std::size_t i = 0; i < CountOf( m_Planes, PLANE_SIZE ); i++ )
+		for ( std::size_t i = 0; i < m_Planes.size(); i++ )
 		{
 			const Point_t n = PlaneAt( i ).m_Normal;
 			m_PlanesByNormal[ bucket( static_cast<int>( std::lround( n[ 0 ] * STEPS ) ), static_cast<int>( std::lround( n[ 1 ] * STEPS ) ), static_cast<int>( std::lround( n[ 2 ] * STEPS ) ) ) ].push_back( static_cast<int>( i ) );
@@ -1027,13 +1012,13 @@ int CDecompiler::AddShapePlane( const Plane_t &plane, Point_t vecAt )
 //-----------------------------------------------------------------------------
 void CDecompiler::AssignBrushesToModels()
 {
-	const std::size_t nBrushes = CountOf( m_Brushes, BRUSH_SIZE );
-	const std::size_t nNodes = CountOf( m_Nodes, NODE_SIZE );
-	const std::size_t nLeafs = CountOf( m_Leafs, m_nLeafSize );
+	const std::size_t nBrushes = m_Brushes.size();
+	const std::size_t nNodes = m_Nodes.size();
+	const std::size_t nLeafs = m_Leafs.size();
 	m_BrushModels.assign( nBrushes, -1 );
-	for ( std::size_t nModel = 0; nModel < CountOf( m_Models, MODEL_SIZE ); nModel++ )
+	for ( std::size_t nModel = 0; nModel < m_Models.size(); nModel++ )
 	{
-		std::vector<int> stack{ ReadAt<std::int32_t>( m_Models, nModel * MODEL_SIZE + 36 ) };
+		std::vector<int> stack{ m_Models[ nModel ].m_nHeadNode };
 		std::size_t nVisited = 0;
 		while ( !stack.empty() && nVisited++ <= nNodes + nLeafs )
 		{
@@ -1043,22 +1028,22 @@ void CDecompiler::AssignBrushesToModels()
 			{
 				if ( static_cast<std::size_t>( nChild ) < nNodes )
 				{
-					stack.push_back( ReadAt<std::int32_t>( m_Nodes, static_cast<std::size_t>( nChild ) * NODE_SIZE + 4 ) );
-					stack.push_back( ReadAt<std::int32_t>( m_Nodes, static_cast<std::size_t>( nChild ) * NODE_SIZE + 8 ) );
+					stack.push_back( m_Nodes[ static_cast<std::size_t>( nChild ) ].m_Children[ 0 ] );
+					stack.push_back( m_Nodes[ static_cast<std::size_t>( nChild ) ].m_Children[ 1 ] );
 				}
 				continue;
 			}
 			// A negative child is a leaf: -1 is leaf 0.
-			const std::size_t nLeaf = static_cast<std::size_t>( -1 - nChild );
+			const std::size_t nLeaf = static_cast<std::size_t>( -1 - static_cast<std::int64_t>( nChild ) );
 			if ( nLeaf >= nLeafs )
 			{
 				continue;
 			}
-			const std::size_t nFirst = ReadAt<std::uint16_t>( m_Leafs, nLeaf * m_nLeafSize + 24 );
-			const std::size_t nCount = ReadAt<std::uint16_t>( m_Leafs, nLeaf * m_nLeafSize + 26 );
-			for ( std::size_t i = nFirst; i < nFirst + nCount && i < m_LeafBrushes.size() / 2; i++ )
+			const std::size_t nFirst = m_Leafs[ nLeaf ].m_nFirstBrush;
+			const std::size_t nCount = m_Leafs[ nLeaf ].m_nBrushes;
+			for ( std::size_t i = nFirst; i < nFirst + nCount && i < m_LeafBrushes.size(); i++ )
 			{
-				const std::size_t nBrush = ReadAt<std::uint16_t>( m_LeafBrushes, i * 2 );
+				const std::size_t nBrush = m_LeafBrushes[ i ];
 				if ( nBrush < nBrushes && m_BrushModels[ nBrush ] < 0 )
 				{
 					m_BrushModels[ nBrush ] = static_cast<int>( nModel );
@@ -1174,7 +1159,7 @@ void CDecompiler::AddUnnamedModels()
 	}
 	for ( const int nModel : models )
 	{
-		const Point_t vecOrigin = ReadPoint( m_Models, static_cast<std::size_t>( nModel ) * MODEL_SIZE + 24 );
+		const Point_t vecOrigin = ToPoint( RecordAt( m_Models, static_cast<std::size_t>( nModel ) ).m_Origin );
 		OutEntity_t &entity = m_Entities.emplace_back();
 		entity.m_nId = NextId();
 		entity.m_Keys.emplace_back( "classname", "func_brush" );
@@ -1310,9 +1295,9 @@ std::optional<Solid_t> CDecompiler::BuildSolid( const std::vector<BrushPlane_t> 
 //-----------------------------------------------------------------------------
 void CDecompiler::BuildBrushes()
 {
-	const std::size_t nBrushes = CountOf( m_Brushes, BRUSH_SIZE );
-	const std::size_t nSides = CountOf( m_BrushSides, BRUSHSIDE_SIZE );
-	const std::size_t nPlanes = CountOf( m_Planes, PLANE_SIZE );
+	const std::size_t nBrushes = m_Brushes.size();
+	const std::size_t nSides = m_BrushSides.size();
+	const std::size_t nPlanes = m_Planes.size();
 	int nEmpty = 0;
 	int nHidden = 0;
 	int nRefitted = 0;
@@ -1321,15 +1306,15 @@ void CDecompiler::BuildBrushes()
 	std::vector<int> firsts;
 	for ( std::size_t nBrush = 0; nBrush < nBrushes; nBrush++ )
 	{
-		firsts.push_back( ReadAt<std::int32_t>( m_Brushes, nBrush * BRUSH_SIZE ) );
+		firsts.push_back( m_Brushes[ nBrush ].m_nFirstSide );
 	}
 	std::sort( firsts.begin(), firsts.end() );
 	firsts.erase( std::unique( firsts.begin(), firsts.end() ), firsts.end() );
 	for ( std::size_t nBrush = 0; nBrush < nBrushes; nBrush++ )
 	{
-		const int nFirst = ReadAt<std::int32_t>( m_Brushes, nBrush * BRUSH_SIZE );
-		int nCount = ReadAt<std::int32_t>( m_Brushes, nBrush * BRUSH_SIZE + 4 );
-		std::uint32_t nContents = ReadAt<std::uint32_t>( m_Brushes, nBrush * BRUSH_SIZE + 8 );
+		const int nFirst = m_Brushes[ nBrush ].m_nFirstSide;
+		int nCount = m_Brushes[ nBrush ].m_nSides;
+		std::uint32_t nContents = m_Brushes[ nBrush ].m_nContents;
 		if ( m_bAreaportalsMarked && nContents != CONTENTS_AREAPORTAL )
 		{
 			nContents &= ~CONTENTS_AREAPORTAL;
@@ -1353,12 +1338,12 @@ void CDecompiler::BuildBrushes()
 		std::vector<BrushPlane_t> planes;
 		for ( std::size_t i = static_cast<std::size_t>( nFirst ); i < static_cast<std::size_t>( nFirst + nCount ); i++ )
 		{
-			const std::size_t nPlane = ReadAt<std::uint16_t>( m_BrushSides, i * BRUSHSIDE_SIZE );
+			const std::size_t nPlane = m_BrushSides[ i ].m_nPlane;
 			// Bevels are planes the compiler adds for collision; the map never had them.
-			const bool bBevel = ReadAt<std::uint8_t>( m_BrushSides, i * BRUSHSIDE_SIZE + 6 ) != 0;
+			const bool bBevel = m_BrushSides[ i ].m_nBevel != 0;
 			if ( !bBevel && nPlane < nPlanes )
 			{
-				planes.push_back( { BrushPlaneAt( nPlane ), ReadAt<std::int16_t>( m_BrushSides, i * BRUSHSIDE_SIZE + 2 ), static_cast<int>( nPlane >> 1 ) } );
+				planes.push_back( { BrushPlaneAt( nPlane ), m_BrushSides[ i ].m_nTexInfo, static_cast<int>( nPlane >> 1 ) } );
 				// A plane along an axis moved off the grid goes back to the nearest unit first,
 				// so a thin brush isn't turned inside out before its corners are found.
 				Plane_t &plane = planes.back().m_Plane;
@@ -1492,7 +1477,7 @@ void CDecompiler::MatchSideMaterials()
 	const auto match = [ & ] {
 		faceTexInfo.clear();
 		nAgreeing = 0;
-		for ( std::size_t nFace = 0; nFace < CountOf( m_Faces, FACE_SIZE ); nFace++ )
+		for ( std::size_t nFace = 0; nFace < m_Faces.size(); nFace++ )
 		{
 			const auto face = FaceAt( static_cast<int>( nFace ) );
 			Side_t *pSide = face && face->m_nTexInfo >= 0 ? FindSideForFace( static_cast<int>( nFace ) ) : nullptr;
@@ -1560,9 +1545,9 @@ int CDecompiler::MatchMergedSides( std::map<Side_t *, int> &faceTexInfo )
 {
 	// The faces by the planes the sides are filed by; displacements' faces aren't on theirs.
 	std::unordered_map<int, std::vector<int>> facesByPlane;
-	for ( std::size_t nFace = 0; nFace < CountOf( m_Faces, FACE_SIZE ); nFace++ )
+	for ( std::size_t nFace = 0; nFace < m_Faces.size(); nFace++ )
 	{
-		if ( ReadAt<std::int16_t>( m_Faces, nFace * FACE_SIZE + 12 ) >= 0 )
+		if ( m_Faces[ nFace ].m_nDisp >= 0 )
 		{
 			continue;
 		}
@@ -1701,15 +1686,14 @@ Side_t *CDecompiler::FindSideForFace( int nFace )
 void CDecompiler::AttachDisplacements()
 {
 	int nLost = 0;
-	for ( std::size_t nDisp = 0; nDisp < CountOf( m_DispInfo, DISPINFO_SIZE ); nDisp++ )
+	for ( std::size_t nDisp = 0; nDisp < m_DispInfo.size(); nDisp++ )
 	{
-		const std::size_t nAt = nDisp * DISPINFO_SIZE;
-		const int nPower = ReadAt<std::int32_t>( m_DispInfo, nAt + 20 );
-		const int nFirstVert = ReadAt<std::int32_t>( m_DispInfo, nAt + 12 );
-		const int nFace = ReadAt<std::uint16_t>( m_DispInfo, nAt + 36 );
+		const int nPower = m_DispInfo[ nDisp ].m_nPower;
+		const int nFirstVert = m_DispInfo[ nDisp ].m_nFirstVert;
+		const int nFace = m_DispInfo[ nDisp ].m_nFace;
 		const std::size_t nVerts = nPower >= 2 && nPower <= 4 ? static_cast<std::size_t>( ( ( 1 << nPower ) + 1 ) * ( ( 1 << nPower ) + 1 ) ) : 0;
 		const auto face = FaceAt( nFace );
-		if ( nVerts == 0 || nFirstVert < 0 || static_cast<std::size_t>( nFirstVert ) + nVerts > CountOf( m_DispVerts, DISP_VERT_SIZE ) || !face || face->m_Points.size() != 4 )
+		if ( nVerts == 0 || nFirstVert < 0 || static_cast<std::size_t>( nFirstVert ) + nVerts > m_DispVerts.size() || !face || face->m_Points.size() != 4 )
 		{
 			nLost++;
 			continue;
@@ -1769,8 +1753,8 @@ void CDecompiler::AttachDisplacements()
 //-----------------------------------------------------------------------------
 void CDecompiler::AttachAreaportals()
 {
-	const std::vector<std::byte> portals = Lump( LUMP_AREAPORTALS );
-	const std::vector<std::byte> verts = Lump( LUMP_CLIP_PORTAL_VERTS );
+	const auto portals = ReadRecords<VtRsBspAreaPortal_t>( VT_RS_BSP_KIND_AREAPORTAL, Lump( LUMP_AREAPORTALS ) );
+	const auto verts = ReadRecords<VtRsBspVertex_t>( VT_RS_BSP_KIND_VERTEX, Lump( LUMP_CLIP_PORTAL_VERTS ) );
 	for ( std::size_t nEntity = 1; nEntity < m_Entities.size(); nEntity++ )
 	{
 		const OutEntity_t &entity = m_Entities[ nEntity ];
@@ -1781,17 +1765,17 @@ void CDecompiler::AttachAreaportals()
 		}
 		const int nNumber = std::atoi( key->second.c_str() );
 		std::vector<Point_t> outline;
-		for ( std::size_t i = 0; i < CountOf( portals, AREAPORTAL_SIZE ) && outline.empty(); i++ )
+		for ( std::size_t i = 0; i < portals.size() && outline.empty(); i++ )
 		{
-			if ( ReadAt<std::uint16_t>( portals, i * AREAPORTAL_SIZE ) != nNumber )
+			if ( portals[ i ].m_nKey != nNumber )
 			{
 				continue;
 			}
-			const std::size_t nFirst = ReadAt<std::uint16_t>( portals, i * AREAPORTAL_SIZE + 4 );
-			const std::size_t nCount = ReadAt<std::uint16_t>( portals, i * AREAPORTAL_SIZE + 6 );
-			for ( std::size_t j = nFirst; j < nFirst + nCount && j < verts.size() / 12; j++ )
+			const std::size_t nFirst = portals[ i ].m_nFirstVert;
+			const std::size_t nCount = portals[ i ].m_nVerts;
+			for ( std::size_t j = nFirst; j < nFirst + nCount && j < verts.size(); j++ )
 			{
-				outline.push_back( ReadPoint( verts, j * 12 ) );
+				outline.push_back( ToPoint( verts[ j ].m_Point ) );
 			}
 		}
 		if ( outline.size() < 3 )
@@ -1860,96 +1844,43 @@ void CDecompiler::AddStaticProps()
 	{
 		return;
 	}
-	const std::size_t nLumps = static_cast<std::size_t>( std::max( ReadAt<std::int32_t>( directory, 0 ), 0 ) );
-	for ( std::size_t i = 0; i < nLumps && 4 + ( i + 1 ) * 16 <= directory.size(); i++ )
+	const VtRsBspLump_t place{ gameLump.m_nOffset, gameLump.m_nLength, gameLump.m_nVersion, gameLump.m_nUncompressed };
+	const VtRsBspStaticProps_t *pRead = vt_rs_bsp_static_props( reinterpret_cast<const std::uint8_t *>( m_File.data() ), m_File.size(), place, reinterpret_cast<const std::uint8_t *>( directory.data() ), directory.size(), &UnpackLzmaForRust, nullptr );
+	if ( pRead->m_nStatus == VT_RS_BSP_PROPS_NO_UNPACK )
 	{
-		const std::size_t nAt = 4 + i * 16;
-		if ( ReadAt<std::uint32_t>( directory, nAt ) != STATIC_PROP_LUMP_ID )
-		{
-			continue;
-		}
-		const int nVersion = ReadAt<std::uint16_t>( directory, nAt + 6 );
-		const std::size_t nOffset = ReadAt<std::uint32_t>( directory, nAt + 8 );
-		std::size_t nLength = ReadAt<std::uint32_t>( directory, nAt + 12 );
-		// A compressed game lump's length is its size unpacked: it runs to the next one.
-		if ( ReadAt<std::uint16_t>( directory, nAt + 4 ) & 1 )
-		{
-			const std::size_t nNext = 4 + ( i + 2 ) * 16 <= directory.size() ? ReadAt<std::uint32_t>( directory, nAt + 16 + 8 ) : gameLump.m_nOffset + gameLump.m_nLength;
-			nLength = nNext > nOffset ? nNext - nOffset : 0;
-		}
-		if ( nOffset + nLength > m_File.size() )
-		{
-			continue;
-		}
-		const auto unpacked = UnpackIfCompressed( m_File.subspan( nOffset, nLength ) );
-		if ( !unpacked )
-		{
-			m_Report.m_Warnings.emplace_back( "the static props wouldn't unpack" );
-			return;
-		}
-		const std::vector<std::byte> &props = *unpacked;
-		std::size_t nRead = 0;
-		const auto count = [ & ]() -> std::size_t {
-			if ( nRead + 4 > props.size() )
-			{
-				nRead = props.size();
-				return 0;
-			}
-			const int nCount = ReadAt<std::int32_t>( props, nRead );
-			nRead += 4;
-			return static_cast<std::size_t>( std::max( nCount, 0 ) );
-		};
-		const std::size_t nNames = count();
-		const std::size_t nNamesAt = nRead;
-		nRead += nNames * STATIC_PROP_NAME_SIZE;
-		const std::size_t nLeaves = nRead <= props.size() ? count() : 0;
-		nRead += nLeaves * 2;
-		const std::size_t nProps = nRead <= props.size() ? count() : 0;
-		if ( nProps == 0 || nRead >= props.size() )
-		{
-			return;
-		}
-		const std::size_t nSize = ( props.size() - nRead ) / nProps;
-		if ( nSize < STATIC_PROP_BASE_SIZE || nSize * nProps != props.size() - nRead )
-		{
-			m_Report.m_Warnings.push_back( "the static props (version " + std::to_string( nVersion ) + ") aren't in a layout this reads" );
-			return;
-		}
-		for ( std::size_t nProp = 0; nProp < nProps; nProp++ )
-		{
-			const std::size_t nPropAt = nRead + nProp * nSize;
-			const std::size_t nName = ReadAt<std::uint16_t>( props, nPropAt + 24 );
-			if ( nName >= nNames )
-			{
-				continue;
-			}
-			const char *pszModel = reinterpret_cast<const char *>( props.data() ) + nNamesAt + nName * STATIC_PROP_NAME_SIZE;
-			// The 2013 games' version 10 has no flags byte after "solid": they are 32 bits further on.
-			const std::uint32_t nFlags = nVersion == 10 && nSize == 72 ? ReadAt<std::uint32_t>( props, nPropAt + 64 ) : ReadAt<std::uint8_t>( props, nPropAt + 31 );
-			OutEntity_t entity;
-			entity.m_nId = NextId();
-			entity.m_Keys.emplace_back( "classname", "prop_static" );
-			entity.m_Keys.emplace_back( "angles", Vec( ReadPoint( props, nPropAt + 12 ) ) );
-			entity.m_Keys.emplace_back( "model", std::string( pszModel, strnlen( pszModel, STATIC_PROP_NAME_SIZE ) ) );
-			entity.m_Keys.emplace_back( "skin", std::to_string( ReadAt<std::int32_t>( props, nPropAt + 32 ) ) );
-			entity.m_Keys.emplace_back( "solid", std::to_string( ReadAt<std::uint8_t>( props, nPropAt + 30 ) ) );
-			entity.m_Keys.emplace_back( "fademindist", Num( ReadAt<float>( props, nPropAt + 36 ) ) );
-			entity.m_Keys.emplace_back( "fademaxdist", Num( ReadAt<float>( props, nPropAt + 40 ) ) );
-			if ( nSize >= 60 )
-			{
-				entity.m_Keys.emplace_back( "fadescale", Num( ReadAt<float>( props, nPropAt + 56 ) ) );
-			}
-			entity.m_Keys.emplace_back( "ignorenormals", nFlags & 0x8 ? "1" : "0" );
-			entity.m_Keys.emplace_back( "disableshadows", nFlags & 0x10 ? "1" : "0" );
-			entity.m_Keys.emplace_back( "screenspacefade", nFlags & 0x20 ? "1" : "0" );
-			entity.m_Keys.emplace_back( "disablevertexlighting", nFlags & 0x40 ? "1" : "0" );
-			entity.m_Keys.emplace_back( "disableselfshadowing", nFlags & 0x80 ? "1" : "0" );
-			entity.m_Keys.emplace_back( "origin", Vec( ReadPoint( props, nPropAt ) ) );
-			m_Entities.push_back( std::move( entity ) );
-			m_Report.m_nStaticProps++;
-		}
-		return;
+		m_Report.m_Warnings.emplace_back( "the static props wouldn't unpack" );
 	}
+	else if ( pRead->m_nStatus == VT_RS_BSP_PROPS_LAYOUT )
+	{
+		m_Report.m_Warnings.push_back( "the static props (version " + std::to_string( pRead->m_nVersion ) + ") aren't in a layout this reads" );
+	}
+	for ( std::size_t nProp = 0; nProp < pRead->m_nProps; nProp++ )
+	{
+		const VtRsBspStaticProp_t &prop = pRead->m_pProps[ nProp ];
+		const VtRsBspName_t &name = pRead->m_pNames[ prop.m_nName ];
+		OutEntity_t entity;
+		entity.m_nId = NextId();
+		entity.m_Keys.emplace_back( "classname", "prop_static" );
+		entity.m_Keys.emplace_back( "angles", Vec( ToPoint( prop.m_Angles ) ) );
+		entity.m_Keys.emplace_back( "model", std::string( name.m_pData, name.m_nSize ) );
+		entity.m_Keys.emplace_back( "skin", std::to_string( prop.m_nSkin ) );
+		entity.m_Keys.emplace_back( "solid", std::to_string( prop.m_nSolid ) );
+		entity.m_Keys.emplace_back( "fademindist", Num( prop.m_flFadeMin ) );
+		entity.m_Keys.emplace_back( "fademaxdist", Num( prop.m_flFadeMax ) );
+		if ( prop.m_bHasFadeScale )
+		{
+			entity.m_Keys.emplace_back( "fadescale", Num( prop.m_flFadeScale ) );
+		}
+		entity.m_Keys.emplace_back( "ignorenormals", prop.m_nFlags & 0x8 ? "1" : "0" );
+		entity.m_Keys.emplace_back( "disableshadows", prop.m_nFlags & 0x10 ? "1" : "0" );
+		entity.m_Keys.emplace_back( "screenspacefade", prop.m_nFlags & 0x20 ? "1" : "0" );
+		entity.m_Keys.emplace_back( "disablevertexlighting", prop.m_nFlags & 0x40 ? "1" : "0" );
+		entity.m_Keys.emplace_back( "disableselfshadowing", prop.m_nFlags & 0x80 ? "1" : "0" );
+		entity.m_Keys.emplace_back( "origin", Vec( ToPoint( prop.m_Origin ) ) );
+		m_Entities.push_back( std::move( entity ) );
+		m_Report.m_nStaticProps++;
+	}
+	vt_rs_bsp_static_props_free( pRead );
 }
 
 //-----------------------------------------------------------------------------
@@ -1960,17 +1891,16 @@ void CDecompiler::AddStaticProps()
 //-----------------------------------------------------------------------------
 void CDecompiler::AddOverlays()
 {
-	const std::vector<std::byte> overlays = Lump( LUMP_OVERLAYS );
+	const auto overlays = ReadRecords<VtRsBspOverlay_t>( VT_RS_BSP_KIND_OVERLAY, Lump( LUMP_OVERLAYS ) );
 	int nLoose = 0;
-	for ( std::size_t nOverlay = 0; nOverlay < CountOf( overlays, OVERLAY_SIZE ); nOverlay++ )
+	for ( const VtRsBspOverlay_t &overlay : overlays )
 	{
-		const std::size_t nAt = nOverlay * OVERLAY_SIZE;
-		const std::uint16_t nCountAndOrder = ReadAt<std::uint16_t>( overlays, nAt + 6 );
+		const std::uint16_t nCountAndOrder = overlay.m_nFacesAndOrder;
 		const int nFaces = std::min<int>( nCountAndOrder & 0x3fff, OVERLAY_FACES );
 		std::vector<int> sides;
 		for ( int i = 0; i < nFaces; i++ )
 		{
-			const int nFace = ReadAt<std::int32_t>( overlays, nAt + 8 + static_cast<std::size_t>( i ) * 4 );
+			const int nFace = overlay.m_Faces[ i ];
 			auto found = m_FaceSides.find( nFace );
 			if ( found == m_FaceSides.end() )
 			{
@@ -1987,14 +1917,13 @@ void CDecompiler::AddOverlays()
 		{
 			nLoose++;
 		}
-		const std::size_t nValues = nAt + 8 + OVERLAY_FACES * 4;
 		std::array<Point_t, 4> corners;
 		for ( std::size_t i = 0; i < 4; i++ )
 		{
-			corners[ i ] = ReadPoint( overlays, nValues + 16 + i * 12 );
+			corners[ i ] = ToPoint( overlay.m_Corners[ i ] );
 		}
-		const Point_t vecOrigin = ReadPoint( overlays, nValues + 64 );
-		const Point_t vecNormal = ReadPoint( overlays, nValues + 76 );
+		const Point_t vecOrigin = ToPoint( overlay.m_Origin );
+		const Point_t vecNormal = ToPoint( overlay.m_Normal );
 		const Point_t vecU{ corners[ 0 ][ 2 ], corners[ 1 ][ 2 ], corners[ 2 ][ 2 ] };
 		const Point_t vecV = map::Scale( map::Cross( vecNormal, vecU ), corners[ 3 ][ 2 ] == 1.0 ? -1.0 : 1.0 );
 		std::string szSides;
@@ -2010,14 +1939,14 @@ void CDecompiler::AddOverlays()
 		entity.m_Keys.emplace_back( "BasisOrigin", Vec( vecOrigin ) );
 		entity.m_Keys.emplace_back( "BasisU", Vec( vecU, 6 ) );
 		entity.m_Keys.emplace_back( "BasisV", Vec( vecV, 6 ) );
-		entity.m_Keys.emplace_back( "EndU", Num( ReadAt<float>( overlays, nValues + 4 ), 6 ) );
-		entity.m_Keys.emplace_back( "EndV", Num( ReadAt<float>( overlays, nValues + 12 ), 6 ) );
+		entity.m_Keys.emplace_back( "EndU", Num( overlay.m_U[ 1 ], 6 ) );
+		entity.m_Keys.emplace_back( "EndV", Num( overlay.m_V[ 1 ], 6 ) );
 		entity.m_Keys.emplace_back( "fademindist", "-1" );
-		entity.m_Keys.emplace_back( "material", MaterialOf( ReadAt<std::int16_t>( overlays, nAt + 4 ) ) );
+		entity.m_Keys.emplace_back( "material", MaterialOf( overlay.m_nTexInfo ) );
 		entity.m_Keys.emplace_back( "RenderOrder", std::to_string( nCountAndOrder >> 14 ) );
 		entity.m_Keys.emplace_back( "sides", szSides );
-		entity.m_Keys.emplace_back( "StartU", Num( ReadAt<float>( overlays, nValues ), 6 ) );
-		entity.m_Keys.emplace_back( "StartV", Num( ReadAt<float>( overlays, nValues + 8 ), 6 ) );
+		entity.m_Keys.emplace_back( "StartU", Num( overlay.m_U[ 0 ], 6 ) );
+		entity.m_Keys.emplace_back( "StartV", Num( overlay.m_V[ 0 ], 6 ) );
 		for ( std::size_t i = 0; i < 4; i++ )
 		{
 			entity.m_Keys.emplace_back( "uv" + std::to_string( i ), Vec( { corners[ i ][ 0 ], corners[ i ][ 1 ], 0.0 } ) );
@@ -2037,14 +1966,13 @@ void CDecompiler::AddOverlays()
 //-----------------------------------------------------------------------------
 void CDecompiler::AddCubemaps()
 {
-	const std::vector<std::byte> cubemaps = Lump( LUMP_CUBEMAPS );
-	for ( std::size_t i = 0; i < CountOf( cubemaps, CUBEMAP_SIZE ); i++ )
+	for ( const VtRsBspCubemap_t &cubemap : ReadRecords<VtRsBspCubemap_t>( VT_RS_BSP_KIND_CUBEMAP, Lump( LUMP_CUBEMAPS ) ) )
 	{
 		OutEntity_t entity;
 		entity.m_nId = NextId();
 		entity.m_Keys.emplace_back( "classname", "env_cubemap" );
-		entity.m_Keys.emplace_back( "cubemapsize", std::to_string( ReadAt<std::int32_t>( cubemaps, i * CUBEMAP_SIZE + 12 ) & 0xff ) );
-		entity.m_Keys.emplace_back( "origin", std::to_string( ReadAt<std::int32_t>( cubemaps, i * CUBEMAP_SIZE ) ) + " " + std::to_string( ReadAt<std::int32_t>( cubemaps, i * CUBEMAP_SIZE + 4 ) ) + " " + std::to_string( ReadAt<std::int32_t>( cubemaps, i * CUBEMAP_SIZE + 8 ) ) );
+		entity.m_Keys.emplace_back( "cubemapsize", std::to_string( cubemap.m_nSize & 0xff ) );
+		entity.m_Keys.emplace_back( "origin", std::to_string( cubemap.m_Origin[ 0 ] ) + " " + std::to_string( cubemap.m_Origin[ 1 ] ) + " " + std::to_string( cubemap.m_Origin[ 2 ] ) );
 		m_Entities.push_back( std::move( entity ) );
 		m_Report.m_nCubemaps++;
 	}
@@ -2184,11 +2112,11 @@ void CDecompiler::WriteVisgroups( std::string &szOut ) const
 //-----------------------------------------------------------------------------
 void CDecompiler::WriteDisplacement( std::string &szOut, const Side_t &side, std::string_view szIndent ) const
 {
-	const std::size_t nAt = static_cast<std::size_t>( side.m_nDisp ) * DISPINFO_SIZE;
-	const int nPower = ReadAt<std::int32_t>( m_DispInfo, nAt + 20 );
+	const VtRsBspDispInfo_t info = RecordAt( m_DispInfo, static_cast<std::size_t>( side.m_nDisp ) );
+	const int nPower = info.m_nPower;
 	const std::size_t nSize = ( std::size_t{ 1 } << nPower ) + 1;
-	const std::size_t nFirstVert = static_cast<std::size_t>( ReadAt<std::int32_t>( m_DispInfo, nAt + 12 ) );
-	const int nFirstTri = ReadAt<std::int32_t>( m_DispInfo, nAt + 16 );
+	const std::size_t nFirstVert = static_cast<std::size_t>( info.m_nFirstVert );
+	const int nFirstTri = info.m_nFirstTri;
 	const std::string szIn = std::string( szIndent ) + "\t";
 	const std::string szRow = szIn + "\t";
 	const auto rows = [ & ]( std::string_view szName, std::size_t nColumns, std::size_t nRows, const auto &pfnValue ) {
@@ -2206,17 +2134,17 @@ void CDecompiler::WriteDisplacement( std::string &szOut, const Side_t &side, std
 	};
 	szOut += std::string( szIndent ) + "dispinfo\n" + std::string( szIndent ) + "{\n";
 	szOut += szIn + "\"power\" \"" + std::to_string( nPower ) + "\"\n";
-	szOut += szIn + "\"startposition\" \"[" + Vec( ReadPoint( m_DispInfo, nAt ) ) + "]\"\n";
+	szOut += szIn + "\"startposition\" \"[" + Vec( ToPoint( info.m_Start ) ) + "]\"\n";
 	szOut += szIn + "\"flags\" \"0\"\n" + szIn + "\"elevation\" \"0\"\n" + szIn + "\"subdiv\" \"0\"\n";
-	rows( "normals", nSize, nSize, [ & ]( std::size_t i ) { return Vec( ReadPoint( m_DispVerts, ( nFirstVert + i ) * DISP_VERT_SIZE ), 6 ); } );
-	rows( "distances", nSize, nSize, [ & ]( std::size_t i ) { return Num( ReadAt<float>( m_DispVerts, ( nFirstVert + i ) * DISP_VERT_SIZE + 12 ) ); } );
+	rows( "normals", nSize, nSize, [ & ]( std::size_t i ) { return Vec( ToPoint( RecordAt( m_DispVerts, nFirstVert + i ).m_Normal ), 6 ); } );
+	rows( "distances", nSize, nSize, [ & ]( std::size_t i ) { return Num( RecordAt( m_DispVerts, nFirstVert + i ).m_flDistance ); } );
 	rows( "offsets", nSize, nSize, []( std::size_t ) { return std::string( "0 0 0" ); } );
 	rows( "offset_normals", nSize, nSize, [ & ]( std::size_t ) { return Vec( side.m_Plane.m_Normal, 6 ); } );
-	rows( "alphas", nSize, nSize, [ & ]( std::size_t i ) { return Num( ReadAt<float>( m_DispVerts, ( nFirstVert + i ) * DISP_VERT_SIZE + 16 ) ); } );
+	rows( "alphas", nSize, nSize, [ & ]( std::size_t i ) { return Num( RecordAt( m_DispVerts, nFirstVert + i ).m_flAlpha ); } );
 	const std::size_t nTris = 2 * ( nSize - 1 ) * ( nSize - 1 );
-	if ( nFirstTri >= 0 && static_cast<std::size_t>( nFirstTri ) + nTris <= m_DispTris.size() / 2 )
+	if ( nFirstTri >= 0 && static_cast<std::size_t>( nFirstTri ) + nTris <= m_DispTris.size() )
 	{
-		rows( "triangle_tags", 2 * ( nSize - 1 ), nSize - 1, [ & ]( std::size_t i ) { return std::to_string( ReadAt<std::uint16_t>( m_DispTris, ( static_cast<std::size_t>( nFirstTri ) + i ) * 2 ) ); } );
+		rows( "triangle_tags", 2 * ( nSize - 1 ), nSize - 1, [ & ]( std::size_t i ) { return std::to_string( m_DispTris[ static_cast<std::size_t>( nFirstTri ) + i ] ); } );
 	}
 	szOut += szIn + "allowed_verts\n" + szIn + "{\n" + szRow + "\"10\" \"-1 -1 -1 -1 -1 -1 -1 -1 -1 -1\"\n" + szIn + "}\n";
 	szOut += std::string( szIndent ) + "}\n";
@@ -2241,13 +2169,14 @@ void CDecompiler::WriteSide( std::string &szOut, const Solid_t &solid, const Sid
 	std::array<double, 2> shifts{ 0.0, 0.0 };
 	std::array<double, 2> scales{ 0.25, 0.25 };
 	int nLightmapScale = 16;
-	if ( side.m_nTexInfo >= 0 && static_cast<std::size_t>( side.m_nTexInfo ) < CountOf( m_TexInfo, TEXINFO_SIZE ) )
+	if ( side.m_nTexInfo >= 0 && static_cast<std::size_t>( side.m_nTexInfo ) < m_TexInfo.size() )
 	{
-		const std::size_t nAt = static_cast<std::size_t>( side.m_nTexInfo ) * TEXINFO_SIZE;
+		const VtRsBspTexInfo_t &texInfo = m_TexInfo[ static_cast<std::size_t>( side.m_nTexInfo ) ];
+		const auto axis = [ & ]( std::size_t a ) { return Point_t{ texInfo.m_Axes[ a ][ 0 ], texInfo.m_Axes[ a ][ 1 ], texInfo.m_Axes[ a ][ 2 ] }; };
 		// The compiler gives every nodraw face one texinfo, whatever way the face looks: axes
 		// that lie along the face's normal texture nothing, and Hammer's own are kept.
-		const Point_t vecU = ReadPoint( m_TexInfo, nAt );
-		const Point_t vecV = ReadPoint( m_TexInfo, nAt + 16 );
+		const Point_t vecU = axis( 0 );
+		const Point_t vecV = axis( 1 );
 		const Point_t vecAcross = map::Cross( vecU, vecV );
 		if ( map::Length( vecAcross ) > 1e-9 && std::abs( map::Dot( map::Normalized( vecAcross ), n ) ) > 0.01 )
 		{
@@ -2257,10 +2186,10 @@ void CDecompiler::WriteSide( std::string &szOut, const Solid_t &solid, const Sid
 				const double flLength = map::Length( vecAxis );
 				axes[ i ] = map::Scale( vecAxis, 1.0 / flLength );
 				scales[ i ] = 1.0 / flLength;
-				shifts[ i ] = ReadAt<float>( m_TexInfo, nAt + i * 16 + 12 ) - map::Dot( solid.m_vecOrigin, vecAxis );
+				shifts[ i ] = texInfo.m_Axes[ i ][ 3 ] - map::Dot( solid.m_vecOrigin, vecAxis );
 			}
 		}
-		if ( const double flLuxels = map::Length( ReadPoint( m_TexInfo, nAt + 32 ) ); flLuxels > 1e-6 )
+		if ( const double flLuxels = map::Length( axis( 2 ) ); flLuxels > 1e-6 )
 		{
 			nLightmapScale = std::max( 1, static_cast<int>( std::lround( 1.0 / flLuxels ) ) );
 		}
@@ -2350,45 +2279,45 @@ bool CDecompiler::Run( std::string &szOut, std::string &szError )
 	{
 		ReadLumpFiles();
 	}
-	m_Planes = Lump( LUMP_PLANES );
-	m_Brushes = Lump( LUMP_BRUSHES );
-	m_BrushSides = Lump( LUMP_BRUSHSIDES );
+	m_Planes = ReadRecords<VtRsBspPlane_t>( VT_RS_BSP_KIND_PLANE, Lump( LUMP_PLANES ) );
+	m_Brushes = ReadRecords<VtRsBspBrush_t>( VT_RS_BSP_KIND_BRUSH, Lump( LUMP_BRUSHES ) );
+	m_BrushSides = ReadRecords<VtRsBspBrushSide_t>( VT_RS_BSP_KIND_BRUSHSIDE, Lump( LUMP_BRUSHSIDES ) );
 	if ( m_Planes.empty() || m_Brushes.empty() || m_BrushSides.empty() )
 	{
 		szError = "the map has no brushes to read (its plane or brush lumps are missing)";
 		return false;
 	}
-	m_TexData = Lump( LUMP_TEXDATA );
-	m_Vertexes = Lump( LUMP_VERTEXES );
-	m_Nodes = Lump( LUMP_NODES );
-	m_TexInfo = Lump( LUMP_TEXINFO );
+	m_TexData = ReadRecords<VtRsBspTexData_t>( VT_RS_BSP_KIND_TEXDATA, Lump( LUMP_TEXDATA ) );
+	m_Vertexes = ReadRecords<VtRsBspVertex_t>( VT_RS_BSP_KIND_VERTEX, Lump( LUMP_VERTEXES ) );
+	m_Nodes = ReadRecords<VtRsBspNode_t>( VT_RS_BSP_KIND_NODE, Lump( LUMP_NODES ) );
+	m_TexInfo = ReadRecords<VtRsBspTexInfo_t>( VT_RS_BSP_KIND_TEXINFO, Lump( LUMP_TEXINFO ) );
 	// A map compiled for HDR only has its faces in the HDR lump; the shapes are the same.
-	m_Faces = Lump( LUMP_FACES );
+	m_Faces = ReadRecords<VtRsBspFace_t>( VT_RS_BSP_KIND_FACE, Lump( LUMP_FACES ) );
 	if ( m_Faces.empty() )
 	{
-		m_Faces = Lump( LUMP_FACES_HDR );
+		m_Faces = ReadRecords<VtRsBspFace_t>( VT_RS_BSP_KIND_FACE, Lump( LUMP_FACES_HDR ) );
 	}
-	m_Leafs = Lump( LUMP_LEAFS );
 	// The first leaves (version 0) carry their ambient light with them.
-	m_nLeafSize = m_Bsp.GetLumps()[ LUMP_LEAFS ].m_nVersion == 0 && m_Bsp.GetVersion() < 20 ? 56 : 32;
-	m_Edges = Lump( LUMP_EDGES );
-	m_SurfEdges = Lump( LUMP_SURFEDGES );
-	m_Models = Lump( LUMP_MODELS );
-	m_LeafBrushes = Lump( LUMP_LEAFBRUSHES );
-	m_DispInfo = Lump( LUMP_DISPINFO );
-	m_DispVerts = Lump( LUMP_DISP_VERTS );
-	m_DispTris = Lump( LUMP_DISP_TRIS );
+	const std::size_t nLeafSize = m_Bsp.GetLumps()[ LUMP_LEAFS ].m_nVersion == 0 && m_Bsp.GetVersion() < 20 ? 56 : 32;
+	m_Leafs = ReadRecords<VtRsBspLeaf_t>( VT_RS_BSP_KIND_LEAF, Lump( LUMP_LEAFS ), nLeafSize );
+	m_Edges = ReadRecords<VtRsBspEdge_t>( VT_RS_BSP_KIND_EDGE, Lump( LUMP_EDGES ) );
+	m_SurfEdges = ReadRecords<std::int32_t>( VT_RS_BSP_KIND_INT32, Lump( LUMP_SURFEDGES ) );
+	m_Models = ReadRecords<VtRsBspModel_t>( VT_RS_BSP_KIND_MODEL, Lump( LUMP_MODELS ) );
+	m_LeafBrushes = ReadRecords<std::uint16_t>( VT_RS_BSP_KIND_UINT16, Lump( LUMP_LEAFBRUSHES ) );
+	m_DispInfo = ReadRecords<VtRsBspDispInfo_t>( VT_RS_BSP_KIND_DISPINFO, Lump( LUMP_DISPINFO ) );
+	m_DispVerts = ReadRecords<VtRsBspDispVert_t>( VT_RS_BSP_KIND_DISPVERT, Lump( LUMP_DISP_VERTS ) );
+	m_DispTris = ReadRecords<std::uint16_t>( VT_RS_BSP_KIND_UINT16, Lump( LUMP_DISP_TRIS ) );
 	m_StringData = Lump( LUMP_TEXDATA_STRING_DATA );
-	m_StringTable = Lump( LUMP_TEXDATA_STRING_TABLE );
+	m_StringTable = ReadRecords<std::int32_t>( VT_RS_BSP_KIND_INT32, Lump( LUMP_TEXDATA_STRING_TABLE ) );
 	m_bPlanesMoved = m_Options.m_bUndoProtection && ArePlanesMoved();
 	m_bFacePlanesWrong = m_Options.m_bUndoProtection && AreFacePlanesWrong();
 	m_bMatchByShape = m_bPlanesMoved || m_bFacePlanesWrong;
 	{
 		std::size_t nMarked = 0;
-		const std::size_t nBrushes = CountOf( m_Brushes, BRUSH_SIZE );
+		const std::size_t nBrushes = m_Brushes.size();
 		for ( std::size_t i = 0; i < nBrushes; i++ )
 		{
-			nMarked += ( ReadAt<std::uint32_t>( m_Brushes, i * BRUSH_SIZE + 8 ) & CONTENTS_AREAPORTAL ) ? 1 : 0;
+			nMarked += ( m_Brushes[ i ].m_nContents & CONTENTS_AREAPORTAL ) ? 1 : 0;
 		}
 		m_bAreaportalsMarked = m_Options.m_bUndoProtection && nMarked * 2 > nBrushes;
 		if ( m_bAreaportalsMarked )
@@ -2402,9 +2331,9 @@ bool CDecompiler::Run( std::string &szOut, std::string &szError )
 	}
 	if ( m_bPlanesMoved )
 	{
-		for ( std::size_t i = 0; i < m_Vertexes.size() / 12; i++ )
+		for ( const VtRsBspVertex_t &vertex : m_Vertexes )
 		{
-			const Point_t p = ReadPoint( m_Vertexes, i * 12 );
+			const Point_t p = ToPoint( vertex.m_Point );
 			m_CornerCells[ CornerCell( static_cast<std::int64_t>( std::floor( p[ 0 ] ) ), static_cast<std::int64_t>( std::floor( p[ 1 ] ) ), static_cast<std::int64_t>( std::floor( p[ 2 ] ) ) ) ].push_back( p );
 		}
 		if ( !m_bFacePlanesWrong )
@@ -2414,11 +2343,11 @@ bool CDecompiler::Run( std::string &szOut, std::string &szError )
 	}
 
 	AssignBrushesToModels();
-	m_FaceModels.assign( CountOf( m_Faces, FACE_SIZE ), -1 );
-	for ( std::size_t nModel = 0; nModel < CountOf( m_Models, MODEL_SIZE ); nModel++ )
+	m_FaceModels.assign( m_Faces.size(), -1 );
+	for ( std::size_t nModel = 0; nModel < m_Models.size(); nModel++ )
 	{
-		const int nFirst = ReadAt<std::int32_t>( m_Models, nModel * MODEL_SIZE + 40 );
-		const int nCount = ReadAt<std::int32_t>( m_Models, nModel * MODEL_SIZE + 44 );
+		const int nFirst = m_Models[ nModel ].m_nFirstFace;
+		const int nCount = m_Models[ nModel ].m_nFaces;
 		for ( int i = std::max( nFirst, 0 ); i < nFirst + nCount && static_cast<std::size_t>( i ) < m_FaceModels.size(); i++ )
 		{
 			m_FaceModels[ static_cast<std::size_t>( i ) ] = static_cast<int>( nModel );

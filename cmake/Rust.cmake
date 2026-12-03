@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # The Rust parts (src/rust: the demo player reader vt_demo, the lighting bake vt_lighting, the
-# compiled shader reader vt_shader and the VTF reader vt_texture),
+# compiled shader reader vt_shader, the VTF reader vt_texture and the compiled map reader vt_bsp),
 # built by cargo into the build folder as one static library (vt_rs: two would each bring Rust's
 # standard library and clash) and linked into the core.
 
@@ -23,7 +23,7 @@ add_custom_target(vt_rust_build DEPENDS "${VT_RUST_LIB}")
 add_library(vt_rust STATIC IMPORTED GLOBAL)
 set_target_properties(vt_rust PROPERTIES IMPORTED_LOCATION "${VT_RUST_LIB}")
 target_include_directories(vt_rust INTERFACE "${VT_RUST_DIR}/vt_demo" "${VT_RUST_DIR}/vt_lighting" "${VT_RUST_DIR}/vt_shader"
-    "${VT_RUST_DIR}/vt_texture")
+    "${VT_RUST_DIR}/vt_texture" "${VT_RUST_DIR}/vt_bsp")
 add_dependencies(vt_rust vt_rust_build)
 if(UNIX)
     target_link_libraries(vt_rust INTERFACE ${CMAKE_DL_LIBS} m Threads::Threads)

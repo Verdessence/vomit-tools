@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["vt_demo", "vt_lighting", "vt_shader", "vt_texture", "vt_rs"]
+members = ["vt_demo", "vt_lighting", "vt_shader", "vt_texture", "vt_bsp", "vt_rs"]
 
 [profile.release]
 opt-level = 2

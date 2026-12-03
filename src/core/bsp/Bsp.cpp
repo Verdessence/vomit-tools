@@ -9,13 +9,12 @@
 #include <sourcepp/crypto/MD5.h>
 
 #include <algorithm>
-#include <cctype>
-#include <charconv>
 #include <cstring>
 #include <fstream>
 
 #include <lzma.h>
 
+#include "bsp/Lumps.h"
 #include "vfs/Vfs.h"
 
 namespace fs = std::filesystem;
@@ -26,7 +25,6 @@ namespace vt::bsp
 namespace
 {
 
-constexpr std::uint32_t BSP_IDENT = 'V' | ( 'B' << 8 ) | ( 'S' << 16 ) | ( 'P' << 24 );
 // Ident, version, 64 lumps of four 32-bit fields, map revision.
 constexpr std::size_t HEADER_SIZE = 4 + 4 + LUMP_COUNT * 16 + 4;
 
@@ -42,52 +40,40 @@ constexpr std::array<std::string_view, LUMP_COUNT> LUMP_NAMES{
 };
 
 //-----------------------------------------------------------------------------
-// Purpose: A little-endian 32-bit value at an offset the caller has checked.
+// Purpose: Stored bytes unpacked by the Rust reader: a compressed lump ("LZMA", its sizes,
+//          the properties, the stream), or with bOnlyIfCompressed, bytes that may be one.
 //-----------------------------------------------------------------------------
-std::uint32_t Read32( std::span<const std::byte> bytes, std::size_t nAt )
+std::optional<std::vector<std::byte>> Unpack( std::span<const std::byte> stored, bool bOnlyIfCompressed )
 {
-	std::uint32_t n = 0;
-	std::memcpy( &n, bytes.data() + nAt, 4 );
-	return n;
+	const VtRsBspBytes_t *pBytes = vt_rs_bsp_unpack( reinterpret_cast<const std::uint8_t *>( stored.data() ), stored.size(), bOnlyIfCompressed, &UnpackLzmaForRust, nullptr );
+	std::optional<std::vector<std::byte>> out;
+	if ( pBytes->m_bOk )
+	{
+		const auto bytes = std::as_bytes( std::span( pBytes->m_pData, pBytes->m_nSize ) );
+		out.emplace( bytes.begin(), bytes.end() );
+	}
+	vt_rs_bsp_bytes_free( pBytes );
+	return out;
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Reads the lump table with the fields in the given order; false when a lump lies
-//          outside the file, which means the order is wrong (or the file is cut short).
+// Purpose: The Rust reader's lump files as ours.
 //-----------------------------------------------------------------------------
-bool ReadLumps( std::span<const std::byte> bytes, std::uint64_t nFileSize, bool bVersionFirst, std::array<Lump_t, LUMP_COUNT> &lumps )
+std::vector<LumpFile_t> TakeLumpFiles( const VtRsBspLumpFiles_t *pFiles )
 {
-	for ( int i = 0; i < LUMP_COUNT; i++ )
+	std::vector<LumpFile_t> lumps;
+	for ( std::size_t i = 0; i < pFiles->m_nCount; i++ )
 	{
-		const std::size_t nAt = 8 + static_cast<std::size_t>( i ) * 16;
-		Lump_t &lump = lumps[ static_cast<std::size_t>( i ) ];
-		lump.m_nIndex = i;
-		lump.m_nOffset = Read32( bytes, nAt + ( bVersionFirst ? 4 : 0 ) );
-		lump.m_nLength = Read32( bytes, nAt + ( bVersionFirst ? 8 : 4 ) );
-		lump.m_nVersion = Read32( bytes, nAt + ( bVersionFirst ? 0 : 8 ) );
-		lump.m_nUncompressed = Read32( bytes, nAt + 12 );
-		if ( lump.m_nLength != 0 && ( lump.m_nOffset < HEADER_SIZE || static_cast<std::uint64_t>( lump.m_nOffset ) + lump.m_nLength > nFileSize ) )
-		{
-			return false;
-		}
+		const VtRsBspLumpFile_t &file = pFiles->m_pFiles[ i ];
+		LumpFile_t &lump = lumps.emplace_back();
+		lump.m_szPath.assign( file.m_pPath, file.m_nPathSize );
+		lump.m_nLump = file.m_nLump;
+		lump.m_nRevision = file.m_nRevision;
+		const auto data = std::as_bytes( std::span( file.m_pData, file.m_nDataSize ) );
+		lump.m_Data.assign( data.begin(), data.end() );
 	}
-	return true;
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: A compressed lump: "LZMA", its size unpacked, its size packed and the 5 LZMA property
-//          bytes, then the raw stream. Rewritten with the .lzma file header (properties, then
-//          the unpacked size as 64 bits) that liblzma's decoder reads.
-//-----------------------------------------------------------------------------
-std::optional<std::vector<std::byte>> Decompress( std::span<const std::byte> lump )
-{
-	constexpr std::size_t VALVE_HEADER = 17;
-	constexpr std::uint32_t LZMA_IDENT = 'L' | ( 'Z' << 8 ) | ( 'M' << 16 ) | ( 'A' << 24 );
-	if ( lump.size() < VALVE_HEADER || Read32( lump, 0 ) != LZMA_IDENT )
-	{
-		return std::nullopt;
-	}
-	return UnpackLzma( lump.subspan( 12, 5 ), lump.subspan( VALVE_HEADER ), Read32( lump, 4 ) );
+	vt_rs_bsp_lump_files_free( pFiles );
+	return lumps;
 }
 
 } // namespace
@@ -104,7 +90,7 @@ std::optional<std::vector<std::byte>> ReadLump( std::span<const std::byte> file,
 	const auto stored = file.subspan( lump.m_nOffset, lump.m_nLength );
 	if ( lump.m_nUncompressed != 0 )
 	{
-		return Decompress( stored );
+		return Unpack( stored, false );
 	}
 	return std::vector<std::byte>( stored.begin(), stored.end() );
 }
@@ -114,12 +100,7 @@ std::optional<std::vector<std::byte>> ReadLump( std::span<const std::byte> file,
 //-----------------------------------------------------------------------------
 std::optional<std::vector<std::byte>> UnpackIfCompressed( std::span<const std::byte> stored )
 {
-	constexpr std::uint32_t LZMA_IDENT = 'L' | ( 'Z' << 8 ) | ( 'M' << 16 ) | ( 'A' << 24 );
-	if ( stored.size() >= 17 && Read32( stored, 0 ) == LZMA_IDENT )
-	{
-		return Decompress( stored );
-	}
-	return std::vector<std::byte>( stored.begin(), stored.end() );
+	return Unpack( stored, true );
 }
 
 //-----------------------------------------------------------------------------
@@ -155,6 +136,21 @@ std::optional<std::vector<std::byte>> UnpackLzma( std::span<const std::byte> pro
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: liblzma for the Rust reader (VtRsBspUnpackLzma_t). The Rust has no LZMA of its
+//          own, so the workspace needs no crates from outside.
+//-----------------------------------------------------------------------------
+bool UnpackLzmaForRust( void *, const std::uint8_t *pProperties, const std::uint8_t *pPacked, std::size_t nPackedSize, std::uint8_t *pOut, std::size_t nOutSize )
+{
+	const auto out = UnpackLzma( std::as_bytes( std::span( pProperties, 5 ) ), std::as_bytes( std::span( pPacked, nPackedSize ) ), nOutSize );
+	if ( !out || out->size() != nOutSize )
+	{
+		return false;
+	}
+	std::memcpy( pOut, out->data(), nOutSize );
+	return true;
+}
+
+//-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
 std::string_view Entity_t::Get( std::string_view szKey ) const
@@ -182,52 +178,23 @@ std::string LumpName( int nIndex )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Blocks of quoted key and value pairs, ended by a zero byte. Values have no escapes:
-//          outputs separate their parts with commas or an escape character instead.
+// Purpose: Read by the Rust reader (bsp::parse_entities), then copied.
 //-----------------------------------------------------------------------------
 std::vector<Entity_t> ParseEntities( std::string_view szText )
 {
-	std::vector<Entity_t> entities;
-	Entity_t *pCurrent = nullptr;
-	std::string szKey;
-	bool bHaveKey = false;
-	for ( std::size_t i = 0; i < szText.size() && szText[ i ] != '\0'; i++ )
+	const VtRsBspEntities_t *pRead = vt_rs_bsp_entities( szText.data(), szText.size() );
+	std::vector<Entity_t> entities( pRead->m_nCount );
+	std::size_t nPair = 0;
+	for ( std::size_t i = 0; i < pRead->m_nCount; i++ )
 	{
-		const char ch = szText[ i ];
-		if ( ch == '{' )
+		entities[ i ].m_KeyValues.reserve( pRead->m_pPairCounts[ i ] );
+		for ( std::uint32_t k = 0; k < pRead->m_pPairCounts[ i ] && nPair < pRead->m_nPairs; k++, nPair++ )
 		{
-			pCurrent = &entities.emplace_back();
-			bHaveKey = false;
-		}
-		else if ( ch == '}' )
-		{
-			pCurrent = nullptr;
-		}
-		else if ( ch == '"' )
-		{
-			const std::size_t nEnd = szText.find( '"', i + 1 );
-			if ( nEnd == std::string_view::npos )
-			{
-				break;
-			}
-			std::string szToken( szText.substr( i + 1, nEnd - i - 1 ) );
-			i = nEnd;
-			if ( !pCurrent )
-			{
-				continue;
-			}
-			if ( !bHaveKey )
-			{
-				szKey = std::move( szToken );
-				bHaveKey = true;
-			}
-			else
-			{
-				pCurrent->m_KeyValues.emplace_back( std::move( szKey ), std::move( szToken ) );
-				bHaveKey = false;
-			}
+			const VtRsBspPair_t &pair = pRead->m_pPairs[ nPair ];
+			entities[ i ].m_KeyValues.emplace_back( std::string( pair.m_pKey, pair.m_nKeySize ), std::string( pair.m_pValue, pair.m_nValueSize ) );
 		}
 	}
+	vt_rs_bsp_entities_free( pRead );
 	return entities;
 }
 
@@ -298,16 +265,23 @@ std::optional<CBsp> CBsp::Build( std::span<const std::byte> header, std::uint64_
 		}
 		return std::nullopt;
 	};
-	if ( header.size() < HEADER_SIZE || Read32( header, 0 ) != BSP_IDENT )
+	VtRsBspHeader_t read{};
+	switch ( vt_rs_bsp_header( reinterpret_cast<const std::uint8_t *>( header.data() ), header.size(), nFileSize, &read ) )
 	{
-		return fail( "not a Source map (no VBSP header)" );
+		case VT_RS_BSP_OK:
+			break;
+		case VT_RS_BSP_OUTSIDE_THE_FILE:
+			return fail( "the map's lump table points outside the file; it may be cut short" );
+		default:
+			return fail( "not a Source map (no VBSP header)" );
 	}
 	CBsp bsp;
-	bsp.m_nVersion = static_cast<int>( Read32( header, 4 ) );
-	bsp.m_nRevision = static_cast<int>( Read32( header, HEADER_SIZE - 4 ) );
-	if ( !ReadLumps( header, nFileSize, false, bsp.m_Lumps ) && !ReadLumps( header, nFileSize, true, bsp.m_Lumps ) )
+	bsp.m_nVersion = read.m_nVersion;
+	bsp.m_nRevision = read.m_nRevision;
+	for ( int i = 0; i < LUMP_COUNT; i++ )
 	{
-		return fail( "the map's lump table points outside the file; it may be cut short" );
+		const VtRsBspLump_t &from = read.m_Lumps[ i ];
+		bsp.m_Lumps[ static_cast<std::size_t>( i ) ] = { i, from.m_nOffset, from.m_nLength, from.m_nVersion, from.m_nUncompressed };
 	}
 
 	// A lump's bytes, unpacked when compressed; nullopt when that fails.
@@ -318,7 +292,7 @@ std::optional<CBsp> CBsp::Build( std::span<const std::byte> header, std::uint64_
 		{
 			return stored;
 		}
-		return Decompress( *stored );
+		return Unpack( *stored, false );
 	};
 	if ( const auto text = lumpBytes( LUMP_ENTITIES ) )
 	{
@@ -367,187 +341,27 @@ std::optional<std::array<std::uint8_t, 16>> MapHash( std::span<const std::byte> 
 namespace vt::bsp
 {
 
-namespace
-{
-
-constexpr std::uint32_t ZIP_LOCAL = 0x04034b50;
-constexpr std::uint32_t ZIP_CENTRAL = 0x02014b50;
-constexpr std::uint32_t ZIP_END = 0x06054b50;
-constexpr std::uint16_t ZIP_STORED = 0;
-constexpr std::uint16_t ZIP_LZMA = 14;
-// offset, id, version, length, map revision
-constexpr std::size_t LUMP_FILE_HEADER_SIZE = 20;
-
 //-----------------------------------------------------------------------------
-// Purpose: A little-endian 16-bit value at an offset the caller has checked.
-//-----------------------------------------------------------------------------
-std::uint16_t Read16( std::span<const std::byte> bytes, std::size_t nAt )
-{
-	std::uint16_t n = 0;
-	std::memcpy( &n, bytes.data() + nAt, 2 );
-	return n;
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: A map's name as lump files are matched to it: in lowercase.
-//-----------------------------------------------------------------------------
-std::string LowerName( std::string_view szName )
-{
-	std::string szLower( szName );
-	for ( char &ch : szLower )
-	{
-		ch = static_cast<char>( std::tolower( static_cast<unsigned char>( ch ) ) );
-	}
-	return szLower;
-}
-
-//-----------------------------------------------------------------------------
-// Purpose: The map name and lump number in a lump file's name ("maps/<map>_l_<n>.lmp",
-//          any case, either slash); nullopt for any other name.
-//-----------------------------------------------------------------------------
-std::optional<std::pair<std::string, int>> LumpFileName( std::string_view szPath )
-{
-	std::string szName = LowerName( szPath );
-	std::replace( szName.begin(), szName.end(), '\\', '/' );
-	if ( const std::size_t nSlash = szName.rfind( '/' ); nSlash != std::string::npos )
-	{
-		szName.erase( 0, nSlash + 1 );
-	}
-	const std::size_t nMarker = szName.rfind( "_l_" );
-	if ( !szName.ends_with( ".lmp" ) || nMarker == std::string::npos || nMarker == 0 )
-	{
-		return std::nullopt;
-	}
-	const std::string_view szNumber = std::string_view( szName ).substr( nMarker + 3, szName.size() - 4 - nMarker - 3 );
-	int nLump = -1;
-	const auto result = std::from_chars( szNumber.data(), szNumber.data() + szNumber.size(), nLump );
-	if ( szNumber.empty() || result.ec != std::errc{} || result.ptr != szNumber.data() + szNumber.size() || nLump < 0 || nLump >= LUMP_COUNT )
-	{
-		return std::nullopt;
-	}
-	return std::pair{ szName.substr( 0, nMarker ), nLump };
-}
-
-} // namespace
-
-//-----------------------------------------------------------------------------
-// Purpose: The header says where the lump lies in the file; it is checked against the file's
-//          size, as the name is against its number.
+// Purpose: Read by the Rust reader (bsp::read_lump_file): the header says where the lump lies
+//          in the file, checked against the file's size.
 //-----------------------------------------------------------------------------
 std::optional<LumpFile_t> ReadLumpFile( std::span<const std::byte> file, std::string_view szPath )
 {
-	if ( file.size() < LUMP_FILE_HEADER_SIZE )
+	std::vector<LumpFile_t> lumps = TakeLumpFiles( vt_rs_bsp_lump_files( reinterpret_cast<const std::uint8_t *>( file.data() ), file.size(), szPath.data(), szPath.size(), nullptr, 0, false, &UnpackLzmaForRust, nullptr ) );
+	if ( lumps.empty() )
 	{
 		return std::nullopt;
 	}
-	const std::uint32_t nOffset = Read32( file, 0 );
-	const std::uint32_t nLump = Read32( file, 4 );
-	const std::uint32_t nLength = Read32( file, 12 );
-	if ( nLump >= static_cast<std::uint32_t>( LUMP_COUNT ) || nOffset < LUMP_FILE_HEADER_SIZE || static_cast<std::uint64_t>( nOffset ) + nLength > file.size() )
-	{
-		return std::nullopt;
-	}
-	auto data = UnpackIfCompressed( file.subspan( nOffset, nLength ) );
-	if ( !data )
-	{
-		return std::nullopt;
-	}
-	LumpFile_t lump;
-	lump.m_szPath = std::string( szPath );
-	lump.m_nLump = static_cast<int>( nLump );
-	lump.m_nRevision = static_cast<int>( Read32( file, 16 ) );
-	lump.m_Data = std::move( *data );
-	return lump;
+	return std::move( lumps.front() );
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: The zip's central directory is walked from its end record. A pakfile's offsets
-//          are usually from the zip's own start, but a repacked one can count from elsewhere:
-//          the gap between where the directory says it is and where it is fixes that.
+// Purpose: Read by the Rust reader (bsp::packed_lump_files), which walks the zip's central
+//          directory from its end record.
 //-----------------------------------------------------------------------------
 std::vector<LumpFile_t> PackedLumpFiles( std::span<const std::byte> pakfile, std::string_view szMapName )
 {
-	std::vector<std::pair<std::string, LumpFile_t>> found;
-	if ( pakfile.size() < 22 )
-	{
-		return {};
-	}
-	std::size_t nEnd = pakfile.size() - 22;
-	const std::size_t nLowest = pakfile.size() > 22 + 65535 ? pakfile.size() - 22 - 65535 : 0;
-	while ( Read32( pakfile, nEnd ) != ZIP_END )
-	{
-		if ( nEnd == nLowest )
-		{
-			return {};
-		}
-		nEnd--;
-	}
-	const std::size_t nEntries = Read16( pakfile, nEnd + 10 );
-	const std::size_t nDirectorySize = Read32( pakfile, nEnd + 12 );
-	const std::size_t nDirectoryAt = Read32( pakfile, nEnd + 16 );
-	if ( nDirectorySize > nEnd )
-	{
-		return {};
-	}
-	const std::ptrdiff_t nShift = static_cast<std::ptrdiff_t>( nEnd - nDirectorySize ) - static_cast<std::ptrdiff_t>( nDirectoryAt );
-	std::size_t nAt = nEnd - nDirectorySize;
-	for ( std::size_t i = 0; i < nEntries && nAt + 46 <= nEnd && Read32( pakfile, nAt ) == ZIP_CENTRAL; i++ )
-	{
-		const std::uint16_t nMethod = Read16( pakfile, nAt + 10 );
-		const std::size_t nPacked = Read32( pakfile, nAt + 20 );
-		const std::size_t nUnpacked = Read32( pakfile, nAt + 24 );
-		const std::size_t nName = Read16( pakfile, nAt + 28 );
-		const std::size_t nNext = nAt + 46 + nName + Read16( pakfile, nAt + 30 ) + Read16( pakfile, nAt + 32 );
-		const std::ptrdiff_t nLocal = static_cast<std::ptrdiff_t>( Read32( pakfile, nAt + 42 ) ) + nShift;
-		const std::string szPath( reinterpret_cast<const char *>( pakfile.data() + nAt + 46 ), std::min( nName, nEnd - nAt - 46 ) );
-		nAt = nNext;
-		const auto name = LumpFileName( szPath );
-		if ( !name || ( !szMapName.empty() && name->first != LowerName( szMapName ) ) )
-		{
-			continue;
-		}
-		if ( nLocal < 0 || static_cast<std::size_t>( nLocal ) + 30 > pakfile.size() || Read32( pakfile, static_cast<std::size_t>( nLocal ) ) != ZIP_LOCAL )
-		{
-			continue;
-		}
-		const std::size_t nData = static_cast<std::size_t>( nLocal ) + 30 + Read16( pakfile, static_cast<std::size_t>( nLocal ) + 26 ) + Read16( pakfile, static_cast<std::size_t>( nLocal ) + 28 );
-		if ( nData + nPacked > pakfile.size() )
-		{
-			continue;
-		}
-		const std::span<const std::byte> packed = pakfile.subspan( nData, nPacked );
-		std::optional<std::vector<std::byte>> bytes;
-		if ( nMethod == ZIP_STORED )
-		{
-			bytes.emplace( packed.begin(), packed.end() );
-		}
-		else if ( nMethod == ZIP_LZMA && packed.size() >= 4 && 4u + Read16( packed, 2 ) <= packed.size() )
-		{
-			// Zip's LZMA: a version, the properties' size, the properties, the stream.
-			const std::size_t nProperties = Read16( packed, 2 );
-			bytes = UnpackLzma( packed.subspan( 4, nProperties ), packed.subspan( 4 + nProperties ), nUnpacked );
-		}
-		if ( bytes )
-		{
-			if ( auto lump = ReadLumpFile( *bytes, szPath ) )
-			{
-				found.emplace_back( name->first, std::move( *lump ) );
-			}
-		}
-	}
-	std::vector<LumpFile_t> lumps;
-	for ( auto &[ szMap, lump ] : found )
-	{
-		if ( !szMapName.empty() || szMap == found.front().first )
-		{
-			lumps.push_back( std::move( lump ) );
-		}
-		else
-		{
-			return {}; // lump files for more than one map, and nothing says which this is
-		}
-	}
-	return lumps;
+	return TakeLumpFiles( vt_rs_bsp_lump_files( reinterpret_cast<const std::uint8_t *>( pakfile.data() ), pakfile.size(), nullptr, 0, szMapName.data(), szMapName.size(), true, &UnpackLzmaForRust, nullptr ) );
 }
 
 //-----------------------------------------------------------------------------
@@ -560,8 +374,9 @@ std::vector<LumpFile_t> DiskLumpFiles( const std::filesystem::path &map )
 	std::error_code ec;
 	for ( const auto &entry : fs::directory_iterator( map.parent_path(), ec ) )
 	{
-		const auto name = LumpFileName( entry.path().filename().string() );
-		if ( !name || name->first != LowerName( map.stem().string() ) || !entry.is_regular_file( ec ) )
+		const std::string szName = entry.path().filename().string();
+		const std::string szMap = map.stem().string();
+		if ( vt_rs_bsp_lump_file_name( szName.data(), szName.size(), szMap.data(), szMap.size() ) < 0 || !entry.is_regular_file( ec ) )
 		{
 			continue;
 		}
