@@ -207,6 +207,8 @@ add_library(vomit_tools_core STATIC
         texture/Build.cpp
         texture/Build.h
         texture/Exr.h
+        texture/Frames.cpp
+        texture/Frames.h
         texture/Image.cpp
         texture/Image.h
         texture/Sheet.cpp

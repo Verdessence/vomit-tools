@@ -48,6 +48,35 @@ struct ListedFlag_t
 // The flags ticked in a MakeFlagList list, over the ones it doesn't list (nOthers).
 [[nodiscard]] std::uint32_t FlagsFrom( const QTreeWidget *pFlags, std::uint32_t nOthers );
 
+// How pictures are sized for a texture: the Size row of the texture options, shared with the
+// frames dialog, which sizes a video's frames as it reads them.
+class CTextureSizeChoice : public QWidget
+{
+	Q_OBJECT
+
+public:
+	explicit CTextureSizeChoice( QWidget *pParent = nullptr );
+
+	// The size fields only (m_nResize, m_nMaxSize, the exact sides, m_bKeepAspect).
+	void SetOptions( const vt::texture::BuildOptions_t &options );
+	void ApplyTo( vt::texture::BuildOptions_t &options ) const;
+	// What "Exact size" starts at.
+	void SetExactSize( int nWidth, int nHeight );
+
+signals:
+	void Changed();
+
+private:
+	void UpdateShown();
+
+	QComboBox *m_pResize = nullptr;
+	QSpinBox *m_pExactWidth = nullptr;
+	QSpinBox *m_pExactHeight = nullptr;
+	QLabel *m_pExactBy = nullptr;
+	QComboBox *m_pMaxSize = nullptr;
+	QCheckBox *m_pKeepAspect = nullptr;
+};
+
 class CTextureOptionsDialog : public QDialog
 {
 	Q_OBJECT
@@ -91,7 +120,6 @@ public:
 
 private:
 	void Update();
-	void MoveSelected( int nBy );
 	void FillPresets( const QString &szCurrent );
 	[[nodiscard]] QString Notes() const;
 
@@ -104,7 +132,6 @@ private:
 	QComboBox *m_pFormat = nullptr;
 	QComboBox *m_pAlphaFormat = nullptr;
 	QComboBox *m_pMipFilter = nullptr;
-	QCheckBox *m_pKeepAspect = nullptr;
 	QCheckBox *m_pDistanceAlpha = nullptr;
 	QDoubleSpinBox *m_pDistanceSpread = nullptr;
 	QComboBox *m_pPanoramaSize = nullptr;
@@ -113,11 +140,7 @@ private:
 	std::uint32_t m_FlagsNotListed = 0; // flags the list doesn't show, kept as they were
 	QLabel *m_pFormatNote = nullptr;
 	QComboBox *m_pVersion = nullptr;
-	QComboBox *m_pResize = nullptr;
-	QComboBox *m_pMaxSize = nullptr;
-	QSpinBox *m_pExactWidth = nullptr; // for "Exact size"
-	QSpinBox *m_pExactHeight = nullptr;
-	QLabel *m_pExactBy = nullptr;
+	class CTextureSizeChoice *m_pSizeChoice = nullptr;
 	bool m_bApplying = false; // setting the controls from a preset or the starting choices
 	QLabel *m_pSize = nullptr;
 	QCheckBox *m_pMipmaps = nullptr;

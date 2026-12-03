@@ -62,6 +62,8 @@ add_library(vomit_tools_ui STATIC
         GpuView.h
         Graphics.cpp
         Graphics.h
+        FramesDialog.cpp
+        FramesDialog.h
         ImageExport.cpp
         ImageExport.h
         ImageFiles.cpp
@@ -179,6 +181,8 @@ add_library(vomit_tools_ui STATIC
         TextureDocument.cpp
         TextureDocument.h
         TextureEditor.cpp
+        VideoFrames.cpp
+        VideoFrames.h
         TextureEditor.h
         TextureOptionsDialog.cpp
         TextureOptionsDialog.h

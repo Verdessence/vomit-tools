@@ -374,7 +374,7 @@ void PutChunk( std::vector<std::byte> &out, std::string_view szType, std::span<c
 //          and laid over the canvas the way its blend and dispose settings say. Empty when it
 //          isn't one.
 //-----------------------------------------------------------------------------
-std::vector<CImage> LoadApng( std::span<const std::byte> data )
+std::vector<CImage> LoadApng( std::span<const std::byte> data, std::vector<int> *pDelays )
 {
 	static constexpr unsigned char SIGNATURE[] = { 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n' };
 	if ( data.size() < 8 || std::memcmp( data.data(), SIGNATURE, 8 ) != 0 )
@@ -385,6 +385,7 @@ std::vector<CImage> LoadApng( std::span<const std::byte> data )
 	{
 		std::uint32_t m_nWidth = 0, m_nHeight = 0, m_nX = 0, m_nY = 0;
 		std::uint8_t m_nDispose = 0, m_nBlend = 0;
+		int m_nDelay = 0; // milliseconds
 		std::vector<std::byte> m_Data;
 	};
 	std::vector<std::byte> header;   // IHDR's data
@@ -418,6 +419,10 @@ std::vector<CImage> LoadApng( std::span<const std::byte> data )
 			frame.m_nY = BigEndian32( chunk.data() + 16 );
 			frame.m_nDispose = std::to_integer<std::uint8_t>( chunk[ 24 ] );
 			frame.m_nBlend = std::to_integer<std::uint8_t>( chunk[ 25 ] );
+			// A fraction of a second; a denominator of 0 means hundredths.
+			const int nNumerator = ( std::to_integer<int>( chunk[ 20 ] ) << 8 ) | std::to_integer<int>( chunk[ 21 ] );
+			const int nDenominator = ( std::to_integer<int>( chunk[ 22 ] ) << 8 ) | std::to_integer<int>( chunk[ 23 ] );
+			frame.m_nDelay = nNumerator * 1000 / ( nDenominator == 0 ? 100 : nDenominator );
 			if ( frames.empty() )
 			{
 				bFirstIsImage = true; // set before any IDAT: the default image is frame 0
@@ -503,6 +508,10 @@ std::vector<CImage> LoadApng( std::span<const std::byte> data )
 			}
 		}
 		out.push_back( canvas );
+		if ( pDelays )
+		{
+			pDelays->push_back( frame.m_nDelay );
+		}
 		if ( frame.m_nDispose == 1 || ( frame.m_nDispose == 2 && out.size() == 1 ) )
 		{
 			for ( std::uint32_t y = 0; y < frame.m_nHeight; y++ )
@@ -583,25 +592,42 @@ std::optional<CImage> LoadImage( std::span<const std::byte> data, std::string *p
 //-----------------------------------------------------------------------------
 // Purpose: Every frame of an animated GIF (other files: their one picture).
 //-----------------------------------------------------------------------------
-std::vector<CImage> LoadImageFrames( std::span<const std::byte> data, std::string *pError )
+std::vector<CImage> LoadImageFrames( std::span<const std::byte> data, std::string *pError, std::vector<int> *pDelays )
 {
+	// Frames said to show for no time, or for less than anything can show them, are taken as
+	// a tenth of a second, as browsers take them.
+	const auto setDelays = [ pDelays ]( std::vector<int> delays, std::size_t nFrames ) {
+		if ( !pDelays )
+		{
+			return;
+		}
+		delays.resize( nFrames, 0 );
+		for ( int &nDelay : delays )
+		{
+			nDelay = nDelay <= 10 ? 100 : nDelay;
+		}
+		*pDelays = std::move( delays );
+	};
 	const auto *pData = reinterpret_cast<const stbi_uc *>( data.data() );
 	const bool bGif = data.size() >= 6 && data.size() <= static_cast<std::size_t>( INT_MAX ) && std::memcmp( pData, "GIF8", 4 ) == 0;
 	if ( !bGif )
 	{
-		if ( auto frames = LoadApng( data ); frames.size() > 1 )
+		std::vector<int> delays;
+		if ( auto frames = LoadApng( data, &delays ); frames.size() > 1 )
 		{
+			setDelays( std::move( delays ), frames.size() );
 			return frames;
 		}
 		auto image = LoadImage( data, pError );
+		setDelays( {}, image ? 1 : 0 );
 		return image ? std::vector<CImage>{ std::move( *image ) } : std::vector<CImage>{};
 	}
-	int *pDelays = nullptr;
+	int *pGifDelays = nullptr;
 	int nWidth = 0;
 	int nHeight = 0;
 	int nFrames = 0;
 	int nChannels = 0;
-	stbi_uc *pDecoded = stbi_load_gif_from_memory( pData, static_cast<int>( data.size() ), &pDelays, &nWidth, &nHeight, &nFrames, &nChannels, 4 );
+	stbi_uc *pDecoded = stbi_load_gif_from_memory( pData, static_cast<int>( data.size() ), &pGifDelays, &nWidth, &nHeight, &nFrames, &nChannels, 4 );
 	if ( !pDecoded )
 	{
 		if ( pError )
@@ -612,15 +638,18 @@ std::vector<CImage> LoadImageFrames( std::span<const std::byte> data, std::strin
 		return {};
 	}
 	std::vector<CImage> frames;
+	std::vector<int> delays;
 	const std::size_t nFrameBytes = static_cast<std::size_t>( nWidth ) * static_cast<std::size_t>( nHeight ) * 4;
 	for ( int i = 0; i < nFrames; i++ )
 	{
 		CImage frame{ nWidth, nHeight };
 		std::memcpy( frame.m_Pixels.data(), pDecoded + static_cast<std::size_t>( i ) * nFrameBytes, nFrameBytes );
 		frames.push_back( std::move( frame ) );
+		delays.push_back( pGifDelays ? pGifDelays[ i ] : 0 );
 	}
 	stbi_image_free( pDecoded );
-	stbi_image_free( pDelays );
+	stbi_image_free( pGifDelays );
+	setDelays( std::move( delays ), frames.size() );
 	return frames;
 }
 

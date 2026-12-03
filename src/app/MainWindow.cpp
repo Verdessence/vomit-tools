@@ -4813,8 +4813,8 @@ QStringList CMainWindow::TextureNames() const
 void CMainWindow::ChooseNewTexture( const QString &szName )
 {
 	const QString szStart = LastFolderOr( m_pFolders->GetFolder().isEmpty() && m_Game ? ToQString( m_Game->m_GameDir ) : m_pFolders->GetFolder() );
-	const QStringList files = AskOpenFiles( this, tr( "Create VTF from Pictures" ), szStart,
-		PictureFilter( true ) );
+	const QStringList files = AskOpenFiles( this, tr( "Import Images" ), szStart,
+		PictureFilter( true, true ) );
 	if ( !files.isEmpty() )
 	{
 		NewTextureFromFiles( files, szName );

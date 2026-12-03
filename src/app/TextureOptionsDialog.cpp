@@ -11,12 +11,14 @@
 #include <bit>
 #include <tuple>
 
+#include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFileInfo>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
@@ -30,8 +32,14 @@
 #include <QTabWidget>
 #include <QTreeWidget>
 #include <QVBoxLayout>
+#include <QIcon>
+#include <QPixmap>
+#include <QToolButton>
+#include <QStyle>
+#include <QSettings>
 
 #include "ChoiceBoxes.h"
+#include "ImageFiles.h"
 #include "InterfaceMode.h"
 #include "Language.h"
 #include "TexturePresets.h"
@@ -41,6 +49,10 @@ using namespace vt::texture;
 
 namespace
 {
+
+// The pictures' thumbnails in the grid, and where the list or grid choice is kept.
+constexpr int PICTURE_THUMBNAIL = 64;
+constexpr char PICTURES_VIEW_KEY[] = "texture/picturesView";
 
 //-----------------------------------------------------------------------------
 // Purpose:
@@ -200,26 +212,68 @@ CTextureOptionsDialog::CTextureOptionsDialog( Mode_t nMode, std::vector<NamedSou
 	pForm->setFieldGrowthPolicy( QFormLayout::AllNonFixedFieldsGrow );
 	if ( nMode == MODE_IMPORT )
 	{
+		// The pictures as a list or a grid of thumbnails, put in order by dragging them.
 		m_pList = new QListWidget;
 		m_pList->setObjectName( QStringLiteral( "textureSources" ) );
-		m_pList->setMaximumHeight( 120 );
+		m_pList->setDragDropMode( QAbstractItemView::InternalMove );
+		m_pList->setDefaultDropAction( Qt::MoveAction );
+		m_pList->setSelectionMode( QAbstractItemView::ExtendedSelection );
+		m_pList->setMaximumHeight( 160 );
+		m_pList->setToolTip( tr( "Drag the pictures into the order they go in" ) );
 		for ( std::size_t i = 0; i < m_Sources.size(); i++ )
 		{
 			const auto &image = m_Sources[ i ].m_Source.m_Image;
 			auto *pItem = new QListWidgetItem( QStringLiteral( "%1  (%2×%3)" ).arg( m_Sources[ i ].m_szName ).arg( image.m_nWidth ).arg( image.m_nHeight ), m_pList );
 			pItem->setData( Qt::UserRole, static_cast<int>( i ) );
+			pItem->setToolTip( pItem->text() );
+			if ( !image.Empty() )
+			{
+				pItem->setIcon( QIcon( QPixmap::fromImage( ToQImage( image ).scaled( PICTURE_THUMBNAIL, PICTURE_THUMBNAIL, Qt::KeepAspectRatio, Qt::SmoothTransformation ) ) ) );
+			}
 		}
-		auto *pUp = new QPushButton( tr( "Up" ) );
-		auto *pDown = new QPushButton( tr( "Down" ) );
-		connect( pUp, &QPushButton::clicked, this, [ this ] { MoveSelected( -1 ); } );
-		connect( pDown, &QPushButton::clicked, this, [ this ] { MoveSelected( 1 ); } );
-		auto *pButtons = new QVBoxLayout;
-		pButtons->addWidget( pUp );
-		pButtons->addWidget( pDown );
-		pButtons->addStretch();
+		connect( m_pList->model(), &QAbstractItemModel::rowsMoved, this, &CTextureOptionsDialog::Update );
+		auto *pListView = new QToolButton;
+		pListView->setObjectName( QStringLiteral( "textureSourcesList" ) );
+		pListView->setIcon( style()->standardIcon( QStyle::SP_FileDialogDetailedView ) );
+		pListView->setToolTip( tr( "As a list" ) );
+		auto *pGridView = new QToolButton;
+		pGridView->setObjectName( QStringLiteral( "textureSourcesGrid" ) );
+		pGridView->setIcon( style()->standardIcon( QStyle::SP_FileDialogContentsView ) );
+		pGridView->setToolTip( tr( "As a grid of pictures" ) );
+		auto *pViews = new QButtonGroup( this );
+		for ( QToolButton *pButton : { pListView, pGridView } )
+		{
+			pButton->setCheckable( true );
+			pButton->setAutoRaise( true );
+			pViews->addButton( pButton );
+		}
+		const auto setGrid = [ this ]( bool bGrid ) {
+			// A grid is a list that flows and wraps (so dragging still reorders it), with only
+			// the pictures: their names are in the tooltips.
+			m_pList->setFlow( bGrid ? QListView::LeftToRight : QListView::TopToBottom );
+			m_pList->setWrapping( bGrid );
+			m_pList->setResizeMode( QListView::Adjust );
+			m_pList->setIconSize( bGrid ? QSize( PICTURE_THUMBNAIL, PICTURE_THUMBNAIL ) : QSize( 24, 24 ) );
+			m_pList->setSpacing( bGrid ? 4 : 0 );
+			for ( int nRow = 0; nRow < m_pList->count(); nRow++ )
+			{
+				QListWidgetItem *pItem = m_pList->item( nRow );
+				pItem->setText( bGrid ? QString{} : pItem->toolTip() );
+			}
+			QSettings{}.setValue( PICTURES_VIEW_KEY, bGrid ? QStringLiteral( "grid" ) : QStringLiteral( "list" ) );
+		};
+		connect( pListView, &QToolButton::clicked, this, [ setGrid ] { setGrid( false ); } );
+		connect( pGridView, &QToolButton::clicked, this, [ setGrid ] { setGrid( true ); } );
+		const bool bGrid = QSettings{}.value( PICTURES_VIEW_KEY ).toString() == QLatin1String( "grid" ) || ( !QSettings{}.contains( PICTURES_VIEW_KEY ) && m_Sources.size() > 6 );
+		( bGrid ? pGridView : pListView )->setChecked( true );
+		setGrid( bGrid );
+		auto *pViewButtons = new QVBoxLayout;
+		pViewButtons->addWidget( pListView );
+		pViewButtons->addWidget( pGridView );
+		pViewButtons->addStretch();
 		auto *pPictures = new QHBoxLayout;
 		pPictures->addWidget( m_pList, 1 );
-		pPictures->addLayout( pButtons );
+		pPictures->addLayout( pViewButtons );
 		pForm->addRow( tr( "Pictures" ), pPictures );
 
 		m_pKind = new QComboBox;
@@ -295,9 +349,6 @@ CTextureOptionsDialog::CTextureOptionsDialog( Mode_t nMode, std::vector<NamedSou
 	m_pFormatNote = new QLabel;
 	m_pFormatNote->setWordWrap( true );
 	m_pFormatNote->setEnabled( false );
-	pForm->addRow( tr( "Format" ), m_pFormat );
-	pForm->addRow( QString{}, m_pFormatNote );
-	pForm->addRow( tr( "With alpha" ), m_pAlphaFormat );
 
 	m_pVersion = new QComboBox;
 	for ( int nMinor = 1; nMinor <= 5; nMinor++ )
@@ -305,46 +356,26 @@ CTextureOptionsDialog::CTextureOptionsDialog( Mode_t nMode, std::vector<NamedSou
 		m_pVersion->addItem( QStringLiteral( "7.%1" ).arg( nMinor ), nMinor );
 	}
 	m_pVersion->setToolTip( tr( "7.2 opens in every Source game and tool. 7.3 and later can carry sprite sheets and other resources." ) );
-	pForm->addRow( tr( "Version" ), m_pVersion );
+	// The three side by side, each named above it; the version only ever shows "7.x", so its
+	// box stays narrow.
+	m_pVersion->setSizeAdjustPolicy( QComboBox::AdjustToContents );
+	auto *pFormats = new QGridLayout;
+	pFormats->setContentsMargins( 0, 0, 0, 0 );
+	pFormats->addWidget( new QLabel( tr( "Format" ) ), 0, 0 );
+	pFormats->addWidget( new QLabel( tr( "With Alpha" ) ), 0, 1 );
+	pFormats->addWidget( new QLabel( tr( "Version" ) ), 0, 2 );
+	pFormats->addWidget( m_pFormat, 1, 0 );
+	pFormats->addWidget( m_pAlphaFormat, 1, 1 );
+	pFormats->addWidget( m_pVersion, 1, 2 );
+	pFormats->addWidget( m_pFormatNote, 2, 0, 1, 3 );
+	pFormats->setColumnStretch( 0, 1 );
+	pFormats->setColumnStretch( 1, 1 );
+	pForm->addRow( pFormats );
 
-	m_pResize = new QComboBox;
-	m_pResize->addItem( tr( "Keep the size" ), static_cast<int>( ResizeMode_t::RESIZE_KEEP ) );
-	m_pResize->addItem( tr( "Nearest power of two" ), static_cast<int>( ResizeMode_t::RESIZE_NEAREST ) );
-	m_pResize->addItem( tr( "Next power of two up" ), static_cast<int>( ResizeMode_t::RESIZE_UP ) );
-	m_pResize->addItem( tr( "Next power of two down" ), static_cast<int>( ResizeMode_t::RESIZE_DOWN ) );
-	m_pResize->addItem( tr( "Nearest multiple of 4" ), static_cast<int>( ResizeMode_t::RESIZE_MULTIPLE_OF_4 ) );
-	m_pResize->addItem( tr( "Exact size" ), static_cast<int>( ResizeMode_t::RESIZE_EXACT ) );
-	m_pResize->setToolTip( tr( "The game expects sides that are powers of two (256, 512, 1024…); DXT needs multiples of 4." ) );
-	m_pExactWidth = new QSpinBox;
-	m_pExactWidth->setObjectName( QStringLiteral( "textureExactWidth" ) );
-	m_pExactHeight = new QSpinBox;
-	m_pExactHeight->setObjectName( QStringLiteral( "textureExactHeight" ) );
-	for ( QSpinBox *pSide : { m_pExactWidth, m_pExactHeight } )
-	{
-		pSide->setRange( 1, 65535 );
-		pSide->setAccelerated( true );
-	}
-	m_pExactWidth->setToolTip( tr( "Width in texels" ) );
-	m_pExactHeight->setToolTip( tr( "Height in texels" ) );
-	m_pExactWidth->setSuffix( tr( " wide" ) );
-	m_pExactHeight->setSuffix( tr( " high" ) );
-	m_pExactBy = new QLabel( QStringLiteral( "×" ) );
-	m_pMaxSize = new QComboBox;
-	m_pMaxSize->addItem( tr( "no limit" ), 0 );
-	for ( int nSize = 8192; nSize >= 16; nSize /= 2 )
-	{
-		m_pMaxSize->addItem( tr( "at most %1" ).arg( nSize ), nSize );
-	}
-	m_pKeepAspect = new QCheckBox( tr( "Keep shape" ) );
-	m_pKeepAspect->setToolTip( tr( "Size the longer side and scale the shorter to match" ) );
+	m_pSizeChoice = new CTextureSizeChoice;
 	m_pSize = new QLabel;
 	auto *pSizeRow = new QHBoxLayout;
-	pSizeRow->addWidget( m_pResize );
-	pSizeRow->addWidget( m_pExactWidth );
-	pSizeRow->addWidget( m_pExactBy );
-	pSizeRow->addWidget( m_pExactHeight );
-	pSizeRow->addWidget( m_pMaxSize );
-	pSizeRow->addWidget( m_pKeepAspect );
+	pSizeRow->addWidget( m_pSizeChoice );
 	pSizeRow->addWidget( m_pSize, 1 );
 	pForm->addRow( tr( "Size" ), pSizeRow );
 
@@ -448,8 +479,7 @@ CTextureOptionsDialog::CTextureOptionsDialog( Mode_t nMode, std::vector<NamedSou
 	{
 		const SourceImage_t &first = m_Sources.front().m_Source;
 		const bool bLight = !first.m_Light.Empty();
-		m_pExactWidth->setValue( bLight ? first.m_Light.m_nWidth : first.m_Image.m_nWidth );
-		m_pExactHeight->setValue( bLight ? first.m_Light.m_nHeight : first.m_Image.m_nHeight );
+		m_pSizeChoice->SetExactSize( bLight ? first.m_Light.m_nWidth : first.m_Image.m_nWidth, bLight ? first.m_Light.m_nHeight : first.m_Image.m_nHeight );
 	}
 	ApplyOptions( initial );
 	FillPresets( {} );
@@ -487,20 +517,17 @@ CTextureOptionsDialog::CTextureOptionsDialog( Mode_t nMode, std::vector<NamedSou
 	} );
 	connect( m_pPreset, &QComboBox::currentIndexChanged, this, [ this, pDeletePreset ] { pDeletePreset->setEnabled( m_pPreset->currentData( Qt::UserRole + 1 ).toBool() ); } );
 
-	for ( QComboBox *pBox : { m_pFormat, m_pAlphaFormat, m_pVersion, m_pResize, m_pMaxSize, m_pMipFilter } )
+	for ( QComboBox *pBox : { m_pFormat, m_pAlphaFormat, m_pVersion, m_pMipFilter } )
 	{
 		connect( pBox, &QComboBox::currentIndexChanged, this, &CTextureOptionsDialog::Update );
 	}
-	for ( QSpinBox *pSide : { m_pExactWidth, m_pExactHeight } )
-	{
-		connect( pSide, &QSpinBox::valueChanged, this, &CTextureOptionsDialog::Update );
-	}
+	connect( m_pSizeChoice, &CTextureSizeChoice::Changed, this, &CTextureOptionsDialog::Update );
 	if ( m_pKind )
 	{
 		connect( m_pKind, &QComboBox::currentIndexChanged, this, &CTextureOptionsDialog::Update );
 		connect( m_pPanoramaSize, &QComboBox::currentIndexChanged, this, &CTextureOptionsDialog::Update );
 	}
-	for ( QCheckBox *pBox : { m_pMipmaps, m_pHeightToNormal, m_pLowRes, m_pKeepAspect, m_pDistanceAlpha, m_pStripAlpha } )
+	for ( QCheckBox *pBox : { m_pMipmaps, m_pHeightToNormal, m_pLowRes, m_pDistanceAlpha, m_pStripAlpha } )
 	{
 		connect( pBox, &QCheckBox::toggled, this, &CTextureOptionsDialog::Update );
 	}
@@ -556,14 +583,7 @@ void CTextureOptionsDialog::ApplyOptions( const BuildOptions_t &options )
 	m_pFormat->setCurrentIndex( std::max( 0, m_pFormat->findData( static_cast<int>( options.m_Write.m_nFormat ) ) ) );
 	m_pAlphaFormat->setCurrentIndex( std::max( 0, m_pAlphaFormat->findData( static_cast<int>( options.m_nAlphaFormat ) ) ) );
 	m_pVersion->setCurrentIndex( std::clamp( options.m_Write.m_nVersionMinor, 1, 5 ) - 1 );
-	m_pResize->setCurrentIndex( std::max( 0, m_pResize->findData( static_cast<int>( options.m_nResize ) ) ) );
-	m_pMaxSize->setCurrentIndex( std::max( 0, m_pMaxSize->findData( options.m_nMaxSize ) ) );
-	if ( options.m_nResize == ResizeMode_t::RESIZE_EXACT )
-	{
-		m_pExactWidth->setValue( options.m_nExactWidth );
-		m_pExactHeight->setValue( options.m_nExactHeight );
-	}
-	m_pKeepAspect->setChecked( options.m_bKeepAspect );
+	m_pSizeChoice->SetOptions( options );
 	m_pMipmaps->setChecked( options.m_Write.m_bMipmaps );
 	m_pMipFilter->setCurrentIndex( std::max( 0, m_pMipFilter->findData( static_cast<int>( options.m_Write.m_nMipFilter ) ) ) );
 	m_pLowRes->setChecked( options.m_Write.m_bLowRes );
@@ -618,11 +638,7 @@ BuildOptions_t CTextureOptionsDialog::GetOptions() const
 	options.m_Write.m_bLowRes = m_pLowRes->isChecked();
 	options.m_Write.m_flBumpScale = static_cast<float>( m_pBumpScale->value() );
 	options.m_Write.m_nFirstFrame = m_pFirstFrame->value();
-	options.m_nResize = static_cast<ResizeMode_t>( m_pResize->currentData().toInt() );
-	options.m_nMaxSize = m_pMaxSize->currentData().toInt();
-	options.m_nExactWidth = m_pExactWidth->value();
-	options.m_nExactHeight = m_pExactHeight->value();
-	options.m_bKeepAspect = m_pKeepAspect->isChecked();
+	m_pSizeChoice->ApplyTo( options );
 	options.m_bAlphaFlags = m_pAlphaFlags->isChecked();
 	const Kind_t nKind = GetKind();
 	options.m_nFaces = nKind == KIND_CUBE || nKind == KIND_PANORAMA ? 6 : 1;
@@ -680,23 +696,6 @@ std::vector<SourceImage_t> CTextureOptionsDialog::GetSources() const
 		return faces;
 	}
 	return sources;
-}
-
-//-----------------------------------------------------------------------------
-// Purpose:
-//-----------------------------------------------------------------------------
-void CTextureOptionsDialog::MoveSelected( int nBy )
-{
-	const int nRow = m_pList->currentRow();
-	const int nTo = nRow + nBy;
-	if ( nRow < 0 || nTo < 0 || nTo >= m_pList->count() )
-	{
-		return;
-	}
-	QListWidgetItem *pItem = m_pList->takeItem( nRow );
-	m_pList->insertItem( nTo, pItem );
-	m_pList->setCurrentRow( nTo );
-	Update();
 }
 
 //-----------------------------------------------------------------------------
@@ -807,12 +806,6 @@ void CTextureOptionsDialog::Update()
 	m_pGreenUp->setEnabled( m_pHeightToNormal->isChecked() );
 	m_pDistanceSpread->setEnabled( m_pDistanceAlpha->isChecked() );
 	m_pMipFilter->setEnabled( m_pMipmaps->isChecked() );
-	const bool bExact = static_cast<ResizeMode_t>( m_pResize->currentData().toInt() ) == ResizeMode_t::RESIZE_EXACT;
-	m_pExactWidth->setVisible( bExact );
-	m_pExactBy->setVisible( bExact );
-	m_pExactHeight->setVisible( bExact );
-	m_pMaxSize->setVisible( !bExact );
-	m_pKeepAspect->setVisible( !bExact );
 	if ( m_pKind )
 	{
 		const bool bPanorama = GetKind() == KIND_PANORAMA;
@@ -911,4 +904,110 @@ std::uint32_t FlagsFrom( const QTreeWidget *pFlags, std::uint32_t nOthers )
 		nFlags = pItem->checkState( 0 ) == Qt::Checked ? nFlags | nBit : nFlags & ~nBit;
 	}
 	return nFlags;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: How to size, the exact size's sides (shown only for it), the largest side and
+//          whether the shape is kept.
+//-----------------------------------------------------------------------------
+CTextureSizeChoice::CTextureSizeChoice( QWidget *pParent )
+	: QWidget( pParent )
+{
+	m_pResize = new QComboBox;
+	m_pResize->setObjectName( QStringLiteral( "textureResize" ) );
+	m_pResize->addItem( tr( "Keep the size" ), static_cast<int>( ResizeMode_t::RESIZE_KEEP ) );
+	m_pResize->addItem( tr( "Nearest power of two" ), static_cast<int>( ResizeMode_t::RESIZE_NEAREST ) );
+	m_pResize->addItem( tr( "Next power of two up" ), static_cast<int>( ResizeMode_t::RESIZE_UP ) );
+	m_pResize->addItem( tr( "Next power of two down" ), static_cast<int>( ResizeMode_t::RESIZE_DOWN ) );
+	m_pResize->addItem( tr( "Nearest multiple of 4" ), static_cast<int>( ResizeMode_t::RESIZE_MULTIPLE_OF_4 ) );
+	m_pResize->addItem( tr( "Exact size" ), static_cast<int>( ResizeMode_t::RESIZE_EXACT ) );
+	m_pResize->setToolTip( tr( "The game expects sides that are powers of two (256, 512, 1024…); DXT needs multiples of 4." ) );
+	m_pExactWidth = new QSpinBox;
+	m_pExactWidth->setObjectName( QStringLiteral( "textureExactWidth" ) );
+	m_pExactHeight = new QSpinBox;
+	m_pExactHeight->setObjectName( QStringLiteral( "textureExactHeight" ) );
+	for ( QSpinBox *pSide : { m_pExactWidth, m_pExactHeight } )
+	{
+		pSide->setRange( 1, 65535 );
+		pSide->setAccelerated( true );
+		connect( pSide, &QSpinBox::valueChanged, this, &CTextureSizeChoice::Changed );
+	}
+	m_pExactWidth->setToolTip( tr( "Width in texels" ) );
+	m_pExactHeight->setToolTip( tr( "Height in texels" ) );
+	m_pExactWidth->setSuffix( tr( " wide" ) );
+	m_pExactHeight->setSuffix( tr( " high" ) );
+	m_pExactBy = new QLabel( QStringLiteral( "×" ) );
+	m_pMaxSize = new QComboBox;
+	m_pMaxSize->setObjectName( QStringLiteral( "textureMaxSize" ) );
+	m_pMaxSize->addItem( tr( "no limit" ), 0 );
+	for ( int nSize = 8192; nSize >= 16; nSize /= 2 )
+	{
+		m_pMaxSize->addItem( tr( "at most %1" ).arg( nSize ), nSize );
+	}
+	m_pKeepAspect = new QCheckBox( tr( "Keep shape" ) );
+	m_pKeepAspect->setObjectName( QStringLiteral( "textureKeepAspect" ) );
+	m_pKeepAspect->setToolTip( tr( "Size the longer side and scale the shorter to match" ) );
+	auto *pRow = new QHBoxLayout( this );
+	pRow->setContentsMargins( 0, 0, 0, 0 );
+	pRow->addWidget( m_pResize );
+	pRow->addWidget( m_pExactWidth );
+	pRow->addWidget( m_pExactBy );
+	pRow->addWidget( m_pExactHeight );
+	pRow->addWidget( m_pMaxSize );
+	pRow->addWidget( m_pKeepAspect );
+	for ( QComboBox *pBox : { m_pResize, m_pMaxSize } )
+	{
+		connect( pBox, &QComboBox::currentIndexChanged, this, &CTextureSizeChoice::Changed );
+	}
+	connect( m_pKeepAspect, &QCheckBox::toggled, this, &CTextureSizeChoice::Changed );
+	connect( m_pResize, &QComboBox::currentIndexChanged, this, &CTextureSizeChoice::UpdateShown );
+	UpdateShown();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The controls from a set of choices' size fields.
+//-----------------------------------------------------------------------------
+void CTextureSizeChoice::SetOptions( const BuildOptions_t &options )
+{
+	m_pResize->setCurrentIndex( std::max( 0, m_pResize->findData( static_cast<int>( options.m_nResize ) ) ) );
+	m_pMaxSize->setCurrentIndex( std::max( 0, m_pMaxSize->findData( options.m_nMaxSize ) ) );
+	if ( options.m_nResize == ResizeMode_t::RESIZE_EXACT )
+	{
+		SetExactSize( options.m_nExactWidth, options.m_nExactHeight );
+	}
+	m_pKeepAspect->setChecked( options.m_bKeepAspect );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The size fields of a set of choices, from the controls.
+//-----------------------------------------------------------------------------
+void CTextureSizeChoice::ApplyTo( BuildOptions_t &options ) const
+{
+	options.m_nResize = static_cast<ResizeMode_t>( m_pResize->currentData().toInt() );
+	options.m_nMaxSize = m_pMaxSize->currentData().toInt();
+	options.m_nExactWidth = m_pExactWidth->value();
+	options.m_nExactHeight = m_pExactHeight->value();
+	options.m_bKeepAspect = m_pKeepAspect->isChecked();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CTextureSizeChoice::SetExactSize( int nWidth, int nHeight )
+{
+	m_pExactWidth->setValue( nWidth );
+	m_pExactHeight->setValue( nHeight );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: An exact size shows its sides; the others the limit and the shape.
+//-----------------------------------------------------------------------------
+void CTextureSizeChoice::UpdateShown()
+{
+	const bool bExact = static_cast<ResizeMode_t>( m_pResize->currentData().toInt() ) == ResizeMode_t::RESIZE_EXACT;
+	m_pExactWidth->setVisible( bExact );
+	m_pExactBy->setVisible( bExact );
+	m_pExactHeight->setVisible( bExact );
+	m_pMaxSize->setVisible( !bExact );
+	m_pKeepAspect->setVisible( !bExact );
 }

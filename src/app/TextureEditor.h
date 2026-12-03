@@ -12,6 +12,8 @@
 //===========================================================================//
 #pragma once
 
+#include <optional>
+
 #include <vector>
 
 #include <QImage>
@@ -39,10 +41,12 @@ class CTextureDocument;
 int ExportPictures( const vt::texture::CVtf &vtf, const QString &szFolder, const QString &szBaseName, const QString &szExtension );
 // A picture file as sources for a texture: light values too when it is HDR; every frame of an
 // animated GIF; a VTF gives its full-size images. Empty, with the reason, when it can't be read.
-[[nodiscard]] std::vector<vt::texture::SourceImage_t> ReadSources( const QString &szPath, QString *pError );
+// pDelays, when given, gets how long each frame of an animation shows (milliseconds).
+[[nodiscard]] std::vector<vt::texture::SourceImage_t> ReadSources( const QString &szPath, QString *pError, std::vector<int> *pDelays = nullptr );
 
-// The open dialog's filter for pictures: ours and what Qt's image plugins read.
-[[nodiscard]] QString PictureFilter( bool bWithVtf );
+// The open dialog's filter for pictures: ours and what Qt's image plugins read; with videos,
+// those FFmpeg reads too, when it is installed.
+[[nodiscard]] QString PictureFilter( bool bWithVtf, bool bWithVideos = false );
 // The picture files read: ours, and what Qt's plugins read ("*.png", "*.webp"...).
 [[nodiscard]] QStringList PicturePatterns();
 // The types pictures can be saved as: ours (png tga bmp jpg hdr qoi pfm), then what Qt's plugins
@@ -60,6 +64,7 @@ public:
 
 	// Makes the texture from pictures on disk (every frame of a GIF), after asking how; one undo
 	// step. False when the pictures can't be read or the dialog is cancelled.
+	// An animation or a video asks which of its frames first (CFramesDialog).
 	bool ImportFiles( const QStringList &files );
 	// Writes the texture again with other choices, after asking which; one undo step.
 	bool Convert();
@@ -117,6 +122,7 @@ protected:
 	void dropEvent( QDropEvent *pEvent ) override;
 
 private:
+	[[nodiscard]] std::optional<std::vector<vt::texture::SourceImage_t>> ReadVideoFrames( const QString &szPath, float *pRate, vt::texture::BuildOptions_t *pSize, QString *pError );
 	void Refresh();
 	void FillSelectors();
 	void FillInfo();
@@ -147,6 +153,7 @@ private:
 	QList<QAction *> m_ViewActions; // only for the texture itself (mipmaps, frames, faces...)
 	QComboBox *m_pMip = nullptr;
 	QSpinBox *m_pFrame = nullptr;
+	QLabel *m_pFrameCount = nullptr; // "| 24" after the frame
 	QComboBox *m_pFace = nullptr;
 	QSpinBox *m_pSlice = nullptr;
 	QSpinBox *m_pRate = nullptr;

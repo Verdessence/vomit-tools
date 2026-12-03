@@ -51,8 +51,9 @@ struct CFloatImage
 // OpenEXR (mapped to 8 bits), recognised by content. Input is untrusted.
 [[nodiscard]] std::optional<CImage> LoadImage( std::span<const std::byte> data, std::string *pError = nullptr );
 // Every frame of an animated GIF or PNG (APNG); other files, their one picture. Input is
-// untrusted.
-[[nodiscard]] std::vector<CImage> LoadImageFrames( std::span<const std::byte> data, std::string *pError = nullptr );
+// untrusted. pDelays, when given, gets how long each frame shows, in milliseconds (100 where the
+// file says none, or too little for anything to show it: browsers do the same).
+[[nodiscard]] std::vector<CImage> LoadImageFrames( std::span<const std::byte> data, std::string *pError = nullptr, std::vector<int> *pDelays = nullptr );
 
 // File types pictures can be saved as.
 enum class ImageFileType_t

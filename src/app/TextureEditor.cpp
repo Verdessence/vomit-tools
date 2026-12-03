@@ -12,8 +12,10 @@
 #include <functional>
 #include <cmath>
 #include <cstring>
+#include <optional>
 
 #include <QAction>
+#include <QApplication>
 #include <QBuffer>
 #include <QButtonGroup>
 #include <QImageReader>
@@ -52,6 +54,8 @@
 #include <QWheelEvent>
 
 #include "FileDialogs.h"
+#include "FramesDialog.h"
+#include "VideoFrames.h"
 #include "ImageFiles.h"
 #include "MaterialEditor.h"
 #include "MaterialView.h"
@@ -63,9 +67,30 @@
 #include "TexturePropertiesDialog.h"
 #include "sky/Sky.h"
 #include "texture/Build.h"
+#include "texture/Frames.h"
 #include "texture/Sheet.h"
 
 using namespace vt::texture;
+
+namespace
+{
+
+//-----------------------------------------------------------------------------
+// Purpose: The wait cursor on or off, however many times either is asked for in a row.
+//-----------------------------------------------------------------------------
+void SetBusy( bool bBusy )
+{
+	static bool s_bBusy = false;
+	if ( bBusy == s_bBusy )
+		return;
+	s_bBusy = bBusy;
+	if ( bBusy )
+		QApplication::setOverrideCursor( Qt::WaitCursor );
+	else
+		QApplication::restoreOverrideCursor();
+}
+
+} // namespace
 
 namespace
 {
@@ -149,7 +174,7 @@ constexpr std::array<std::tuple<vt::sky::Face_t, int, int>, 6> CROSS_PLACES{ {
 // Purpose: A picture file as sources for a texture: light values too when it is HDR; every frame
 //          of an animated GIF; a VTF gives its full-size images.
 //-----------------------------------------------------------------------------
-std::vector<SourceImage_t> ReadSources( const QString &szPath, QString *pError )
+std::vector<SourceImage_t> ReadSources( const QString &szPath, QString *pError, std::vector<int> *pDelays )
 {
 	QFile file{ szPath };
 	if ( !file.open( QIODevice::ReadOnly ) )
@@ -171,7 +196,8 @@ std::vector<SourceImage_t> ReadSources( const QString &szPath, QString *pError )
 		return SourcesOf( *vtf );
 	}
 	std::vector<SourceImage_t> sources;
-	for ( CImage &frame : LoadImageFrames( bytes, &szError ) )
+	std::vector<int> delays;
+	for ( CImage &frame : LoadImageFrames( bytes, &szError, &delays ) )
 	{
 		sources.push_back( { std::move( frame ), {} } );
 	}
@@ -208,6 +234,7 @@ std::vector<SourceImage_t> ReadSources( const QString &szPath, QString *pError )
 				}
 			}
 			sources.push_back( std::move( source ) );
+			delays.push_back( reader.nextImageDelay() <= 10 ? 100 : reader.nextImageDelay() );
 			if ( !reader.jumpToNextImage() )
 			{
 				break;
@@ -222,6 +249,11 @@ std::vector<SourceImage_t> ReadSources( const QString &szPath, QString *pError )
 	if ( auto light = LoadFloatImage( bytes ) )
 	{
 		sources.front().m_Light = std::move( *light );
+	}
+	if ( pDelays )
+	{
+		delays.resize( sources.size(), 100 );
+		*pDelays = std::move( delays );
 	}
 	return sources;
 }
@@ -238,7 +270,7 @@ CTextureEditor::CTextureEditor( CTextureDocument *pDocument, QWidget *pParent )
 	QAction *pImport = pToolbar->addAction( tr( "Import…" ), this, [ this ] {
 		const QString szStart = m_pDocument->GetDiskPath().empty() ? QString{} : QFileInfo{ ToQString( m_pDocument->GetDiskPath() ) }.absolutePath();
 		const QStringList files = AskOpenFiles( this, tr( "Import Pictures" ), szStart,
-			PictureFilter( true ) );
+			PictureFilter( true, true ) );
 		if ( !files.isEmpty() )
 		{
 			ImportFiles( files );
@@ -307,18 +339,37 @@ CTextureEditor::CTextureEditor( CTextureDocument *pDocument, QWidget *pParent )
 	m_pMip->setToolTip( tr( "Mipmap: 0 is full size, each next one half as big" ) );
 	m_pFrame = new QSpinBox;
 	m_pFrame->setObjectName( QStringLiteral( "textureFrame" ) );
-	m_pFrame->setPrefix( tr( "Frame " ) );
+	m_pFrame->setButtonSymbols( QAbstractSpinBox::NoButtons );
+	m_pFrame->setAlignment( Qt::AlignRight );
+	m_pFrame->setToolTip( tr( "The frame shown; type one, or scroll over it" ) );
+	// "Frame [n] | 24": the number to type in, the count beside it.
+	m_pFrameCount = new QLabel;
+	m_pFrameCount->setObjectName( QStringLiteral( "textureFrameCount" ) );
+	auto *pFrameBox = new QWidget;
+	auto *pFrameRow = new QHBoxLayout( pFrameBox );
+	pFrameRow->setContentsMargins( 4, 0, 4, 0 );
+	pFrameRow->setSpacing( 4 );
+	pFrameRow->addWidget( new QLabel( tr( "Frame" ) ) );
+	pFrameRow->addWidget( m_pFrame );
+	pFrameRow->addWidget( m_pFrameCount );
 	m_pFace = new QComboBox;
 	m_pFace->setObjectName( QStringLiteral( "textureFace" ) );
 	m_pSlice = new QSpinBox;
 	m_pSlice->setPrefix( tr( "Slice " ) );
 	m_pSlice->setToolTip( tr( "Depth slice of a volume texture" ) );
 	m_pMipAction = pToolbar->addWidget( m_pMip );
-	m_pFrameAction = pToolbar->addWidget( m_pFrame );
+	m_pFrameAction = pToolbar->addWidget( pFrameBox );
 	m_pPlay = pToolbar->addAction( tr( "▶" ) );
+	m_pPlay->setObjectName( QStringLiteral( "texturePlay" ) );
 	m_pPlay->setCheckable( true );
 	m_pPlay->setToolTip( tr( "Play the frames (a material's AnimatedTexture proxy sets the game's rate)" ) );
+	// The button shows what a click does: play while stopped, pause while playing.
+	connect( m_pPlay, &QAction::toggled, this, [ this ]( bool bOn ) {
+		m_pPlay->setText( bOn ? tr( "⏸" ) : tr( "▶" ) );
+		m_pPlay->setToolTip( bOn ? tr( "Pause" ) : tr( "Play the frames (a material's AnimatedTexture proxy sets the game's rate)" ) );
+	} );
 	m_pRate = new QSpinBox;
+	m_pRate->setObjectName( QStringLiteral( "textureRate" ) );
 	m_pRate->setRange( 1, 60 );
 	m_pRate->setValue( 10 );
 	m_pRate->setSuffix( tr( " fps" ) );
@@ -606,7 +657,8 @@ void CTextureEditor::FillSelectors()
 	}
 	m_pMip->setCurrentIndex( nMip );
 	m_pFrame->setRange( 1, info.m_nFrames );
-	m_pFrame->setSuffix( tr( " of %1" ).arg( info.m_nFrames ) );
+	m_pFrameCount->setText( QStringLiteral( "| %1" ).arg( info.m_nFrames ) );
+	m_pFrame->setFixedWidth( m_pFrame->fontMetrics().horizontalAdvance( QString::number( info.m_nFrames ) ) + 16 );
 	m_pFrameAction->setVisible( info.m_nFrames > 1 );
 	// Play runs the frames, or the material's proxies while it is drawn.
 	const bool bAnimatedMaterial = IsShowingAsMaterial() && m_pMaterial->GetPreview() && m_pMaterial->GetPreview()->IsAnimated();
@@ -918,25 +970,72 @@ void CTextureEditor::SetChannels( const QString &szChannels )
 //-----------------------------------------------------------------------------
 bool CTextureEditor::ImportFiles( const QStringList &files )
 {
+	// The wait cursor shows whenever no dialog is up: reading, sizing and making thumbnails
+	// can take a while for a long animation.
+	const struct BusyUntilDone_t
+	{
+		~BusyUntilDone_t() { SetBusy( false ); }
+	} busyUntilDone;
 	std::vector<NamedSource_t> sources;
 	QStringList failures;
+	float flRate = 0.0f; // an animation's picked rate, for the editor to play it at
+	std::optional<BuildOptions_t> videoSize; // a video's Size choices, for the next dialog
 	for ( const QString &szPath : files )
 	{
+		SetBusy( true );
 		QString szError;
-		std::vector<SourceImage_t> read = ReadSources( szPath, &szError );
+		std::vector<SourceImage_t> read;
+		const QString szFile = QFileInfo{ szPath }.fileName();
+		if ( IsVideoFile( szPath ) )
+		{
+			BuildOptions_t size;
+			const auto frames = ReadVideoFrames( szPath, &flRate, &size, &szError );
+			if ( !frames )
+			{
+				return false; // the frames dialog was cancelled
+			}
+			read = std::move( *frames );
+			videoSize = size;
+		}
+		else
+		{
+			std::vector<int> delays;
+			read = ReadSources( szPath, &szError, &delays );
+			if ( read.size() > 1 && !szPath.endsWith( u".vtf", Qt::CaseInsensitive ) )
+			{
+				// An animation: which of its frames, in which order.
+				CFramesDialog dialog( szFile, delays, [ &read ]( int i ) { return ToQImage( read[ static_cast<std::size_t>( i ) ].m_Image ); }, QSize{ read.front().m_Image.m_nWidth, read.front().m_Image.m_nHeight }, false, this );
+				SetBusy( false );
+				if ( dialog.exec() != QDialog::Accepted )
+				{
+					return false;
+				}
+				SetBusy( true );
+				const PickedFrames_t picked = dialog.GetPicked();
+				std::vector<SourceImage_t> kept;
+				for ( const int i : picked.m_Frames )
+				{
+					kept.push_back( read[ static_cast<std::size_t>( i ) ] );
+				}
+				read = std::move( kept );
+				flRate = picked.m_flRate;
+			}
+		}
 		if ( read.empty() )
 		{
-			failures << QStringLiteral( "%1: %2" ).arg( QFileInfo{ szPath }.fileName(), szError );
+			failures << QStringLiteral( "%1: %2" ).arg( szFile, szError );
 		}
 		for ( std::size_t i = 0; i < read.size(); i++ )
 		{
-			const QString szName = read.size() == 1 ? QFileInfo{ szPath }.fileName() : tr( "%1 (picture %2)" ).arg( QFileInfo{ szPath }.fileName() ).arg( i + 1 );
+			const QString szName = read.size() == 1 ? szFile : tr( "%1 (frame %2)" ).arg( szFile ).arg( i + 1 );
 			sources.push_back( { szName, std::move( read[ i ] ) } );
 		}
 	}
 	if ( !failures.isEmpty() )
 	{
+		SetBusy( false );
 		QMessageBox::warning( this, tr( "Import" ), tr( "Some pictures couldn't be read:\n%1" ).arg( failures.join( u'\n' ) ) );
+		SetBusy( true );
 	}
 	if ( sources.empty() )
 	{
@@ -948,20 +1047,83 @@ bool CTextureEditor::ImportFiles( const QStringList &files )
 	initial.m_Write.m_nFlags = current.m_Write.m_nFlags;
 	initial.m_Write.m_nVersionMinor = current.m_Write.m_nVersionMinor;
 	initial.m_Write.m_flBumpScale = current.m_Write.m_flBumpScale;
+	if ( videoSize )
+	{
+		// The frames already have the size picked for them; the same choices keep it.
+		initial.m_nResize = videoSize->m_nResize;
+		initial.m_nMaxSize = videoSize->m_nMaxSize;
+		initial.m_nExactWidth = videoSize->m_nExactWidth;
+		initial.m_nExactHeight = videoSize->m_nExactHeight;
+		initial.m_bKeepAspect = videoSize->m_bKeepAspect;
+	}
 	const QString szFirst = sources.front().m_szName;
 	CTextureOptionsDialog dialog( CTextureOptionsDialog::MODE_IMPORT, std::move( sources ), initial, this );
+	SetBusy( false );
 	if ( dialog.exec() != QDialog::Accepted )
 	{
 		return false;
 	}
+	SetBusy( true );
 	std::string szError;
 	auto bytes = BuildVtf( dialog.GetSources(), dialog.GetOptions(), &szError );
 	if ( bytes.empty() )
 	{
+		SetBusy( false );
 		QMessageBox::warning( this, tr( "Import" ), tr( "Couldn't make the texture: %1." ).arg( QString::fromStdString( szError ) ) );
 		return false;
 	}
-	return m_pDocument->Replace( std::move( bytes ), files.size() == 1 ? tr( "Import %1" ).arg( szFirst ) : tr( "Import %n picture(s)", nullptr, static_cast<int>( files.size() ) ) );
+	if ( !m_pDocument->Replace( std::move( bytes ), files.size() == 1 ? tr( "Import %1" ).arg( szFirst ) : tr( "Import %n picture(s)", nullptr, static_cast<int>( files.size() ) ) ) )
+	{
+		return false;
+	}
+	if ( flRate > 0.0f )
+	{
+		m_pRate->setValue( std::clamp( static_cast<int>( std::lround( flRate ) ), m_pRate->minimum(), m_pRate->maximum() ) );
+	}
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: A video's frames, after asking which: the frames dialog over frames fetched one at
+//          a time, then the stretch picked decoded at its rate and size. Nothing when the
+//          dialog is cancelled; empty, with the reason, when the video can't be read.
+//-----------------------------------------------------------------------------
+std::optional<std::vector<SourceImage_t>> CTextureEditor::ReadVideoFrames( const QString &szPath, float *pRate, BuildOptions_t *pSize, QString *pError )
+{
+	const QString szFile = QFileInfo{ szPath }.fileName();
+	const auto info = ProbeVideo( szPath, pError );
+	if ( !info )
+	{
+		return std::vector<SourceImage_t>{};
+	}
+	const std::vector<int> delays( static_cast<std::size_t>( info->m_nFrames ), std::max( 1, static_cast<int>( std::lround( 1000.0 / info->m_flRate ) ) ) );
+	const double flRate = info->m_flRate;
+	CFramesDialog dialog(
+		szFile, delays, [ szPath, flRate ]( int i ) { return VideoFrameAt( szPath, i / flRate, 640 ); }, QSize{ info->m_nWidth, info->m_nHeight }, true, this );
+	SetBusy( false );
+	if ( dialog.exec() != QDialog::Accepted )
+	{
+		return std::nullopt;
+	}
+	SetBusy( true );
+	FramePick_t pick = dialog.GetPick();
+	const PickedFrames_t picked = dialog.GetPicked();
+	// ffmpeg evens out the rate itself; the order is put right once the frames are in.
+	const double flStart = pick.m_nFirst / flRate;
+	const double flLength = ( pick.m_nLast - pick.m_nFirst + 1 ) / flRate;
+	const int nExpected = static_cast<int>( std::ceil( flLength * picked.m_flRate ) );
+	const QSize size = dialog.GetFrameSize();
+	std::vector<CImage> frames = DecodeVideo( szPath, flStart, flLength, picked.m_flRate, size.width(), size.height(), nExpected, pError );
+	*pRate = picked.m_flRate;
+	*pSize = dialog.GetSizeOptions();
+	const std::vector<int> evenDelays( frames.size(), 100 );
+	const PickedFrames_t order = PickFrames( evenDelays, { .m_bReverse = pick.m_bReverse, .m_bPingPong = pick.m_bPingPong } );
+	std::vector<SourceImage_t> out;
+	for ( const int i : order.m_Frames )
+	{
+		out.push_back( { frames[ static_cast<std::size_t>( i ) ], {} } );
+	}
+	return out;
 }
 
 //-----------------------------------------------------------------------------
@@ -1312,12 +1474,18 @@ QStringList PictureTypesForSaving()
 //-----------------------------------------------------------------------------
 // Purpose: The open dialog's filter for pictures: ours and what Qt's plugins read.
 //-----------------------------------------------------------------------------
-QString PictureFilter( bool bWithVtf )
+QString PictureFilter( bool bWithVtf, bool bWithVideos )
 {
 	QStringList patterns = PicturePatterns();
 	if ( bWithVtf )
 	{
 		patterns << QStringLiteral( "*.vtf" );
+	}
+	// Videos become frames, when FFmpeg is there to read them.
+	const QStringList videos = bWithVideos ? VideoPatterns() : QStringList{};
+	if ( !videos.isEmpty() )
+	{
+		return QObject::tr( "Pictures and videos (%1);;Pictures (%2);;Videos (%3);;All files (*)" ).arg( ( patterns + videos ).join( u' ' ), patterns.join( u' ' ), videos.join( u' ' ) );
 	}
 	return QObject::tr( "Pictures (%1);;All files (*)" ).arg( patterns.join( u' ' ) );
 }
