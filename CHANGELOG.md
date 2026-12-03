@@ -1,5 +1,65 @@
 # Changelog
 
+## 0.99.2 — The Can We Optimize This (2026-12-03)
+### General
+- moved the readers for files from outside (demos, compiled maps, VTFs, compiled shaders) and whole lighting bakes to rust, so a broken or hostile file can't crash the app (b928248, 54c71ef, ccc6922)
+- added a home tab (e0d889b, e218887)
+    - each workspace now has its own home tab with relevant info (e0d889b, f4f84db)
+- replaced placeholder icons with custom made ones, courtesy of Nemesis for vtf and archive icons (e0d889b)
+- added discord rpc (2e54cd2)
+- added onboarding for quick setup (e0d889b)
+- view > file tree hides the file tree, view > panes lists the current tab's panes (e0d889b)
+- text files preview as their lines; sound previews get a playhead, pause and loop (e2c6dd0)
+- closing any tab gives its memory back to the system (9c91900)
+- crash logs keep a stack even when the crash jumped to a broken pointer (799fcbe)
+### Map Editor
+- improved performance via:
+    - frustum culling worked out once per view instead of for every box (b9ac1b2)
+    - particle systems stepped on several threads (b9ac1b2)
+    - lighting after an edit: a moved prop is lit again only where its shadow falls, and editing only lights reuses the last bake's tracer (b928248)
+- QOL improvements on object properties tab (b9ac1b2)
+    - keys and outputs grouped by the base class that declared them
+    - help tab for quick reference
+    - (outputs) autocomplete, copy pasting, cutting, and duplication
+    - (outputs) can be shown and edited as text instead, as a json array, with mistakes shown per line as you type
+    - reorganized tabs so flags is after inputs
+- compacted some tabs properties (new objects and the building generator lay fields two to a row) (b9ac1b2)
+- merged face edit and textures tab (b9ac1b2)
+- enabled animations for models (b9ac1b2)
+- coloured icons, by what each is for (a preference) (b9ac1b2)
+- particle systems turn with the entity they sit on; DecalModulate and Modulate blend like in game (b9ac1b2)
+- saving goes through a temporary file and keeps the 3D camera (b9ac1b2)
+- compiled maps (`.bsp`) open as normal editable maps and save as VMF (bc6742c)
+    - protected maps are recovered (decoy entity lumps, zeroed brush sides, noisy planes, shuffled materials...), what comes back put in a "Recovered by vomit-tools" visgroup
+    - maps missing their server-only entities get them guessed
+    - file > open > compiled map without recovery reads a map as stored
+### Demo Viewer
+- improved performance via:
+    - a tab in the background for 30 seconds lets go of its map, textures, models, particles and sounds (9c91900)
+    - decoded sounds share one memory budget across every open demo (9c91900)
+    - players posed on several threads, and only the ones the camera can see (9c91900)
+- added search function for chats, finding lines in the whole demo (upcoming ones faded) (9c91900)
+### Model Viewer
+- moved browse models to home tab (e0d889b)
+- improved performance via: (3fb00a2)
+    - browser pictures drawn on several threads, and file info shown without reading the model
+    - vertex buffer built once per model instead of every frame, and the bone names overlay only drawn when there are names to show
+- sequences now automatically play on select (3fb00a2)
+### VTFEdit
+- changed vtf backend to rust (54c71ef)
+- animated gifs, pngs, webps and videos can become a texture's frames: pick the stretch, frame count and order (3df9a54)
+    - videos need ffmpeg installed
+- texture options list pictures as a list or grid, reordered by dragging; play/pause and a frame field (3df9a54)
+### Script Editor
+- initial implementation: VScript (`.nut`), Lua, SourcePawn and console configs (e2c6dd0)
+### Stripper Editor
+- moved into the script editor's workspace (2e54cd2)
+- its views are panes to move, stack and close, kept for the next config (c9291b1)
+### Detail and HUD Editors
+- detail editor's cards look like the sound editor's (1e3d1ed)
+- fixed the HUD editor's sheet edits (1e3d1ed)
+
+
 ## 0.99.1 — The Um Uh (2026-11-23)
 
 - Demo viewer: a Graphs page (players on each team, scores, damage taken); smoother heatmaps
