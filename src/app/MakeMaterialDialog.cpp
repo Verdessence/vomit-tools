@@ -71,7 +71,7 @@ CMakeMaterialDialog::CMakeMaterialDialog( const QString &szGamePath, bool bAlpha
 	  m_bNormal( bNormal )
 {
 	setWindowTitle( tr( "Create VMT" ) );
-	const xv::particles::CNames &names = ParticleNames();
+	const vt::particles::CNames &names = ParticleNames();
 	m_pForm = new QFormLayout;
 	m_pForm->setFieldGrowthPolicy( QFormLayout::AllNonFixedFieldsGrow );
 

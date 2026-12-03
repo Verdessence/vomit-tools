@@ -15,7 +15,7 @@
 
 #include "map/BrushModeling.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -731,4 +731,4 @@ std::vector<BrushCornerMove_t> SlideMoves( const CScene &scene, std::span<const 
 	return moves;
 }
 
-} // namespace xv::map
+} // namespace vt::map

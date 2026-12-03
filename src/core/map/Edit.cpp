@@ -29,7 +29,7 @@
 #include "map/Visgroups.h"
 #include "map/Write.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -1353,4 +1353,4 @@ Entity_t TransformEntity( const CMap &map, const Entity_t &entity, const Transfo
 	return out;
 }
 
-} // namespace xv::map
+} // namespace vt::map

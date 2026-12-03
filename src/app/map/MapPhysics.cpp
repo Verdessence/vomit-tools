@@ -30,7 +30,7 @@
 #include "map/MapView3D.h"
 #include "vfs/Vfs.h"
 
-using namespace xv::map;
+using namespace vt::map;
 
 namespace
 {
@@ -296,10 +296,10 @@ std::shared_ptr<const PropCollision_t> CMapPhysicsTool::CollisionOf( std::string
 	}
 	if ( !m_pFileSystem )
 	{
-		m_pFileSystem = std::make_unique<xv::vfs::CFileSystem>();
+		m_pFileSystem = std::make_unique<vt::vfs::CFileSystem>();
 		m_pFileSystem->Mount( *game );
 	}
-	const xv::model::Reader_t read = [ this ]( std::string_view szPath ) { return m_pFileSystem->Read( szPath ); };
+	const vt::model::Reader_t read = [ this ]( std::string_view szPath ) { return m_pFileSystem->Read( szPath ); };
 	auto pCollision = ReadPropCollision( szKey, read );
 	m_Collisions.emplace( szKey, pCollision );
 	return pCollision;

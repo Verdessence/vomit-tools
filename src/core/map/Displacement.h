@@ -16,7 +16,7 @@
 #include "map/Brushes.h"
 #include "map/Map.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 struct DispMesh_t
@@ -36,4 +36,4 @@ struct DispMesh_t
 // corners, or its power or rows didn't read. The face is then drawn flat.
 [[nodiscard]] std::optional<DispMesh_t> BuildDisplacement( const DispInfo_t &disp, const FaceGeometry_t &face, std::string *pError = nullptr );
 
-} // namespace xv::map
+} // namespace vt::map

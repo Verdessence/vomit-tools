@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace xv::kv1
+namespace vt::kv1
 {
 
 namespace
@@ -817,4 +817,4 @@ std::string Write( const CDocument &document )
 	return szOut;
 }
 
-} // namespace xv::kv1
+} // namespace vt::kv1

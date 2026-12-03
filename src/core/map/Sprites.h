@@ -14,7 +14,7 @@
 #include "map/Geometry.h"
 #include "map/Mesh.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 struct SpritePlacement_t
@@ -52,4 +52,4 @@ struct ParticleSprite_t
 // particles are never shaded by facing.
 [[nodiscard]] CMapMesh BuildParticleMesh( std::span<const ParticleSprite_t> particles );
 
-} // namespace xv::map
+} // namespace vt::map

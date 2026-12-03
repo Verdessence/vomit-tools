@@ -83,19 +83,19 @@ public:
 	void Refresh();
 	[[nodiscard]] FaceEditMode_t GetMode() const;
 	// The sheet's values from a face (Lift), and onto one (Apply with values).
-	void LiftFrom( const xv::map::Side_t &side );
-	void ApplyValuesTo( xv::map::Side_t &side ) const;
-	void Justify( xv::map::Justify_t nHow );
+	void LiftFrom( const vt::map::Side_t &side );
+	void ApplyValuesTo( vt::map::Side_t &side ) const;
+	void Justify( vt::map::Justify_t nHow );
 
 	// The Displacement tab's brush: what painting does, the brush without its centre (the view
 	// puts it where the mouse is), whether its axis is the face's normal (else the brush's axis
 	// is a world axis), and its radius ([ and ] in the 3D views).
 	[[nodiscard]] DispPaintMode_t GetDispPaintMode() const;
 	void SetDispPaintMode( DispPaintMode_t nMode );
-	[[nodiscard]] xv::map::DispBrush_t GetBrush() const;
+	[[nodiscard]] vt::map::DispBrush_t GetBrush() const;
 	[[nodiscard]] bool IsSelectedOnly() const;
 	[[nodiscard]] bool IsCollapsibleShown() const;
-	[[nodiscard]] xv::map::SculptBrush_t GetSculptBrush() const;
+	[[nodiscard]] vt::map::SculptBrush_t GetSculptBrush() const;
 	[[nodiscard]] int GetSculptDirection() const;
 	[[nodiscard]] bool IsBrushAlongFaceNormal() const;
 	[[nodiscard]] double GetBrushRadius() const;
@@ -104,7 +104,7 @@ public:
 	void ShowTab( int nTab );
 	[[nodiscard]] bool IsDisplacementTabVisible() const;
 	// Alt+right-click on a face: its normal is the brush's axis for every displacement.
-	void SetPaintNormal( const xv::map::Point_t &normal );
+	void SetPaintNormal( const vt::map::Point_t &normal );
 	[[nodiscard]] bool IsAutosew() const;
 	// The Masks: the selected displacements drawn without their grid, or without their shading.
 	[[nodiscard]] bool IsGridMasked() const;
@@ -125,7 +125,7 @@ private:
 	void ToggleSmoothingGroup( int nGroup );
 	void ShowMaterial( const QString &szName );
 	// A field typed: the selected faces take it.
-	void FieldChanged( const QString &szName, const std::function<void( xv::map::Side_t & )> &pfnSet );
+	void FieldChanged( const QString &szName, const std::function<void( vt::map::Side_t & )> &pfnSet );
 	void Align( bool bWorld );
 
 	CMapEditor &m_Editor;
@@ -174,7 +174,7 @@ private:
 	QCheckBox *m_pSoftEdge = nullptr;
 	QCheckBox *m_pSelectedOnly = nullptr;
 	QCheckBox *m_pAutosew = nullptr;
-	std::optional<xv::map::Point_t> m_PaintNormal;
+	std::optional<vt::map::Point_t> m_PaintNormal;
 	QDoubleSpinBox *m_pNoiseMin = nullptr;
 	QDoubleSpinBox *m_pNoiseMax = nullptr;
 	QDoubleSpinBox *m_pScale = nullptr;

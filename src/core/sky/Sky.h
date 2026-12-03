@@ -22,17 +22,17 @@
 #include "texture/Vtf.h"
 #include "util/Vec3.h"
 
-namespace xv::material
+namespace vt::material
 {
 class CProxies;
 }
 
-namespace xv::vfs
+namespace vt::vfs
 {
 class CFileSystem;
 }
 
-namespace xv::sky
+namespace vt::sky
 {
 
 enum class Face_t
@@ -54,10 +54,10 @@ inline constexpr std::array<Face_t, 6> FACES{ Face_t::FACE_RT, Face_t::FACE_BK, 
 // The face a file is for, from the suffix just before its extension: "mysky_rt.tga", "skyUP.png".
 [[nodiscard]] std::optional<Face_t> FaceFromFileName( std::string_view szFileName );
 
-using xv::Cross;
-using xv::CVec3;
-using xv::Dot;
-using xv::Normalized;
+using vt::Cross;
+using vt::CVec3;
+using vt::Dot;
+using vt::Normalized;
 
 // Where a face sits in world coordinates (Hammer's: +X is east and yaw 0, +Y north and yaw 90, +Z
 // up), and which way its image's right and top edges point, seen from inside the cube. Sky.cpp
@@ -317,4 +317,4 @@ struct CSkyFiles
 // is in, then in fileSystem (if given), then beside the .vmt; a .vtf or image directly.
 [[nodiscard]] LoadedSky_t LoadSkyFiles( const CSkyFiles &files, const vfs::CFileSystem *pFileSystem = nullptr );
 
-} // namespace xv::sky
+} // namespace vt::sky

@@ -33,7 +33,7 @@ class CSheetDialog : public QDialog
 
 public:
 	// vtf, when given, is the texture being edited: its sheet can be cut out to start from.
-	explicit CSheetDialog( const xv::texture::CVtf *pVtf, QWidget *pParent = nullptr );
+	explicit CSheetDialog( const vt::texture::CVtf *pVtf, QWidget *pParent = nullptr );
 
 	// The texture: the packed pictures with the sheet resource. Empty, with the reason, when it
 	// can't be made.
@@ -44,7 +44,7 @@ public:
 	bool SaveMks( const QString &szPath ) const;
 	void AddFrames( const QStringList &files );
 	void StartFromTexture();
-	[[nodiscard]] const xv::texture::CMks &GetMks() const { return m_Mks; }
+	[[nodiscard]] const vt::texture::CMks &GetMks() const { return m_Mks; }
 	[[nodiscard]] QImage GetPreview() const;
 
 private:
@@ -56,10 +56,10 @@ private:
 	[[nodiscard]] std::pair<int, int> Picked() const;
 	void EditPicked();
 
-	const xv::texture::CVtf *m_pVtf;
-	xv::texture::CMks m_Mks;
-	std::map<std::string, xv::texture::CImage> m_Pictures; // by the name the .mks uses
-	xv::texture::BuildOptions_t m_Options;
+	const vt::texture::CVtf *m_pVtf;
+	vt::texture::CMks m_Mks;
+	std::map<std::string, vt::texture::CImage> m_Pictures; // by the name the .mks uses
+	vt::texture::BuildOptions_t m_Options;
 	QTreeWidget *m_pTree = nullptr;
 	QSpinBox *m_pNumber = nullptr;
 	QCheckBox *m_pLoop = nullptr;

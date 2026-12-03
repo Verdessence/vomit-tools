@@ -14,7 +14,7 @@
 
 #include "map/Map.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 struct RenderLook_t
@@ -27,4 +27,4 @@ struct RenderLook_t
 // entities, as the game does, so they don't pulse together.
 [[nodiscard]] RenderLook_t RenderLookOf( const Entity_t &entity, double flTime, std::uint32_t nSeed );
 
-} // namespace xv::map
+} // namespace vt::map

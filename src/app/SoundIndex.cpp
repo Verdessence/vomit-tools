@@ -15,12 +15,12 @@
 #include "sound/Wav.h"
 #include "vfs/Vfs.h"
 
-using xv::sound::FileKind_t;
+using vt::sound::FileKind_t;
 
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CSoundIndex::Rebuild( const xv::vfs::CFileSystem &fileSystem )
+void CSoundIndex::Rebuild( const vt::vfs::CFileSystem &fileSystem )
 {
 	m_pFileSystem = &fileSystem;
 	m_SoundFiles.clear();
@@ -39,7 +39,7 @@ void CSoundIndex::Rebuild( const xv::vfs::CFileSystem &fileSystem )
 
 	for ( const std::string &szFile : fileSystem.Find( "scripts", ".txt" ) )
 	{
-		const FileKind_t nKind = xv::sound::FileKindForPath( szFile );
+		const FileKind_t nKind = vt::sound::FileKindForPath( szFile );
 		if ( nKind == FileKind_t::FILE_KIND_UNKNOWN )
 		{
 			continue;
@@ -49,13 +49,13 @@ void CSoundIndex::Rebuild( const xv::vfs::CFileSystem &fileSystem )
 		{
 			continue;
 		}
-		auto parsed = xv::kv1::Parse( *text );
+		auto parsed = vt::kv1::Parse( *text );
 		auto &entries = ( nKind == FileKind_t::FILE_KIND_SOUNDSCAPE ? m_Soundscapes : m_Sounds )[ szFile ];
-		for ( const xv::kv1::CNode &root : parsed.m_Document.m_Roots )
+		for ( const vt::kv1::CNode &root : parsed.m_Document.m_Roots )
 		{
 			if ( root.IsBlock() )
 			{
-				entries.push_back( { root.GetKey(), nKind == FileKind_t::FILE_KIND_SOUNDSCAPE ? xv::sound::NestedSoundscapes( root ) : std::vector<std::string>{} } );
+				entries.push_back( { root.GetKey(), nKind == FileKind_t::FILE_KIND_SOUNDSCAPE ? vt::sound::NestedSoundscapes( root ) : std::vector<std::string>{} } );
 			}
 		}
 		if ( nKind == FileKind_t::FILE_KIND_SOUNDSCAPE )
@@ -84,7 +84,7 @@ QStringList CSoundIndex::SoundscapeNames( const CSoundDocument *pIncluding ) con
 	}
 	if ( pIncluding && pIncluding->GetKind() == FileKind_t::FILE_KIND_SOUNDSCAPE )
 	{
-		for ( const xv::kv1::CNode &root : pIncluding->GetDocument().m_Roots )
+		for ( const vt::kv1::CNode &root : pIncluding->GetDocument().m_Roots )
 		{
 			if ( root.IsBlock() )
 			{
@@ -114,22 +114,22 @@ bool CSoundIndex::Exists( std::string_view szGamePath ) const
 //-----------------------------------------------------------------------------
 // Purpose: A soundscape by name, looked up in `first` before the game's other soundscape files.
 //-----------------------------------------------------------------------------
-const xv::kv1::CNode *CSoundIndex::FindSoundscape( std::string_view szName, const CSoundDocument *pFirst ) const
+const vt::kv1::CNode *CSoundIndex::FindSoundscape( std::string_view szName, const CSoundDocument *pFirst ) const
 {
 	std::string szSkip;
 	if ( pFirst && pFirst->GetKind() == FileKind_t::FILE_KIND_SOUNDSCAPE )
 	{
-		if ( const xv::kv1::CNode *pFound = pFirst->GetDocument().Find( szName ); pFound && pFound->IsBlock() )
+		if ( const vt::kv1::CNode *pFound = pFirst->GetDocument().Find( szName ); pFound && pFound->IsBlock() )
 		{
 			return pFound;
 		}
-		szSkip = xv::vfs::NormalizePath( pFirst->GetGamePath().toStdString() );
+		szSkip = vt::vfs::NormalizePath( pFirst->GetGamePath().toStdString() );
 	}
 	for ( const auto &[ file, document ] : m_SoundscapeDocuments )
 	{
 		if ( file != szSkip )
 		{
-			if ( const xv::kv1::CNode *pFound = document.Find( szName ); pFound && pFound->IsBlock() )
+			if ( const vt::kv1::CNode *pFound = document.Find( szName ); pFound && pFound->IsBlock() )
 			{
 				return pFound;
 			}
@@ -148,7 +148,7 @@ std::optional<bool> CSoundIndex::HasLoopPoints( std::string_view szGamePath ) co
 	{
 		if ( const auto bytes = m_pFileSystem->Read( szGamePath ) )
 		{
-			if ( const auto info = xv::sound::ReadWavInfo( *bytes ) )
+			if ( const auto info = vt::sound::ReadWavInfo( *bytes ) )
 			{
 				it->second = info->m_LoopStart.has_value();
 			}
@@ -166,24 +166,24 @@ std::vector<std::string> CSoundIndex::ManifestFiles( FileKind_t nKind ) const
 	{
 		return {};
 	}
-	const auto text = m_pFileSystem->ReadText( xv::sound::ManifestPathFor( nKind ) );
-	return text ? xv::sound::ManifestFiles( xv::kv1::Parse( *text ).m_Document ) : std::vector<std::string>{};
+	const auto text = m_pFileSystem->ReadText( vt::sound::ManifestPathFor( nKind ) );
+	return text ? vt::sound::ManifestFiles( vt::kv1::Parse( *text ).m_Document ) : std::vector<std::string>{};
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: Everything the linter needs, with the document's own file left out of the cross-file
 //          maps.
 //-----------------------------------------------------------------------------
-xv::sound::LintContext_t CSoundIndex::LintContext( const CSoundDocument &document ) const
+vt::sound::LintContext_t CSoundIndex::LintContext( const CSoundDocument &document ) const
 {
-	xv::sound::LintContext_t context;
+	vt::sound::LintContext_t context;
 	// Sounds are looked for in the mounted game and, for files opened from a mod folder, beside them.
 	const std::filesystem::path root = document.GetLocalRoot();
 	if ( HasGame() || !root.empty() )
 	{
 		context.m_pfnFileExists = [ this, root ]( std::string_view szPath ) {
 			std::error_code ec;
-			return Exists( szPath ) || ( !root.empty() && std::filesystem::exists( xv::vfs::FindCaseInsensitive( root / xv::vfs::FromUtf8( szPath ) ), ec ) );
+			return Exists( szPath ) || ( !root.empty() && std::filesystem::exists( vt::vfs::FindCaseInsensitive( root / vt::vfs::FromUtf8( szPath ) ), ec ) );
 		};
 		context.m_pfnHasLoopPoints = [ this, root ]( std::string_view szPath ) -> std::optional<bool> {
 			if ( Exists( szPath ) )
@@ -195,12 +195,12 @@ xv::sound::LintContext_t CSoundIndex::LintContext( const CSoundDocument &documen
 				return std::nullopt;
 			}
 			const auto bytes = CSoundPlayer::ReadGameFile( *m_pFileSystem, std::string{ szPath }, root );
-			const auto info = bytes ? xv::sound::ReadWavInfo( *bytes ) : std::nullopt;
+			const auto info = bytes ? vt::sound::ReadWavInfo( *bytes ) : std::nullopt;
 			return info ? std::optional{ info->m_LoopStart.has_value() } : std::nullopt;
 		};
 	}
 
-	const std::string szSelf = xv::vfs::NormalizePath( document.GetGamePath().toStdString() );
+	const std::string szSelf = vt::vfs::NormalizePath( document.GetGamePath().toStdString() );
 	const bool bSoundscape = document.GetKind() == FileKind_t::FILE_KIND_SOUNDSCAPE;
 	for ( const auto &[ file, entries ] : bSoundscape ? m_Soundscapes : m_Sounds )
 	{
@@ -210,7 +210,7 @@ xv::sound::LintContext_t CSoundIndex::LintContext( const CSoundDocument &documen
 		}
 		for ( const Entry_t &entry : entries )
 		{
-			const std::string szName = xv::sound::ToLower( entry.m_szName );
+			const std::string szName = vt::sound::ToLower( entry.m_szName );
 			if ( bSoundscape )
 			{
 				context.m_OtherSoundscapes.emplace( szName, file );

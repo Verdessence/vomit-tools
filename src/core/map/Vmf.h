@@ -14,7 +14,7 @@
 
 #include "map/Map.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 struct ReadOptions_t
@@ -29,4 +29,4 @@ struct ReadOptions_t
 // The name a material is filed under: lower case, '/' between folders.
 [[nodiscard]] std::string NormalizeMaterial( std::string_view szName );
 
-} // namespace xv::map
+} // namespace vt::map

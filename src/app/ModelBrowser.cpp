@@ -86,11 +86,11 @@ int TextureCount( const std::vector<std::byte> &mdl )
 class CSpriteCache
 {
 public:
-	const xv::particles::Sprite_t *Get( const std::string &szMaterial, const xv::particles::FileReader_t &pfnRead )
+	const vt::particles::Sprite_t *Get( const std::string &szMaterial, const vt::particles::FileReader_t &pfnRead )
 	{
 		if ( const auto found = m_Sprites.find( szMaterial ); found != m_Sprites.end() )
 			return found->second.get();
-		auto pSprite = std::make_shared<xv::particles::Sprite_t>( xv::particles::LoadSprite( szMaterial, pfnRead ) );
+		auto pSprite = std::make_shared<vt::particles::Sprite_t>( vt::particles::LoadSprite( szMaterial, pfnRead ) );
 		return m_Sprites.emplace( szMaterial, std::move( pSprite ) ).first->second.get();
 	}
 
@@ -102,18 +102,18 @@ public:
 	}
 
 private:
-	std::map<std::string, std::shared_ptr<xv::particles::Sprite_t>> m_Sprites;
+	std::map<std::string, std::shared_ptr<vt::particles::Sprite_t>> m_Sprites;
 };
 
 //-----------------------------------------------------------------------------
 // Purpose: The model in its default body and skin, from the side the viewer starts at, filling
 //          the picture. Null when it has no mesh to draw.
 //-----------------------------------------------------------------------------
-QImage DrawModel( const std::string &szPath, const xv::model::Reader_t &pfnRead, CSpriteCache &sprites, int &nTriangles, std::string &szProblem, int nSkin = 0 )
+QImage DrawModel( const std::string &szPath, const vt::model::Reader_t &pfnRead, CSpriteCache &sprites, int &nTriangles, std::string &szProblem, int nSkin = 0 )
 {
-	xv::model::Selection_t selection;
+	vt::model::Selection_t selection;
 	selection.m_nSkin = nSkin;
-	auto model = xv::model::LoadModel( szPath, pfnRead, &szProblem, selection );
+	auto model = vt::model::LoadModel( szPath, pfnRead, &szProblem, selection );
 	if ( !model || model->m_Vertices.empty() )
 	{
 		if ( szProblem.empty() )
@@ -122,20 +122,20 @@ QImage DrawModel( const std::string &szPath, const xv::model::Reader_t &pfnRead,
 	}
 	nTriangles = model->GetTriangleCount();
 	sprites.Trim();
-	std::vector<const xv::particles::Sprite_t *> materials;
+	std::vector<const vt::particles::Sprite_t *> materials;
 	for ( const std::string &szMaterial : model->m_Materials )
 		materials.push_back( sprites.Get( szMaterial, pfnRead ) );
 
-	xv::particles::CCamera camera;
+	vt::particles::CCamera camera;
 	camera.m_nWidth = camera.m_nHeight = PICTURE_SIZE;
 	camera.m_vecTarget = ( model->m_vecMin + model->m_vecMax ) * 0.5f;
 	camera.m_flYaw = 135;
 	camera.m_flPitch = 15;
 	// A sphere around the bounds just fits the 60 degree view at twice its radius.
 	camera.m_flDistance = std::max( 10.0f, Length( model->m_vecMax - model->m_vecMin ) );
-	const auto meshes = xv::particles::LayoutMesh( *model, {}, camera, [ &materials ]( std::size_t i ) { return i < materials.size() ? materials[ i ] : nullptr; } );
-	xv::texture::CImage image;
-	xv::particles::RenderScene( camera, meshes, {}, image, { .m_bGrid = false, .m_pfnModelSprites = {} } );
+	const auto meshes = vt::particles::LayoutMesh( *model, {}, camera, [ &materials ]( std::size_t i ) { return i < materials.size() ? materials[ i ] : nullptr; } );
+	vt::texture::CImage image;
+	vt::particles::RenderScene( camera, meshes, {}, image, { .m_bGrid = false, .m_pfnModelSprites = {} } );
 	return ToQImage( image );
 }
 
@@ -152,7 +152,7 @@ QStringList Words( const QString &szText )
 //-----------------------------------------------------------------------------
 // Purpose: Share the model browser picture cache, with one image for each skin.
 //-----------------------------------------------------------------------------
-QImage CModelBrowser::SkinPicture( const QString &szModel, int nChecksum, int nSkin, const xv::model::Reader_t &pfnRead )
+QImage CModelBrowser::SkinPicture( const QString &szModel, int nChecksum, int nSkin, const vt::model::Reader_t &pfnRead )
 {
 	const bool bDefaultSkin = nSkin == 0;
 	const QString szStem = PicturePath( szModel, nChecksum ) + ( bDefaultSkin ? QString{} : QStringLiteral( "_skin_%1" ).arg( nSkin ) );
@@ -354,7 +354,7 @@ private:
 //-----------------------------------------------------------------------------
 // Purpose: The search line, the grid, and the reading started.
 //-----------------------------------------------------------------------------
-CModelBrowser::CModelBrowser( const xv::vfs::CGameInfo &game, QWidget *pParent )
+CModelBrowser::CModelBrowser( const vt::vfs::CGameInfo &game, QWidget *pParent )
 	: QWidget( pParent ),
 	  m_pList( new CModelList( this ) ),
 	  m_pFilter( new CModelFilter( this ) )
@@ -485,7 +485,7 @@ CModelBrowser::~CModelBrowser()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CModelBrowser::SetGame( const xv::vfs::CGameInfo &game )
+void CModelBrowser::SetGame( const vt::vfs::CGameInfo &game )
 {
 	m_Game = game;
 	m_pDetails->SetGame( game, m_pfnDetailsRead, m_pfnWhere );
@@ -537,7 +537,7 @@ void CModelBrowser::SelectPath( const QString &szPath )
 // Purpose: The browser in a window of its own, with OK and Cancel; its details panel is kept
 //          as the browser tab leaves it.
 //-----------------------------------------------------------------------------
-std::optional<QString> CModelBrowser::Pick( QWidget *pParent, const xv::vfs::CGameInfo &game, const QString &szCurrent )
+std::optional<QString> CModelBrowser::Pick( QWidget *pParent, const vt::vfs::CGameInfo &game, const QString &szCurrent )
 {
 	QDialog dialog( pParent );
 	dialog.setObjectName( QStringLiteral( "modelPicker" ) );
@@ -612,7 +612,7 @@ QString CModelBrowser::CacheFolder()
 //-----------------------------------------------------------------------------
 // Purpose: Each start gets a number; anything an earlier thread still had on its way is dropped.
 //-----------------------------------------------------------------------------
-void CModelBrowser::Start( const xv::vfs::CGameInfo &game )
+void CModelBrowser::Start( const vt::vfs::CGameInfo &game )
 {
 	m_nGeneration++;
 	m_pList->SetPaths( {} );
@@ -638,7 +638,7 @@ void CModelBrowser::Stop()
 // Purpose: The thread: mounts the game, lists its models, reads every header, then draws.
 //          Everything for the window goes to it as a queued call tagged with this start's number.
 //-----------------------------------------------------------------------------
-void CModelBrowser::Run( xv::vfs::CGameInfo game )
+void CModelBrowser::Run( vt::vfs::CGameInfo game )
 {
 	const int nGeneration = m_nGeneration;
 	const auto post = [ this, nGeneration ]( auto pfnCall ) {
@@ -647,9 +647,9 @@ void CModelBrowser::Run( xv::vfs::CGameInfo game )
 				pfnCall(); }, Qt::QueuedConnection );
 	};
 
-	xv::vfs::CFileSystem fileSystem;
+	vt::vfs::CFileSystem fileSystem;
 	fileSystem.Mount( game );
-	const xv::model::Reader_t read = [ &fileSystem ]( std::string_view szPath ) { return fileSystem.Read( szPath ); };
+	const vt::model::Reader_t read = [ &fileSystem ]( std::string_view szPath ) { return fileSystem.Read( szPath ); };
 	const std::vector<std::string> paths = fileSystem.Find( "models", ".mdl", true );
 	QStringList names;
 	for ( const std::string &szPath : paths )
@@ -670,14 +670,14 @@ void CModelBrowser::Run( xv::vfs::CGameInfo game )
 	{
 		BrowsedModel_t header;
 		header.m_bRead = true;
-		if ( const auto studio = xv::model::ReadStudio( paths[ i ], read ) )
+		if ( const auto studio = vt::model::ReadStudio( paths[ i ], read ) )
 		{
 			header.m_szSurface = QString::fromStdString( studio->m_szSurface );
 			for ( const std::string &szFolder : studio->m_Folders )
 				header.m_Folders << QString::fromStdString( szFolder ).replace( u'\\', u'/' );
 			if ( studio->m_pBytes )
 				for ( int t = 0, nCount = TextureCount( *studio->m_pBytes ); t < nCount; t++ )
-					header.m_Textures << QString::fromStdString( xv::model::GetName( *studio->m_pBytes, xv::model::Name_t::NAME_TEXTURE, t ) ).replace( u'\\', u'/' );
+					header.m_Textures << QString::fromStdString( vt::model::GetName( *studio->m_pBytes, vt::model::Name_t::NAME_TEXTURE, t ) ).replace( u'\\', u'/' );
 			header.m_nChecksum = checksums[ i ] = studio->m_nChecksum;
 			header.m_nBones = static_cast<int>( studio->m_Bones.size() );
 			header.m_nSequences = static_cast<int>( studio->m_Sequences.size() );
@@ -795,7 +795,7 @@ void CModelBrowser::UpdateCount()
 //-----------------------------------------------------------------------------
 // Purpose: Supplies current game reads and winning mount provenance to the details panel.
 //-----------------------------------------------------------------------------
-void CModelBrowser::SetDetailsReader( xv::model::Reader_t pfnRead, CModelDetails::Location_t pfnWhere )
+void CModelBrowser::SetDetailsReader( vt::model::Reader_t pfnRead, CModelDetails::Location_t pfnWhere )
 {
 	m_pfnDetailsRead = std::move( pfnRead );
 	m_pfnWhere = std::move( pfnWhere );

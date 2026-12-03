@@ -35,7 +35,7 @@ public:
 	// The material by its name under materials/ ("effects/shaders/example_glitch"), read through
 	// pfnRead (game paths); null when it isn't a screenspace_general material or can't be read,
 	// with why in pProblem.
-	[[nodiscard]] static std::shared_ptr<CMapScreenEffect> Load( const QString &szMaterial, const xv::material::Reader_t &pfnRead, QString *pProblem = nullptr );
+	[[nodiscard]] static std::shared_ptr<CMapScreenEffect> Load( const QString &szMaterial, const vt::material::Reader_t &pfnRead, QString *pProblem = nullptr );
 
 	[[nodiscard]] const QString &GetMaterial() const { return m_szMaterial; }
 	// Why the effect can't be drawn (its shader missing, unreadable, or not runnable); empty
@@ -50,21 +50,21 @@ public:
 
 	// The constants as the material gives them, its proxies run at flTime, with the overrides over
 	// them.
-	[[nodiscard]] xv::shader::ScreenEffect_t At( float flTime ) const;
-	[[nodiscard]] const std::array<std::optional<xv::shader::Vec4_t>, 4> &GetOverrides() const { return m_Overrides; }
+	[[nodiscard]] vt::shader::ScreenEffect_t At( float flTime ) const;
+	[[nodiscard]] const std::array<std::optional<vt::shader::Vec4_t>, 4> &GetOverrides() const { return m_Overrides; }
 	// A copy with c0..c3 set by hand (nullopt: the material's own again).
-	[[nodiscard]] std::shared_ptr<CMapScreenEffect> WithOverrides( std::array<std::optional<xv::shader::Vec4_t>, 4> overrides ) const;
+	[[nodiscard]] std::shared_ptr<CMapScreenEffect> WithOverrides( std::array<std::optional<vt::shader::Vec4_t>, 4> overrides ) const;
 
 	// The effect over a frame (sRGB, as drawn) in software, as at flTime.
-	void Apply( xv::texture::CImage &frame, float flTime ) const;
+	void Apply( vt::texture::CImage &frame, float flTime ) const;
 
 	// The textures that aren't the frame, by sampler (empty: black, or the frame when
 	// IsFrameSampler).
-	[[nodiscard]] const xv::texture::CImage &GetTexture( int nSampler ) const { return m_Textures[ static_cast<std::size_t>( nSampler ) ]; }
+	[[nodiscard]] const vt::texture::CImage &GetTexture( int nSampler ) const { return m_Textures[ static_cast<std::size_t>( nSampler ) ]; }
 	[[nodiscard]] bool IsFrameSampler( int nSampler ) const { return m_FrameSamplers[ static_cast<std::size_t>( nSampler ) ]; }
 	// The pixel shader as the card takes it, and its own def constants (the uniform block holds them).
 	[[nodiscard]] const std::string &GetGlsl() const { return m_szGlsl; }
-	[[nodiscard]] const xv::shader::CPixelShader *GetShader() const { return m_Shader ? &*m_Shader : nullptr; }
+	[[nodiscard]] const vt::shader::CPixelShader *GetShader() const { return m_Shader ? &*m_Shader : nullptr; }
 #ifdef VOMIT_TOOLS_GPU
 	// Baked the first time it is asked for; invalid when it doesn't bake (why in GetCardProblem).
 	[[nodiscard]] const QShader &GetBaked() const;
@@ -75,14 +75,14 @@ private:
 	QString m_szMaterial;
 	QString m_szProblem;
 	QString m_szShaderPath;
-	std::shared_ptr<const xv::material::CMaterial> m_pMaterial;
-	std::shared_ptr<const xv::material::CProxies> m_pProxies;
-	std::shared_ptr<const xv::material::CTextureSet> m_pTextureSet;
-	std::optional<xv::shader::CPixelShader> m_Shader;
+	std::shared_ptr<const vt::material::CMaterial> m_pMaterial;
+	std::shared_ptr<const vt::material::CProxies> m_pProxies;
+	std::shared_ptr<const vt::material::CTextureSet> m_pTextureSet;
+	std::optional<vt::shader::CPixelShader> m_Shader;
 	std::string m_szGlsl;
-	std::array<xv::texture::CImage, 4> m_Textures;
+	std::array<vt::texture::CImage, 4> m_Textures;
 	std::array<bool, 4> m_FrameSamplers{};
-	std::array<std::optional<xv::shader::Vec4_t>, 4> m_Overrides;
+	std::array<std::optional<vt::shader::Vec4_t>, 4> m_Overrides;
 #ifdef VOMIT_TOOLS_GPU
 	mutable std::shared_ptr<QShader> m_pBaked;
 	mutable QString m_szCardProblem;

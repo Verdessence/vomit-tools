@@ -17,7 +17,7 @@
 
 #include "map/Io.h"
 
-namespace xv::demo
+namespace vt::demo
 {
 
 namespace
@@ -634,4 +634,4 @@ std::vector<LogicGuess_t> GuessLogic( const CContents &contents, const CPlayers 
 	return CGuesser( contents, players, feed, map ).Run();
 }
 
-} // namespace xv::demo
+} // namespace vt::demo

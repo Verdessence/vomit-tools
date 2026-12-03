@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace xv::demo
+namespace vt::demo
 {
 
 namespace
@@ -137,4 +137,4 @@ std::vector<DemoParticles_t> ParticlesAt( const CContents &contents, int nTick, 
 	return systems;
 }
 
-} // namespace xv::demo
+} // namespace vt::demo

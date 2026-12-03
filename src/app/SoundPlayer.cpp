@@ -17,7 +17,7 @@
 
 #include "vfs/Vfs.h"
 
-using xv::sound::PlayRequest_t;
+using vt::sound::PlayRequest_t;
 
 namespace
 {
@@ -63,7 +63,7 @@ QString Describe( const PlayRequest_t &request )
 //-----------------------------------------------------------------------------
 // Purpose: Tests pass Output::Offline: everything works, nothing is heard.
 //-----------------------------------------------------------------------------
-CSoundPlayer::CSoundPlayer( const xv::vfs::CFileSystem &fileSystem, QObject *pParent, xv::audio::CEngine::Output_t nOutput )
+CSoundPlayer::CSoundPlayer( const vt::vfs::CFileSystem &fileSystem, QObject *pParent, vt::audio::CEngine::Output_t nOutput )
 	: QObject( pParent ),
 	  m_FileSystem( fileSystem ),
 	  m_nOutput( nOutput ),
@@ -86,7 +86,7 @@ bool CSoundPlayer::Available()
 	if ( !m_bTriedEngine )
 	{
 		m_bTriedEngine = true;
-		m_pEngine = std::make_unique<xv::audio::CEngine>( m_nOutput );
+		m_pEngine = std::make_unique<vt::audio::CEngine>( m_nOutput );
 		if ( m_pEngine->GetOk() )
 		{
 			m_pEngine->SetVolume( m_flVolume );
@@ -107,7 +107,7 @@ bool CSoundPlayer::Available()
 //-----------------------------------------------------------------------------
 // Purpose: Game files from the mounted game, else from the mod folder a file was opened from.
 //-----------------------------------------------------------------------------
-std::optional<std::vector<std::byte>> CSoundPlayer::ReadGameFile( const xv::vfs::CFileSystem &fileSystem, const std::string &szGamePath, const std::filesystem::path &localRoot )
+std::optional<std::vector<std::byte>> CSoundPlayer::ReadGameFile( const vt::vfs::CFileSystem &fileSystem, const std::string &szGamePath, const std::filesystem::path &localRoot )
 {
 	if ( auto bytes = fileSystem.Read( szGamePath ) )
 	{
@@ -117,7 +117,7 @@ std::optional<std::vector<std::byte>> CSoundPlayer::ReadGameFile( const xv::vfs:
 	{
 		return std::nullopt;
 	}
-	const auto file = xv::vfs::FindCaseInsensitive( localRoot / xv::vfs::FromUtf8( szGamePath ) );
+	const auto file = vt::vfs::FindCaseInsensitive( localRoot / vt::vfs::FromUtf8( szGamePath ) );
 	std::ifstream stream{ file, std::ios::binary };
 	if ( !stream )
 	{
@@ -132,14 +132,14 @@ std::optional<std::vector<std::byte>> CSoundPlayer::ReadGameFile( const xv::vfs:
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-std::shared_ptr<const xv::audio::CClip> CSoundPlayer::DecodeCached( const std::string &szKey, std::span<const std::byte> bytes, QString *pError )
+std::shared_ptr<const vt::audio::CClip> CSoundPlayer::DecodeCached( const std::string &szKey, std::span<const std::byte> bytes, QString *pError )
 {
 	if ( const auto it = m_Cache.find( szKey ); it != m_Cache.end() )
 	{
 		return it->second;
 	}
 	std::string szMessage;
-	auto pClip = xv::audio::Decode( bytes, &szMessage );
+	auto pClip = vt::audio::Decode( bytes, &szMessage );
 	if ( !pClip )
 	{
 		if ( pError )
@@ -164,9 +164,9 @@ std::shared_ptr<const xv::audio::CClip> CSoundPlayer::DecodeCached( const std::s
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-std::shared_ptr<const xv::audio::CClip> CSoundPlayer::Load( const std::string &szGamePath, const std::filesystem::path &localRoot )
+std::shared_ptr<const vt::audio::CClip> CSoundPlayer::Load( const std::string &szGamePath, const std::filesystem::path &localRoot )
 {
-	const std::string szKey = szGamePath + '\n' + xv::vfs::ToUtf8( localRoot );
+	const std::string szKey = szGamePath + '\n' + vt::vfs::ToUtf8( localRoot );
 	if ( const auto it = m_Cache.find( szKey ); it != m_Cache.end() )
 	{
 		return it->second;
@@ -189,14 +189,14 @@ std::shared_ptr<const xv::audio::CClip> CSoundPlayer::Load( const std::string &s
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-xv::audio::CEngine::Voice_t CSoundPlayer::Start( std::shared_ptr<const xv::audio::CClip> pClip, const PlayRequest_t &request, double flStartSeconds )
+vt::audio::CEngine::Voice_t CSoundPlayer::Start( std::shared_ptr<const vt::audio::CClip> pClip, const PlayRequest_t &request, double flStartSeconds )
 {
 	if ( !pClip || !m_pEngine )
 	{
 		return 0;
 	}
-	xv::audio::PlayParams_t params;
-	const xv::sound::PositionMix_t mix = MixFor( request );
+	vt::audio::PlayParams_t params;
+	const vt::sound::PositionMix_t mix = MixFor( request );
 	params.m_flVolume = static_cast<float>( request.m_flVolume * mix.m_flGain );
 	params.m_flPitch = static_cast<float>( request.m_flPitch / 100.0 );
 	params.m_bLoop = request.m_bLoop;
@@ -226,14 +226,14 @@ xv::audio::CEngine::Voice_t CSoundPlayer::Start( std::shared_ptr<const xv::audio
 //-----------------------------------------------------------------------------
 // Purpose: Positions outside 0-7, or with listening off, play as written.
 //-----------------------------------------------------------------------------
-xv::sound::PositionMix_t CSoundPlayer::MixFor( const PlayRequest_t &request ) const
+vt::sound::PositionMix_t CSoundPlayer::MixFor( const PlayRequest_t &request ) const
 {
 	if ( !m_Scene.m_bOn || !request.m_Position || *request.m_Position < 0 || *request.m_Position >= 8 )
 	{
 		return {};
 	}
 	const QPointF offset = m_Scene.m_Positions[ static_cast<std::size_t>( *request.m_Position ) ] - m_Scene.m_Listener;
-	return xv::sound::MixAt( request.m_SoundLevel, offset.x(), offset.y() );
+	return vt::sound::MixAt( request.m_SoundLevel, offset.x(), offset.y() );
 }
 
 //-----------------------------------------------------------------------------
@@ -253,7 +253,7 @@ void CSoundPlayer::SetListenScene( const ListenScene_t &scene )
 			it = m_Positioned.erase( it );
 			continue;
 		}
-		const xv::sound::PositionMix_t mix = MixFor( it->second );
+		const vt::sound::PositionMix_t mix = MixFor( it->second );
 		m_pEngine->SetMix( it->first, static_cast<float>( it->second.m_flVolume * mix.m_flGain ), static_cast<float>( mix.m_flPan ) );
 		++it;
 	}
@@ -331,7 +331,7 @@ bool CSoundPlayer::Play( PlayRequest_t request, const std::filesystem::path &loc
 //-----------------------------------------------------------------------------
 // Purpose: Plays a soundscape until stopped: loops now, random sounds at their intervals.
 //-----------------------------------------------------------------------------
-bool CSoundPlayer::PlaySoundscape( const xv::sound::SoundscapePlan_t &plan, const QString &szName, const std::filesystem::path &localRoot )
+bool CSoundPlayer::PlaySoundscape( const vt::sound::SoundscapePlan_t &plan, const QString &szName, const std::filesystem::path &localRoot )
 {
 	if ( !Available() )
 	{
@@ -352,7 +352,7 @@ bool CSoundPlayer::PlaySoundscape( const xv::sound::SoundscapePlan_t &plan, cons
 	{
 		nLoops += Start( Load( request.m_szGamePath, localRoot ), request ) != 0 ? 1 : 0;
 	}
-	const auto nRandoms = std::ranges::count_if( plan.m_Rules, []( const auto &rule ) { return rule.m_nKind == xv::sound::SoundscapeRule_t::Kind_t::KIND_RANDOM; } );
+	const auto nRandoms = std::ranges::count_if( plan.m_Rules, []( const auto &rule ) { return rule.m_nKind == vt::sound::SoundscapeRule_t::Kind_t::KIND_RANDOM; } );
 	m_Clock.start();
 	SetActive( true );
 	emit Started( tr( "Soundscape %1: %2 looping, %3 random" ).arg( szName ).arg( nLoops ).arg( nRandoms ) );
@@ -389,7 +389,7 @@ void CSoundPlayer::Tick()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-std::optional<double> CSoundPlayer::Position( xv::audio::CEngine::Voice_t nVoice )
+std::optional<double> CSoundPlayer::Position( vt::audio::CEngine::Voice_t nVoice )
 {
 	return m_pEngine && nVoice != 0 ? m_pEngine->Position( nVoice ) : std::nullopt;
 }

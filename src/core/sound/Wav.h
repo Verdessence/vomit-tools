@@ -12,7 +12,7 @@
 #include <optional>
 #include <span>
 
-namespace xv::sound
+namespace vt::sound
 {
 
 struct CWavInfo
@@ -34,4 +34,4 @@ struct CWavInfo
 
 [[nodiscard]] std::optional<CWavInfo> ReadWavInfo( std::span<const std::byte> data );
 
-} // namespace xv::sound
+} // namespace vt::sound

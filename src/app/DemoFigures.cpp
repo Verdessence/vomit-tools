@@ -52,9 +52,9 @@ std::string Lower( std::string_view szText )
 // Purpose: A pose's transforms each made relative to its bone's parent (the root's stays in
 //          model space), so poses can be mixed bone by bone.
 //-----------------------------------------------------------------------------
-std::vector<xv::model::CTransform> ToLocal( const xv::model::CModel &model, const std::vector<xv::model::CTransform> &pose )
+std::vector<vt::model::CTransform> ToLocal( const vt::model::CModel &model, const std::vector<vt::model::CTransform> &pose )
 {
-	std::vector<xv::model::CTransform> local( pose.size() );
+	std::vector<vt::model::CTransform> local( pose.size() );
 	for ( std::size_t i = 0; i < pose.size() && i < model.m_Bones.size(); i++ )
 	{
 		const int nParent = model.m_Bones[ i ].m_nParent;
@@ -67,9 +67,9 @@ std::vector<xv::model::CTransform> ToLocal( const xv::model::CModel &model, cons
 //-----------------------------------------------------------------------------
 // Purpose: The parent-relative transforms put back in model space (parents come first).
 //-----------------------------------------------------------------------------
-std::vector<xv::model::CTransform> ToModel( const xv::model::CModel &model, const std::vector<xv::model::CTransform> &local )
+std::vector<vt::model::CTransform> ToModel( const vt::model::CModel &model, const std::vector<vt::model::CTransform> &local )
 {
-	std::vector<xv::model::CTransform> pose( local.size() );
+	std::vector<vt::model::CTransform> pose( local.size() );
 	for ( std::size_t i = 0; i < local.size() && i < model.m_Bones.size(); i++ )
 	{
 		const int nParent = model.m_Bones[ i ].m_nParent;
@@ -83,13 +83,13 @@ std::vector<xv::model::CTransform> ToModel( const xv::model::CModel &model, cons
 //          of the player's takes that bone's place, the others follow their parents as in the
 //          weapon's own reference pose.
 //-----------------------------------------------------------------------------
-std::vector<xv::model::CTransform> MergedPose( const xv::model::CModel &weapon, const xv::model::CModel &player, const std::vector<xv::model::CTransform> &playerPose )
+std::vector<vt::model::CTransform> MergedPose( const vt::model::CModel &weapon, const vt::model::CModel &player, const std::vector<vt::model::CTransform> &playerPose )
 {
-	std::vector<xv::model::CTransform> pose( weapon.m_Bones.size() );
+	std::vector<vt::model::CTransform> pose( weapon.m_Bones.size() );
 	for ( std::size_t i = 0; i < weapon.m_Bones.size(); i++ )
 	{
-		const xv::model::Bone_t &bone = weapon.m_Bones[ i ];
-		const auto match = std::ranges::find_if( player.m_Bones, [ & ]( const xv::model::Bone_t &other ) { return xv::kv1::EqualsIgnoreCase( other.m_szName, bone.m_szName ); } );
+		const vt::model::Bone_t &bone = weapon.m_Bones[ i ];
+		const auto match = std::ranges::find_if( player.m_Bones, [ & ]( const vt::model::Bone_t &other ) { return vt::kv1::EqualsIgnoreCase( other.m_szName, bone.m_szName ); } );
 		if ( match != player.m_Bones.end() && static_cast<std::size_t>( match - player.m_Bones.begin() ) < playerPose.size() )
 		{
 			pose[ i ] = playerPose[ static_cast<std::size_t>( match - player.m_Bones.begin() ) ];
@@ -158,21 +158,21 @@ std::string DemoWeaponFamily( std::string_view szWorldModel )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-CDemoFigures::Studios_t CDemoFigures::ReadStudios( const std::set<std::string> &models, const xv::model::Reader_t &pfnRead )
+CDemoFigures::Studios_t CDemoFigures::ReadStudios( const std::set<std::string> &models, const vt::model::Reader_t &pfnRead )
 {
 	Studios_t studios;
 	for ( const std::string &szModel : models )
 	{
-		auto main = xv::model::ReadStudio( szModel, pfnRead );
+		auto main = vt::model::ReadStudio( szModel, pfnRead );
 		if ( !main )
 		{
 			continue;
 		}
 		std::vector<std::string> problems;
 		auto pStudio = std::make_shared<Studio_t>();
-		std::vector<xv::model::CStudioFile> includes = xv::model::LoadIncludes( *main, pfnRead, problems );
+		std::vector<vt::model::CStudioFile> includes = vt::model::LoadIncludes( *main, pfnRead, problems );
 		pStudio->push_back( std::move( *main ) );
-		for ( xv::model::CStudioFile &include : includes )
+		for ( vt::model::CStudioFile &include : includes )
 		{
 			pStudio->push_back( std::move( include ) );
 		}
@@ -215,7 +215,7 @@ CDemoFigures::SequenceRef_t CDemoFigures::FindSequence( const Studio_t &studio, 
 		const auto &sequences = studio[ nFile ].m_Sequences;
 		for ( std::size_t i = 0; i < sequences.size(); i++ )
 		{
-			if ( xv::kv1::EqualsIgnoreCase( sequences[ i ].m_szName, szName ) )
+			if ( vt::kv1::EqualsIgnoreCase( sequences[ i ].m_szName, szName ) )
 			{
 				return { static_cast<int>( nFile ), static_cast<int>( i ) };
 			}
@@ -299,16 +299,16 @@ std::pair<std::string, std::string> CDemoFigures::SequencesFor( const Figure_t &
 //-----------------------------------------------------------------------------
 CDemoFigures::Posed_t CDemoFigures::Pose( const Figure_t &figure, const Studio_t &studio, const Choice_t &choice, int nCycleStep, int nPitchStep, std::uint32_t nObject )
 {
-	const xv::model::CModel &model = *figure.m_pModel->m_pModel;
+	const vt::model::CModel &model = *figure.m_pModel->m_pModel;
 	const float flCycle = static_cast<float>( nCycleStep ) / static_cast<float>( CYCLE_STEPS );
-	const auto sample = [ & ]( const SequenceRef_t &ref ) -> std::optional<std::vector<xv::model::CTransform>> {
+	const auto sample = [ & ]( const SequenceRef_t &ref ) -> std::optional<std::vector<vt::model::CTransform>> {
 		if ( !ref.IsValid() )
 		{
 			return std::nullopt;
 		}
-		const xv::model::CStudioFile &file = studio[ static_cast<std::size_t>( ref.m_nFile ) ];
+		const vt::model::CStudioFile &file = studio[ static_cast<std::size_t>( ref.m_nFile ) ];
 		std::vector<float> parameters;
-		for ( const xv::model::PoseParameter_t &param : file.m_Parameters )
+		for ( const vt::model::PoseParameter_t &param : file.m_Parameters )
 		{
 			float flValue = std::clamp( 0.0f, std::min( param.m_flStart, param.m_flEnd ), std::max( param.m_flStart, param.m_flEnd ) );
 			if ( param.m_szName == "move_x" )
@@ -325,7 +325,7 @@ CDemoFigures::Posed_t CDemoFigures::Pose( const Figure_t &figure, const Studio_t
 			}
 			parameters.push_back( flValue );
 		}
-		return xv::model::SampleSequence( file, static_cast<std::size_t>( ref.m_nSequence ), flCycle, parameters, model );
+		return vt::model::SampleSequence( file, static_cast<std::size_t>( ref.m_nSequence ), flCycle, parameters, model );
 	};
 	auto pose = sample( choice.m_Lower );
 	if ( const auto upper = sample( choice.m_Upper ) )
@@ -338,15 +338,15 @@ CDemoFigures::Posed_t CDemoFigures::Pose( const Figure_t &figure, const Studio_t
 		{
 			// Each of the model's bones takes the upper body's pose where that sequence weighs it
 			// (by bone name: the sequence's file may number its bones differently).
-			const xv::model::CStudioFile &file = studio[ static_cast<std::size_t>( choice.m_Upper.m_nFile ) ];
-			const xv::model::Sequence_t &seq = file.m_Sequences[ static_cast<std::size_t>( choice.m_Upper.m_nSequence ) ];
-			std::vector<xv::model::CTransform> local = ToLocal( model, *pose );
-			const std::vector<xv::model::CTransform> upperLocal = ToLocal( model, *upper );
+			const vt::model::CStudioFile &file = studio[ static_cast<std::size_t>( choice.m_Upper.m_nFile ) ];
+			const vt::model::Sequence_t &seq = file.m_Sequences[ static_cast<std::size_t>( choice.m_Upper.m_nSequence ) ];
+			std::vector<vt::model::CTransform> local = ToLocal( model, *pose );
+			const std::vector<vt::model::CTransform> upperLocal = ToLocal( model, *upper );
 			for ( std::size_t i = 0; i < model.m_Bones.size() && i < local.size(); i++ )
 			{
 				for ( std::size_t j = 0; j < file.m_Bones.size() && j < seq.m_BoneWeights.size(); j++ )
 				{
-					if ( xv::kv1::EqualsIgnoreCase( file.m_Bones[ j ].m_szName, model.m_Bones[ i ].m_szName ) )
+					if ( vt::kv1::EqualsIgnoreCase( file.m_Bones[ j ].m_szName, model.m_Bones[ i ].m_szName ) )
 					{
 						if ( seq.m_BoneWeights[ j ] > 0.5f )
 						{
@@ -366,24 +366,24 @@ CDemoFigures::Posed_t CDemoFigures::Pose( const Figure_t &figure, const Studio_t
 	// The model and its weapon in this pose, written over the vertices of their mesh as made
 	// in the reference pose.
 	const Template_t &shape = TemplateFor( figure, nObject );
-	const xv::model::CModel posed = xv::model::Deform( model, *pose );
-	std::optional<xv::model::CModel> weaponPosed;
+	const vt::model::CModel posed = vt::model::Deform( model, *pose );
+	std::optional<vt::model::CModel> weaponPosed;
 	if ( figure.m_pWeapon && figure.m_pWeapon->m_pModel )
 	{
-		weaponPosed = xv::model::Deform( *figure.m_pWeapon->m_pModel, MergedPose( *figure.m_pWeapon->m_pModel, model, *pose ) );
+		weaponPosed = vt::model::Deform( *figure.m_pWeapon->m_pModel, MergedPose( *figure.m_pWeapon->m_pModel, model, *pose ) );
 	}
-	auto pMesh = std::make_shared<xv::map::CMapMesh>( *shape.m_pMesh );
+	auto pMesh = std::make_shared<vt::map::CMapMesh>( *shape.m_pMesh );
 	for ( std::size_t i = 0; i < pMesh->m_Vertices.size() && i < shape.m_Sources.size(); i++ )
 	{
 		const auto &[ nModel, nVertex ] = shape.m_Sources[ i ];
-		const xv::model::CModel &from = nModel == 0 || !weaponPosed ? posed : *weaponPosed;
+		const vt::model::CModel &from = nModel == 0 || !weaponPosed ? posed : *weaponPosed;
 		if ( nVertex < from.m_Vertices.size() )
 		{
 			pMesh->m_Vertices[ i ].m_vecPosition = from.m_Vertices[ nVertex ].m_vecPosition;
 			pMesh->m_Vertices[ i ].m_vecNormal = from.m_Vertices[ nVertex ].m_vecNormal;
 		}
 	}
-	return { std::move( pMesh ), std::make_shared<const std::vector<xv::model::CTransform>>( std::move( *pose ) ) };
+	return { std::move( pMesh ), std::make_shared<const std::vector<vt::model::CTransform>>( std::move( *pose ) ) };
 }
 
 //-----------------------------------------------------------------------------
@@ -397,15 +397,15 @@ const CDemoFigures::Template_t &CDemoFigures::TemplateFor( const Figure_t &figur
 	{
 		return found->second;
 	}
-	std::vector<xv::map::PropModel_t> models{ *figure.m_pModel };
-	std::vector<xv::map::PropPlacement_t> placements{ { nObject, 0, {} } };
+	std::vector<vt::map::PropModel_t> models{ *figure.m_pModel };
+	std::vector<vt::map::PropPlacement_t> placements{ { nObject, 0, {} } };
 	if ( figure.m_pWeapon && figure.m_pWeapon->m_pModel )
 	{
 		models.push_back( *figure.m_pWeapon );
 		placements.push_back( { nObject, 1, {} } );
 	}
 	Template_t shape;
-	auto pMesh = std::make_shared<xv::map::CMapMesh>( xv::map::BuildPropMesh( models, placements, 1.0e9, &shape.m_Sources ) );
+	auto pMesh = std::make_shared<vt::map::CMapMesh>( vt::map::BuildPropMesh( models, placements, 1.0e9, &shape.m_Sources ) );
 	// Without the wireframe's edges, which nothing here draws.
 	pMesh->m_Lines.clear();
 	shape.m_pMesh = std::move( pMesh );
@@ -463,13 +463,13 @@ std::optional<CDemoFigures::Timing_t> CDemoFigures::SequenceTiming( const std::s
 	const SequenceRef_t ref = SequenceAt( *found->second, nSequence );
 	if ( !ref.IsValid() )
 		return std::nullopt;
-	const xv::model::CStudioFile &file = ( *found->second )[ static_cast<std::size_t>( ref.m_nFile ) ];
-	const xv::model::Sequence_t &seq = file.m_Sequences[ static_cast<std::size_t>( ref.m_nSequence ) ];
+	const vt::model::CStudioFile &file = ( *found->second )[ static_cast<std::size_t>( ref.m_nFile ) ];
+	const vt::model::Sequence_t &seq = file.m_Sequences[ static_cast<std::size_t>( ref.m_nSequence ) ];
 	Timing_t timing;
 	timing.m_bLoops = ( seq.m_nFlags & STUDIO_LOOPING ) != 0;
 	if ( !seq.m_Animations.empty() && seq.m_Animations.front() >= 0 && static_cast<std::size_t>( seq.m_Animations.front() ) < file.m_Animations.size() )
 	{
-		const xv::model::Animation_t &animation = file.m_Animations[ static_cast<std::size_t>( seq.m_Animations.front() ) ];
+		const vt::model::Animation_t &animation = file.m_Animations[ static_cast<std::size_t>( seq.m_Animations.front() ) ];
 		timing.m_flSeconds = animation.m_flFps > 0.0f ? std::max( 1, animation.m_nFrames - 1 ) / static_cast<double>( animation.m_flFps ) : 0.0;
 	}
 	return timing;
@@ -479,7 +479,7 @@ std::optional<CDemoFigures::Timing_t> CDemoFigures::SequenceTiming( const std::s
 // Purpose: The sequence sampled at the cycle (in steps, so props in the same pose share it),
 //          written over the model's reference mesh.
 //-----------------------------------------------------------------------------
-std::shared_ptr<const xv::map::CMapMesh> CDemoFigures::PoseProp( const PropPose_t &prop, std::uint32_t nObject )
+std::shared_ptr<const vt::map::CMapMesh> CDemoFigures::PoseProp( const PropPose_t &prop, std::uint32_t nObject )
 {
 	if ( !prop.m_pModel || !prop.m_pModel->m_pModel )
 		return nullptr;
@@ -495,13 +495,13 @@ std::shared_ptr<const xv::map::CMapMesh> CDemoFigures::PoseProp( const PropPose_
 		return kept->second;
 	if ( m_PropPoses.size() >= PROP_POSES_KEPT )
 		m_PropPoses.clear();
-	const xv::model::CModel &model = *prop.m_pModel->m_pModel;
-	const xv::model::CStudioFile &file = ( *found->second )[ static_cast<std::size_t>( ref.m_nFile ) ];
+	const vt::model::CModel &model = *prop.m_pModel->m_pModel;
+	const vt::model::CStudioFile &file = ( *found->second )[ static_cast<std::size_t>( ref.m_nFile ) ];
 	std::vector<float> parameters;
-	for ( const xv::model::PoseParameter_t &param : file.m_Parameters )
+	for ( const vt::model::PoseParameter_t &param : file.m_Parameters )
 		parameters.push_back( std::clamp( 0.0f, std::min( param.m_flStart, param.m_flEnd ), std::max( param.m_flStart, param.m_flEnd ) ) );
-	const auto pose = xv::model::SampleSequence( file, static_cast<std::size_t>( ref.m_nSequence ), static_cast<float>( nStep ) / PROP_CYCLE_STEPS, parameters, model );
-	std::shared_ptr<const xv::map::CMapMesh> pOut;
+	const auto pose = vt::model::SampleSequence( file, static_cast<std::size_t>( ref.m_nSequence ), static_cast<float>( nStep ) / PROP_CYCLE_STEPS, parameters, model );
+	std::shared_ptr<const vt::map::CMapMesh> pOut;
 	if ( pose )
 	{
 		Figure_t figure;
@@ -509,8 +509,8 @@ std::shared_ptr<const xv::map::CMapMesh> CDemoFigures::PoseProp( const PropPose_
 		figure.m_pModel = prop.m_pModel;
 		figure.m_nSkin = prop.m_nSkin;
 		const Template_t &shape = TemplateFor( figure, nObject );
-		const xv::model::CModel posed = xv::model::Deform( model, *pose );
-		auto pMesh = std::make_shared<xv::map::CMapMesh>( *shape.m_pMesh );
+		const vt::model::CModel posed = vt::model::Deform( model, *pose );
+		auto pMesh = std::make_shared<vt::map::CMapMesh>( *shape.m_pMesh );
 		for ( std::size_t i = 0; i < pMesh->m_Vertices.size() && i < shape.m_Sources.size(); i++ )
 		{
 			const std::uint32_t nVertex = shape.m_Sources[ i ].second;
@@ -530,15 +530,15 @@ std::shared_ptr<const xv::map::CMapMesh> CDemoFigures::PoseProp( const PropPose_
 // Purpose: The cycles run with the demo's time (each sequence at its own rate), the same for
 //          every figure, so figures in the same pose share it.
 //-----------------------------------------------------------------------------
-std::shared_ptr<const xv::map::CMapMesh> CDemoFigures::Build( const Figure_t &figure, std::uint32_t nObject )
+std::shared_ptr<const vt::map::CMapMesh> CDemoFigures::Build( const Figure_t &figure, std::uint32_t nObject )
 {
 	if ( !figure.m_pModel || !figure.m_pModel->m_pModel )
 	{
 		return nullptr;
 	}
 	const auto found = m_Studios.find( figure.m_szModel );
-	std::shared_ptr<const xv::map::CMapMesh> pPosed;
-	std::shared_ptr<const std::vector<xv::model::CTransform>> pPose;
+	std::shared_ptr<const vt::map::CMapMesh> pPosed;
+	std::shared_ptr<const std::vector<vt::model::CTransform>> pPose;
 	if ( found != m_Studios.end() )
 	{
 		const Studio_t &studio = *found->second;
@@ -547,11 +547,11 @@ std::shared_ptr<const xv::map::CMapMesh> CDemoFigures::Build( const Figure_t &fi
 			// The legs' sequence sets the rate: its first animation's frames over its frame rate.
 			double flLength = 1.0;
 			const SequenceRef_t &timing = choice->m_Lower.IsValid() ? choice->m_Lower : choice->m_Upper;
-			const xv::model::CStudioFile &file = studio[ static_cast<std::size_t>( timing.m_nFile ) ];
-			const xv::model::Sequence_t &seq = file.m_Sequences[ static_cast<std::size_t>( timing.m_nSequence ) ];
+			const vt::model::CStudioFile &file = studio[ static_cast<std::size_t>( timing.m_nFile ) ];
+			const vt::model::Sequence_t &seq = file.m_Sequences[ static_cast<std::size_t>( timing.m_nSequence ) ];
 			if ( !seq.m_Animations.empty() && seq.m_Animations.front() >= 0 && static_cast<std::size_t>( seq.m_Animations.front() ) < file.m_Animations.size() )
 			{
-				const xv::model::Animation_t &anim = file.m_Animations[ static_cast<std::size_t>( seq.m_Animations.front() ) ];
+				const vt::model::Animation_t &anim = file.m_Animations[ static_cast<std::size_t>( seq.m_Animations.front() ) ];
 				flLength = anim.m_flFps > 0.0f ? std::max( 1, anim.m_nFrames - 1 ) / static_cast<double>( anim.m_flFps ) : 1.0;
 			}
 			const double flCycle = std::fmod( figure.m_flSeconds / std::max( flLength, 0.05 ), 1.0 );
@@ -581,20 +581,20 @@ std::shared_ptr<const xv::map::CMapMesh> CDemoFigures::Build( const Figure_t &fi
 		return last->second.m_pPlaced;
 	}
 	// Turned to where the player looks (about up) and put where it stands.
-	auto pPlaced = std::make_shared<xv::map::CMapMesh>( *pPosed );
+	auto pPlaced = std::make_shared<vt::map::CMapMesh>( *pPosed );
 	const float flYaw = figure.m_flYaw * std::numbers::pi_v<float> / 180.0f;
 	const float flCos = std::cos( flYaw );
 	const float flSin = std::sin( flYaw );
-	const auto turn = [ & ]( const xv::CVec3 &vec ) { return xv::CVec3{ vec.m_flX * flCos - vec.m_flY * flSin, vec.m_flX * flSin + vec.m_flY * flCos, vec.m_flZ }; };
-	xv::map::Box_t bounds;
-	for ( xv::map::MeshVertex_t &vertex : pPlaced->m_Vertices )
+	const auto turn = [ & ]( const vt::CVec3 &vec ) { return vt::CVec3{ vec.m_flX * flCos - vec.m_flY * flSin, vec.m_flX * flSin + vec.m_flY * flCos, vec.m_flZ }; };
+	vt::map::Box_t bounds;
+	for ( vt::map::MeshVertex_t &vertex : pPlaced->m_Vertices )
 	{
 		vertex.m_vecPosition = turn( vertex.m_vecPosition ) + figure.m_vecOrigin;
 		vertex.m_vecNormal = turn( vertex.m_vecNormal );
 		vertex.m_nObject = nObject;
-		bounds.Add( xv::map::ToPoint( vertex.m_vecPosition ) );
+		bounds.Add( vt::map::ToPoint( vertex.m_vecPosition ) );
 	}
-	for ( xv::map::MeshChunk_t &chunk : pPlaced->m_Chunks )
+	for ( vt::map::MeshChunk_t &chunk : pPlaced->m_Chunks )
 	{
 		chunk.m_Bounds = bounds;
 	}
@@ -605,7 +605,7 @@ std::shared_ptr<const xv::map::CMapMesh> CDemoFigures::Build( const Figure_t &fi
 //-----------------------------------------------------------------------------
 // Purpose: A bone of a figure as last built, with something placed on it, in the world.
 //-----------------------------------------------------------------------------
-std::optional<xv::map::Transform_t> CDemoFigures::BoneOf( int nEntity, int nBone, const xv::model::CTransform &local ) const
+std::optional<vt::map::Transform_t> CDemoFigures::BoneOf( int nEntity, int nBone, const vt::model::CTransform &local ) const
 {
 	const auto found = m_Placed.find( nEntity );
 	if ( found == m_Placed.end() || !found->second.m_pModel || nBone < 0 || static_cast<std::size_t>( nBone ) >= found->second.m_pModel->m_Bones.size() )
@@ -614,50 +614,50 @@ std::optional<xv::map::Transform_t> CDemoFigures::BoneOf( int nEntity, int nBone
 	}
 	const Placed_t &placed = found->second;
 	const auto nAt = static_cast<std::size_t>( nBone );
-	const xv::model::CTransform bone = placed.m_pPose && nAt < placed.m_pPose->size() ? ( *placed.m_pPose )[ nAt ] : placed.m_pModel->m_Bones[ nAt ].m_ToModel;
-	const xv::model::CTransform at = bone * local;
-	xv::map::Transform_t onModel;
+	const vt::model::CTransform bone = placed.m_pPose && nAt < placed.m_pPose->size() ? ( *placed.m_pPose )[ nAt ] : placed.m_pModel->m_Bones[ nAt ].m_ToModel;
+	const vt::model::CTransform at = bone * local;
+	vt::map::Transform_t onModel;
 	const std::array<float, 12> &v = at.m_Values;
 	onModel.m_Rotation = { v[ 0 ], v[ 1 ], v[ 2 ], v[ 4 ], v[ 5 ], v[ 6 ], v[ 8 ], v[ 9 ], v[ 10 ] };
 	onModel.m_Offset = { v[ 3 ], v[ 7 ], v[ 11 ] };
-	return xv::map::Transform_t::FromAngles( xv::map::ToPoint( placed.m_vecOrigin ), { 0.0, placed.m_flYaw, 0.0 } ) * onModel;
+	return vt::map::Transform_t::FromAngles( vt::map::ToPoint( placed.m_vecOrigin ), { 0.0, placed.m_flYaw, 0.0 } ) * onModel;
 }
 
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-std::optional<xv::map::Transform_t> CDemoFigures::AttachmentOf( int nEntity, int nAttachment ) const
+std::optional<vt::map::Transform_t> CDemoFigures::AttachmentOf( int nEntity, int nAttachment ) const
 {
 	const auto found = m_Placed.find( nEntity );
 	if ( found == m_Placed.end() || !found->second.m_pModel || nAttachment < 0 || static_cast<std::size_t>( nAttachment ) >= found->second.m_pModel->m_Attachments.size() )
 	{
 		return std::nullopt;
 	}
-	const xv::model::Attachment_t &attachment = found->second.m_pModel->m_Attachments[ static_cast<std::size_t>( nAttachment ) ];
+	const vt::model::Attachment_t &attachment = found->second.m_pModel->m_Attachments[ static_cast<std::size_t>( nAttachment ) ];
 	return BoneOf( nEntity, attachment.m_nBone, attachment.m_Local );
 }
 
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-std::optional<xv::map::Transform_t> CDemoFigures::HandOf( int nEntity ) const
+std::optional<vt::map::Transform_t> CDemoFigures::HandOf( int nEntity ) const
 {
 	const auto found = m_Placed.find( nEntity );
 	if ( found == m_Placed.end() || !found->second.m_pModel )
 	{
 		return std::nullopt;
 	}
-	const xv::model::CModel &model = *found->second.m_pModel;
+	const vt::model::CModel &model = *found->second.m_pModel;
 	for ( std::size_t i = 0; i < model.m_Attachments.size(); i++ )
 	{
-		if ( xv::kv1::EqualsIgnoreCase( model.m_Attachments[ i ].m_szName, "anim_attachment_RH" ) )
+		if ( vt::kv1::EqualsIgnoreCase( model.m_Attachments[ i ].m_szName, "anim_attachment_RH" ) )
 		{
 			return AttachmentOf( nEntity, static_cast<int>( i ) );
 		}
 	}
 	for ( std::size_t i = 0; i < model.m_Bones.size(); i++ )
 	{
-		if ( xv::kv1::EqualsIgnoreCase( model.m_Bones[ i ].m_szName, "ValveBiped.Bip01_R_Hand" ) )
+		if ( vt::kv1::EqualsIgnoreCase( model.m_Bones[ i ].m_szName, "ValveBiped.Bip01_R_Hand" ) )
 		{
 			return BoneOf( nEntity, static_cast<int>( i ), {} );
 		}

@@ -18,7 +18,7 @@
 #include "map/Edit.h"
 #include "map/Scene.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 struct VoidFaces_t
@@ -37,4 +37,4 @@ struct VoidFaces_t
 // The faces given nodraw (TOOLS/TOOLSNODRAW), as one edit; empty when there are none.
 [[nodiscard]] MapEdit_t NodrawFaces( const CScene &scene, const std::vector<FaceRef_t> &faces );
 
-} // namespace xv::map
+} // namespace vt::map

@@ -26,7 +26,7 @@
 #include "util/Numbers.h"
 #include "util/Scan.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 struct OverlayTriangle_t
@@ -754,4 +754,4 @@ void AssignOverlayFace( const CMap &map, Entity_t &entity, std::string_view szKe
 	SetKeyValue( map, entity, szKey, szSides );
 }
 
-} // namespace xv::map
+} // namespace vt::map

@@ -30,7 +30,7 @@
 #include "util/Numbers.h"
 #include "util/Parallel.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -5165,4 +5165,4 @@ Tonemap_t ReadTonemap( const CMap &map )
 	return tonemap;
 }
 
-} // namespace xv::map
+} // namespace vt::map

@@ -17,7 +17,7 @@
 
 #include "../kv1/Kv1.h"
 
-namespace xv::vfs
+namespace vt::vfs
 {
 
 namespace fs = std::filesystem;
@@ -852,4 +852,4 @@ std::vector<std::string> CFileSystem::Find( std::string_view szDirectory, std::s
 	return { found.begin(), found.end() };
 }
 
-} // namespace xv::vfs
+} // namespace vt::vfs

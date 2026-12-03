@@ -8,7 +8,7 @@
 
 #include <cmath>
 
-namespace xv
+namespace vt
 {
 
 struct CVec3
@@ -49,4 +49,4 @@ struct CVec3
 	return flSize > 0.0f ? v * ( 1.0f / flSize ) : v;
 }
 
-} // namespace xv
+} // namespace vt

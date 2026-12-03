@@ -10,7 +10,7 @@
 #include <QSettings>
 #include <QVariantMap>
 
-using namespace xv::texture;
+using namespace vt::texture;
 
 namespace
 {

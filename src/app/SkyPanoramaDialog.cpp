@@ -38,13 +38,13 @@ constexpr int PREVIEW_PANORAMA_WIDTH = PREVIEW_SIZE * 8;
 //-----------------------------------------------------------------------------
 // Purpose: Lays out the controls; the HDR ones only for light values.
 //-----------------------------------------------------------------------------
-CSkyPanoramaDialog::CSkyPanoramaDialog( xv::texture::CFloatImage panorama, bool bHdr, const QString &szFileName, QWidget *pParent )
+CSkyPanoramaDialog::CSkyPanoramaDialog( vt::texture::CFloatImage panorama, bool bHdr, const QString &szFileName, QWidget *pParent )
 	: QDialog( pParent ),
 	  m_Panorama( std::move( panorama ) ),
 	  m_bHdr( bHdr )
 {
 	setWindowTitle( tr( "Import Panorama" ) );
-	m_PreviewPanorama = m_Panorama.m_nWidth > PREVIEW_PANORAMA_WIDTH ? xv::texture::Resize( m_Panorama, PREVIEW_PANORAMA_WIDTH, std::max( 1, PREVIEW_PANORAMA_WIDTH / 2 ) ) : m_Panorama;
+	m_PreviewPanorama = m_Panorama.m_nWidth > PREVIEW_PANORAMA_WIDTH ? vt::texture::Resize( m_Panorama, PREVIEW_PANORAMA_WIDTH, std::max( 1, PREVIEW_PANORAMA_WIDTH / 2 ) ) : m_Panorama;
 
 	auto *pAbout = new QLabel( tr( "%1: %2×%3, %4" ).arg( szFileName ).arg( m_Panorama.m_nWidth ).arg( m_Panorama.m_nHeight ).arg( m_bHdr ? tr( "light values (HDR)" ) : tr( "an 8-bit picture" ) ) );
 	pAbout->setWordWrap( true );
@@ -57,7 +57,7 @@ CSkyPanoramaDialog::CSkyPanoramaDialog( xv::texture::CFloatImage panorama, bool 
 		m_pSize->addItem( tr( "%1 × %1" ).arg( nSize ), nSize );
 	}
 	// About the panorama's own detail (a face spans a quarter of its width), up to 2048.
-	const int nNatural = std::clamp( xv::texture::NearestPowerOfTwo( std::max( 1, m_Panorama.m_nWidth / 4 ) ), 256, 2048 );
+	const int nNatural = std::clamp( vt::texture::NearestPowerOfTwo( std::max( 1, m_Panorama.m_nWidth / 4 ) ), 256, 2048 );
 	m_pSize->setCurrentIndex( std::max( 0, m_pSize->findData( nNatural ) ) );
 	m_pSize->setToolTip( tr( "Each face's width and height. A face spans a quarter of the panorama's width, so more than that adds no detail" ) );
 	pForm->addRow( tr( "Face size" ), m_pSize );
@@ -101,10 +101,10 @@ CSkyPanoramaDialog::CSkyPanoramaDialog( xv::texture::CFloatImage panorama, bool 
 
 		m_pCurve = new QComboBox;
 		m_pCurve->setObjectName( QStringLiteral( "panoramaCurve" ) );
-		m_pCurve->addItem( tr( "Filmic (soft highlights)" ), static_cast<int>( xv::sky::ToneCurve_t::TONE_CURVE_FILMIC ) );
-		m_pCurve->addItem( tr( "Reinhard" ), static_cast<int>( xv::sky::ToneCurve_t::TONE_CURVE_REINHARD ) );
-		m_pCurve->addItem( tr( "Clip" ), static_cast<int>( xv::sky::ToneCurve_t::TONE_CURVE_CLIP ) );
-		m_pCurve->setCurrentIndex( std::max( 0, m_pCurve->findData( settings.value( CURVE_KEY, static_cast<int>( xv::sky::ToneCurve_t::TONE_CURVE_FILMIC ) ).toInt() ) ) );
+		m_pCurve->addItem( tr( "Filmic (soft highlights)" ), static_cast<int>( vt::sky::ToneCurve_t::TONE_CURVE_FILMIC ) );
+		m_pCurve->addItem( tr( "Reinhard" ), static_cast<int>( vt::sky::ToneCurve_t::TONE_CURVE_REINHARD ) );
+		m_pCurve->addItem( tr( "Clip" ), static_cast<int>( vt::sky::ToneCurve_t::TONE_CURVE_CLIP ) );
+		m_pCurve->setCurrentIndex( std::max( 0, m_pCurve->findData( settings.value( CURVE_KEY, static_cast<int>( vt::sky::ToneCurve_t::TONE_CURVE_FILMIC ) ).toInt() ) ) );
 		m_pCurve->setToolTip( tr( "How the LDR faces fit the light values under white: Filmic rolls the sun and clouds off gently, Clip cuts them off" ) );
 		pForm->addRow( tr( "LDR curve" ), m_pCurve );
 	}
@@ -147,16 +147,16 @@ CSkyPanoramaDialog::CSkyPanoramaDialog( xv::texture::CFloatImage panorama, bool 
 //-----------------------------------------------------------------------------
 // Purpose: The choices as the core takes them.
 //-----------------------------------------------------------------------------
-xv::sky::PanoramaImport_t CSkyPanoramaDialog::GetOptions() const
+vt::sky::PanoramaImport_t CSkyPanoramaDialog::GetOptions() const
 {
-	xv::sky::PanoramaImport_t options;
+	vt::sky::PanoramaImport_t options;
 	options.m_nSize = m_pSize->currentData().toInt();
 	options.m_flYaw = static_cast<float>( m_pYaw->value() );
 	if ( m_bHdr )
 	{
 		options.m_flBrightness = static_cast<float>( m_pBrightness->value() );
 		options.m_ToneMap.m_flExposure = static_cast<float>( m_pExposure->value() );
-		options.m_ToneMap.m_nCurve = static_cast<xv::sky::ToneCurve_t>( m_pCurve->currentData().toInt() );
+		options.m_ToneMap.m_nCurve = static_cast<vt::sky::ToneCurve_t>( m_pCurve->currentData().toInt() );
 	}
 	return options;
 }
@@ -164,9 +164,9 @@ xv::sky::PanoramaImport_t CSkyPanoramaDialog::GetOptions() const
 //-----------------------------------------------------------------------------
 // Purpose: The panorama made into faces at the chosen size.
 //-----------------------------------------------------------------------------
-xv::sky::PanoramaSky_t CSkyPanoramaDialog::MakeSky() const
+vt::sky::PanoramaSky_t CSkyPanoramaDialog::MakeSky() const
 {
-	return xv::sky::SkyFromPanorama( m_Panorama, GetOptions(), m_bHdr );
+	return vt::sky::SkyFromPanorama( m_Panorama, GetOptions(), m_bHdr );
 }
 
 //-----------------------------------------------------------------------------
@@ -189,9 +189,9 @@ void CSkyPanoramaDialog::accept()
 //-----------------------------------------------------------------------------
 void CSkyPanoramaDialog::UpdatePreview()
 {
-	xv::sky::PanoramaImport_t options = GetOptions();
+	vt::sky::PanoramaImport_t options = GetOptions();
 	options.m_nSize = PREVIEW_SIZE;
-	xv::sky::PanoramaSky_t sky = xv::sky::SkyFromPanorama( m_PreviewPanorama, options, m_bHdr );
+	vt::sky::PanoramaSky_t sky = vt::sky::SkyFromPanorama( m_PreviewPanorama, options, m_bHdr );
 	m_PreviewCube.m_Faces = std::move( sky.m_Faces );
 	if ( m_pLevel )
 	{

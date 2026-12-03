@@ -12,7 +12,7 @@
 
 #include "map/Edit.h"
 
-namespace xv::map
+namespace vt::map
 {
 struct Prefab_t
 {
@@ -35,4 +35,4 @@ struct PrefabLibrary_t
 [[nodiscard]] MapEdit_t PlacePrefab( const CScene &scene, const std::filesystem::path &file, Point_t at,
 	std::vector<std::uint32_t> *pAdded, std::string *pError = nullptr );
 
-} // namespace xv::map
+} // namespace vt::map

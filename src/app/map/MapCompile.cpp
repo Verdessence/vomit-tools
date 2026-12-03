@@ -26,7 +26,7 @@ CCompileRunner::CCompileRunner( QObject *pParent )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-bool CCompileRunner::Start( std::vector<xv::map::ResolvedCommand_t> commands, const QString &szDirectory, const QString &szGameDirectory )
+bool CCompileRunner::Start( std::vector<vt::map::ResolvedCommand_t> commands, const QString &szDirectory, const QString &szGameDirectory )
 {
 	if ( m_bRunning )
 	{
@@ -80,17 +80,17 @@ void CCompileRunner::RunNext()
 		End( true );
 		return;
 	}
-	const xv::map::ResolvedCommand_t &command = m_Commands[ m_nCurrent ];
+	const vt::map::ResolvedCommand_t &command = m_Commands[ m_nCurrent ];
 	emit CommandStarted( m_nCurrent, QString::fromStdString( command.m_szShown ) );
 	Append( QStringLiteral( "> %1\n" ).arg( QString::fromStdString( command.m_szShown ) ) );
 	auto path = [ & ]( const std::string &sz ) { return QDir( m_szDirectory ).absoluteFilePath( QString::fromStdString( sz ) ); };
 	switch ( command.m_nSpecial )
 	{
-		case xv::map::COMPILE_SPECIAL_CHANGE_DIR:
+		case vt::map::COMPILE_SPECIAL_CHANGE_DIR:
 			m_szDirectory = path( command.m_szFrom );
 			CommandDone( QDir( m_szDirectory ).exists() );
 			return;
-		case xv::map::COMPILE_SPECIAL_COPY:
+		case vt::map::COMPILE_SPECIAL_COPY:
 		{
 			const QString szTo = path( command.m_szTo );
 			QDir().mkpath( QFileInfo( szTo ).absolutePath() );
@@ -107,10 +107,10 @@ void CCompileRunner::RunNext()
 			CommandDone( bOk );
 			return;
 		}
-		case xv::map::COMPILE_SPECIAL_DELETE:
+		case vt::map::COMPILE_SPECIAL_DELETE:
 			CommandDone( !QFile::exists( path( command.m_szFrom ) ) || QFile::remove( path( command.m_szFrom ) ) );
 			return;
-		case xv::map::COMPILE_SPECIAL_RENAME:
+		case vt::map::COMPILE_SPECIAL_RENAME:
 			CommandDone( QFile::rename( path( command.m_szFrom ), path( command.m_szTo ) ) );
 			return;
 		default:
@@ -234,14 +234,14 @@ void CCompileRunner::CommandDone( bool bSuccess )
 	{
 		return;
 	}
-	const xv::map::ResolvedCommand_t &command = m_Commands[ m_nCurrent ];
+	const vt::map::ResolvedCommand_t &command = m_Commands[ m_nCurrent ];
 	if ( bSuccess && !command.m_szEnsure.empty() && !QFile::exists( QDir( m_szDirectory ).absoluteFilePath( QString::fromStdString( command.m_szEnsure ) ) ) )
 	{
 		Append( tr( "%1 wasn't made.\n" ).arg( QString::fromStdString( command.m_szEnsure ) ) );
 		bSuccess = false;
 	}
 	// VBSP++ exits with an error on a leak, stock vbsp doesn't: the log says either way.
-	if ( command.m_nSpecial == xv::map::COMPILE_SPECIAL_RUN && QFileInfo( QString::fromStdString( command.m_szProgram ) ).fileName().contains( QStringLiteral( "vbsp" ), Qt::CaseInsensitive ) && xv::map::ParseCompileOutput( m_szLog.toStdString() ).m_bLeaked )
+	if ( command.m_nSpecial == vt::map::COMPILE_SPECIAL_RUN && QFileInfo( QString::fromStdString( command.m_szProgram ) ).fileName().contains( QStringLiteral( "vbsp" ), Qt::CaseInsensitive ) && vt::map::ParseCompileOutput( m_szLog.toStdString() ).m_bLeaked )
 	{
 		if ( m_bStopOnLeak || !bSuccess )
 		{
@@ -265,7 +265,7 @@ void CCompileRunner::CommandDone( bool bSuccess )
 void CCompileRunner::Append( const QString &szGiven )
 {
 	// The ++ compilers colour their output for a terminal.
-	const QString szText = QString::fromStdString( xv::map::StripAnsi( szGiven.toStdString() ) );
+	const QString szText = QString::fromStdString( vt::map::StripAnsi( szGiven.toStdString() ) );
 	if ( szText.isEmpty() )
 	{
 		return;
@@ -288,7 +288,7 @@ void CCompileRunner::End( bool bSuccess )
 		return;
 	}
 	m_bRunning = false;
-	xv::map::CompileReport_t report = xv::map::ParseCompileOutput( m_szLog.toStdString() );
+	vt::map::CompileReport_t report = vt::map::ParseCompileOutput( m_szLog.toStdString() );
 	Append( bSuccess ? tr( "Done.\n" ) : m_bCancelled ? tr( "Cancelled.\n" )
 													  : tr( "Stopped.\n" ) );
 	emit Finished( bSuccess, report );

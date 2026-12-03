@@ -13,7 +13,7 @@
 #include <string_view>
 #include <vector>
 
-namespace xv::map
+namespace vt::map
 {
 
 struct ManifestMap_t
@@ -33,4 +33,4 @@ struct ManifestMap_t
 // keys start from the manifest's folder.
 [[nodiscard]] std::string ManifestToVmf( const std::vector<ManifestMap_t> &maps, const std::filesystem::path &manifest );
 
-} // namespace xv::map
+} // namespace vt::map

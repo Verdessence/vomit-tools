@@ -17,7 +17,7 @@
 
 #include "vfs/Vfs.h"
 
-namespace xv::model
+namespace vt::model
 {
 
 namespace
@@ -740,4 +740,4 @@ std::vector<std::string> ModelPathsFor( std::string_view szPath )
 	return {};
 }
 
-} // namespace xv::model
+} // namespace vt::model

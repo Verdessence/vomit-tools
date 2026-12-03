@@ -16,7 +16,7 @@
 #include "util/Numbers.h"
 #include "vfs/Vfs.h"
 
-namespace xv::material
+namespace vt::material
 {
 
 namespace
@@ -607,4 +607,4 @@ std::vector<MaterialIssue_t> LintMaterial( std::string_view szText, const CParam
 	return issues;
 }
 
-} // namespace xv::material
+} // namespace vt::material

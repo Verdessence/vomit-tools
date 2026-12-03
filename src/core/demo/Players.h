@@ -21,7 +21,7 @@
 #include "demo/Network.h"
 #include "util/Vec3.h"
 
-namespace xv::demo
+namespace vt::demo
 {
 
 // A player's eyes above its origin, standing and ducked (Source's player hull).
@@ -140,4 +140,4 @@ private:
 // name for.
 [[nodiscard]] std::string TeamName( std::string_view szGameDir, int nTeam );
 
-} // namespace xv::demo
+} // namespace vt::demo

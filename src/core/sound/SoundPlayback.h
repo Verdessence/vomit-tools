@@ -20,7 +20,7 @@
 #include "../kv1/Kv1.h"
 #include "SoundSchema.h"
 
-namespace xv::sound
+namespace vt::sound
 {
 
 struct CRange
@@ -126,4 +126,4 @@ private:
 	std::mt19937 m_Random;
 };
 
-} // namespace xv::sound
+} // namespace vt::sound

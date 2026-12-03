@@ -14,7 +14,7 @@
 #include <string_view>
 #include <vector>
 
-namespace xv::texture
+namespace vt::texture
 {
 
 struct CImage
@@ -111,4 +111,4 @@ struct COrientation
 [[nodiscard]] float ToLinear( std::uint8_t nValue );
 [[nodiscard]] std::uint8_t FromLinear( float flValue );
 
-} // namespace xv::texture
+} // namespace vt::texture

@@ -19,7 +19,7 @@
 
 #include "demo/Contents.h"
 
-namespace xv::demo
+namespace vt::demo
 {
 
 // Samples a second, as Steam voice is decoded.
@@ -54,4 +54,4 @@ private:
 // last); empty when the codec isn't decoded. Its rate is GetSampleRate()'s.
 [[nodiscard]] std::vector<float> DecodeSpeech( const CContents &contents, const Speech_t &speech, int *pSampleRate = nullptr, int *pFailures = nullptr );
 
-} // namespace xv::demo
+} // namespace vt::demo

@@ -17,7 +17,7 @@
 
 #include "particles/Particles.h"
 
-namespace xv::particles
+namespace vt::particles
 {
 
 struct PlainName_t
@@ -101,4 +101,4 @@ inline constexpr int FIELD_COUNT = 22;
 // the renderers' visibility tests, the system's simulation tuning and the like.
 [[nodiscard]] bool IsAdvancedSetting( std::string_view szFunction, std::string_view szAttribute );
 
-} // namespace xv::particles
+} // namespace vt::particles

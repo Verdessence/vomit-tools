@@ -47,7 +47,7 @@
 #include "MaterialRenderer.h"
 #endif
 
-namespace material = xv::material;
+namespace material = vt::material;
 
 namespace
 {
@@ -77,8 +77,8 @@ QString DescribeTexture( const material::Texture_t &texture )
 	{
 		return Qs( texture.m_szProblem );
 	}
-	const xv::texture::VtfInfo_t &info = *texture.m_Info;
-	QString szText = QObject::tr( "%1×%2 %3" ).arg( info.m_nWidth ).arg( info.m_nHeight ).arg( Qs( xv::texture::FormatName( info.m_nFormat ) ) );
+	const vt::texture::VtfInfo_t &info = *texture.m_Info;
+	QString szText = QObject::tr( "%1×%2 %3" ).arg( info.m_nWidth ).arg( info.m_nHeight ).arg( Qs( vt::texture::FormatName( info.m_nFormat ) ) );
 	if ( texture.m_Cube )
 	{
 		szText += QObject::tr( ", cube map" );
@@ -135,7 +135,7 @@ public:
 		setToolTip( tr( "Drag to move the light. Double-click to put it back." ) );
 	}
 
-	std::function<void( xv::CVec3 )> m_pfnLight;
+	std::function<void( vt::CVec3 )> m_pfnLight;
 	std::function<void()> m_pfnResized;
 	QImage m_Image;
 	QWidget *m_pGpu = nullptr; // the graphics card's view, over the whole canvas
@@ -242,7 +242,7 @@ private:
 		const float y = std::clamp( 1.0f - static_cast<float>( ( point.y() - square.top() ) / std::max( 1, square.height() ) ) * 2.0f, -1.0f, 1.0f );
 		if ( m_pfnLight )
 		{
-			m_pfnLight( xv::Normalized( { x, y, std::sqrt( std::max( 0.08f, 1.0f - x * x - y * y ) ) } ) );
+			m_pfnLight( vt::Normalized( { x, y, std::sqrt( std::max( 0.08f, 1.0f - x * x - y * y ) ) } ) );
 		}
 	}
 };
@@ -253,7 +253,7 @@ private:
 //-----------------------------------------------------------------------------
 struct CMaterialView::Screen_t
 {
-	std::optional<xv::shader::CPixelShader> m_Shader;
+	std::optional<vt::shader::CPixelShader> m_Shader;
 	QString m_szPath;
 	QString m_szText;
 	QString m_szProblem;
@@ -267,9 +267,9 @@ namespace
 //          horizon, a checkered floor, a red pillar and a white light), so blurs, shifts, colour
 //          grades and edges all show on it.
 //-----------------------------------------------------------------------------
-xv::texture::CImage SampleScene( int nWidth, int nHeight )
+vt::texture::CImage SampleScene( int nWidth, int nHeight )
 {
-	xv::texture::CImage image( nWidth, nHeight );
+	vt::texture::CImage image( nWidth, nHeight );
 	for ( int y = 0; y < nHeight; y++ )
 	{
 		for ( int x = 0; x < nWidth; x++ )
@@ -313,13 +313,13 @@ xv::texture::CImage SampleScene( int nWidth, int nHeight )
 void CMaterialView::ReadScreenShader( const material::Reader_t &pfnRead )
 {
 	m_pScreen = std::make_unique<Screen_t>();
-	const xv::shader::ScreenEffect_t effect = xv::shader::ReadScreenEffect( *m_Material );
+	const vt::shader::ScreenEffect_t effect = vt::shader::ReadScreenEffect( *m_Material );
 	if ( effect.m_szPixelShader.empty() )
 	{
 		m_pScreen->m_szProblem = tr( "It names no $pixshader." );
 		return;
 	}
-	const std::vector<std::string> paths = xv::shader::PixelShaderPaths( effect.m_szPixelShader );
+	const std::vector<std::string> paths = vt::shader::PixelShaderPaths( effect.m_szPixelShader );
 	std::optional<std::vector<std::byte>> bytes;
 	for ( const std::string &szPath : paths )
 	{
@@ -335,17 +335,17 @@ void CMaterialView::ReadScreenShader( const material::Reader_t &pfnRead )
 		return;
 	}
 	std::string szError;
-	const auto file = xv::shader::ReadVcs( *bytes, &szError );
-	const xv::shader::VcsCombo_t *pCombo = file ? file->Find( 0, 0 ) : nullptr;
+	const auto file = vt::shader::ReadVcs( *bytes, &szError );
+	const vt::shader::VcsCombo_t *pCombo = file ? file->Find( 0, 0 ) : nullptr;
 	if ( !pCombo && file && !file->m_Combos.empty() )
 		pCombo = &file->m_Combos.front();
-	const auto program = pCombo ? xv::shader::ReadBytecode( pCombo->m_Tokens, &szError ) : std::nullopt;
+	const auto program = pCombo ? vt::shader::ReadBytecode( pCombo->m_Tokens, &szError ) : std::nullopt;
 	if ( !program )
 	{
 		m_pScreen->m_szProblem = tr( "%1 can't be read: %2" ).arg( m_pScreen->m_szPath, Qs( szError.empty() ? std::string{ "it has no combos" } : szError ) );
 		return;
 	}
-	m_pScreen->m_szText = tr( "// %1: version %2, %3 combo(s), %4\n" ).arg( m_pScreen->m_szPath ).arg( file->m_nVersion ).arg( file->m_Combos.size() ).arg( Qs( program->Profile() ) ) + Qs( xv::shader::Disassemble( *program ) );
+	m_pScreen->m_szText = tr( "// %1: version %2, %3 combo(s), %4\n" ).arg( m_pScreen->m_szPath ).arg( file->m_nVersion ).arg( file->m_Combos.size() ).arg( Qs( program->Profile() ) ) + Qs( vt::shader::Disassemble( *program ) );
 	m_pScreen->m_Shader.emplace( *program );
 	if ( !m_pScreen->m_Shader->CanRun() )
 		m_pScreen->m_szProblem = Qs( m_pScreen->m_Shader->GetProblem() );
@@ -359,21 +359,21 @@ QImage CMaterialView::RenderScreen( int nSize ) const
 {
 	const int nWidth = std::max( 16, nSize );
 	const int nHeight = std::max( 9, nSize * 3 / 4 );
-	const xv::texture::CImage scene = SampleScene( nWidth, nHeight );
-	xv::texture::CImage out = scene;
+	const vt::texture::CImage scene = SampleScene( nWidth, nHeight );
+	vt::texture::CImage out = scene;
 	if ( m_pScreen && m_pScreen->m_Shader && m_pScreen->m_Shader->CanRun() && m_Now )
 	{
-		const xv::shader::ScreenEffect_t effect = xv::shader::ReadScreenEffect( *m_Now );
-		std::array<const xv::texture::CImage *, 4> textures{};
+		const vt::shader::ScreenEffect_t effect = vt::shader::ReadScreenEffect( *m_Now );
+		std::array<const vt::texture::CImage *, 4> textures{};
 		constexpr std::array<std::string_view, 4> PARAMETERS{ "$basetexture", "$texture1", "$texture2", "$texture3" };
 		for ( std::size_t i = 0; i < 4; i++ )
 		{
-			if ( xv::shader::IsFrameTexture( effect.m_Textures[ i ] ) )
+			if ( vt::shader::IsFrameTexture( effect.m_Textures[ i ] ) )
 				textures[ i ] = &scene;
 			else if ( const material::Texture_t *pTexture = m_Textures.Find( PARAMETERS[ i ] ); pTexture && !pTexture->m_Frames.empty() )
 				textures[ i ] = &pTexture->m_Frames.front();
 		}
-		if ( auto applied = xv::shader::ApplyScreenEffect( *m_pScreen->m_Shader, effect, scene, textures ) )
+		if ( auto applied = vt::shader::ApplyScreenEffect( *m_pScreen->m_Shader, effect, scene, textures ) )
 			out = std::move( *applied );
 	}
 	return ToQImage( out );
@@ -408,7 +408,7 @@ CMaterialView::CMaterialView( const QString &szPath, const QString &szSource, st
 	{
 		m_Textures = material::CTextureSet::Load( *m_Material, pfnRead );
 		m_pProxies = std::make_unique<material::CProxies>( *m_Material );
-		if ( xv::shader::IsScreenEffect( *m_Material ) )
+		if ( vt::shader::IsScreenEffect( *m_Material ) )
 			ReadScreenShader( pfnRead );
 	}
 
@@ -419,7 +419,7 @@ CMaterialView::CMaterialView( const QString &szPath, const QString &szSource, st
 
 	// The preview and how it is shown.
 	m_pCanvas = new CMaterialCanvas;
-	m_pCanvas->m_pfnLight = [ this ]( xv::CVec3 vecLight ) {
+	m_pCanvas->m_pfnLight = [ this ]( vt::CVec3 vecLight ) {
 		m_vecLight = vecLight;
 		Render();
 	};
@@ -583,8 +583,8 @@ CMaterialView::CMaterialView( const QString &szPath, const QString &szSource, st
 	FillParameters();
 	FillTextures();
 	UpdateNotes();
-	const xv::particles::CNames &names = ParticleNames();
-	const xv::particles::PlainName_t shader = names.Shader( m_Material->m_szShader );
+	const vt::particles::CNames &names = ParticleNames();
+	const vt::particles::PlainName_t shader = names.Shader( m_Material->m_szShader );
 	m_pSummary->setText( tr( "<b>%1</b> · %2 material · %n parameter(s)", nullptr, static_cast<int>( m_Material->m_Parameters.size() ) ).arg( szPath.toHtmlEscaped(), Qs( m_Material->m_szShader ).toHtmlEscaped() ) + tr( " · %n texture(s)", nullptr, static_cast<int>( m_Textures.GetTextures().size() ) ) + ( szSource.isEmpty() ? QString{} : tr( " · from %1" ).arg( szSource.toHtmlEscaped() ) ) );
 	m_pSummary->setToolTip( Qs( shader.m_szMeaning ) );
 	if ( m_pProxies->IsAnimated() )
@@ -609,7 +609,7 @@ CMaterialView::~CMaterialView() = default;
 //-----------------------------------------------------------------------------
 // Purpose: The material on a flat square or a ball, as at a time for its proxies.
 //-----------------------------------------------------------------------------
-xv::texture::CImage CMaterialView::RenderPicture( int nSize, material::Shape_t nShape, material::Backdrop_t nBackdrop, float flTime, xv::CVec3 vecLight ) const
+vt::texture::CImage CMaterialView::RenderPicture( int nSize, material::Shape_t nShape, material::Backdrop_t nBackdrop, float flTime, vt::CVec3 vecLight ) const
 {
 	CDebugTimer timer( QStringLiteral( "drawing a %1 px material picture" ).arg( nSize ) );
 	if ( !m_Material || !m_pProxies )
@@ -785,14 +785,14 @@ void CMaterialView::FillParameters()
 		return;
 	}
 	const bool bSimple = CInterfaceMode::Instance().IsSimple();
-	const xv::particles::CNames &names = ParticleNames();
+	const vt::particles::CNames &names = ParticleNames();
 	for ( const material::Parameter_t &parameter : m_Material->m_Parameters )
 	{
-		const xv::particles::PlainName_t plain = names.MaterialParameter( parameter.m_szKey );
+		const vt::particles::PlainName_t plain = names.MaterialParameter( parameter.m_szKey );
 		QString szValue = Qs( parameter.m_szValue );
 		if ( bSimple )
 		{
-			for ( const xv::particles::NamedValue_t &choice : names.Choices( parameter.m_szKey ) )
+			for ( const vt::particles::NamedValue_t &choice : names.Choices( parameter.m_szKey ) )
 			{
 				if ( choice.m_szValue == parameter.m_szValue )
 				{

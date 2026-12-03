@@ -10,12 +10,12 @@
 #include <span>
 #include <string_view>
 
-namespace xv::kv1
+namespace vt::kv1
 {
 struct CDocument;
 }
 
-namespace xv::sound
+namespace vt::sound
 {
 
 enum class FileKind_t
@@ -79,4 +79,4 @@ struct CSchema
 [[nodiscard]] const KeyDef_t *FindKey( const BlockDef_t &block, std::string_view szKey );
 [[nodiscard]] bool AllowsBlock( const BlockDef_t &block, std::string_view szKey );
 
-} // namespace xv::sound
+} // namespace vt::sound

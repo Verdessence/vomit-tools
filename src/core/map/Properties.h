@@ -15,7 +15,7 @@
 #include <string_view>
 #include <vector>
 
-namespace xv::map
+namespace vt::map
 {
 
 class CScene;
@@ -94,4 +94,4 @@ inline constexpr std::uint32_t WORLD_OBJECT = ~0u;
 // classes in pFgd, only the classname changes.
 void ChangeClass( const CMap &map, const CFgd *pFgd, Entity_t &entity, std::string_view szClass );
 
-} // namespace xv::map
+} // namespace vt::map

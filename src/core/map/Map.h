@@ -26,7 +26,7 @@
 #include "util/SharedVector.h"
 #include "util/Vec3.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 // Bytes of the map's text: a block from its name to its closing brace, or a key and its value.
@@ -314,4 +314,4 @@ public:
 	std::shared_ptr<std::deque<std::string>> m_pStrings = std::make_shared<std::deque<std::string>>();
 };
 
-} // namespace xv::map
+} // namespace vt::map

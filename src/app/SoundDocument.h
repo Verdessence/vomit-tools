@@ -28,14 +28,14 @@ class CSoundDocument : public QObject
 	Q_OBJECT
 
 public:
-	CSoundDocument( QString szGamePath, xv::sound::FileKind_t nKind, xv::kv1::CParseResult parsed, QObject *pParent = nullptr );
+	CSoundDocument( QString szGamePath, vt::sound::FileKind_t nKind, vt::kv1::CParseResult parsed, QObject *pParent = nullptr );
 
 	[[nodiscard]] const QString &GetGamePath() const { return m_szGamePath; }
 	[[nodiscard]] QString GetFileName() const;
-	[[nodiscard]] xv::sound::FileKind_t GetKind() const { return m_nKind; }
-	[[nodiscard]] const xv::sound::CSchema &GetSchema() const { return *m_pSchema; }
-	[[nodiscard]] const xv::kv1::CDocument &GetDocument() const { return m_Document; }
-	[[nodiscard]] const std::vector<xv::kv1::Diagnostic_t> &GetParseDiagnostics() const { return m_Diagnostics; }
+	[[nodiscard]] vt::sound::FileKind_t GetKind() const { return m_nKind; }
+	[[nodiscard]] const vt::sound::CSchema &GetSchema() const { return *m_pSchema; }
+	[[nodiscard]] const vt::kv1::CDocument &GetDocument() const { return m_Document; }
+	[[nodiscard]] const std::vector<vt::kv1::Diagnostic_t> &GetParseDiagnostics() const { return m_Diagnostics; }
 	[[nodiscard]] QUndoStack *GetUndoStack() const { return m_pUndo; }
 	[[nodiscard]] bool IsModified() const;
 
@@ -50,24 +50,24 @@ public:
 	void MarkUnsaved(); // a new document that has never been written
 	[[nodiscard]] bool IsNew() const { return m_bNeverSaved; }
 
-	[[nodiscard]] const xv::kv1::CNode *Node( const xv::sound::NodePath_t &path ) const;
+	[[nodiscard]] const vt::kv1::CNode *Node( const vt::sound::NodePath_t &path ) const;
 	// The schema block for the block at path; nullptr for blocks the schema doesn't know.
-	[[nodiscard]] const xv::sound::BlockDef_t *BlockDef( const xv::sound::NodePath_t &path ) const;
+	[[nodiscard]] const vt::sound::BlockDef_t *BlockDef( const vt::sound::NodePath_t &path ) const;
 
-	void SetKey( const xv::sound::NodePath_t &path, const QString &szKey );
-	void SetValue( const xv::sound::NodePath_t &path, const QString &szValue );
-	void InsertChild( const xv::sound::NodePath_t &parent, std::size_t nIndex, xv::kv1::CNode child, const QString &szDescription );
-	void RemoveNode( const xv::sound::NodePath_t &path );
-	void InsertEntry( std::size_t nIndex, xv::kv1::CNode entry, const QString &szDescription );
+	void SetKey( const vt::sound::NodePath_t &path, const QString &szKey );
+	void SetValue( const vt::sound::NodePath_t &path, const QString &szValue );
+	void InsertChild( const vt::sound::NodePath_t &parent, std::size_t nIndex, vt::kv1::CNode child, const QString &szDescription );
+	void RemoveNode( const vt::sound::NodePath_t &path );
+	void InsertEntry( std::size_t nIndex, vt::kv1::CNode entry, const QString &szDescription );
 
 	// Solo and ignore ticks on a soundscape's rules ({ entry, rule } paths), for listening only:
 	// never saved and not part of undo. They follow rules moved by adding and deleting.
-	[[nodiscard]] bool IsSoloed( const xv::sound::NodePath_t &rule ) const { return m_Soloed.contains( rule ); }
-	[[nodiscard]] bool IsIgnored( const xv::sound::NodePath_t &rule ) const { return m_Ignored.contains( rule ); }
-	void SetSoloed( const xv::sound::NodePath_t &rule, bool bSoloed );
-	void SetIgnored( const xv::sound::NodePath_t &rule, bool bIgnored );
+	[[nodiscard]] bool IsSoloed( const vt::sound::NodePath_t &rule ) const { return m_Soloed.contains( rule ); }
+	[[nodiscard]] bool IsIgnored( const vt::sound::NodePath_t &rule ) const { return m_Ignored.contains( rule ); }
+	void SetSoloed( const vt::sound::NodePath_t &rule, bool bSoloed );
+	void SetIgnored( const vt::sound::NodePath_t &rule, bool bIgnored );
 	// Drops from a plan of entry nRoot what the ticks leave out.
-	void ApplySoloIgnore( std::size_t nRoot, xv::sound::SoundscapePlan_t &plan ) const;
+	void ApplySoloIgnore( std::size_t nRoot, vt::sound::SoundscapePlan_t &plan ) const;
 
 signals:
 	void Changed();
@@ -82,19 +82,19 @@ private:
 
 	// Applies edit to a copy of top-level entry rootIndex and pushes the swap as one undo step.
 	// Edits with the same non-empty merge key in a row become one undo step.
-	void EditEntry( std::size_t nRootIndex, const QString &szDescription, const std::function<bool( xv::kv1::CNode &entry )> &pfnEdit, const QString &szMergeKey = {} );
+	void EditEntry( std::size_t nRootIndex, const QString &szDescription, const std::function<bool( vt::kv1::CNode &entry )> &pfnEdit, const QString &szMergeKey = {} );
 
 	// Moves the ticks under parent (a {} parent means entries) from nFrom on by nBy, dropping any
 	// at nFrom when nBy is negative (a delete).
-	void ShiftTicks( const xv::sound::NodePath_t &parent, std::size_t nFrom, int nBy );
+	void ShiftTicks( const vt::sound::NodePath_t &parent, std::size_t nFrom, int nBy );
 
 	QString m_szGamePath;
-	std::set<xv::sound::NodePath_t> m_Soloed;
-	std::set<xv::sound::NodePath_t> m_Ignored;
-	xv::sound::FileKind_t m_nKind;
-	const xv::sound::CSchema *m_pSchema;
-	xv::kv1::CDocument m_Document;
-	std::vector<xv::kv1::Diagnostic_t> m_Diagnostics;
+	std::set<vt::sound::NodePath_t> m_Soloed;
+	std::set<vt::sound::NodePath_t> m_Ignored;
+	vt::sound::FileKind_t m_nKind;
+	const vt::sound::CSchema *m_pSchema;
+	vt::kv1::CDocument m_Document;
+	std::vector<vt::kv1::Diagnostic_t> m_Diagnostics;
 	std::filesystem::path m_DiskPath;
 	QUndoStack *m_pUndo;
 	bool m_bNeverSaved = false;

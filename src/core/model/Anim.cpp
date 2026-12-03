@@ -8,7 +8,7 @@
 #include <cmath>
 #include <numbers>
 #include <unordered_map>
-namespace xv::model
+namespace vt::model
 {
 namespace
 {
@@ -395,4 +395,4 @@ CModel Deform( const CModel &reference, std::span<const CTransform> pose )
 	}
 	return out;
 }
-} // namespace xv::model
+} // namespace vt::model

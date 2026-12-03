@@ -21,7 +21,7 @@
 #include "map/Primitives.h"
 #include "map/Scene.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 // The cordon as it is to be: one box (none clears the cordons) and whether it is active.
@@ -57,4 +57,4 @@ struct MapCopy_t
 // piece are left as they are. pMerged counts the brushes changed.
 [[nodiscard]] MapEdit_t MergeCoplanarSides( const CScene &scene, std::size_t *pMerged = nullptr );
 
-} // namespace xv::map
+} // namespace vt::map

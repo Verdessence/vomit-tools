@@ -73,7 +73,7 @@ QString MaterialPictureCacheFolder()
 // Purpose: Read the shared cache, or decode a base texture off the GUI thread and atomically
 //          cache its picture with its original dimensions for both consumers.
 //-----------------------------------------------------------------------------
-MaterialPicture_t LoadMaterialPicture( const xv::vfs::CFileSystem &fileSystem, const QString &szGame, const QString &szName, int nPictureSize )
+MaterialPicture_t LoadMaterialPicture( const vt::vfs::CFileSystem &fileSystem, const QString &szGame, const QString &szName, int nPictureSize )
 {
 	const QByteArray hash = QCryptographicHash::hash( ( szGame + QLatin1Char( '\n' ) + szName ).toUtf8(), QCryptographicHash::Sha1 ).toHex();
 	const QString szFolder = MaterialPictureCacheFolder() + QStringLiteral( "/%1" ).arg( nPictureSize );
@@ -82,11 +82,11 @@ MaterialPicture_t LoadMaterialPicture( const xv::vfs::CFileSystem &fileSystem, c
 	result.m_Image = ReadCachedPicture( szFile, &result.m_Size );
 	if ( !result.m_Image.isNull() && !result.m_Size.isEmpty() )
 		return result;
-	const xv::material::Reader_t read = [ &fileSystem ]( std::string_view szPath ) { return fileSystem.Read( szPath ); };
-	const auto info = xv::map::ReadMaterialInfo( szName.toStdString(), read );
-	if ( const auto bytes = info.m_szTexture.empty() ? std::nullopt : fileSystem.Read( xv::material::TexturePath( info.m_szTexture ) ) )
+	const vt::material::Reader_t read = [ &fileSystem ]( std::string_view szPath ) { return fileSystem.Read( szPath ); };
+	const auto info = vt::map::ReadMaterialInfo( szName.toStdString(), read );
+	if ( const auto bytes = info.m_szTexture.empty() ? std::nullopt : fileSystem.Read( vt::material::TexturePath( info.m_szTexture ) ) )
 	{
-		if ( const auto vtf = xv::texture::ReadVtf( *bytes ) )
+		if ( const auto vtf = vt::texture::ReadVtf( *bytes ) )
 			result.m_Size = QSize( vtf->m_Info.m_nWidth, vtf->m_Info.m_nHeight );
 		if ( !result.m_Image.isNull() )
 		{
@@ -134,7 +134,7 @@ CMaterialPictureLoader::~CMaterialPictureLoader()
 //-----------------------------------------------------------------------------
 // Purpose: Replace a pending request; only its generation may publish back to the sheet.
 //-----------------------------------------------------------------------------
-void CMaterialPictureLoader::Request( const xv::vfs::CGameInfo &game, const QString &szName )
+void CMaterialPictureLoader::Request( const vt::vfs::CGameInfo &game, const QString &szName )
 {
 	const std::uint64_t nGeneration = ++m_nGeneration;
 	{
@@ -161,7 +161,7 @@ void CMaterialPictureLoader::Cancel()
 //-----------------------------------------------------------------------------
 void CMaterialPictureLoader::Run()
 {
-	std::unique_ptr<xv::vfs::CFileSystem> pFileSystem;
+	std::unique_ptr<vt::vfs::CFileSystem> pFileSystem;
 	std::filesystem::path mounted;
 	while ( true )
 	{
@@ -176,7 +176,7 @@ void CMaterialPictureLoader::Run()
 		}
 		if ( !pFileSystem || mounted != job->m_Game.m_GameDir )
 		{
-			pFileSystem = std::make_unique<xv::vfs::CFileSystem>();
+			pFileSystem = std::make_unique<vt::vfs::CFileSystem>();
 			pFileSystem->Mount( job->m_Game );
 			mounted = job->m_Game.m_GameDir;
 		}

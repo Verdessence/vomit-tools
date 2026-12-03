@@ -14,8 +14,8 @@
 
 #include "particles/Particles.h"
 
-using xv::dmx::CElement;
-using xv::dmx::Document_t;
+using vt::dmx::CElement;
+using vt::dmx::Document_t;
 
 namespace
 {
@@ -76,7 +76,7 @@ public:
 		{
 			const CElement *b = i < m_nOldSize ? &before.m_Elements[ i ] : nullptr;
 			const CElement *a = i < m_nNewSize ? &after.m_Elements[ i ] : nullptr;
-			if ( !b || !a || !xv::dmx::SameElement( *b, *a ) )
+			if ( !b || !a || !vt::dmx::SameElement( *b, *a ) )
 			{
 				m_Changes.push_back( { i, b ? std::optional<CElement>{ *b } : std::nullopt, a ? std::optional<CElement>{ *a } : std::nullopt } );
 			}
@@ -272,9 +272,9 @@ void CParticleDocument::MarkUnsaved()
 //          file
 //          comes out byte for byte as it was read.
 //-----------------------------------------------------------------------------
-std::optional<xv::dmx::Bytes_t> CParticleDocument::Serialize( std::string *pError ) const
+std::optional<vt::dmx::Bytes_t> CParticleDocument::Serialize( std::string *pError ) const
 {
-	return xv::dmx::WriteBinary( xv::particles::Compact( m_Document ), pError );
+	return vt::dmx::WriteBinary( vt::particles::Compact( m_Document ), pError );
 }
 
 //-----------------------------------------------------------------------------

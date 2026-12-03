@@ -27,21 +27,21 @@ class CSkyPanoramaDialog : public QDialog
 
 public:
 	// bHdr: the panorama holds light values (.hdr, .exr, .pfm).
-	CSkyPanoramaDialog( xv::texture::CFloatImage panorama, bool bHdr, const QString &szFileName, QWidget *pParent = nullptr );
+	CSkyPanoramaDialog( vt::texture::CFloatImage panorama, bool bHdr, const QString &szFileName, QWidget *pParent = nullptr );
 
-	[[nodiscard]] xv::sky::PanoramaImport_t GetOptions() const;
+	[[nodiscard]] vt::sky::PanoramaImport_t GetOptions() const;
 	[[nodiscard]] bool IsHdr() const { return m_bHdr; }
 	// The panorama made into faces at full size (a few seconds for big faces).
-	[[nodiscard]] xv::sky::PanoramaSky_t MakeSky() const;
+	[[nodiscard]] vt::sky::PanoramaSky_t MakeSky() const;
 
 	void accept() override;
 
 private:
 	void UpdatePreview();
 
-	xv::texture::CFloatImage m_Panorama;
+	vt::texture::CFloatImage m_Panorama;
 	// A smaller copy for the preview, so a large panorama keeps the controls quick.
-	xv::texture::CFloatImage m_PreviewPanorama;
+	vt::texture::CFloatImage m_PreviewPanorama;
 	bool m_bHdr = false;
 	QComboBox *m_pSize = nullptr;
 	QDoubleSpinBox *m_pYaw = nullptr;
@@ -50,6 +50,6 @@ private:
 	QComboBox *m_pCurve = nullptr;
 	QLabel *m_pLevel = nullptr;
 	CSkyView *m_pView = nullptr;
-	xv::sky::CCube m_PreviewCube;
+	vt::sky::CCube m_PreviewCube;
 	QTimer *m_pPreviewTimer = nullptr;
 };

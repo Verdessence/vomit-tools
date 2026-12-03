@@ -22,7 +22,7 @@
 #include "bsp/Bsp.h"
 #include "map/Geometry.h"
 
-namespace xv::bsp
+namespace vt::bsp
 {
 
 namespace
@@ -1385,4 +1385,4 @@ std::string MapMaterialName( std::string_view szStored )
 	return szName;
 }
 
-} // namespace xv::bsp
+} // namespace vt::bsp

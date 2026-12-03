@@ -23,13 +23,13 @@ inline constexpr SourceTool_t SOURCE_TOOLS[] = { SourceTool_t::SOURCE_TOOL_STUDI
 // An override from Preferences wins; else the ++ and stock names beside the game (its bin
 // folders, BIN too), or the game's own launcher; else PATH; else what the game's Hammer
 // configuration names, when that file exists.
-[[nodiscard]] QString FindSourceTool( SourceTool_t nTool, const xv::vfs::CGameInfo &game, const QString &szOverride = {} );
+[[nodiscard]] QString FindSourceTool( SourceTool_t nTool, const vt::vfs::CGameInfo &game, const QString &szOverride = {} );
 [[nodiscard]] QString SourceToolSetting( SourceTool_t nTool );
 // Where compiled maps go (Hammer's $bspdir): the setting, else the game's maps folder.
 [[nodiscard]] QString BspDirSetting();
-[[nodiscard]] QString FindBspDir( const xv::vfs::CGameInfo &game, const QString &szOverride = {} );
+[[nodiscard]] QString FindBspDir( const vt::vfs::CGameInfo &game, const QString &szOverride = {} );
 // A private VProject preserves the real game's mounting information but writes compiled output here.
-[[nodiscard]] bool WriteBuildGame( const xv::vfs::CGameInfo &game, const QString &szFolder, QString *pError = nullptr );
+[[nodiscard]] bool WriteBuildGame( const vt::vfs::CGameInfo &game, const QString &szFolder, QString *pError = nullptr );
 class CSourceToolRunner : public QObject
 {
 	Q_OBJECT

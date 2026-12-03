@@ -29,7 +29,7 @@ public:
 	using Location_t = std::function<QString( std::string_view )>;
 	explicit CModelDetails( QWidget *pParent = nullptr );
 	~CModelDetails() override;
-	void SetGame( const xv::vfs::CGameInfo &game, xv::model::Reader_t pfnRead = {}, Location_t pfnWhere = {} );
+	void SetGame( const vt::vfs::CGameInfo &game, vt::model::Reader_t pfnRead = {}, Location_t pfnWhere = {} );
 	void SelectModel( const QString &szPath );
 	// For a picker: the buttons that open the model elsewhere are hidden.
 	void SetPicking( bool bPicking );
@@ -61,8 +61,8 @@ private:
 	void Animate();
 	void Pose();
 	void ApplyOverlays();
-	xv::vfs::CGameInfo m_Game;
-	xv::model::Reader_t m_pfnRead;
+	vt::vfs::CGameInfo m_Game;
+	vt::model::Reader_t m_pfnRead;
 	Location_t m_pfnWhere;
 	QString m_szPath;
 	CModelView *m_pView = nullptr;
@@ -78,7 +78,7 @@ private:
 	QElapsedTimer m_Clock;
 	QString m_szSequence; // kept while the same model is loaded again (another skin or body)
 	float m_flCycle = 0;
-	std::optional<xv::model::CModel> m_Posed;
+	std::optional<vt::model::CModel> m_Posed;
 	QWidget *m_pBody = nullptr, *m_pFacts = nullptr;
 	QVBoxLayout *m_pBodyLayout = nullptr, *m_pFactLayout = nullptr;
 	QTimer *m_pDebounce = nullptr, *m_pOrbit = nullptr;
@@ -87,9 +87,9 @@ private:
 	bool m_bLoading = false;
 	struct Job_t
 	{
-		xv::vfs::CGameInfo m_Game;
+		vt::vfs::CGameInfo m_Game;
 		QString m_szPath, m_szLocation;
-		xv::model::Selection_t m_Selection;
+		vt::model::Selection_t m_Selection;
 		std::optional<std::vector<std::byte>> m_Bytes;
 		int m_nGeneration = 0;
 	};
@@ -98,5 +98,5 @@ private:
 	std::optional<Job_t> m_Job;
 	bool m_bStop = false;
 	std::thread m_Worker;
-	xv::model::Selection_t m_Selection;
+	vt::model::Selection_t m_Selection;
 };

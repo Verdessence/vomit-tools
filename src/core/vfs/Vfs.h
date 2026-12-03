@@ -18,7 +18,7 @@
 #include <string_view>
 #include <vector>
 
-namespace xv::vfs
+namespace vt::vfs
 {
 
 // "Materials\\Skybox/Foo.VMT" -> "materials/skybox/foo.vmt"
@@ -146,4 +146,4 @@ private:
 // is written for case-insensitive Windows). Returns the input unchanged if nothing matches.
 [[nodiscard]] std::filesystem::path FindCaseInsensitive( const std::filesystem::path &path );
 
-} // namespace xv::vfs
+} // namespace vt::vfs

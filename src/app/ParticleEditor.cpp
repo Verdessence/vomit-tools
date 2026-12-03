@@ -66,13 +66,13 @@
 #include "vfs/Package.h"
 #include "vfs/Vfs.h"
 
-namespace particles = xv::particles;
+namespace particles = vt::particles;
 using particles::Category_t;
-using xv::dmx::Attribute_t;
-using xv::dmx::AttrType_t;
-using xv::dmx::CElement;
-using xv::dmx::CElementRef;
-using xv::dmx::Document_t;
+using vt::dmx::Attribute_t;
+using vt::dmx::AttrType_t;
+using vt::dmx::CElement;
+using vt::dmx::CElementRef;
+using vt::dmx::Document_t;
 using Severity_t = particles::Issue_t::Severity_t;
 
 namespace
@@ -304,7 +304,7 @@ QIcon SeverityIcon( const QStyle *pStyle, Severity_t nSeverity )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-QIcon Swatch( const xv::dmx::CColor &color )
+QIcon Swatch( const vt::dmx::CColor &color )
 {
 	QPixmap pixmap( 16, 16 );
 	pixmap.fill( Qt::transparent );
@@ -333,7 +333,7 @@ const QRegularExpression &FloatPattern()
 //-----------------------------------------------------------------------------
 std::optional<float> ParseFloat( const QString &szText )
 {
-	return xv::ParseNumber<float>( szText.trimmed().toStdString() );
+	return vt::ParseNumber<float>( szText.trimmed().toStdString() );
 }
 
 //-----------------------------------------------------------------------------
@@ -341,7 +341,7 @@ std::optional<float> ParseFloat( const QString &szText )
 //-----------------------------------------------------------------------------
 QLineEdit *FloatField( float flValue )
 {
-	auto *pField = new QLineEdit( Qs( xv::dmx::ValueText( xv::dmx::Value_t{ flValue } ) ) );
+	auto *pField = new QLineEdit( Qs( vt::dmx::ValueText( vt::dmx::Value_t{ flValue } ) ) );
 	pField->setValidator( new QRegularExpressionValidator( FloatPattern(), pField ) );
 	return pField;
 }
@@ -350,19 +350,19 @@ QLineEdit *FloatField( float flValue )
 // Purpose:
 //-----------------------------------------------------------------------------
 template <std::size_t N>
-std::span<float, N> Components( xv::dmx::Value_t &value )
+std::span<float, N> Components( vt::dmx::Value_t &value )
 {
 	if constexpr ( N == 2 )
 	{
-		return std::get<xv::dmx::Vec2_t>( value );
+		return std::get<vt::dmx::Vec2_t>( value );
 	}
 	else if constexpr ( N == 3 )
 	{
-		return std::get<xv::dmx::Vec3_t>( value );
+		return std::get<vt::dmx::Vec3_t>( value );
 	}
 	else
 	{
-		return std::get<xv::dmx::Vec4_t>( value );
+		return std::get<vt::dmx::Vec4_t>( value );
 	}
 }
 
@@ -387,7 +387,7 @@ std::size_t ComponentCount( AttrType_t nType )
 //-----------------------------------------------------------------------------
 // Purpose: Takes ownership of document.
 //-----------------------------------------------------------------------------
-CParticleEditor::CParticleEditor( CParticleDocument *pDocument, QWidget *pParent, std::shared_ptr<const xv::vfs::CPackage> pPackage )
+CParticleEditor::CParticleEditor( CParticleDocument *pDocument, QWidget *pParent, std::shared_ptr<const vt::vfs::CPackage> pPackage )
 	: QWidget( pParent ),
 	  m_pDocument( pDocument ),
 	  m_pPackage( std::move( pPackage ) )
@@ -599,7 +599,7 @@ CParticleEditor::CParticleEditor( CParticleDocument *pDocument, QWidget *pParent
 	m_pPreview->setObjectName( QStringLiteral( "particlePreview" ) );
 	// Dragged control points: the file's, through Set Control Point Positions; the view's, as undo
 	// steps that leave the file unmodified.
-	m_pPreview->SetPlacer( [ this ]( int nIndex, xv::CVec3 vecLocation, std::int32_t nOperator, int nSlot ) {
+	m_pPreview->SetPlacer( [ this ]( int nIndex, vt::CVec3 vecLocation, std::int32_t nOperator, int nSlot ) {
 		if ( m_nSystem < 0 )
 		{
 			return false;
@@ -740,7 +740,7 @@ void CParticleEditor::SetGame( ParticleGame_t game )
 		{
 			return std::nullopt;
 		}
-		QFile file{ ToQString( xv::vfs::FindCaseInsensitive( modFolder / xv::vfs::FromUtf8( szPath ) ) ) };
+		QFile file{ ToQString( vt::vfs::FindCaseInsensitive( modFolder / vt::vfs::FromUtf8( szPath ) ) ) };
 		if ( !file.open( QIODevice::ReadOnly ) )
 		{
 			return std::nullopt;
@@ -785,7 +785,7 @@ bool CParticleEditor::GetListedInManifest() const
 	{
 		return true;
 	}
-	const std::string szPath = xv::vfs::NormalizePath( m_pDocument->GetGamePath().toStdString() );
+	const std::string szPath = vt::vfs::NormalizePath( m_pDocument->GetGamePath().toStdString() );
 	return std::ranges::find( *m_Game.m_Manifest, szPath ) != m_Game.m_Manifest->end();
 }
 
@@ -869,7 +869,7 @@ void CParticleEditor::Relint()
 {
 	particles::LintContext_t context;
 	context.m_pGame = m_Game.m_pSchema.get();
-	context.m_szPath = xv::vfs::NormalizePath( m_pDocument->GetGamePath().toStdString() );
+	context.m_szPath = vt::vfs::NormalizePath( m_pDocument->GetGamePath().toStdString() );
 	context.m_pfnFileExists = m_Game.m_pfnFileExists;
 	if ( m_pPackage && m_Game.m_pfnFileExists )
 	{
@@ -1106,7 +1106,7 @@ void CParticleEditor::RebuildStack()
 			for ( const auto &link : particles::Children( doc, m_nSystem ) )
 			{
 				const QString szName = link.m_nSystem >= 0 ? Qs( doc.m_Elements[ static_cast<std::size_t>( link.m_nSystem ) ].m_szName ) : tr( "(missing)" );
-				labels.push_back( link.m_flDelay != 0.0f ? tr( "%1 · after %2 s" ).arg( szName, Qs( xv::dmx::ValueText( xv::dmx::Value_t{ link.m_flDelay } ) ) ) : szName );
+				labels.push_back( link.m_flDelay != 0.0f ? tr( "%1 · after %2 s" ).arg( szName, Qs( vt::dmx::ValueText( vt::dmx::Value_t{ link.m_flDelay } ) ) ) : szName );
 				elements.push_back( link.m_nLink );
 			}
 		}
@@ -1273,7 +1273,7 @@ void CParticleEditor::RebuildProperties()
 	// bInFile is false for a setting the file leaves out, shown at the game's default.
 	const auto addRow = [ & ]( QTreeWidgetItem *pParent, const Attribute_t &attribute, bool bInFile = true ) -> QTreeWidgetItem * {
 		const particles::AttributeInfo_t *pFallback = DefaultFor( nTarget, attribute.m_szName );
-		const bool bChanged = pFallback && pFallback->m_nType == attribute.m_nType && !xv::dmx::SameValue( pFallback->m_Value, attribute.m_Value );
+		const bool bChanged = pFallback && pFallback->m_nType == attribute.m_nType && !vt::dmx::SameValue( pFallback->m_Value, attribute.m_Value );
 		// The simple interface leaves advanced settings out while they have their usual value.
 		if ( bSimple && !bChanged && particles::IsAdvancedSetting( szOwner, attribute.m_szName ) )
 		{
@@ -1282,14 +1282,14 @@ void CParticleEditor::RebuildProperties()
 		const particles::PlainName_t plain = ParticleNames().Setting( szOwner, attribute.m_szName );
 		auto *pItem = new QTreeWidgetItem( pParent, { bSimple ? Qs( plain.m_szName ) : Qs( attribute.m_szName ) } );
 		pItem->setData( 0, ROLE_ATTRIBUTE_ROLE, Qs( attribute.m_szName ) );
-		QString szTip = tr( "%1 (%2)" ).arg( Qs( attribute.m_szName ), Qs( xv::dmx::TypeName( attribute.m_nType ) ) );
+		QString szTip = tr( "%1 (%2)" ).arg( Qs( attribute.m_szName ), Qs( vt::dmx::TypeName( attribute.m_nType ) ) );
 		if ( !plain.m_szMeaning.empty() )
 		{
 			szTip += u'\n' + Qs( plain.m_szMeaning );
 		}
 		if ( pFallback && pFallback->m_nType == attribute.m_nType )
 		{
-			const QString szDefault = Qs( xv::dmx::ValueText( pFallback->m_Value ) );
+			const QString szDefault = Qs( vt::dmx::ValueText( pFallback->m_Value ) );
 			szTip += u'\n' + ( bGameSettings ? tr( "The game's default: %1" ).arg( szDefault ) : tr( "Most used in the game's files: %1" ).arg( szDefault ) );
 			if ( bChanged )
 			{
@@ -1490,8 +1490,8 @@ QWidget *CParticleEditor::SimpleValueEditor( std::int32_t nElement, const Attrib
 	using enum particles::InputKind_t;
 	const particles::CNames &names = ParticleNames();
 	const QString szName = Qs( attribute.m_szName );
-	const auto commit = [ this, nElement, szName ]( xv::dmx::Value_t value ) { SetValue( nElement, szName, value ); };
-	const xv::dmx::Value_t &current = attribute.m_Value;
+	const auto commit = [ this, nElement, szName ]( vt::dmx::Value_t value ) { SetValue( nElement, szName, value ); };
+	const vt::dmx::Value_t &current = attribute.m_Value;
 	const AttrType_t nType = attribute.m_nType;
 
 	// Named values.
@@ -1575,7 +1575,7 @@ QWidget *CParticleEditor::SimpleValueEditor( std::int32_t nElement, const Attrib
 		auto *pLayout = new QHBoxLayout( pBox );
 		pLayout->setContentsMargins( 0, 0, 0, 0 );
 		pLayout->setSpacing( 2 );
-		const auto vector = std::get<xv::dmx::Vec3_t>( current );
+		const auto vector = std::get<vt::dmx::Vec3_t>( current );
 		std::vector<CFloatSpin *> boxes;
 		for ( std::size_t i = 0; i < 3; i++ )
 		{
@@ -1588,7 +1588,7 @@ QWidget *CParticleEditor::SimpleValueEditor( std::int32_t nElement, const Attrib
 		for ( CFloatSpin *pSpin : boxes )
 		{
 			connect( pSpin, &QDoubleSpinBox::valueChanged, this, [ commit, boxes ] {
-				commit( xv::dmx::Vec3_t{ static_cast<float>( boxes[ 0 ]->value() ), static_cast<float>( boxes[ 1 ]->value() ), static_cast<float>( boxes[ 2 ]->value() ) } );
+				commit( vt::dmx::Vec3_t{ static_cast<float>( boxes[ 0 ]->value() ), static_cast<float>( boxes[ 1 ]->value() ), static_cast<float>( boxes[ 2 ]->value() ) } );
 			} );
 		}
 		return pBox;
@@ -1603,8 +1603,8 @@ QWidget *CParticleEditor::ValueEditor( std::int32_t nElement, const Attribute_t 
 {
 	const QString szName = Qs( attribute.m_szName );
 	const AttrType_t nType = attribute.m_nType;
-	const xv::dmx::Value_t current = attribute.m_Value;
-	const auto commit = [ this, nElement, szName ]( xv::dmx::Value_t value ) { SetValue( nElement, szName, value ); };
+	const vt::dmx::Value_t current = attribute.m_Value;
+	const auto commit = [ this, nElement, szName ]( vt::dmx::Value_t value ) { SetValue( nElement, szName, value ); };
 	// A particle field by number. The game's settings say which kind of field they take; others
 	// go by name.
 	const particles::BuiltinSetting_t *pBuiltin = BuiltinSettingFor( nElement, attribute.m_szName );
@@ -1722,17 +1722,17 @@ QWidget *CParticleEditor::ValueEditor( std::int32_t nElement, const Attribute_t 
 		}
 		case AttrType_t::ATTR_TYPE_COLOR:
 		{
-			const auto color = std::get<xv::dmx::CColor>( current );
+			const auto color = std::get<vt::dmx::CColor>( current );
 			auto *pButton = new QToolButton;
 			pButton->setToolButtonStyle( Qt::ToolButtonTextBesideIcon );
 			pButton->setIcon( Swatch( color ) );
-			pButton->setText( Qs( xv::dmx::ValueText( current ) ) );
+			pButton->setText( Qs( vt::dmx::ValueText( current ) ) );
 			pButton->setAutoRaise( true );
 			connect( pButton, &QToolButton::clicked, this, [ this, commit, color, szName ] {
 				const QColor picked = QColorDialog::getColor( QColor( color.m_nR, color.m_nG, color.m_nB, color.m_nA ), this, szName, QColorDialog::ShowAlphaChannel );
 				if ( picked.isValid() )
 				{
-					commit( xv::dmx::CColor{ static_cast<std::uint8_t>( picked.red() ), static_cast<std::uint8_t>( picked.green() ),
+					commit( vt::dmx::CColor{ static_cast<std::uint8_t>( picked.red() ), static_cast<std::uint8_t>( picked.green() ),
 						static_cast<std::uint8_t>( picked.blue() ), static_cast<std::uint8_t>( picked.alpha() ) } );
 				}
 			} );
@@ -1774,7 +1774,7 @@ QWidget *CParticleEditor::ValueEditor( std::int32_t nElement, const Attribute_t 
 		pLayout->setContentsMargins( 0, 0, 0, 0 );
 		pLayout->setSpacing( 2 );
 		std::vector<QLineEdit *> fields;
-		xv::dmx::Value_t value = current;
+		vt::dmx::Value_t value = current;
 		const auto read = [ &value, nCount ]( std::size_t i ) {
 			switch ( nCount )
 			{
@@ -1793,7 +1793,7 @@ QWidget *CParticleEditor::ValueEditor( std::int32_t nElement, const Attribute_t 
 		for ( QLineEdit *pField : fields )
 		{
 			connect( pField, &QLineEdit::editingFinished, this, [ commit, fields, current ] {
-				xv::dmx::Value_t edited = current;
+				vt::dmx::Value_t edited = current;
 				for ( std::size_t i = 0; i < fields.size(); i++ )
 				{
 					const auto parsed = ParseFloat( fields[ i ]->text() );
@@ -1815,7 +1815,7 @@ QWidget *CParticleEditor::ValueEditor( std::int32_t nElement, const Attribute_t 
 	}
 
 	// Lists, matrices and binary data are shown as stored; nothing is lost on saving.
-	auto *pLabel = new QLabel( Qs( xv::dmx::ValueText( current ) ).left( 300 ) );
+	auto *pLabel = new QLabel( Qs( vt::dmx::ValueText( current ) ).left( 300 ) );
 	pLabel->setTextInteractionFlags( Qt::TextSelectableByMouse );
 	pLabel->setToolTip( tr( "Shown as stored. This kind of value can't be edited here yet, and is saved unchanged." ) );
 	return pLabel;
@@ -2051,11 +2051,11 @@ void CParticleEditor::ShowPropertyMenu( const QPoint &pos )
 	const particles::AttributeInfo_t *pFallback = DefaultFor( nTarget, szAttribute.toStdString() );
 	QMenu menu;
 	const bool bGameDefault = BuiltinSettingFor( nTarget, szAttribute.toStdString() ) != nullptr;
-	QAction *pReset = menu.addAction( bGameDefault ? tr( "Reset to the Game's Default" ) : tr( "Reset to the Game's Usual Value" ), this, [ this, nTarget, szAttribute, value = pFallback ? pFallback->m_Value : xv::dmx::Value_t{} ] {
+	QAction *pReset = menu.addAction( bGameDefault ? tr( "Reset to the Game's Default" ) : tr( "Reset to the Game's Usual Value" ), this, [ this, nTarget, szAttribute, value = pFallback ? pFallback->m_Value : vt::dmx::Value_t{} ] {
 		SetValue( nTarget, szAttribute, value );
 	} );
-	pReset->setEnabled( pCurrent && pFallback && pFallback->m_nType == pCurrent->m_nType && !xv::dmx::SameValue( pFallback->m_Value, pCurrent->m_Value ) );
-	menu.addAction( tr( "Copy Value" ), this, [ szValue = pCurrent ? Qs( xv::dmx::ValueText( pCurrent->m_Value ) ) : QString{} ] {
+	pReset->setEnabled( pCurrent && pFallback && pFallback->m_nType == pCurrent->m_nType && !vt::dmx::SameValue( pFallback->m_Value, pCurrent->m_Value ) );
+	menu.addAction( tr( "Copy Value" ), this, [ szValue = pCurrent ? Qs( vt::dmx::ValueText( pCurrent->m_Value ) ) : QString{} ] {
 		QApplication::clipboard()->setText( szValue );
 	} );
 	menu.exec( m_pProperties->viewport()->mapToGlobal( pos ) );
@@ -2457,7 +2457,7 @@ void CParticleEditor::MoveSelected( int nDelta )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-bool CParticleEditor::SetValue( std::int32_t nElement, const QString &szAttribute, const xv::dmx::Value_t &value )
+bool CParticleEditor::SetValue( std::int32_t nElement, const QString &szAttribute, const vt::dmx::Value_t &value )
 {
 	// A setting the file leaves out is added, with the type the game reads.
 	const particles::AttributeInfo_t *pDefault = DefaultFor( nElement, szAttribute.toStdString() );
@@ -2492,14 +2492,14 @@ void CParticleEditor::CopySystems()
 		return;
 	}
 	const Document_t clip = particles::Extract( m_pDocument->GetDocument(), picked );
-	const auto bytes = xv::dmx::WriteBinary( clip );
+	const auto bytes = vt::dmx::WriteBinary( clip );
 	if ( !bytes )
 	{
 		return;
 	}
 	auto *pData = new QMimeData;
 	pData->setData( QString::fromLatin1( CLIPBOARD_TYPE ), QByteArray( reinterpret_cast<const char *>( bytes->data() ), static_cast<qsizetype>( bytes->size() ) ) );
-	pData->setText( Qs( xv::dmx::WriteKeyValues2( clip ) ) );
+	pData->setText( Qs( vt::dmx::WriteKeyValues2( clip ) ) );
 	QApplication::clipboard()->setMimeData( pData );
 }
 
@@ -2514,7 +2514,7 @@ void CParticleEditor::PasteSystems()
 		return;
 	}
 	const QByteArray bytes = pData->data( QString::fromLatin1( CLIPBOARD_TYPE ) );
-	const auto read = xv::dmx::Read( { reinterpret_cast<const std::byte *>( bytes.constData() ), static_cast<std::size_t>( bytes.size() ) } );
+	const auto read = vt::dmx::Read( { reinterpret_cast<const std::byte *>( bytes.constData() ), static_cast<std::size_t>( bytes.size() ) } );
 	if ( !read.m_Document )
 	{
 		return;

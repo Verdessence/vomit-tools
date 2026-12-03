@@ -13,7 +13,7 @@
 #include <thread>
 #include <vector>
 
-namespace xv
+namespace vt
 {
 
 // How many threads ParallelFor uses: the cores, within reason. (std::thread rather than jthread:
@@ -70,4 +70,4 @@ void ParallelFor( std::size_t nCount, std::size_t nGrain, Body &&body )
 	}
 }
 
-} // namespace xv
+} // namespace vt

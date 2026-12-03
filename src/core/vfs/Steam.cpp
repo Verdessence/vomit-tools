@@ -15,7 +15,7 @@
 #include "../kv1/Kv1.h"
 #include "Vfs.h"
 
-namespace xv::vfs
+namespace vt::vfs
 {
 
 namespace fs = std::filesystem;
@@ -132,4 +132,4 @@ std::vector<SteamGame_t> FindSourceGames( const std::vector<fs::path> &libraries
 	return games;
 }
 
-} // namespace xv::vfs
+} // namespace vt::vfs

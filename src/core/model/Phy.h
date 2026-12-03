@@ -5,7 +5,7 @@
 #pragma once
 #include "Model.h"
 #include <span>
-namespace xv::model
+namespace vt::model
 {
 struct Convex_t
 {
@@ -20,4 +20,4 @@ struct Physics_t
 	std::string m_szText;
 };
 [[nodiscard]] std::optional<Physics_t> ReadPhysics( std::span<const std::byte> bytes, std::string *pError = nullptr );
-} // namespace xv::model
+} // namespace vt::model

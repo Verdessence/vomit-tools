@@ -325,7 +325,7 @@ void CMapLightingPanel::UpdateStatus()
 			else if ( pLighting->m_nKeptFaces > 0 )
 				szText += u'\n' + tr( "Only what the edit changed: %1 faces lit again, %2 kept" ).arg( QLocale{}.toString( static_cast<qulonglong>( pLighting->m_nRelitFaces ) ), QLocale{}.toString( static_cast<qulonglong>( pLighting->m_nKeptFaces ) ) );
 			szText += u'\n' + tr( "%1 luxels, %2 triangles in the way:" ).arg( QLocale{}.toString( static_cast<qulonglong>( pLighting->m_nLuxels ) ), QLocale{}.toString( static_cast<qulonglong>( pLighting->m_nTriangles ) ) );
-			for ( const xv::map::BakeStage_t &stage : pLighting->m_Stages )
+			for ( const vt::map::BakeStage_t &stage : pLighting->m_Stages )
 				szText += u'\n' + tr( "  %1: %2 s" ).arg( QString::fromStdString( stage.m_szName ) ).arg( stage.m_flMs / 1000.0, 0, 'f', 2 );
 		}
 		m_pStatus->setText( szText );
@@ -342,7 +342,7 @@ void CMapLightingPanel::UpdateStatus()
 //-----------------------------------------------------------------------------
 void CMapLightingPanel::Refresh()
 {
-	const xv::map::CScene *pScene = m_Editor.GetDocument().GetScene();
+	const vt::map::CScene *pScene = m_Editor.GetDocument().GetScene();
 	m_bFilling = true;
 	const QSignalBlocker block( m_pLights );
 	m_LightEntities.clear();
@@ -352,7 +352,7 @@ void CMapLightingPanel::Refresh()
 		const auto &entities = std::as_const( pScene->m_Map.m_Entities );
 		for ( std::size_t e = 0; e < entities.size(); e++ )
 		{
-			const xv::map::Entity_t &entity = entities[ e ];
+			const vt::map::Entity_t &entity = entities[ e ];
 			const std::string_view szClass = entity.GetClassname();
 			if ( entity.m_bDeleted || ( szClass != "light" && szClass != "light_spot" && szClass != "light_glspot" && szClass != "light_dynamic" && szClass != "light_environment" ) )
 				continue;

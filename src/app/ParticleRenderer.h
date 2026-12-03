@@ -33,8 +33,8 @@ class QRhiShaderResourceBindings;
 struct ParticlePicture_t
 {
 	QRect m_Rect;
-	std::vector<xv::particles::ScreenQuad_t> m_Quads;
-	std::vector<xv::particles::ScreenMesh_t> m_Meshes;
+	std::vector<vt::particles::ScreenQuad_t> m_Quads;
+	std::vector<vt::particles::ScreenMesh_t> m_Meshes;
 };
 
 class CParticleRenderer : public IGpuRenderer
@@ -62,7 +62,7 @@ private:
 		std::unique_ptr<QRhiShaderResourceBindings> m_pBindings;
 	};
 	// Particle textures clamp at their edges; a model's (bRepeat) tile.
-	Texture_t &TextureFor( const xv::particles::Sprite_t *pSprite, QRhiResourceUpdateBatch *pUpdates, bool bRepeat = false );
+	Texture_t &TextureFor( const vt::particles::Sprite_t *pSprite, QRhiResourceUpdateBatch *pUpdates, bool bRepeat = false );
 	enum class Pipeline_t
 	{
 		PIPELINE_BLENDED,
@@ -84,8 +84,8 @@ private:
 	std::unique_ptr<QRhiGraphicsPipeline> m_pBlended;
 	std::unique_ptr<QRhiGraphicsPipeline> m_pAdded;
 	Texture_t m_White; // for grid lines; its bindings also describe the pipelines' layout
-	std::map<const xv::particles::Sprite_t *, Texture_t> m_Textures;
-	std::map<const xv::particles::Sprite_t *, Texture_t> m_ModelTextures;
+	std::map<const vt::particles::Sprite_t *, Texture_t> m_Textures;
+	std::map<const vt::particles::Sprite_t *, Texture_t> m_ModelTextures;
 	Texture_t m_ModelWhite; // for a model mesh without a texture
 	quint32 m_nIndexCapacity = 0;
 };

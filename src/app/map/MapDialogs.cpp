@@ -202,9 +202,9 @@ CMapPasteSpecialDialog::CMapPasteSpecialDialog( QWidget *pParent )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-xv::map::PasteSpecial_t CMapPasteSpecialDialog::GetValues() const
+vt::map::PasteSpecial_t CMapPasteSpecialDialog::GetValues() const
 {
-	xv::map::PasteSpecial_t how;
+	vt::map::PasteSpecial_t how;
 	how.m_nCopies = m_pCopies->value();
 	for ( std::size_t a = 0; a < 3; a++ )
 	{
@@ -243,7 +243,7 @@ void CMapPasteSpecialDialog::SetPivotAvailable( bool bAvailable )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapPasteSpecialDialog::SetValues( const xv::map::PasteSpecial_t &how, bool bStartAtView )
+void CMapPasteSpecialDialog::SetValues( const vt::map::PasteSpecial_t &how, bool bStartAtView )
 {
 	m_pCopies->setValue( how.m_nCopies );
 	for ( std::size_t a = 0; a < 3; a++ )

@@ -17,7 +17,7 @@
 
 #include "map/BrushMesh.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 // One brush's edges round a loop, as Blender's: on from each end through corners where four
@@ -116,4 +116,4 @@ struct BrushMoveOptions_t
 // goes along it, never past the next corner. Faces don't slide.
 [[nodiscard]] std::vector<BrushCornerMove_t> SlideMoves( const CScene &scene, std::span<const BrushPart_t> parts, Point_t drag );
 
-} // namespace xv::map
+} // namespace vt::map

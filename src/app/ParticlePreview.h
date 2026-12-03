@@ -50,18 +50,18 @@ class CParticlePreview : public QWidget
 	Q_OBJECT
 
 public:
-	using ControlPoints_t = std::array<xv::CVec3, xv::particles::CSimulation::CONTROL_POINTS>;
+	using ControlPoints_t = std::array<vt::CVec3, vt::particles::CSimulation::CONTROL_POINTS>;
 
 	explicit CParticlePreview( QWidget *pParent = nullptr );
 	~CParticlePreview() override;
 
 	// Where materials and textures are read from.
-	void SetReader( xv::particles::FileReader_t pfnReader );
+	void SetReader( vt::particles::FileReader_t pfnReader );
 	// The systems of the file being edited. The current system keeps playing, from about where it
 	// was, so edits show at once.
-	void SetDocument( const xv::dmx::Document_t &document );
+	void SetDocument( const vt::dmx::Document_t &document );
 	// Systems compiled already (another file's, as the map read them), the same way.
-	void SetLibrary( std::shared_ptr<const xv::particles::CLibrary> pLibrary );
+	void SetLibrary( std::shared_ptr<const vt::particles::CLibrary> pLibrary );
 	// Shows a system by name, from the start, framed.
 	void SetSystem( const std::string &szName );
 	[[nodiscard]] const std::string &GetSystem() const { return m_szSystem; }
@@ -76,7 +76,7 @@ public:
 	// start: the simulation is the same every time).
 	void Seek( float flSeconds );
 	// Puts a control point somewhere else in the view, without starting over.
-	void MoveControlPoint( int nIndex, xv::CVec3 vecPosition );
+	void MoveControlPoint( int nIndex, vt::CVec3 vecPosition );
 	// Puts the control points the file doesn't place back where they start.
 	void ResetControlPoints();
 	[[nodiscard]] const ControlPoints_t &GetControlPoints() const { return m_ControlPoints; }
@@ -86,7 +86,7 @@ public:
 	// 0, or with bViewOnly for a point no operator places; otherwise ControlPointPlaced asks for the
 	// file to be changed when it ends.
 	void BeginDrag( int nIndex, bool bViewOnly = false );
-	void DragTo( xv::CVec3 vecPosition );
+	void DragTo( vt::CVec3 vecPosition );
 	void EndDrag();
 	[[nodiscard]] int GetDragged() const { return m_Drag.m_nIndex; }
 	// The models the game has ("models/player/ct_gign.mdl"), for the Model menu.
@@ -96,7 +96,7 @@ public:
 	bool SetModel( const QString &szPath, int nControlPoint = 0, QString *pError = nullptr );
 	[[nodiscard]] const QString &GetModelPath() const { return m_szModelPath; }
 	[[nodiscard]] int GetModelControlPoint() const { return m_nModelPoint; }
-	[[nodiscard]] const xv::model::CModel *GetModel() const { return m_pModel.get(); }
+	[[nodiscard]] const vt::model::CModel *GetModel() const { return m_pModel.get(); }
 	// Puts a control point on one of the model's attachments; it moves with the model after.
 	void AttachControlPoint( int nIndex, int nAttachment );
 	// The model's turn: pitch, yaw and roll in degrees (it is moved by its control point).
@@ -125,7 +125,7 @@ public:
 	// a new operator in the shown system when nOperator is -1 (see particles::PlaceControlPoint).
 	// Returns whether the file changed; until it comes back through SetDocument() the point stays
 	// held where it was put.
-	using Placer_t = std::function<bool( int nIndex, xv::CVec3 vecLocation, std::int32_t nOperator, int nSlot )>;
+	using Placer_t = std::function<bool( int nIndex, vt::CVec3 vecLocation, std::int32_t nOperator, int nSlot )>;
 	void SetPlacer( Placer_t pfnPlace ) { m_pfnPlace = std::move( pfnPlace ); }
 	// The control points the shown systems use (always 0).
 	[[nodiscard]] std::vector<int> GetUsedControlPoints() const;
@@ -139,8 +139,8 @@ public:
 	// picture nSize pixels across (on the graphics card when there is one, all in one pass). A
 	// system left out of a call stops.
 	[[nodiscard]] std::vector<QImage> PlayThumbnails( const std::vector<std::string> &systems, int nSize, float flSeconds );
-	[[nodiscard]] const xv::particles::CSimulation *GetSimulation() const { return m_pSimulation.get(); }
-	[[nodiscard]] const xv::particles::CCamera &GetCamera() const { return m_Camera; }
+	[[nodiscard]] const vt::particles::CSimulation *GetSimulation() const { return m_pSimulation.get(); }
+	[[nodiscard]] const vt::particles::CCamera &GetCamera() const { return m_Camera; }
 	// Functions in the shown systems that the preview leaves out, and materials it couldn't load.
 	[[nodiscard]] QStringList GetNotes() const;
 
@@ -168,8 +168,8 @@ private:
 		bool m_bInFile = false;
 		std::int32_t m_nOperator = -1;
 		int m_nSlot = -1;
-		xv::CVec3 m_vecOrigin;   // where the operator measures from
-		xv::CVec3 m_vecLocation; // from the origin
+		vt::CVec3 m_vecOrigin;   // where the operator measures from
+		vt::CVec3 m_vecLocation; // from the origin
 		bool m_bMoved = false;
 		bool m_bEnded = false; // let go, waiting for the file
 		ControlPoints_t m_Before{};
@@ -180,7 +180,7 @@ private:
 	void Rebuild( bool bKeepTime );
 	void Tick();
 	void UpdateInfo();
-	[[nodiscard]] const xv::particles::Sprite_t *Sprite( std::size_t nDefinition );
+	[[nodiscard]] const vt::particles::Sprite_t *Sprite( std::size_t nDefinition );
 	void PaintCanvas( QPainter &painter, const QRect &area );
 	void PaintOverlays( QPainter &painter );
 	// Draws on the graphics card, or in software.
@@ -188,50 +188,50 @@ private:
 	// Sprites were reloaded: the graphics card's copies of the old ones must go.
 	void ForgetGpuTextures();
 	// A simulation of a system for a thumbnail, from the start, with the view's control points.
-	[[nodiscard]] std::unique_ptr<xv::particles::CSimulation> NewThumbnailSimulation( std::size_t nDefinition );
+	[[nodiscard]] std::unique_ptr<vt::particles::CSimulation> NewThumbnailSimulation( std::size_t nDefinition );
 	// Square pictures of simulations as their cameras see them: side by side in one pass on the
 	// graphics card, or one by one in software.
-	[[nodiscard]] std::vector<QImage> DrawThumbnails( const std::vector<std::pair<const xv::particles::CSimulation *, xv::particles::CCamera>> &shots, int nSize );
+	[[nodiscard]] std::vector<QImage> DrawThumbnails( const std::vector<std::pair<const vt::particles::CSimulation *, vt::particles::CCamera>> &shots, int nSize );
 	// Asks for the picture to be drawn again.
 	void Redraw();
-	void PaintBounds( QPainter &painter, const xv::particles::CCamera &camera );
+	void PaintBounds( QPainter &painter, const vt::particles::CCamera &camera );
 	// Where the position initializers put particles: spheres, boxes and offset ranges, around
 	// their control points.
-	void PaintShapes( QPainter &painter, const xv::particles::CCamera &camera );
+	void PaintShapes( QPainter &painter, const vt::particles::CCamera &camera );
 	void FillModelMenu( QMenu *pMenu );
 	// The ring the model turns by: its centre (the model's feet) and radius, in the world.
-	[[nodiscard]] std::pair<xv::CVec3, float> ModelRing() const;
+	[[nodiscard]] std::pair<vt::CVec3, float> ModelRing() const;
 	// Moves the points on attachments to where their attachments are now.
 	void FollowModel();
-	[[nodiscard]] const xv::particles::Sprite_t *ModelSprite( std::size_t nMaterial );
+	[[nodiscard]] const vt::particles::Sprite_t *ModelSprite( std::size_t nMaterial );
 	void PaintCounts( QPainter &painter );
 	// The camera as it maps onto the canvas (the picture itself may be drawn smaller).
-	[[nodiscard]] xv::particles::CCamera GetCanvasCamera() const;
+	[[nodiscard]] vt::particles::CCamera GetCanvasCamera() const;
 
-	xv::particles::FileReader_t m_pfnReader;
-	std::shared_ptr<const xv::particles::CLibrary> m_pLibrary;
-	std::unique_ptr<xv::particles::CSimulation> m_pSimulation;
-	std::map<std::string, std::shared_ptr<const xv::particles::Sprite_t>> m_SpriteCache; // by material
-	std::vector<const xv::particles::Sprite_t *> m_Sprites;                                // by definition
+	vt::particles::FileReader_t m_pfnReader;
+	std::shared_ptr<const vt::particles::CLibrary> m_pLibrary;
+	std::unique_ptr<vt::particles::CSimulation> m_pSimulation;
+	std::map<std::string, std::shared_ptr<const vt::particles::Sprite_t>> m_SpriteCache; // by material
+	std::vector<const vt::particles::Sprite_t *> m_Sprites;                                // by definition
 	std::string m_szSystem;
 	ControlPoints_t m_ControlPoints{};
 	Drag_t m_Drag;
 	Placer_t m_pfnPlace;
 	QStringList m_Models;
 	QString m_szModelPath;
-	std::shared_ptr<const xv::model::CModel> m_pModel;
+	std::shared_ptr<const vt::model::CModel> m_pModel;
 	int m_nModelPoint = 0;
 	std::map<int, int> m_Attached; // control point -> the model's attachment it is on
 	Angles_t m_ModelAngles{};
 	bool m_bTurning = false;
 	float m_flTurnFrom = 0.0f; // heading the turn started at
 	Angles_t m_TurnBefore{};
-	std::map<std::size_t, std::shared_ptr<const xv::particles::Sprite_t>> m_ModelSprites; // by material
+	std::map<std::size_t, std::shared_ptr<const vt::particles::Sprite_t>> m_ModelSprites; // by material
 	std::int32_t m_nSelectedElement = -1;
 	struct PlayingThumbnail_t
 	{
-		std::unique_ptr<xv::particles::CSimulation> m_pSimulation;
-		xv::particles::CCamera m_Camera;
+		std::unique_ptr<vt::particles::CSimulation> m_pSimulation;
+		vt::particles::CCamera m_Camera;
 		float m_flIdle = 0.0f; // seconds since it finished
 	};
 	std::map<std::string, PlayingThumbnail_t> m_PlayingThumbnails; // by system name
@@ -239,7 +239,7 @@ private:
 	std::unique_ptr<COffscreenGpu> m_pThumbnailGpu;     // made on first use
 	std::vector<ParticlePicture_t> m_ThumbnailPictures; // what its next pass draws
 #endif
-	xv::particles::CCamera m_Camera;
+	vt::particles::CCamera m_Camera;
 	bool m_bCameraSet = false;
 	QImage m_Image;
 	bool m_bDirty = true;

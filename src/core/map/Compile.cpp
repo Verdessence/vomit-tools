@@ -16,7 +16,7 @@
 #include "kv1/Kv1.h"
 #include "util/Numbers.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -731,4 +731,4 @@ std::vector<Portal_t> ReadPortalFile( std::string_view szText )
 	return portals;
 }
 
-} // namespace xv::map
+} // namespace vt::map

@@ -15,7 +15,7 @@
 
 #include "particles/Builtin.h"
 
-namespace xv::particles
+namespace vt::particles
 {
 
 using dmx::Value_t;
@@ -2678,4 +2678,4 @@ void CSimulation::Step( Instance_t &instance, const Instance_t *pParent, float f
 	m_pParent = nullptr;
 }
 
-} // namespace xv::particles
+} // namespace vt::particles

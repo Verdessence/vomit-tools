@@ -16,7 +16,7 @@
 #include "detail/Detail.h"
 #include "util/Vec3.h"
 
-namespace xv::detail
+namespace vt::detail
 {
 
 struct Placed_t
@@ -43,4 +43,4 @@ struct ScatterOptions_t
 // The props of one detail type on the square. The same seed places them the same way.
 [[nodiscard]] std::vector<Placed_t> Scatter( const kv1::CDocument &document, const Type_t &type, const ScatterOptions_t &options );
 
-} // namespace xv::detail
+} // namespace vt::detail

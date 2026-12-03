@@ -18,7 +18,7 @@
 #include "material/Material.h"
 #include "util/Vec3.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 // The "%compile..." keys tool materials set.
@@ -113,4 +113,4 @@ struct MaterialMotion_t
 [[nodiscard]] MaterialInfo_t ReadMaterialInfo( std::string_view szMaterial, const material::Reader_t &pfnRead );
 [[nodiscard]] MaterialInfo_t DescribeMaterial( const material::CMaterial &material );
 
-} // namespace xv::map
+} // namespace vt::map

@@ -17,7 +17,7 @@
 #include <unistd.h>
 #endif
 
-namespace xv::cli
+namespace vt::cli
 {
 
 #ifdef _WIN32
@@ -234,4 +234,4 @@ bool StartProcess( const std::string &szProgram, const std::vector<std::string> 
 
 #endif
 
-} // namespace xv::cli
+} // namespace vt::cli

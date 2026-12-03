@@ -15,7 +15,7 @@
 #include "SoundConstants.h"
 #include "SoundLint.h"
 
-namespace xv::sound
+namespace vt::sound
 {
 
 namespace
@@ -499,4 +499,4 @@ std::vector<PlayRequest_t> CSoundscapeSimulation::Advance( double flSeconds )
 	return due;
 }
 
-} // namespace xv::sound
+} // namespace vt::sound

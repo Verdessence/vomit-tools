@@ -12,7 +12,7 @@
 #include <format>
 #include <set>
 
-namespace xv::shader
+namespace vt::shader
 {
 
 namespace
@@ -639,4 +639,4 @@ ProgramUse_t DescribeUse( const Program_t &program )
 	return use;
 }
 
-} // namespace xv::shader
+} // namespace vt::shader

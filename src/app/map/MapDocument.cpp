@@ -51,7 +51,7 @@ void SortUnique( std::vector<std::uint32_t> &objects )
 class CMapEditCommand : public QUndoCommand
 {
 public:
-	CMapEditCommand( CMapDocument &document, xv::map::MapEdit_t forward, xv::map::MapEdit_t back, std::vector<std::uint32_t> selectionBefore, std::optional<std::vector<std::uint32_t>> selectionAfter, const QString &szName, bool bDisplacements = false, std::shared_ptr<const xv::map::CScene> pPrepared = {} )
+	CMapEditCommand( CMapDocument &document, vt::map::MapEdit_t forward, vt::map::MapEdit_t back, std::vector<std::uint32_t> selectionBefore, std::optional<std::vector<std::uint32_t>> selectionAfter, const QString &szName, bool bDisplacements = false, std::shared_ptr<const vt::map::CScene> pPrepared = {} )
 		: QUndoCommand( szName ),
 		  m_Document( document ),
 		  m_Forward( std::move( forward ) ),
@@ -81,9 +81,9 @@ public:
 	//-----------------------------------------------------------------------------
 	// Purpose: Keep the largest generated slot set bounded while replacing a repeatable command.
 	//-----------------------------------------------------------------------------
-	void Replace( xv::map::MapEdit_t forward, const xv::map::CScene &base, const std::vector<std::uint32_t> &selectionBefore, const QString &szName )
+	void Replace( vt::map::MapEdit_t forward, const vt::map::CScene &base, const std::vector<std::uint32_t> &selectionBefore, const QString &szName )
 	{
-		std::map<std::uint32_t, xv::map::Solid_t> solids;
+		std::map<std::uint32_t, vt::map::Solid_t> solids;
 		for ( auto &[ n, solid ] : forward.m_Solids )
 			solids[ n ] = std::move( solid );
 		for ( const auto &[ n, solid ] : m_Forward.m_Solids )
@@ -97,7 +97,7 @@ public:
 		forward.m_Solids.clear();
 		for ( auto &[ n, solid ] : solids )
 			forward.m_Solids.emplace_back( n, std::move( solid ) );
-		std::map<std::uint32_t, xv::map::Entity_t> entities;
+		std::map<std::uint32_t, vt::map::Entity_t> entities;
 		for ( auto &[ n, entity ] : forward.m_Entities )
 			entities[ n ] = std::move( entity );
 		for ( const auto &[ n, entity ] : m_Forward.m_Entities )
@@ -110,12 +110,12 @@ public:
 		forward.m_Entities.clear();
 		for ( auto &[ n, entity ] : entities )
 			forward.m_Entities.emplace_back( n, std::move( entity ) );
-		m_Back = xv::map::InverseOf( base, forward );
+		m_Back = vt::map::InverseOf( base, forward );
 		m_Forward = std::move( forward );
 		m_SelectionBefore = selectionBefore;
 		m_SelectionAfter.reset();
 		m_bDisplacements = false;
-		auto prepared = xv::map::ApplyEdit( base, m_Forward );
+		auto prepared = vt::map::ApplyEdit( base, m_Forward );
 		prepared->m_nRevision = m_Document.GetScene()->m_nRevision + 1;
 		m_pPrepared = std::move( prepared );
 		setText( szName );
@@ -128,12 +128,12 @@ public:
 
 private:
 	CMapDocument &m_Document;
-	xv::map::MapEdit_t m_Forward;
-	xv::map::MapEdit_t m_Back;
+	vt::map::MapEdit_t m_Forward;
+	vt::map::MapEdit_t m_Back;
 	std::vector<std::uint32_t> m_SelectionBefore;
 	std::optional<std::vector<std::uint32_t>> m_SelectionAfter;
 	bool m_bDisplacements = false;
-	std::shared_ptr<const xv::map::CScene> m_pPrepared;
+	std::shared_ptr<const vt::map::CScene> m_pPrepared;
 };
 
 } // namespace
@@ -141,13 +141,13 @@ private:
 //-----------------------------------------------------------------------------
 // Purpose: gameinfo.txt's InstancePath, under the game's folder, when it has one.
 //-----------------------------------------------------------------------------
-std::optional<std::filesystem::path> GameInstancePath( const xv::vfs::CGameInfo &game )
+std::optional<std::filesystem::path> GameInstancePath( const vt::vfs::CGameInfo &game )
 {
 	std::ifstream file( game.m_File, std::ios::binary );
 	const std::string szText( ( std::istreambuf_iterator<char>( file ) ), std::istreambuf_iterator<char>() );
-	const xv::kv1::CParseResult result = xv::kv1::Parse( szText );
-	const xv::kv1::CNode *pGameInfo = result.m_Document.Find( "GameInfo" );
-	const xv::kv1::CNode *pPath = pGameInfo ? pGameInfo->Find( "InstancePath" ) : nullptr;
+	const vt::kv1::CParseResult result = vt::kv1::Parse( szText );
+	const vt::kv1::CNode *pGameInfo = result.m_Document.Find( "GameInfo" );
+	const vt::kv1::CNode *pPath = pGameInfo ? pGameInfo->Find( "InstancePath" ) : nullptr;
 	if ( !pPath || pPath->GetValue().empty() )
 	{
 		return std::nullopt;
@@ -176,20 +176,20 @@ bool CMapDocument::IsModified() const
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapDocument::Edit( xv::map::MapEdit_t edit, const QString &szName, std::optional<std::vector<std::uint32_t>> selectAfter )
+void CMapDocument::Edit( vt::map::MapEdit_t edit, const QString &szName, std::optional<std::vector<std::uint32_t>> selectAfter )
 {
 	if ( !m_pScene || edit.IsEmpty() || m_bReadOnly )
 	{
 		return;
 	}
-	xv::map::MapEdit_t back = xv::map::InverseOf( *m_pScene, edit );
+	vt::map::MapEdit_t back = vt::map::InverseOf( *m_pScene, edit );
 	m_pUndo->push( new CMapEditCommand( *this, std::move( edit ), std::move( back ), m_Selection, std::move( selectAfter ), szName ) );
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: Change the last operation's parameters without adding commands or cumulative copy slots.
 //-----------------------------------------------------------------------------
-bool CMapDocument::ReplaceLastEdit( xv::map::MapEdit_t edit, const QString &szName, std::shared_ptr<const xv::map::CScene> pBase, const std::vector<std::uint32_t> &selectionBefore )
+bool CMapDocument::ReplaceLastEdit( vt::map::MapEdit_t edit, const QString &szName, std::shared_ptr<const vt::map::CScene> pBase, const std::vector<std::uint32_t> &selectionBefore )
 {
 	if ( !m_pScene || !pBase || edit.IsEmpty() || m_bReadOnly || m_pUndo->index() != m_pUndo->count() || m_pUndo->index() < 1 )
 		return false;
@@ -216,11 +216,11 @@ void CMapDocument::SetLastEditSelection( std::vector<std::uint32_t> objects )
 // Purpose: The new snapshot, and the views' state for the objects it adds (shown, as new
 //          objects are) or deletes (no longer selected).
 //-----------------------------------------------------------------------------
-void CMapDocument::ApplyEditNow( const xv::map::MapEdit_t &edit, bool bDisplacements, std::shared_ptr<const xv::map::CScene> pPrepared )
+void CMapDocument::ApplyEditNow( const vt::map::MapEdit_t &edit, bool bDisplacements, std::shared_ptr<const vt::map::CScene> pPrepared )
 {
 	if ( m_pScene && edit.IsCameraEdit() )
 	{
-		m_pScene = pPrepared ? std::move( pPrepared ) : xv::map::ApplyEdit( *m_pScene, edit );
+		m_pScene = pPrepared ? std::move( pPrepared ) : vt::map::ApplyEdit( *m_pScene, edit );
 		emit CamerasChanged();
 		return;
 	}
@@ -228,11 +228,11 @@ void CMapDocument::ApplyEditNow( const xv::map::MapEdit_t &edit, bool bDisplacem
 	{
 		return;
 	}
-	std::shared_ptr<const xv::map::CScene> pScene = pPrepared ? std::move( pPrepared ) : xv::map::ApplyEdit( *m_pScene, edit, bDisplacements );
+	std::shared_ptr<const vt::map::CScene> pScene = pPrepared ? std::move( pPrepared ) : vt::map::ApplyEdit( *m_pScene, edit, bDisplacements );
 	const std::uint32_t nObjects = pScene->GetObjectCount();
 	for ( std::uint32_t n = static_cast<std::uint32_t>( m_UserShown.size() ); n < nObjects; n++ )
 	{
-		const xv::map::EditorInfo_t &editor = pScene->GetObjectEditor( n );
+		const vt::map::EditorInfo_t &editor = pScene->GetObjectEditor( n );
 		m_UserShown.push_back( editor.m_bVisgroupShown ? 1 : 0 );
 		m_AutoShown.push_back( editor.m_bAutoShown ? 1 : 0 );
 		m_QuickHidden.push_back( 0 );
@@ -286,11 +286,11 @@ void CMapDocument::BeginDisplacementPreview( std::vector<std::uint32_t> objects 
 //-----------------------------------------------------------------------------
 // Purpose: Adopt camera metadata without briefly restoring the old active viewpoint on commit.
 //-----------------------------------------------------------------------------
-void CMapDocument::CommitCameraPreview( xv::map::MapEdit_t edit, const QString &szName )
+void CMapDocument::CommitCameraPreview( vt::map::MapEdit_t edit, const QString &szName )
 {
 	if ( !m_bCamerasPreview || !m_pPreviewBase || !edit.IsCameraEdit() || m_bReadOnly )
 		return;
-	auto back = xv::map::InverseOf( *m_pPreviewBase, edit );
+	auto back = vt::map::InverseOf( *m_pPreviewBase, edit );
 	auto pPrepared = m_pScene;
 	m_pScene = std::move( m_pPreviewBase );
 	m_bCamerasPreview = false;
@@ -301,14 +301,14 @@ void CMapDocument::CommitCameraPreview( xv::map::MapEdit_t edit, const QString &
 // Purpose: Put the last preview on the undo stack without rebuilding or briefly restoring the
 //          base scene. Undo and redo replace only these solids' independent meshes.
 //-----------------------------------------------------------------------------
-void CMapDocument::CommitDisplacementPreview( xv::map::MapEdit_t edit, const QString &szName )
+void CMapDocument::CommitDisplacementPreview( vt::map::MapEdit_t edit, const QString &szName )
 {
 	if ( !m_pPreviewBase || edit.IsEmpty() || m_bReadOnly )
 	{
 		EndPreview();
 		return;
 	}
-	auto back = xv::map::InverseOf( *m_pPreviewBase, edit );
+	auto back = vt::map::InverseOf( *m_pPreviewBase, edit );
 	auto pPrepared = m_pScene;
 	m_pScene = std::move( m_pPreviewBase );
 	m_pDisplacementBase.reset();
@@ -319,7 +319,7 @@ void CMapDocument::CommitDisplacementPreview( xv::map::MapEdit_t edit, const QSt
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapDocument::Preview( const xv::map::MapEdit_t &edit, bool bDisplacements )
+void CMapDocument::Preview( const vt::map::MapEdit_t &edit, bool bDisplacements )
 {
 	if ( !m_pScene || m_bReadOnly )
 	{
@@ -341,7 +341,7 @@ void CMapDocument::Preview( const xv::map::MapEdit_t &edit, bool bDisplacements 
 	const bool bExistingSolids = std::ranges::all_of( edit.m_Solids, [ & ]( const auto &entry ) {
 		if ( entry.first >= base.m_Map.m_Solids.size() || base.m_Map.m_Solids[ entry.first ].m_bDeleted || entry.second.m_bDeleted || entry.second.m_nEntity != base.m_Map.m_Solids[ entry.first ].m_nEntity )
 			return false;
-		return std::ranges::none_of( entry.second.m_Sides, []( const xv::map::Side_t &side ) { return side.m_nMaterial == xv::map::NEW_MATERIAL; } );
+		return std::ranges::none_of( entry.second.m_Sides, []( const vt::map::Side_t &side ) { return side.m_nMaterial == vt::map::NEW_MATERIAL; } );
 	} );
 	const bool bExistingObjects = !bDisplacements && ( !edit.m_Solids.empty() || !edit.m_Entities.empty() ) && bExistingSolids && !edit.m_World && edit.m_Groups.empty() && edit.m_RemovedGroups.empty() && !edit.m_Cordons && !edit.m_Splines &&
 		std::ranges::all_of( edit.m_Entities, [ & ]( const auto &entry ) { return entry.first < base.m_Entities.size() && !entry.second.m_bDeleted; } );
@@ -368,7 +368,7 @@ void CMapDocument::Preview( const xv::map::MapEdit_t &edit, bool bDisplacements 
 	if ( edit.IsCameraEdit() )
 	{
 		m_bCamerasPreview = true;
-		m_pScene = xv::map::ApplyEdit( *m_pPreviewBase, edit );
+		m_pScene = vt::map::ApplyEdit( *m_pPreviewBase, edit );
 		emit CamerasChanged();
 		return;
 	}
@@ -376,7 +376,7 @@ void CMapDocument::Preview( const xv::map::MapEdit_t &edit, bool bDisplacements 
 	timer.start();
 	if ( m_bEntityPreview )
 	{
-		m_pScene = xv::map::ApplyEdit( *m_pPreviewBase, edit, !edit.m_Solids.empty(), true );
+		m_pScene = vt::map::ApplyEdit( *m_pPreviewBase, edit, !edit.m_Solids.empty(), true );
 		m_flPreviewMs = timer.nsecsElapsed() / 1e6;
 		timer.restart();
 		emit ScenePreviewed( m_pScene->m_Changed );
@@ -385,7 +385,7 @@ void CMapDocument::Preview( const xv::map::MapEdit_t &edit, bool bDisplacements 
 	else if ( bDisplacements )
 	{
 		const auto nOldMeshes = m_pScene->m_SolidMeshes.size();
-		m_pScene = xv::map::ApplyEdit( *m_pDisplacementBase, edit, true );
+		m_pScene = vt::map::ApplyEdit( *m_pDisplacementBase, edit, true );
 		if ( m_pScene->m_SolidMeshes.size() != nOldMeshes )
 			++m_nStateGeneration;
 		m_flPreviewMs = timer.nsecsElapsed() / 1e6;
@@ -449,7 +449,7 @@ bool CMapDocument::Save( const std::filesystem::path &path, QString *pError )
 	{
 		return false;
 	}
-	const std::string szText = xv::map::WriteVmf( m_pScene->m_Map );
+	const std::string szText = vt::map::WriteVmf( m_pScene->m_Map );
 	const QString szPath = QString::fromStdString( path.string() );
 	if ( QFile::exists( szPath ) )
 	{
@@ -469,7 +469,7 @@ bool CMapDocument::Save( const std::filesystem::path &path, QString *pError )
 		}
 		return false;
 	}
-	auto pScene = std::make_shared<xv::map::CScene>( *m_pScene );
+	auto pScene = std::make_shared<vt::map::CScene>( *m_pScene );
 	pScene->m_InstanceOptions.m_MapFile = path;
 	m_pScene = std::move( pScene );
 	m_pUndo->setClean();
@@ -499,15 +499,15 @@ void CMapDocument::RefreshInstancesUsing( const std::filesystem::path &path )
 	if ( error )
 		return;
 	bool bUses = false;
-	xv::map::ForEachInstance( *m_pScene, [ & ]( const xv::map::CScene &inner, const xv::map::Transform_t &, std::optional<std::uint32_t> ) {
+	vt::map::ForEachInstance( *m_pScene, [ & ]( const vt::map::CScene &inner, const vt::map::Transform_t &, std::optional<std::uint32_t> ) {
 		for ( const auto &entity : inner.m_Map.m_Entities )
 			if ( !entity.m_bDeleted && entity.GetClassname() == "func_instance" )
-				if ( const auto found = xv::map::FindInstanceFile( entity.GetValue( "file" ), inner.m_InstanceOptions ); found && *found == saved )
+				if ( const auto found = vt::map::FindInstanceFile( entity.GetValue( "file" ), inner.m_InstanceOptions ); found && *found == saved )
 					bUses = true;
 	} );
 	if ( !bUses )
 		return;
-	m_pScene = xv::map::RefreshInstances( *m_pScene );
+	m_pScene = vt::map::RefreshInstances( *m_pScene );
 	++m_nStateGeneration;
 	UpdateCordonHidden();
 	emit SceneEdited( m_pScene->m_Changed );
@@ -568,7 +568,7 @@ void CMapDocument::Run( Source_t source, int nGeneration )
 
 	progress( 0, "reading" );
 	std::string szError;
-	std::optional<xv::map::CMap> map = xv::map::ReadVmf( std::move( source.m_Text ), {}, &szError );
+	std::optional<vt::map::CMap> map = vt::map::ReadVmf( std::move( source.m_Text ), {}, &szError );
 	if ( !map )
 	{
 		post( [ this, szError = QString::fromStdString( szError ) ] { emit LoadFailed( szError ); } );
@@ -587,7 +587,7 @@ void CMapDocument::Run( Source_t source, int nGeneration )
 	for ( const std::filesystem::path &fgd : source.m_Fgds )
 	{
 		std::error_code error;
-		const std::filesystem::path found = xv::map::FindFileIgnoringCase( fgd );
+		const std::filesystem::path found = vt::map::FindFileIgnoringCase( fgd );
 		if ( std::filesystem::is_regular_file( found, error ) )
 		{
 			fgds.push_back( found );
@@ -599,10 +599,10 @@ void CMapDocument::Run( Source_t source, int nGeneration )
 	}
 	QString szFgdSource = tr( "Preferences" );
 	// The game's Hammer configuration also says what new objects get, whichever FGDs are read.
-	xv::map::HammerDefaults_t defaults;
+	vt::map::HammerDefaults_t defaults;
 	if ( source.m_Game )
 	{
-		xv::map::GameFgds_t found = xv::map::FindGameFgds( source.m_Game->m_GameDir );
+		vt::map::GameFgds_t found = vt::map::FindGameFgds( source.m_Game->m_GameDir );
 		defaults = std::move( found.m_Defaults );
 		if ( fgds.empty() )
 		{
@@ -618,9 +618,9 @@ void CMapDocument::Run( Source_t source, int nGeneration )
 	{
 		szFgdSource = tr( "%1 (not found, from Preferences: %2)" ).arg( szFgdSource, missing.join( QStringLiteral( ", " ) ) );
 	}
-	std::shared_ptr<const xv::map::CFgd> pFgd = xv::map::LoadFgds( fgds );
+	std::shared_ptr<const vt::map::CFgd> pFgd = vt::map::LoadFgds( fgds );
 
-	xv::map::SceneOptions_t options;
+	vt::map::SceneOptions_t options;
 	options.m_pCancel = &m_bStop;
 	options.m_pfnProgress = progress;
 	// func_instances' files are found from the map's own folder, then from the game's
@@ -633,7 +633,7 @@ void CMapDocument::Run( Source_t source, int nGeneration )
 			options.m_Instances.m_SearchPaths.push_back( *path );
 		}
 	}
-	std::shared_ptr<xv::map::CScene> pScene = xv::map::BuildScene( std::move( *map ), std::move( pFgd ), options );
+	std::shared_ptr<vt::map::CScene> pScene = vt::map::BuildScene( std::move( *map ), std::move( pFgd ), options );
 	if ( !pScene )
 	{
 		return;
@@ -644,7 +644,7 @@ void CMapDocument::Run( Source_t source, int nGeneration )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapDocument::SetPointfile( std::optional<std::vector<xv::map::Point_t>> points )
+void CMapDocument::SetPointfile( std::optional<std::vector<vt::map::Point_t>> points )
 {
 	m_Pointfile = std::move( points );
 	m_nStateGeneration++;
@@ -654,7 +654,7 @@ void CMapDocument::SetPointfile( std::optional<std::vector<xv::map::Point_t>> po
 //-----------------------------------------------------------------------------
 // Purpose: Replace the portal overlay and discard the previous file's selection.
 //-----------------------------------------------------------------------------
-void CMapDocument::SetPortals( std::vector<xv::map::Portal_t> portals )
+void CMapDocument::SetPortals( std::vector<vt::map::Portal_t> portals )
 {
 	m_Portals = std::move( portals );
 	m_SelectedPortal.reset();
@@ -673,7 +673,7 @@ void CMapDocument::SelectPortal( std::size_t nPortal )
 //-----------------------------------------------------------------------------
 // Purpose: The map is built: what starts hidden follows the flags Hammer saved.
 //-----------------------------------------------------------------------------
-void CMapDocument::Finish( std::shared_ptr<xv::map::CScene> pScene, QString szFgdSource, xv::map::HammerDefaults_t defaults )
+void CMapDocument::Finish( std::shared_ptr<vt::map::CScene> pScene, QString szFgdSource, vt::map::HammerDefaults_t defaults )
 {
 	m_szFgdSource = std::move( szFgdSource );
 	const MapPreferences_t &preferences = CPreferences::Instance().GetMapPreferences();
@@ -689,7 +689,7 @@ void CMapDocument::Finish( std::shared_ptr<xv::map::CScene> pScene, QString szFg
 	m_QuickHidden.assign( nObjects, 0 );
 	for ( std::uint32_t i = 0; i < nObjects; i++ )
 	{
-		const xv::map::EditorInfo_t &editor = pScene->GetObjectEditor( i );
+		const vt::map::EditorInfo_t &editor = pScene->GetObjectEditor( i );
 		m_UserShown[ i ] = editor.m_bVisgroupShown ? 1 : 0;
 		m_AutoShown[ i ] = editor.m_bAutoShown ? 1 : 0;
 	}
@@ -718,7 +718,7 @@ void CMapDocument::UpdateCordonHidden()
 	{
 		return;
 	}
-	const std::vector<std::uint32_t> outside = xv::map::ObjectsOutsideCordon( *m_pScene );
+	const std::vector<std::uint32_t> outside = vt::map::ObjectsOutsideCordon( *m_pScene );
 	if ( !outside.empty() )
 	{
 		m_CordonHidden.assign( m_pScene->GetObjectCount(), 0 );
@@ -748,7 +748,7 @@ void CMapDocument::Changed( bool bVisibility )
 //-----------------------------------------------------------------------------
 // Purpose: Each entity's worked out once per scene, when it is first asked for.
 //-----------------------------------------------------------------------------
-const xv::map::EntityHelpers_t &CMapDocument::GetHelpers( std::uint32_t nEntity ) const
+const vt::map::EntityHelpers_t &CMapDocument::GetHelpers( std::uint32_t nEntity ) const
 {
 	if ( m_pHelperScene.lock() != m_pScene )
 	{
@@ -757,17 +757,17 @@ const xv::map::EntityHelpers_t &CMapDocument::GetHelpers( std::uint32_t nEntity 
 	}
 	if ( const auto found = m_Helpers.find( nEntity ); found != m_Helpers.end() )
 		return found->second;
-	return m_Helpers.emplace( nEntity, m_pScene ? xv::map::DescribeHelpers( *m_pScene, nEntity ) : xv::map::EntityHelpers_t{} ).first->second;
+	return m_Helpers.emplace( nEntity, m_pScene ? vt::map::DescribeHelpers( *m_pScene, nEntity ) : vt::map::EntityHelpers_t{} ).first->second;
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: Worked out again only when the scene has changed since the last call.
 //-----------------------------------------------------------------------------
-const std::vector<xv::map::PathLink_t> &CMapDocument::GetPathLinks() const
+const std::vector<vt::map::PathLink_t> &CMapDocument::GetPathLinks() const
 {
 	if ( m_pPathLinkScene.lock() != m_pScene )
 	{
-		m_PathLinks = m_pScene ? xv::map::DescribePathLinks( *m_pScene ) : std::vector<xv::map::PathLink_t>{};
+		m_PathLinks = m_pScene ? vt::map::DescribePathLinks( *m_pScene ) : std::vector<vt::map::PathLink_t>{};
 		m_pPathLinkScene = m_pScene;
 	}
 	return m_PathLinks;
@@ -811,7 +811,7 @@ std::vector<std::uint32_t> CMapDocument::GetVisgroupMembers( int nVisgroupId ) c
 	for ( bool bGrew = true; bGrew; )
 	{
 		bGrew = false;
-		for ( const xv::map::Visgroup_t &visgroup : visgroups )
+		for ( const vt::map::Visgroup_t &visgroup : visgroups )
 		{
 			if ( visgroup.m_nParent >= 0 && ids.contains( visgroups[ static_cast<std::size_t>( visgroup.m_nParent ) ].m_nId ) && ids.insert( visgroup.m_nId ).second )
 			{
@@ -1048,7 +1048,7 @@ std::vector<std::uint32_t> CMapDocument::Expand( std::uint32_t nObject ) const
 	{
 		// The outermost group: groups nest through their own editor's group id.
 		std::unordered_map<int, int> parents;
-		for ( const xv::map::Group_t &group : m_pScene->m_Map.m_Groups )
+		for ( const vt::map::Group_t &group : m_pScene->m_Map.m_Groups )
 		{
 			parents[ group.m_nId ] = group.m_Editor.m_nGroup;
 		}
@@ -1092,7 +1092,7 @@ std::vector<std::uint32_t> CMapDocument::Expand( std::uint32_t nObject ) const
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-xv::map::Box_t CMapDocument::GetObjectBounds( std::uint32_t nObject ) const
+vt::map::Box_t CMapDocument::GetObjectBounds( std::uint32_t nObject ) const
 {
 	if ( !m_pScene || nObject >= m_pScene->GetObjectCount() )
 	{
@@ -1107,7 +1107,7 @@ xv::map::Box_t CMapDocument::GetObjectBounds( std::uint32_t nObject ) const
 	{
 		return m_pScene->GetEntityBox( nEntity );
 	}
-	xv::map::Box_t box;
+	vt::map::Box_t box;
 	for ( const std::uint32_t nSolid : m_pScene->m_Map.m_Entities[ nEntity ].m_Solids )
 	{
 		box.Add( m_pScene->m_Solids[ nSolid ].m_Bounds );
@@ -1118,9 +1118,9 @@ xv::map::Box_t CMapDocument::GetObjectBounds( std::uint32_t nObject ) const
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-xv::map::Box_t CMapDocument::GetSelectionBounds() const
+vt::map::Box_t CMapDocument::GetSelectionBounds() const
 {
-	xv::map::Box_t box;
+	vt::map::Box_t box;
 	for ( const std::uint32_t n : m_Selection )
 	{
 		box.Add( GetObjectBounds( n ) );

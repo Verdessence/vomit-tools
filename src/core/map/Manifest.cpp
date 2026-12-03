@@ -16,7 +16,7 @@
 #include "map/Write.h"
 #include "util/Numbers.h"
 
-namespace xv::map
+namespace vt::map
 {
 namespace
 {
@@ -119,4 +119,4 @@ std::string ManifestToVmf( const std::vector<ManifestMap_t> &maps, const std::fi
 	return szText;
 }
 
-} // namespace xv::map
+} // namespace vt::map

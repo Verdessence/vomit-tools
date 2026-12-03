@@ -14,7 +14,7 @@
 
 #include "map/Scene.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -183,4 +183,4 @@ CMapMesh BuildPropMesh( std::span<const PropModel_t> models, std::span<const Pro
 	return mesh;
 }
 
-} // namespace xv::map
+} // namespace vt::map

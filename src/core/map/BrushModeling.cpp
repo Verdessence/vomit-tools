@@ -12,7 +12,7 @@
 #include <numbers>
 #include <ranges>
 #include <set>
-namespace xv::map
+namespace vt::map
 {
 namespace
 {
@@ -1713,4 +1713,4 @@ BrushModelResult_t ModelBrushes( const CScene &scene, const std::vector<std::uin
 		return refuse( "The operation changes no geometry." );
 	return result;
 }
-} // namespace xv::map
+} // namespace vt::map

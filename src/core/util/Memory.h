@@ -8,7 +8,7 @@
 //===========================================================================//
 #pragma once
 
-namespace xv
+namespace vt
 {
 
 // Returns the heap's free pages to the system where the C library can (glibc); nothing elsewhere.
@@ -18,4 +18,4 @@ void ReleaseFreedMemory();
 // longer uses (a dozen worker threads keep hundreds after a big map is closed).
 void TuneAllocator();
 
-} // namespace xv
+} // namespace vt

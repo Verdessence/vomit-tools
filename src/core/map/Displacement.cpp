@@ -11,7 +11,7 @@
 #include <algorithm>
 #include <limits>
 
-namespace xv::map
+namespace vt::map
 {
 
 //-----------------------------------------------------------------------------
@@ -143,4 +143,4 @@ std::optional<DispMesh_t> BuildDisplacement( const DispInfo_t &disp, const FaceG
 	return mesh;
 }
 
-} // namespace xv::map
+} // namespace vt::map

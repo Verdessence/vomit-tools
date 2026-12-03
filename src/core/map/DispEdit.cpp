@@ -15,7 +15,7 @@
 #include <set>
 #include <tuple>
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -1017,4 +1017,4 @@ std::vector<FaceRef_t> DisplacementFaces( const CScene &scene, const std::vector
 	return out;
 }
 
-} // namespace xv::map
+} // namespace vt::map

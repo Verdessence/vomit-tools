@@ -23,7 +23,7 @@
 #include "map/Scene.h"
 #include "map/Sprites.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 enum class DetailShape_t
@@ -110,4 +110,4 @@ private:
 	std::vector<DetailProp_t> m_Props;
 };
 
-} // namespace xv::map
+} // namespace vt::map

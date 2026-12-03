@@ -39,12 +39,12 @@ class CMaterialView : public QWidget
 public:
 	// pfnRead reads the textures and included materials the material names (game paths); it may be
 	// empty, when nothing can be looked up.
-	CMaterialView( const QString &szPath, const QString &szSource, std::span<const std::byte> bytes, xv::material::Reader_t pfnRead, QWidget *pParent = nullptr );
+	CMaterialView( const QString &szPath, const QString &szSource, std::span<const std::byte> bytes, vt::material::Reader_t pfnRead, QWidget *pParent = nullptr );
 	~CMaterialView() override;
 
 	// nullopt when the text has no shader block.
-	[[nodiscard]] const std::optional<xv::material::CMaterial> &GetMaterial() const { return m_Material; }
-	[[nodiscard]] const xv::material::CTextureSet &GetTextures() const { return m_Textures; }
+	[[nodiscard]] const std::optional<vt::material::CMaterial> &GetMaterial() const { return m_Material; }
+	[[nodiscard]] const vt::material::CTextureSet &GetTextures() const { return m_Textures; }
 	// The preview as drawn now (read back from the graphics card when it draws it).
 	[[nodiscard]] QImage GetPreview() const;
 	// Draws the preview again now, as at a time (seconds) for the proxies.
@@ -56,7 +56,7 @@ public:
 	// names none that was read.
 	// The material on a flat square or a ball of side nSize, as at a time (seconds) for its proxies,
 	// lit from vecLight; empty when the text has no shader block.
-	[[nodiscard]] xv::texture::CImage RenderPicture( int nSize, xv::material::Shape_t nShape, xv::material::Backdrop_t nBackdrop, float flTime, xv::CVec3 vecLight ) const;
+	[[nodiscard]] vt::texture::CImage RenderPicture( int nSize, vt::material::Shape_t nShape, vt::material::Backdrop_t nBackdrop, float flTime, vt::CVec3 vecLight ) const;
 	// Whether a proxy changes it over time.
 	[[nodiscard]] bool IsAnimated() const { return m_pProxies && m_pProxies->IsAnimated(); }
 	[[nodiscard]] QIcon TextureIcon( std::string_view szParameter, int nSize, QString *pDescription = nullptr ) const;
@@ -72,15 +72,15 @@ private:
 	void FillParameters();
 	void FillTextures();
 	void UpdateNotes();
-	[[nodiscard]] xv::material::PreviewOptions_t Options() const;
+	[[nodiscard]] vt::material::PreviewOptions_t Options() const;
 
-	std::optional<xv::material::CMaterial> m_Material;
-	xv::material::CTextureSet m_Textures;
-	std::unique_ptr<xv::material::CProxies> m_pProxies;
-	std::optional<xv::material::CMaterial> m_Now; // with the proxies' results at m_flTime
+	std::optional<vt::material::CMaterial> m_Material;
+	vt::material::CTextureSet m_Textures;
+	std::unique_ptr<vt::material::CProxies> m_pProxies;
+	std::optional<vt::material::CMaterial> m_Now; // with the proxies' results at m_flTime
 	QImage m_Preview;                             // drawn in software
 	float m_flTime = 0.0f;
-	xv::CVec3 m_vecLight{ -0.45f, 0.55f, 0.7f };
+	vt::CVec3 m_vecLight{ -0.45f, 0.55f, 0.7f };
 	QElapsedTimer m_Clock;
 	float m_flClockStart = 0.0f;
 
@@ -101,7 +101,7 @@ private:
 	// A screenspace_general material: its pixel shader, run over a sample picture of a scene.
 	struct Screen_t;
 	std::unique_ptr<Screen_t> m_pScreen;
-	void ReadScreenShader( const xv::material::Reader_t &pfnRead );
+	void ReadScreenShader( const vt::material::Reader_t &pfnRead );
 	[[nodiscard]] QImage RenderScreen( int nSize ) const;
 
 public:

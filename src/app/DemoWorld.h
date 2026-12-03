@@ -89,7 +89,7 @@ public:
 	// A compiled map's bytes, read back and loaded in the background. game is where its
 	// textures and models come from; disk, the .bsp's own path when it is a file, mounts what is
 	// packed into it ahead of the game's.
-	void LoadCompiledMap( std::vector<std::byte> bsp, std::optional<xv::vfs::CGameInfo> game, const QString &szName, const std::filesystem::path &disk );
+	void LoadCompiledMap( std::vector<std::byte> bsp, std::optional<vt::vfs::CGameInfo> game, const QString &szName, const std::filesystem::path &disk );
 	// The demo's map isn't to be had: said in the view, which shows the players alone.
 	void SetNoMap( const QString &szWhy );
 	// Stops the reading under way.
@@ -122,12 +122,12 @@ public:
 	void SetShowingParticles( bool bParticles );
 
 	// The camera as it is at the playhead, in whatever mode.
-	[[nodiscard]] xv::map::CViewCamera GetCamera();
-	void SetCamera( const xv::map::CViewCamera &camera );
+	[[nodiscard]] vt::map::CViewCamera GetCamera();
+	void SetCamera( const vt::map::CViewCamera &camera );
 	// The free camera put where it sees the players there at the playhead.
 	void LookAtPlayers();
 	// The players drawn at the playhead: the living ones on a team.
-	[[nodiscard]] std::vector<xv::demo::PlayerState_t> GetPlayersShown() const;
+	[[nodiscard]] std::vector<vt::demo::PlayerState_t> GetPlayersShown() const;
 	// The player whose figure a widget point is on, nearest first; 0 for none.
 	[[nodiscard]] int PlayerAt( QPointF at );
 	// Third person: the camera put behind the player, looking where it looks now.
@@ -145,32 +145,32 @@ public:
 	[[nodiscard]] bool IsUsingGpu() const { return m_pGpu != nullptr; }
 	[[nodiscard]] MapFrame_t MakeFrame( QSize size );
 	// The demo's fog and sky camera over the map's, in a frame made for camera.
-	void ApplyDemoSky( MapFrame_t &frame, const xv::map::CViewCamera &camera );
+	void ApplyDemoSky( MapFrame_t &frame, const vt::map::CViewCamera &camera );
 	// The demo's particle systems at the playhead, stepped to it; their mesh for camera (its
 	// materials from nFirstMaterial on: the map's come first), null when none draws.
-	[[nodiscard]] std::shared_ptr<const xv::map::CMapMesh> StepParticles( const xv::map::CViewCamera &camera, std::uint32_t nFirstMaterial );
+	[[nodiscard]] std::shared_ptr<const vt::map::CMapMesh> StepParticles( const vt::map::CViewCamera &camera, std::uint32_t nFirstMaterial );
 	// For tests: the particle systems playing.
 	[[nodiscard]] const CMapParticles &GetParticles() const { return *m_pParticles; }
 	void PaintLabels( QPainter &painter );
 	// Whether the map is drawn from its own faces and light (else from its brushes read back).
 	[[nodiscard]] bool IsDrawingCompiled() const { return m_pCompiled && m_pCompiled->IsBuilt(); }
-	[[nodiscard]] const xv::bsp::CompiledMap_t *GetCompiled() const { return m_pCompiled ? &m_pCompiled->GetMap() : nullptr; }
+	[[nodiscard]] const vt::bsp::CompiledMap_t *GetCompiled() const { return m_pCompiled ? &m_pCompiled->GetMap() : nullptr; }
 	// The map's brush models and props drawn at the playhead, as (entity, model name), the
 	// demo's entity number or, without a demo's entities, 0.
 	[[nodiscard]] std::vector<std::pair<int, std::string>> GetPlacedModels();
 	// The players drawn as their models in the last frame: what each wore, held and did.
 	// What the guessing of the map's logic reads of the map (its entity lump, its brush
 	// models' boxes); empty until the map is read.
-	[[nodiscard]] const xv::demo::LogicMap_t &GetLogicMap() const { return m_LogicMap; }
+	[[nodiscard]] const vt::demo::LogicMap_t &GetLogicMap() const { return m_LogicMap; }
 	// The game's files as the map's tab reads them: its packed files first (a ZE map's music
 	// is often only there); null until the map is read, or without a game.
-	[[nodiscard]] std::shared_ptr<const xv::vfs::CFileSystem> GetMapFiles() const { return m_pMapFiles; }
+	[[nodiscard]] std::shared_ptr<const vt::vfs::CFileSystem> GetMapFiles() const { return m_pMapFiles; }
 	// Things marked in the view: a demo entity (followed as it moves; its brush model's box,
 	// else a small box at its place) or a box of the map's, each in a colour with a label.
 	struct Highlight_t
 	{
 		int m_nEntity = 0;
-		std::optional<xv::map::Box_t> m_Box;
+		std::optional<vt::map::Box_t> m_Box;
 		QColor m_Color;
 		QString m_szLabel;
 	};
@@ -206,7 +206,7 @@ public:
 	void SetShowingEntitySprites( bool bShow );
 	[[nodiscard]] bool IsShowingViewModel() const { return m_bViewModel; }
 	void SetShowingViewModel( bool bShow );
-	[[nodiscard]] QImage RenderViewModel( const xv::map::CViewCamera &worldCamera );
+	[[nodiscard]] QImage RenderViewModel( const vt::map::CViewCamera &worldCamera );
 	[[nodiscard]] int GetEntitySpritesDrawn() const { return m_nEntitySpritesDrawn; }
 	// The props posed in their sequences last frame (for tests).
 	[[nodiscard]] int GetPropsPosed() const { return m_nPropsPosed; }
@@ -244,7 +244,7 @@ private:
 	void ReleasePointer();
 	// Somewhere to look at the players from, when nothing else places the camera.
 	void PlaceCamera();
-	[[nodiscard]] std::shared_ptr<const xv::map::CMapMesh> BuildPlayerMesh( const std::vector<xv::demo::PlayerState_t> &players, std::uint32_t nMaterial ) const;
+	[[nodiscard]] std::shared_ptr<const vt::map::CMapMesh> BuildPlayerMesh( const std::vector<vt::demo::PlayerState_t> &players, std::uint32_t nMaterial ) const;
 	// The compiled faces on the scene's materials, and the map's own entities the demo draws
 	// instead (with the props' templates) to hide.
 	void BuildCompiledMeshes();
@@ -252,26 +252,26 @@ private:
 	void PlaceEntities( std::vector<CMapCompiled::Drawn_t> &drawn );
 	// The players' sprays up at the playhead as quads on the surfaces sprayed, each with its
 	// image (a material after the particles'); null when there are none.
-	[[nodiscard]] std::shared_ptr<const xv::map::CMapMesh> BuildSprayMesh( std::uint32_t nFirstMaterial );
+	[[nodiscard]] std::shared_ptr<const vt::map::CMapMesh> BuildSprayMesh( std::uint32_t nFirstMaterial );
 	// The demo's env_sprites (glows, a point_spotlight's halo) at the playhead, each a square
 	// facing the camera in its colour and brightness; null when none are up.
-	[[nodiscard]] std::shared_ptr<const xv::map::CMapMesh> BuildEntitySpriteMesh( const xv::map::CViewCamera &camera, std::uint32_t nFirstMaterial );
+	[[nodiscard]] std::shared_ptr<const vt::map::CMapMesh> BuildEntitySpriteMesh( const vt::map::CViewCamera &camera, std::uint32_t nFirstMaterial );
 	// A sprite material ("sprites/glow01") among the effects' materials, loaded the first time.
 	[[nodiscard]] std::optional<std::uint32_t> SpriteMaterial( const std::string &szMaterial, bool bAdditive );
 	// A logo's material among the sprays', loaded the first time; nullopt when its file isn't there.
 	[[nodiscard]] std::optional<std::uint32_t> SprayMaterial( std::uint32_t nLogo );
 	// An animating prop's cycle in its sequence at a tick.
-	[[nodiscard]] double PropCycle( const xv::demo::EntityLife_t &life, const std::string &szModel, int nSequence, double flAt ) const;
+	[[nodiscard]] double PropCycle( const vt::demo::EntityLife_t &life, const std::string &szModel, int nSequence, double flAt ) const;
 	// The players as their models, posed and lit; the players drawn so.
 	[[nodiscard]] std::set<int> PlaceFigures( std::vector<CMapCompiled::Drawn_t> &drawn );
-	[[nodiscard]] const xv::demo::EntityLife_t *HandleLife( std::uint32_t nHandle, int nTick ) const;
+	[[nodiscard]] const vt::demo::EntityLife_t *HandleLife( std::uint32_t nHandle, int nTick ) const;
 	// The shots of the last moment as tracers, and where players died lately (C2).
 	void AddShots( MapFrame_t &frame );
 	// Where an entity of the demo is at a tick: its place and angles, after its parents'.
-	[[nodiscard]] std::optional<xv::map::Transform_t> EntityTransform( const xv::demo::EntityLife_t &life, double flTick, int nDepth = 0 ) const;
+	[[nodiscard]] std::optional<vt::map::Transform_t> EntityTransform( const vt::demo::EntityLife_t &life, double flTick, int nDepth = 0 ) const;
 	void ExposureMeasured( float flExposure );
-	void PaintHighlights( QPainter &painter, const xv::map::CViewCamera &camera );
-	[[nodiscard]] xv::map::CViewCamera SizedCamera();
+	void PaintHighlights( QPainter &painter, const vt::map::CViewCamera &camera );
+	[[nodiscard]] vt::map::CViewCamera SizedCamera();
 
 	CDemoViewer &m_Viewer;
 	CMapDocument *m_pDocument = nullptr;
@@ -281,13 +281,13 @@ private:
 	CDemoWorldOverlay *m_pOverlay = nullptr;
 	CLoadingView *m_pLoading = nullptr;
 	QString m_szStatus;
-	std::optional<xv::vfs::CGameInfo> m_Game;
+	std::optional<vt::vfs::CGameInfo> m_Game;
 
 	// The map read back on a thread of its own; a newer load, or Stop, leaves its result unused.
 	std::thread m_Decompiler;
 	std::shared_ptr<int> m_pLoad;
 
-	xv::map::CViewCamera m_Camera;
+	vt::map::CViewCamera m_Camera;
 	DemoCamera_t m_nMode = DemoCamera_t::DEMO_CAMERA_FREE;
 	int m_nFollowed = 0;
 	double m_flChaseDistance = 160.0;
@@ -303,11 +303,11 @@ private:
 	bool m_bParticlesOn = true;
 	bool m_bVisibility = true;
 	bool m_bSprays = true;
-	std::unique_ptr<xv::demo::CSprays> m_pSprays;
+	std::unique_ptr<vt::demo::CSprays> m_pSprays;
 	std::map<std::uint32_t, std::optional<std::uint32_t>> m_SprayMaterialOf; // by logo
-	std::vector<std::shared_ptr<xv::map::RasterTexture_t>> m_SprayTextures;
+	std::vector<std::shared_ptr<vt::map::RasterTexture_t>> m_SprayTextures;
 	// The sprays' and the env_sprites' materials (after the particles' in the frame's table).
-	std::shared_ptr<std::vector<xv::map::RasterMaterial_t>> m_pSprayMaterials = std::make_shared<std::vector<xv::map::RasterMaterial_t>>();
+	std::shared_ptr<std::vector<vt::map::RasterMaterial_t>> m_pSprayMaterials = std::make_shared<std::vector<vt::map::RasterMaterial_t>>();
 	std::map<std::pair<std::string, bool>, std::optional<std::uint32_t>> m_SpriteMaterialOf;
 	bool m_bEntitySprites = false;
 	bool m_bViewModel = true;
@@ -315,10 +315,10 @@ private:
 	const void *m_pSprayMaterialsFor = nullptr;
 	int m_nSpraysDrawn = 0;
 	int m_nPropsPosed = 0;
-	xv::demo::LogicMap_t m_LogicMap;
+	vt::demo::LogicMap_t m_LogicMap;
 	// Keeps a BSP opened from another archive available for its pakfile mount.
 	std::shared_ptr<QTemporaryDir> m_pMapSnapshot;
-	std::shared_ptr<const xv::vfs::CFileSystem> m_pMapFiles;
+	std::shared_ptr<const vt::vfs::CFileSystem> m_pMapFiles;
 	std::vector<Highlight_t> m_Highlights;
 
 	// The map's own faces and light, drawn in place of the brushes read back from it.
@@ -340,19 +340,19 @@ private:
 	};
 	void IndexViewModels( std::set<std::pair<std::string, int>> &templates, std::set<std::string> &studios );
 	[[nodiscard]] ViewModelPose_t ViewModelAt( int nPlayer, double flTick ) const;
-	[[nodiscard]] const CMapCompiled::ModelLight_t &FigureLightAt( int nPlayer, xv::CVec3 vecOrigin );
-	std::vector<const xv::demo::EntityLife_t *> m_ViewModels;
+	[[nodiscard]] const CMapCompiled::ModelLight_t &FigureLightAt( int nPlayer, vt::CVec3 vecOrigin );
+	std::vector<const vt::demo::EntityLife_t *> m_ViewModels;
 	std::map<int, std::vector<std::pair<int, ViewModelAction_t>>> m_WeaponActions; // per user ID
-	std::map<xv::map::PropKey_t, std::shared_ptr<const xv::map::CMapMesh>> m_ViewModelDefaults;
+	std::map<vt::map::PropKey_t, std::shared_ptr<const vt::map::CMapMesh>> m_ViewModelDefaults;
 	CDemoFigures m_Figures; // the players' models, posed
 	std::vector<DrawnFigure_t> m_LastFigures;
 	// Each player's light, and the cell where it was looked up.
 	std::map<int, std::pair<std::array<int, 3>, CMapCompiled::ModelLight_t>> m_FigureLight;
 	// Each player's mesh last frame and its light (and the cell that light was for).
-	std::map<int, std::pair<std::shared_ptr<const xv::map::CMapMesh>, std::shared_ptr<const std::vector<xv::map::LightVertex_t>>>> m_FigureLit;
+	std::map<int, std::pair<std::shared_ptr<const vt::map::CMapMesh>, std::shared_ptr<const std::vector<vt::map::LightVertex_t>>>> m_FigureLit;
 	std::map<int, std::array<int, 3>> m_FigureLitCell;
 	// Where each shot (by its index among the temp entities) met the map.
-	std::map<std::size_t, xv::map::Point_t> m_ShotEnds;
+	std::map<std::size_t, vt::map::Point_t> m_ShotEnds;
 	static constexpr int SHOT_CLASS_UNKNOWN = -2; // not looked for yet
 	static constexpr int SHOT_CLASS_NONE = -1;    // the demo has no shots
 	int m_nShotClass = SHOT_CLASS_UNKNOWN;
@@ -363,17 +363,17 @@ private:
 	// What was placed last frame, kept while it stays put (the card keeps its upload).
 	struct Placed_t
 	{
-		xv::map::Transform_t m_Transform;
-		std::shared_ptr<const xv::map::CMapMesh> m_pMesh;
-		std::shared_ptr<const std::vector<xv::map::LightVertex_t>> m_pLights;
-		std::shared_ptr<const xv::map::CMapMesh> m_pSource; // what was placed (a prop's pose)
+		vt::map::Transform_t m_Transform;
+		std::shared_ptr<const vt::map::CMapMesh> m_pMesh;
+		std::shared_ptr<const std::vector<vt::map::LightVertex_t>> m_pLights;
+		std::shared_ptr<const vt::map::CMapMesh> m_pSource; // what was placed (a prop's pose)
 	};
 	std::map<std::pair<const void *, int>, Placed_t> m_Placed;
 	float m_flExposure = 1.0f; // HDR's auto exposure, as last measured
 	std::vector<std::pair<int, std::string>> m_LastPlaced; // GetPlacedModels
 
 	// The players' material after the map's own, made again when those change.
-	std::shared_ptr<const std::vector<xv::map::RasterMaterial_t>> m_pMaterials; // the map's, the particles', the figures'
+	std::shared_ptr<const std::vector<vt::map::RasterMaterial_t>> m_pMaterials; // the map's, the particles', the figures'
 	const void *m_pMaterialsFor = nullptr;
 	const void *m_pParticleMaterialsFor = nullptr;
 	// The demo's particle systems (H7), and the playhead they were last stepped to.

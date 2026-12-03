@@ -21,7 +21,7 @@
 #include "map/MapView2D.h"
 #include "map/MapView3D.h"
 
-using namespace xv::map;
+using namespace vt::map;
 
 namespace
 {

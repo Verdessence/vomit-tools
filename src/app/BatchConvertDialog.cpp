@@ -26,7 +26,7 @@
 #include "TextureEditor.h"
 #include "TextureOptionsDialog.h"
 
-using namespace xv::texture;
+using namespace vt::texture;
 
 namespace
 {

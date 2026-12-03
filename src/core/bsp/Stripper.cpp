@@ -15,7 +15,7 @@
 
 namespace fs = std::filesystem;
 
-namespace xv::bsp
+namespace vt::bsp
 {
 
 namespace
@@ -618,4 +618,4 @@ std::string StripperAddFor( const Entity_t &entity )
 	return "add:\n" + Block( pairs, 0 );
 }
 
-} // namespace xv::bsp
+} // namespace vt::bsp

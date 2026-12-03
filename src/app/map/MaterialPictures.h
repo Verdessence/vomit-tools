@@ -19,7 +19,7 @@ struct MaterialPicture_t
 };
 
 [[nodiscard]] QString MaterialPictureCacheFolder();
-[[nodiscard]] MaterialPicture_t LoadMaterialPicture( const xv::vfs::CFileSystem &fileSystem, const QString &szGame, const QString &szName, int nPictureSize );
+[[nodiscard]] MaterialPicture_t LoadMaterialPicture( const vt::vfs::CFileSystem &fileSystem, const QString &szGame, const QString &szName, int nPictureSize );
 
 #include <QObject>
 #include <condition_variable>
@@ -35,7 +35,7 @@ class CMaterialPictureLoader : public QObject
 public:
 	explicit CMaterialPictureLoader( QObject *pParent = nullptr );
 	~CMaterialPictureLoader() override;
-	void Request( const xv::vfs::CGameInfo &game, const QString &szName );
+	void Request( const vt::vfs::CGameInfo &game, const QString &szName );
 	void Cancel();
 signals:
 	void Ready( const QImage &image, QSize size );
@@ -43,7 +43,7 @@ signals:
 private:
 	struct Job_t
 	{
-		xv::vfs::CGameInfo m_Game;
+		vt::vfs::CGameInfo m_Game;
 		QString m_szName;
 		std::uint64_t m_nGeneration;
 	};

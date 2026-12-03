@@ -36,10 +36,10 @@ class CTextureDocument;
 
 // Every frame, face and slice of a texture's full-size image as picture files in a folder, named
 // <base>[_frame][_face][_slice].<extension> (png, tga, bmp, jpg, hdr). The number saved.
-int ExportPictures( const xv::texture::CVtf &vtf, const QString &szFolder, const QString &szBaseName, const QString &szExtension );
+int ExportPictures( const vt::texture::CVtf &vtf, const QString &szFolder, const QString &szBaseName, const QString &szExtension );
 // A picture file as sources for a texture: light values too when it is HDR; every frame of an
 // animated GIF; a VTF gives its full-size images. Empty, with the reason, when it can't be read.
-[[nodiscard]] std::vector<xv::texture::SourceImage_t> ReadSources( const QString &szPath, QString *pError );
+[[nodiscard]] std::vector<vt::texture::SourceImage_t> ReadSources( const QString &szPath, QString *pError );
 
 // The open dialog's filter for pictures: ours and what Qt's image plugins read.
 [[nodiscard]] QString PictureFilter( bool bWithVtf );
@@ -134,7 +134,7 @@ private:
 	QComboBox *m_pBackdrop = nullptr;
 	QComboBox *m_pShape = nullptr; // flat or a ball
 	QAction *m_pShapeAction = nullptr;
-	xv::CVec3 m_vecLight{ -0.45f, 0.55f, 0.7f }; // towards the light, for the material
+	vt::CVec3 m_vecLight{ -0.45f, 0.55f, 0.7f }; // towards the light, for the material
 	bool m_bLightMoving = false;
 	QAction *m_pBackdropAction = nullptr;
 	float m_flMaterialTime = 0.0f;     // for the material's proxies while playing

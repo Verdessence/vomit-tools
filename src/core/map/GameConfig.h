@@ -13,7 +13,7 @@
 #include <string_view>
 #include <vector>
 
-namespace xv::map
+namespace vt::map
 {
 
 // What new objects get, from the game's Hammer configuration (its own defaults without one).
@@ -102,4 +102,4 @@ enum class HammerKind_t
 // A local path as a Windows Hammer reads it: itself on Windows; Wine's Z: drive elsewhere.
 [[nodiscard]] std::string ConfigPath( const std::filesystem::path &path );
 
-} // namespace xv::map
+} // namespace vt::map

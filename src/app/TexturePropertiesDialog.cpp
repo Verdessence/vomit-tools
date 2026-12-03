@@ -28,7 +28,7 @@
 #include "TextureOptionsDialog.h"
 #include "texture/Sheet.h"
 
-using namespace xv::texture;
+using namespace vt::texture;
 
 namespace
 {
@@ -53,7 +53,7 @@ QString ResourceName( const VtfExtraResource_t &resource )
 		szHex += DIGITS[ n >> 4 ];
 		szHex += DIGITS[ n & 15 ];
 	}
-	const xv::particles::PlainName_t plain = ParticleNames().Texture( "res:" + szHex );
+	const vt::particles::PlainName_t plain = ParticleNames().Texture( "res:" + szHex );
 	return plain.m_szName == szHex ? QObject::tr( "Unknown (%1)" ).arg( Qs( szHex ) ) : Qs( plain.m_szName );
 }
 

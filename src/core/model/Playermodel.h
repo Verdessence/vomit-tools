@@ -13,7 +13,7 @@
 
 #include "Export.h"
 
-namespace xv::model
+namespace vt::model
 {
 
 enum class PlayerAnimations_t
@@ -39,4 +39,4 @@ struct PlayermodelOptions_t
 // lua/autorun/<name>_playermodel.lua. Throws when the model can't be one.
 [[nodiscard]] Export_t ExportPlayermodel( std::string_view szPath, const Reader_t &pfnRead, const PlayermodelOptions_t &options );
 
-} // namespace xv::model
+} // namespace vt::model

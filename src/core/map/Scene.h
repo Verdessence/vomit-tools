@@ -28,7 +28,7 @@
 #include "map/Skybox3D.h"
 #include "map/Visgroups.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 struct OverlaySurface_t;
@@ -143,4 +143,4 @@ struct SceneOptions_t
 // is empty.
 [[nodiscard]] std::shared_ptr<const CFgd> LoadFgds( const std::vector<std::filesystem::path> &files );
 
-} // namespace xv::map
+} // namespace vt::map

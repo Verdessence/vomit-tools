@@ -53,7 +53,7 @@ public:
 	[[nodiscard]] std::size_t GetPickedCordon() const { return m_nPickedCordon; }
 	[[nodiscard]] std::size_t GetPickedBox() const { return m_nPickedBox; }
 	void PickCordon( std::size_t nCordon, std::size_t nBox );
-	void SetNewBoxSource( std::function<std::optional<xv::map::Box_t>()> pfnNewBox ) { m_pfnNewBox = std::move( pfnNewBox ); }
+	void SetNewBoxSource( std::function<std::optional<vt::map::Box_t>()> pfnNewBox ) { m_pfnNewBox = std::move( pfnNewBox ); }
 	// New, Add Box and Delete, as the buttons do them.
 	void NewCordon();
 	void AddCordonBox();
@@ -73,7 +73,7 @@ private:
 	void RebuildCordons();
 	void CordonChanged( QTreeWidgetItem *pItem );
 	// The map's cordons as they are to be after an edit made here, as one undo step.
-	void EditCordons( std::vector<xv::map::Cordon_t> cordons, bool bActive, const QString &szName );
+	void EditCordons( std::vector<vt::map::Cordon_t> cordons, bool bActive, const QString &szName );
 
 	CMapDocument &m_Document;
 	QTabWidget *m_pTabs = nullptr;
@@ -85,7 +85,7 @@ private:
 	QToolButton *m_pDeleteCordon = nullptr;
 	std::size_t m_nPickedCordon = 0;
 	std::size_t m_nPickedBox = 0;
-	std::function<std::optional<xv::map::Box_t>()> m_pfnNewBox;
-	std::vector<const xv::map::AutoVisgroup_t *> m_AutoGroups; // what the Auto tree's items point at
+	std::function<std::optional<vt::map::Box_t>()> m_pfnNewBox;
+	std::vector<const vt::map::AutoVisgroup_t *> m_AutoGroups; // what the Auto tree's items point at
 	bool m_bUpdating = false;
 };

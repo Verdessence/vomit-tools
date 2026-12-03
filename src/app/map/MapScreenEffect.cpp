@@ -39,7 +39,7 @@ QString Tr( const char *pszText )
 // Purpose: The material, its textures (those that aren't the frame), its pixel shader's first
 //          combo (screenspace_general uses combo 0) and that written for the card.
 //-----------------------------------------------------------------------------
-std::shared_ptr<CMapScreenEffect> CMapScreenEffect::Load( const QString &szMaterial, const xv::material::Reader_t &pfnRead, QString *pProblem )
+std::shared_ptr<CMapScreenEffect> CMapScreenEffect::Load( const QString &szMaterial, const vt::material::Reader_t &pfnRead, QString *pProblem )
 {
 	const auto fail = [ pProblem ]( const QString &szWhy ) -> std::shared_ptr<CMapScreenEffect> {
 		if ( pProblem )
@@ -59,22 +59,22 @@ std::shared_ptr<CMapScreenEffect> CMapScreenEffect::Load( const QString &szMater
 	if ( !bytes )
 		return fail( Tr( "%1 isn't in the game's files." ).arg( QString::fromStdString( szPath ) ) );
 	std::string szError;
-	const auto material = xv::material::ParseMaterial( std::string_view{ reinterpret_cast<const char *>( bytes->data() ), bytes->size() }, pfnRead, {}, &szError );
+	const auto material = vt::material::ParseMaterial( std::string_view{ reinterpret_cast<const char *>( bytes->data() ), bytes->size() }, pfnRead, {}, &szError );
 	if ( !material )
 		return fail( Tr( "%1 can't be read: %2" ).arg( QString::fromStdString( szPath ), QString::fromStdString( szError ) ) );
-	if ( !xv::shader::IsScreenEffect( *material ) )
+	if ( !vt::shader::IsScreenEffect( *material ) )
 		return fail( Tr( "%1 is a %2 material, not a screen effect (screenspace_general)." ).arg( szName, QString::fromStdString( material->m_szShader ) ) );
 	auto pEffect = std::make_shared<CMapScreenEffect>();
 	pEffect->m_szMaterial = szName;
-	pEffect->m_pMaterial = std::make_shared<const xv::material::CMaterial>( *material );
-	pEffect->m_pProxies = std::make_shared<const xv::material::CProxies>( *material );
-	pEffect->m_pTextureSet = std::make_shared<const xv::material::CTextureSet>( xv::material::CTextureSet::Load( *material, pfnRead ) );
-	const xv::shader::ScreenEffect_t effect = xv::shader::ReadScreenEffect( *material );
+	pEffect->m_pMaterial = std::make_shared<const vt::material::CMaterial>( *material );
+	pEffect->m_pProxies = std::make_shared<const vt::material::CProxies>( *material );
+	pEffect->m_pTextureSet = std::make_shared<const vt::material::CTextureSet>( vt::material::CTextureSet::Load( *material, pfnRead ) );
+	const vt::shader::ScreenEffect_t effect = vt::shader::ReadScreenEffect( *material );
 	constexpr std::array<std::string_view, 4> PARAMETERS{ "$basetexture", "$texture1", "$texture2", "$texture3" };
 	for ( std::size_t i = 0; i < 4; i++ )
 	{
-		pEffect->m_FrameSamplers[ i ] = xv::shader::IsFrameTexture( effect.m_Textures[ i ] );
-		if ( const xv::material::Texture_t *pTexture = pEffect->m_pTextureSet->Find( PARAMETERS[ i ] ); pTexture && !pTexture->m_Frames.empty() )
+		pEffect->m_FrameSamplers[ i ] = vt::shader::IsFrameTexture( effect.m_Textures[ i ] );
+		if ( const vt::material::Texture_t *pTexture = pEffect->m_pTextureSet->Find( PARAMETERS[ i ] ); pTexture && !pTexture->m_Frames.empty() )
 			pEffect->m_Textures[ i ] = pTexture->m_Frames.front();
 	}
 	if ( effect.m_szPixelShader.empty() )
@@ -82,7 +82,7 @@ std::shared_ptr<CMapScreenEffect> CMapScreenEffect::Load( const QString &szMater
 		pEffect->m_szProblem = Tr( "It names no $pixshader." );
 		return pEffect;
 	}
-	const std::vector<std::string> paths = xv::shader::PixelShaderPaths( effect.m_szPixelShader );
+	const std::vector<std::string> paths = vt::shader::PixelShaderPaths( effect.m_szPixelShader );
 	std::optional<std::vector<std::byte>> shader;
 	for ( const std::string &szShader : paths )
 	{
@@ -97,11 +97,11 @@ std::shared_ptr<CMapScreenEffect> CMapScreenEffect::Load( const QString &szMater
 		pEffect->m_szProblem = Tr( "Its pixel shader, %1, isn't in the game's files: the views show the frame as it is." ).arg( QString::fromStdString( paths.front() ) );
 		return pEffect;
 	}
-	const auto file = xv::shader::ReadVcs( *shader, &szError );
-	const xv::shader::VcsCombo_t *pCombo = file ? file->Find( 0, 0 ) : nullptr;
+	const auto file = vt::shader::ReadVcs( *shader, &szError );
+	const vt::shader::VcsCombo_t *pCombo = file ? file->Find( 0, 0 ) : nullptr;
 	if ( !pCombo && file && !file->m_Combos.empty() )
 		pCombo = &file->m_Combos.front();
-	const auto program = pCombo ? xv::shader::ReadBytecode( pCombo->m_Tokens, &szError ) : std::nullopt;
+	const auto program = pCombo ? vt::shader::ReadBytecode( pCombo->m_Tokens, &szError ) : std::nullopt;
 	if ( !program )
 	{
 		pEffect->m_szProblem = Tr( "%1 can't be read: %2" ).arg( pEffect->m_szShaderPath, QString::fromStdString( szError.empty() ? std::string{ "it has no combos" } : szError ) );
@@ -113,7 +113,7 @@ std::shared_ptr<CMapScreenEffect> CMapScreenEffect::Load( const QString &szMater
 		pEffect->m_szProblem = QString::fromStdString( pEffect->m_Shader->GetProblem() );
 		return pEffect;
 	}
-	if ( const auto glsl = xv::shader::TranslateToGlsl( *program, &szError ) )
+	if ( const auto glsl = vt::shader::TranslateToGlsl( *program, &szError ) )
 		pEffect->m_szGlsl = *glsl;
 #ifdef VOMIT_TOOLS_GPU
 	else
@@ -141,12 +141,12 @@ bool CMapScreenEffect::IsAnimated() const
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-xv::shader::ScreenEffect_t CMapScreenEffect::At( float flTime ) const
+vt::shader::ScreenEffect_t CMapScreenEffect::At( float flTime ) const
 {
 	if ( !m_pMaterial )
 		return {};
-	const xv::material::CMaterial now = m_pProxies ? m_pProxies->At( flTime, [ this ]( std::string_view szParameter ) { return m_pTextureSet ? m_pTextureSet->FrameCount( szParameter ) : 0; } ) : *m_pMaterial;
-	xv::shader::ScreenEffect_t effect = xv::shader::ReadScreenEffect( now );
+	const vt::material::CMaterial now = m_pProxies ? m_pProxies->At( flTime, [ this ]( std::string_view szParameter ) { return m_pTextureSet ? m_pTextureSet->FrameCount( szParameter ) : 0; } ) : *m_pMaterial;
+	vt::shader::ScreenEffect_t effect = vt::shader::ReadScreenEffect( now );
 	for ( std::size_t i = 0; i < 4; i++ )
 		if ( m_Overrides[ i ] )
 			effect.m_Constants[ i ] = *m_Overrides[ i ];
@@ -156,7 +156,7 @@ xv::shader::ScreenEffect_t CMapScreenEffect::At( float flTime ) const
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-std::shared_ptr<CMapScreenEffect> CMapScreenEffect::WithOverrides( std::array<std::optional<xv::shader::Vec4_t>, 4> overrides ) const
+std::shared_ptr<CMapScreenEffect> CMapScreenEffect::WithOverrides( std::array<std::optional<vt::shader::Vec4_t>, 4> overrides ) const
 {
 	auto pCopy = std::make_shared<CMapScreenEffect>( *this );
 	pCopy->m_Overrides = std::move( overrides );
@@ -166,15 +166,15 @@ std::shared_ptr<CMapScreenEffect> CMapScreenEffect::WithOverrides( std::array<st
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapScreenEffect::Apply( xv::texture::CImage &frame, float flTime ) const
+void CMapScreenEffect::Apply( vt::texture::CImage &frame, float flTime ) const
 {
 	if ( !CanRun() || frame.Empty() )
 		return;
-	std::array<const xv::texture::CImage *, 4> textures{};
+	std::array<const vt::texture::CImage *, 4> textures{};
 	for ( std::size_t i = 0; i < 4; i++ )
 		textures[ i ] = m_FrameSamplers[ i ] ? &frame : m_Textures[ i ].Empty() ? nullptr
 																				: &m_Textures[ i ];
-	if ( auto applied = xv::shader::ApplyScreenEffect( *m_Shader, At( flTime ), frame, textures ) )
+	if ( auto applied = vt::shader::ApplyScreenEffect( *m_Shader, At( flTime ), frame, textures ) )
 		frame = std::move( *applied );
 }
 
@@ -186,7 +186,7 @@ namespace
 // The uniform block as the GLSL declares it (std140: every member a vec4 wide).
 struct EffectUniforms_t
 {
-	float m_Constants[ xv::shader::GLSL_CONSTANTS ][ 4 ];
+	float m_Constants[ vt::shader::GLSL_CONSTANTS ][ 4 ];
 	std::int32_t m_Integers[ 16 ][ 4 ];
 	float m_Bools[ 16 ][ 4 ];
 	float m_Screen[ 4 ];
@@ -280,7 +280,7 @@ bool CScreenEffectPass::Draw( QRhiCommandBuffer *pCommands, QRhiRenderTarget *pF
 		for ( int i = 0; i < 4; i++ )
 		{
 			m_Textures[ static_cast<std::size_t>( i ) ].reset();
-			const xv::texture::CImage &image = pEffect->GetTexture( i );
+			const vt::texture::CImage &image = pEffect->GetTexture( i );
 			if ( pEffect->IsFrameSampler( i ) || image.Empty() )
 				continue;
 			auto pTexture = std::unique_ptr<QRhiTexture>( m_pRhi->newTexture( QRhiTexture::RGBA8, QSize( image.m_nWidth, image.m_nHeight ) ) );
@@ -329,9 +329,9 @@ bool CScreenEffectPass::Draw( QRhiCommandBuffer *pCommands, QRhiRenderTarget *pF
 	// what the material sets in c0 to c7.
 	auto uniforms = std::make_unique<EffectUniforms_t>();
 	std::memset( uniforms.get(), 0, sizeof( EffectUniforms_t ) );
-	const xv::shader::ScreenEffect_t effect = pEffect->At( flTime );
-	const auto set = [ & ]( int n, const xv::shader::Vec4_t &value ) {
-		if ( n >= 0 && n < xv::shader::GLSL_CONSTANTS )
+	const vt::shader::ScreenEffect_t effect = pEffect->At( flTime );
+	const auto set = [ & ]( int n, const vt::shader::Vec4_t &value ) {
+		if ( n >= 0 && n < vt::shader::GLSL_CONSTANTS )
 			std::memcpy( uniforms->m_Constants[ n ], value.data(), sizeof( float ) * 4 );
 	};
 	for ( int c = 0; c < 4; c++ )
@@ -344,19 +344,19 @@ bool CScreenEffectPass::Draw( QRhiCommandBuffer *pCommands, QRhiRenderTarget *pF
 		uniforms->m_FrameSampler[ i ] = pEffect->IsFrameSampler( i ) ? 1.0f : 0.0f;
 		uniforms->m_Srgb[ i ] = effect.m_LinearRead[ static_cast<std::size_t>( i ) ] ? 0.0f : 1.0f;
 	}
-	if ( const xv::shader::CPixelShader *pShader = pEffect->GetShader() )
+	if ( const vt::shader::CPixelShader *pShader = pEffect->GetShader() )
 	{
-		for ( const xv::shader::Instruction_t &instruction : pShader->GetProgram().m_Instructions )
+		for ( const vt::shader::Instruction_t &instruction : pShader->GetProgram().m_Instructions )
 		{
 			if ( !instruction.m_Dest )
 				continue;
 			const std::uint32_t n = instruction.m_Dest->m_nIndex;
-			if ( instruction.m_nOpcode == xv::shader::Opcode_t::OPCODE_DEF )
+			if ( instruction.m_nOpcode == vt::shader::Opcode_t::OPCODE_DEF )
 				set( static_cast<int>( n ), { std::bit_cast<float>( instruction.m_Values[ 0 ] ), std::bit_cast<float>( instruction.m_Values[ 1 ] ), std::bit_cast<float>( instruction.m_Values[ 2 ] ), std::bit_cast<float>( instruction.m_Values[ 3 ] ) } );
-			else if ( instruction.m_nOpcode == xv::shader::Opcode_t::OPCODE_DEFI && n < 16 )
+			else if ( instruction.m_nOpcode == vt::shader::Opcode_t::OPCODE_DEFI && n < 16 )
 				for ( std::size_t k = 0; k < 4; k++ )
 					uniforms->m_Integers[ n ][ k ] = static_cast<std::int32_t>( instruction.m_Values[ k ] );
-			else if ( instruction.m_nOpcode == xv::shader::Opcode_t::OPCODE_DEFB && n < 16 )
+			else if ( instruction.m_nOpcode == vt::shader::Opcode_t::OPCODE_DEFB && n < 16 )
 				uniforms->m_Bools[ n ][ 0 ] = instruction.m_Values[ 0 ] ? 1.0f : 0.0f;
 		}
 	}

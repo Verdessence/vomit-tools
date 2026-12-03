@@ -20,7 +20,7 @@
 #include <string>
 #endif
 
-namespace xv
+namespace vt
 {
 
 template <typename T>
@@ -69,4 +69,4 @@ template <typename T>
 	return value;
 }
 
-} // namespace xv
+} // namespace vt

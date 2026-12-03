@@ -13,7 +13,7 @@
 
 #include "bsp/Bsp.h"
 
-namespace xv::shader
+namespace vt::shader
 {
 
 namespace
@@ -212,4 +212,4 @@ std::optional<VcsFile_t> ReadVcs( std::span<const std::byte> bytes, std::string 
 	return file;
 }
 
-} // namespace xv::shader
+} // namespace vt::shader

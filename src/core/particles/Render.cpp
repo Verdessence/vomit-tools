@@ -19,7 +19,7 @@
 #include "texture/Vtf.h"
 #include "vfs/Vfs.h"
 
-namespace xv::particles
+namespace vt::particles
 {
 
 namespace
@@ -1380,4 +1380,4 @@ void RenderScene( const CCamera &camera, std::span<const ScreenMesh_t> meshes, s
 	}
 }
 
-} // namespace xv::particles
+} // namespace vt::particles

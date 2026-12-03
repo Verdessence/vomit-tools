@@ -5,7 +5,7 @@
 //===========================================================================//
 #pragma once
 #include "map/BrushOperations.h"
-namespace xv::map
+namespace vt::map
 {
 enum class BrushModelOperation_t
 {
@@ -61,4 +61,4 @@ struct BrushRingEdge_t
 [[nodiscard]] std::vector<BrushRingEdge_t> FindBrushEdgeRing( const CBrushMesh &mesh, std::uint32_t nEdge );
 [[nodiscard]] bool LoopCutBrush( CBrushMesh &mesh, std::uint32_t nEdge, int nCount, double flSlide );
 [[nodiscard]] BrushModelResult_t ModelBrushes( const CScene &scene, const std::vector<std::uint32_t> &objects, std::span<const BrushPart_t> parts, BrushModelOperation_t nOperation, const BrushModelParams_t &params );
-} // namespace xv::map
+} // namespace vt::map

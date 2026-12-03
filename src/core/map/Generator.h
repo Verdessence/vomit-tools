@@ -16,7 +16,7 @@
 #include "map/Map.h"
 #include "map/Primitives.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 enum class BuildingKind_t
@@ -77,4 +77,4 @@ struct BuildingParams_t
 // the wall, say).
 [[nodiscard]] std::vector<Solid_t> GenerateBuilding( const CMap &map, BuildingKind_t nKind, const Box_t &box, const BuildingParams_t &params, const FaceDefaults_t &faces, std::string *pError = nullptr );
 
-} // namespace xv::map
+} // namespace vt::map

@@ -21,7 +21,7 @@
 
 #include "map/Geometry.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 // What Hammer's $variables stand for: $file is the map's name without its extension, $path its
@@ -165,4 +165,4 @@ struct Portal_t
 };
 [[nodiscard]] std::vector<Portal_t> ReadPortalFile( std::string_view szText );
 
-} // namespace xv::map
+} // namespace vt::map

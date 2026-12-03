@@ -10,7 +10,7 @@
 #include <format>
 #include <vector>
 
-namespace xv::shader
+namespace vt::shader
 {
 
 namespace
@@ -466,4 +466,4 @@ std::optional<std::string> TranslateToGlsl( const Program_t &program, std::strin
 	return szOut;
 }
 
-} // namespace xv::shader
+} // namespace vt::shader

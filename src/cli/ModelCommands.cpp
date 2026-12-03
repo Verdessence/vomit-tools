@@ -19,7 +19,7 @@
 namespace
 {
 namespace fs = std::filesystem;
-using namespace xv;
+using namespace vt;
 //-----------------------------------------------------------------------------
 // Purpose: Reads compiled input as bytes without depending on Qt.
 //-----------------------------------------------------------------------------

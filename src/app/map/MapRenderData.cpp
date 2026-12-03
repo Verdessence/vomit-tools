@@ -29,9 +29,9 @@ namespace
 // Purpose: A box's six faces (wound clockwise seen from outside, as brush faces are) and twelve
 //          edges, added to mesh for one object.
 //-----------------------------------------------------------------------------
-void AddBox( xv::map::CMapMesh &mesh, const xv::map::Box_t &box, std::uint32_t nObject )
+void AddBox( vt::map::CMapMesh &mesh, const vt::map::Box_t &box, std::uint32_t nObject )
 {
-	using xv::map::Point_t;
+	using vt::map::Point_t;
 	const Point_t &n = box.m_Mins;
 	const Point_t &x = box.m_Maxs;
 	// Each face: its outward normal and its corners, clockwise seen from outside.
@@ -48,9 +48,9 @@ void AddBox( xv::map::CMapMesh &mesh, const xv::map::Box_t &box, std::uint32_t n
 		const auto nBase = static_cast<std::uint32_t>( mesh.m_Vertices.size() );
 		for ( const Point_t &p : corners )
 		{
-			xv::map::MeshVertex_t vertex;
-			vertex.m_vecPosition = xv::map::ToVec3( p );
-			vertex.m_vecNormal = xv::map::ToVec3( normal );
+			vt::map::MeshVertex_t vertex;
+			vertex.m_vecPosition = vt::map::ToVec3( p );
+			vertex.m_vecNormal = vt::map::ToVec3( normal );
 			vertex.m_nObject = nObject;
 			mesh.m_Vertices.push_back( vertex );
 		}
@@ -63,11 +63,11 @@ void AddBox( xv::map::CMapMesh &mesh, const xv::map::Box_t &box, std::uint32_t n
 // Purpose: The same material but for where its proxies have moved it (the frame, the scroll,
 //          the colour): the 2D views, which draw no motion, needn't draw again for that.
 //-----------------------------------------------------------------------------
-bool SameButMotion( const xv::map::RasterMaterial_t &a, const xv::map::RasterMaterial_t &b )
+bool SameButMotion( const vt::map::RasterMaterial_t &a, const vt::map::RasterMaterial_t &b )
 {
 	if ( !a.m_bAnimated || !b.m_bAnimated || a.m_pFrames != b.m_pFrames )
 		return a == b;
-	xv::map::RasterMaterial_t still = b;
+	vt::map::RasterMaterial_t still = b;
 	still.m_Shade.m_pBase = a.m_Shade.m_pBase;
 	still.m_Shade.m_UvTransform = a.m_Shade.m_UvTransform;
 	still.m_Shade.m_vecColor = a.m_Shade.m_vecColor;
@@ -80,9 +80,9 @@ bool SameButMotion( const xv::map::RasterMaterial_t &a, const xv::map::RasterMat
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-xv::map::RasterScene_t MapFrame_t::MakeScene() const
+vt::map::RasterScene_t MapFrame_t::MakeScene() const
 {
-	xv::map::RasterScene_t scene;
+	vt::map::RasterScene_t scene;
 	if ( m_pScene )
 	{
 		scene.m_Meshes.push_back( &m_pScene->GetMesh() );
@@ -99,7 +99,7 @@ xv::map::RasterScene_t MapFrame_t::MakeScene() const
 		for ( const auto &[ nSolid, pMesh ] : m_pScene->m_SolidMeshes )
 			scene.m_Meshes.push_back( pMesh.get() );
 	}
-	auto append = [ & ]( const std::shared_ptr<const xv::map::CMapMesh> &pMesh, bool bModel = false, bool bBefore = false ) {
+	auto append = [ & ]( const std::shared_ptr<const vt::map::CMapMesh> &pMesh, bool bModel = false, bool bBefore = false ) {
 		if ( !pMesh )
 			return;
 		scene.m_Meshes.push_back( pMesh.get() );
@@ -123,10 +123,10 @@ xv::map::RasterScene_t MapFrame_t::MakeScene() const
 	{
 		scene.m_Meshes.push_back( m_pEntityBaseMesh.get() );
 		scene.m_AsRead.insert( m_pEntityBaseMesh.get() );
-		appendParts( m_pEntityParts, std::shared_ptr<const xv::map::CMapMesh>{} );
+		appendParts( m_pEntityParts, std::shared_ptr<const vt::map::CMapMesh>{} );
 	}
 	else
-		appendParts( m_pEntityParts, std::shared_ptr<const xv::map::CMapMesh>{} );
+		appendParts( m_pEntityParts, std::shared_ptr<const vt::map::CMapMesh>{} );
 	appendParts( m_pPropParts, m_pPropMesh, true );
 	appendParts( m_pOverlayParts, m_pOverlayMesh );
 	append( m_pSpriteMesh, false, m_bEntityPreview );
@@ -189,7 +189,7 @@ QColor MapGroupColor( int nGroupId )
 // Purpose: A prop's edges are its shape; on a model that only stands for an entity (a player
 //          start, an NPC), they are a mass of triangles over everything, and its box says more.
 //-----------------------------------------------------------------------------
-bool MapSelectedModelEdges( const xv::map::CScene &scene, std::uint32_t nObject )
+bool MapSelectedModelEdges( const vt::map::CScene &scene, std::uint32_t nObject )
 {
 	if ( nObject >= scene.GetObjectCount() || scene.IsSolidObject( nObject ) )
 	{
@@ -207,7 +207,7 @@ bool MapSelectedModelEdges( const xv::map::CScene &scene, std::uint32_t nObject 
 		case MapSelectedModels_t::MAP_SELECTED_MODELS_PROPS: break;
 	}
 	const std::string_view szClass = scene.m_Map.m_Entities[ nEntity ].GetClassname();
-	return szClass.size() > 5 && xv::kv1::EqualsIgnoreCase( szClass.substr( 0, 5 ), "prop_" );
+	return szClass.size() > 5 && vt::kv1::EqualsIgnoreCase( szClass.substr( 0, 5 ), "prop_" );
 }
 
 //-----------------------------------------------------------------------------
@@ -215,17 +215,17 @@ bool MapSelectedModelEdges( const xv::map::CScene &scene, std::uint32_t nObject 
 //          solids, then (with group colours on) the outermost group's colour, the first
 //          visgroup's, then the entity's, then the world's.
 //-----------------------------------------------------------------------------
-std::vector<std::array<std::uint8_t, 3>> MapLineColors( const xv::map::CScene &scene, const MapViewSettings_t &settings )
+std::vector<std::array<std::uint8_t, 3>> MapLineColors( const vt::map::CScene &scene, const MapViewSettings_t &settings )
 {
 	const MapPreferences_t &preferences = CPreferences::Instance().GetMapPreferences();
-	const xv::map::CMap &map = scene.m_Map;
+	const vt::map::CMap &map = scene.m_Map;
 	std::unordered_map<int, std::size_t> groups;
 	for ( std::size_t i = 0; i < map.m_Groups.size(); i++ )
 	{
 		groups.emplace( map.m_Groups[ i ].m_nId, i );
 	}
 	std::unordered_map<int, QColor> visgroups;
-	for ( const xv::map::Visgroup_t &visgroup : map.m_Visgroups )
+	for ( const vt::map::Visgroup_t &visgroup : map.m_Visgroups )
 	{
 		visgroups.emplace( visgroup.m_nId, QColor{ visgroup.m_Color.m_nR, visgroup.m_Color.m_nG, visgroup.m_Color.m_nB } );
 	}
@@ -248,7 +248,7 @@ std::vector<std::array<std::uint8_t, 3>> MapLineColors( const xv::map::CScene &s
 		}
 		if ( preferences.m_nGroupColors == MapGroupColors_t::MAP_GROUP_COLORS_SAVED )
 		{
-			const xv::map::EditorInfo_t &editor = map.m_Groups[ groups.at( nTop ) ].m_Editor;
+			const vt::map::EditorInfo_t &editor = map.m_Groups[ groups.at( nTop ) ].m_Editor;
 			return editor.m_bHasColor ? std::optional<QColor>{ QColor{ editor.m_Color.m_nR, editor.m_Color.m_nG, editor.m_Color.m_nB } } : std::nullopt;
 		}
 		return MapGroupColor( nTop );
@@ -259,7 +259,7 @@ std::vector<std::array<std::uint8_t, 3>> MapLineColors( const xv::map::CScene &s
 	{
 		QColor color = preferences.m_Colors.m_Brush;
 		const int nEntity = scene.GetObjectEntity( n );
-		const xv::map::EditorInfo_t &editor = nEntity >= 0 ? map.m_Entities[ static_cast<std::size_t>( nEntity ) ].m_Editor : scene.GetObjectEditor( n );
+		const vt::map::EditorInfo_t &editor = nEntity >= 0 ? map.m_Entities[ static_cast<std::size_t>( nEntity ) ].m_Editor : scene.GetObjectEditor( n );
 		std::optional<QColor> grouped = bGroups ? groupColor( editor.m_nGroup ) : std::nullopt;
 		if ( scene.IsSolidObject( n ) && !scene.m_Solids[ scene.GetIndex( n ) ].IsValid() )
 		{
@@ -275,7 +275,7 @@ std::vector<std::array<std::uint8_t, 3>> MapLineColors( const xv::map::CScene &s
 		}
 		else if ( nEntity >= 0 )
 		{
-			const xv::map::EntityVisual_t &visual = scene.m_Entities[ static_cast<std::size_t>( nEntity ) ];
+			const vt::map::EntityVisual_t &visual = scene.m_Entities[ static_cast<std::size_t>( nEntity ) ];
 			color = visual.m_bClassColor ? QColor{ visual.m_Color.m_nR, visual.m_Color.m_nG, visual.m_Color.m_nB } : preferences.m_Colors.m_Entity;
 		}
 		colors[ n ] = { static_cast<std::uint8_t>( color.red() ), static_cast<std::uint8_t>( color.green() ), static_cast<std::uint8_t>( color.blue() ) };
@@ -305,7 +305,7 @@ std::uint32_t CMapRenderData::GetEntityMaterial() const
 //-----------------------------------------------------------------------------
 void CMapRenderData::Rebuild()
 {
-	const xv::map::CScene *pScene = m_Document.GetScene();
+	const vt::map::CScene *pScene = m_Document.GetScene();
 	if ( pScene && m_pBuiltFor && pScene->m_pMesh.get() == m_pBuiltMesh )
 	{
 		Refresh();
@@ -319,9 +319,9 @@ void CMapRenderData::Rebuild()
 	m_nStateFor = ~0ull;
 	m_LineColorsFor = {};
 	m_nGeneration++;
-	std::shared_ptr<const xv::sky::CCube> pSky = std::move( m_Frame.m_pSky );
-	std::shared_ptr<const xv::sky::SkyTransforms_t> pSkyTransforms = std::move( m_Frame.m_pSkyTransforms );
-	std::shared_ptr<const xv::sky::CCube> pEnvMap = std::move( m_Frame.m_pEnvMap );
+	std::shared_ptr<const vt::sky::CCube> pSky = std::move( m_Frame.m_pSky );
+	std::shared_ptr<const vt::sky::SkyTransforms_t> pSkyTransforms = std::move( m_Frame.m_pSkyTransforms );
+	std::shared_ptr<const vt::sky::CCube> pEnvMap = std::move( m_Frame.m_pEnvMap );
 	m_Frame = {};
 	m_Frame.m_pSky = std::move( pSky );
 	m_Frame.m_pSkyTransforms = std::move( pSkyTransforms );
@@ -338,7 +338,7 @@ void CMapRenderData::Rebuild()
 	m_SpriteObjects.clear();
 	BuildEntityBoxes();
 
-	auto pMaterials = std::make_shared<std::vector<xv::map::RasterMaterial_t>>( m_nEntityMaterial + 1 );
+	auto pMaterials = std::make_shared<std::vector<vt::map::RasterMaterial_t>>( m_nEntityMaterial + 1 );
 	pMaterials->back().m_bObjectColor = true;
 	// The map's own (its faces', and the places kept for new ones) take the 3D grid.
 	for ( std::uint32_t n = 0; n < m_nEntityMaterial; n++ )
@@ -380,12 +380,12 @@ void CMapRenderData::Refresh()
 //-----------------------------------------------------------------------------
 // Purpose: Keep a drag's changing geometry separate from every committed GPU buffer.
 //-----------------------------------------------------------------------------
-void CMapRenderData::UpdateEntityPreview( xv::map::Point_t right, xv::map::Point_t up )
+void CMapRenderData::UpdateEntityPreview( vt::map::Point_t right, vt::map::Point_t up )
 {
 	m_PreviewRight = right;
 	m_PreviewUp = up;
 	const auto *pScene = m_Document.GetScene();
-	auto pMesh = std::make_shared<xv::map::CMapMesh>( m_pResources && pScene ? m_pResources->BuildEntityPreview( *pScene, m_Document.GetPreviewObjects(), right, up, m_Document.GetEntityPreviewBase() ) : xv::map::CMapMesh{} );
+	auto pMesh = std::make_shared<vt::map::CMapMesh>( m_pResources && pScene ? m_pResources->BuildEntityPreview( *pScene, m_Document.GetPreviewObjects(), right, up, m_Document.GetEntityPreviewBase() ) : vt::map::CMapMesh{} );
 	for ( const auto nObject : m_Document.GetPreviewObjects() )
 	{
 		// Solids in the preview draw from their own meshes in the scene.
@@ -428,7 +428,7 @@ void CMapRenderData::CompactEntityBoxes()
 //-----------------------------------------------------------------------------
 void CMapRenderData::UpdateFlatColors()
 {
-	const xv::map::CScene *pScene = m_Document.GetScene();
+	const vt::map::CScene *pScene = m_Document.GetScene();
 	m_nFlatFor = CPreferences::Instance().GetMapRevision();
 	if ( !pScene )
 	{
@@ -438,15 +438,15 @@ void CMapRenderData::UpdateFlatColors()
 	auto pFlat = std::make_shared<std::vector<std::array<std::uint8_t, 3>>>( pScene->GetObjectCount() );
 	for ( std::uint32_t n = 0; n < pScene->GetObjectCount(); n++ )
 	{
-		xv::map::Color_t color = pScene->GetObjectEditor( n ).m_Color;
+		vt::map::Color_t color = pScene->GetObjectEditor( n ).m_Color;
 		if ( !pScene->IsSolidObject( n ) )
 		{
-			const xv::map::EntityVisual_t &visual = pScene->m_Entities[ pScene->GetIndex( n ) ];
-			color = visual.m_bClassColor ? visual.m_Color : xv::map::Color_t{ static_cast<std::uint8_t>( entity.red() ), static_cast<std::uint8_t>( entity.green() ), static_cast<std::uint8_t>( entity.blue() ) };
+			const vt::map::EntityVisual_t &visual = pScene->m_Entities[ pScene->GetIndex( n ) ];
+			color = visual.m_bClassColor ? visual.m_Color : vt::map::Color_t{ static_cast<std::uint8_t>( entity.red() ), static_cast<std::uint8_t>( entity.green() ), static_cast<std::uint8_t>( entity.blue() ) };
 		}
 		( *pFlat )[ n ] = { color.m_nR, color.m_nG, color.m_nB };
 	}
-	for ( const xv::map::SpritePlacement_t &sprite : m_pSprites ? *m_pSprites : std::vector<xv::map::SpritePlacement_t>{} )
+	for ( const vt::map::SpritePlacement_t &sprite : m_pSprites ? *m_pSprites : std::vector<vt::map::SpritePlacement_t>{} )
 	{
 		if ( sprite.m_nObject < pFlat->size() )
 		{
@@ -463,12 +463,12 @@ void CMapRenderData::UpdateFlatColors()
 //-----------------------------------------------------------------------------
 void CMapRenderData::BuildEntityBoxes()
 {
-	const xv::map::CScene *pScene = m_Document.GetEntityPreviewBase() ? m_Document.GetEntityPreviewBase() : m_Document.GetScene();
+	const vt::map::CScene *pScene = m_Document.GetEntityPreviewBase() ? m_Document.GetEntityPreviewBase() : m_Document.GetScene();
 	// func_instances whose file was read show what it holds instead.
 	std::vector<std::uint32_t> instances;
 	if ( pScene )
 	{
-		for ( const xv::map::PlacedInstance_t &placed : pScene->m_Instances )
+		for ( const vt::map::PlacedInstance_t &placed : pScene->m_Instances )
 		{
 			instances.push_back( placed.m_nObject );
 		}
@@ -479,7 +479,7 @@ void CMapRenderData::BuildEntityBoxes()
 		for ( const auto &vertex : m_Frame.m_pOverlayMesh->m_Vertices )
 			if ( vertex.m_nObject < projected.size() )
 				projected[ vertex.m_nObject ] = true;
-	std::map<std::uint32_t, xv::map::CMapMesh> pending;
+	std::map<std::uint32_t, vt::map::CMapMesh> pending;
 	if ( pScene )
 	{
 		std::vector<std::uint32_t> objects;
@@ -492,12 +492,12 @@ void CMapRenderData::BuildEntityBoxes()
 		}
 		if ( !objects.empty() )
 		{
-			const std::vector<xv::map::OverlayMaterial_t> materials( xv::map::OverlayMaterialNames( *pScene ).size(), { GetEntityMaterial(), { 128, 128 }, 1.0 } );
-			pending = xv::map::BuildOverlayMeshes( *pScene, materials, objects );
+			const std::vector<vt::map::OverlayMaterial_t> materials( vt::map::OverlayMaterialNames( *pScene ).size(), { GetEntityMaterial(), { 128, 128 }, 1.0 } );
+			pending = vt::map::BuildOverlayMeshes( *pScene, materials, objects );
 		}
 	}
 	const bool bSolidChanged = pScene && std::ranges::any_of( pScene->m_Changed, [ pScene ]( std::uint32_t n ) { return n < pScene->GetObjectCount() && pScene->IsSolidObject( n ); } );
-	auto pParts = std::make_shared<xv::map::MeshParts_t>();
+	auto pParts = std::make_shared<vt::map::MeshParts_t>();
 	for ( std::size_t e = 0; pScene && e < pScene->m_Entities.size(); e++ )
 	{
 		const std::uint32_t nObject = pScene->EntityObject( e );
@@ -511,7 +511,7 @@ void CMapRenderData::BuildEntityBoxes()
 			( *pParts )[ nObject ] = m_pEntityAllParts->at( nObject );
 		else
 		{
-			auto pPart = std::make_shared<xv::map::CMapMesh>();
+			auto pPart = std::make_shared<vt::map::CMapMesh>();
 			if ( const auto found = pending.find( nObject ); found != pending.end() && !found->second.m_Indices.empty() )
 				*pPart = found->second;
 			AddBox( *pPart, pScene->GetEntityBox( e ), nObject );
@@ -521,16 +521,16 @@ void CMapRenderData::BuildEntityBoxes()
 	}
 	if ( !m_pEntityBaseParts )
 	{
-		auto pEntities = std::make_shared<xv::map::CMapMesh>();
+		auto pEntities = std::make_shared<vt::map::CMapMesh>();
 		for ( const auto &[ nObject, pPart ] : *pParts )
-			xv::map::AppendPlaced( *pEntities, *pPart, xv::map::Transform_t{}, std::nullopt );
+			vt::map::AppendPlaced( *pEntities, *pPart, vt::map::Transform_t{}, std::nullopt );
 		pEntities->m_Batches.clear();
 		if ( !pEntities->m_Indices.empty() )
 			pEntities->m_Batches.push_back( { GetEntityMaterial(), ~0u, 0, static_cast<std::uint32_t>( pEntities->m_Indices.size() ) } );
 		m_pEntityBaseParts = pParts;
 		m_Frame.m_pEntityBaseMesh = std::move( pEntities );
 	}
-	auto pOverrides = std::make_shared<xv::map::MeshParts_t>();
+	auto pOverrides = std::make_shared<vt::map::MeshParts_t>();
 	std::vector<std::uint32_t> changed;
 	for ( const auto &[ nObject, pPart ] : *pParts )
 	{
@@ -559,7 +559,7 @@ void CMapRenderData::BuildEntityBoxes()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapRenderData::SetMaterials( std::shared_ptr<const std::vector<xv::map::RasterMaterial_t>> pMaterials, std::shared_ptr<const void> pTextures, std::uint32_t nEntityMaterial )
+void CMapRenderData::SetMaterials( std::shared_ptr<const std::vector<vt::map::RasterMaterial_t>> pMaterials, std::shared_ptr<const void> pTextures, std::uint32_t nEntityMaterial )
 {
 	if ( m_Document.GetScene() != m_pBuiltFor )
 	{
@@ -575,7 +575,7 @@ void CMapRenderData::SetMaterials( std::shared_ptr<const std::vector<xv::map::Ra
 	}
 	if ( pMaterials == m_pReceivedMaterials && pTextures == m_Frame.m_pTextures )
 		return;
-	const auto changedIn = [ & ]( const xv::map::CMapMesh &mesh ) {
+	const auto changedIn = [ & ]( const vt::map::CMapMesh &mesh ) {
 		for ( const auto &batch : mesh.m_Batches )
 		{
 			const auto n = batch.m_nMaterial;
@@ -602,13 +602,13 @@ void CMapRenderData::SetMaterials( std::shared_ptr<const std::vector<xv::map::Ra
 		++m_nPropMaterialsRevision;
 	m_pReceivedMaterials = pMaterials;
 	// The map's materials, then the one entity boxes are drawn with, then the props'.
-	auto pAll = std::make_shared<std::vector<xv::map::RasterMaterial_t>>( pMaterials ? *pMaterials : std::vector<xv::map::RasterMaterial_t>{} );
+	auto pAll = std::make_shared<std::vector<vt::map::RasterMaterial_t>>( pMaterials ? *pMaterials : std::vector<vt::map::RasterMaterial_t>{} );
 	const std::uint32_t nEntity = GetEntityMaterial();
 	if ( pAll->size() <= nEntity )
 	{
 		pAll->resize( nEntity + 1 );
 	}
-	xv::map::RasterMaterial_t entity;
+	vt::map::RasterMaterial_t entity;
 	entity.m_bObjectColor = true;
 	( *pAll )[ nEntity ] = entity;
 	// Brush faces' materials come before the entity boxes': they take the 3D grid, props don't.
@@ -622,7 +622,7 @@ void CMapRenderData::SetMaterials( std::shared_ptr<const std::vector<xv::map::Ra
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-xv::map::Box_t CMapRenderData::GetPropBounds( std::uint32_t nObject ) const
+vt::map::Box_t CMapRenderData::GetPropBounds( std::uint32_t nObject ) const
 {
 	const auto it = std::ranges::lower_bound( m_PropObjects, nObject );
 	if ( it == m_PropObjects.end() || *it != nObject )
@@ -633,7 +633,7 @@ xv::map::Box_t CMapRenderData::GetPropBounds( std::uint32_t nObject ) const
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapRenderData::SetProps( std::shared_ptr<const xv::map::CMapMesh> pProps, std::vector<std::uint32_t> objects, std::shared_ptr<const xv::map::MeshParts_t> pParts )
+void CMapRenderData::SetProps( std::shared_ptr<const vt::map::CMapMesh> pProps, std::vector<std::uint32_t> objects, std::shared_ptr<const vt::map::MeshParts_t> pParts )
 {
 	if ( m_Document.GetScene() != m_pBuiltFor )
 	{
@@ -649,13 +649,13 @@ void CMapRenderData::SetProps( std::shared_ptr<const xv::map::CMapMesh> pProps, 
 	m_PropObjects = std::move( objects );
 	std::ranges::sort( m_PropObjects );
 	m_PropBounds.assign( m_PropObjects.size(), {} );
-	const auto addBounds = [ this ]( const xv::map::CMapMesh &mesh ) {
-		for ( const xv::map::MeshVertex_t &vertex : mesh.m_Vertices )
+	const auto addBounds = [ this ]( const vt::map::CMapMesh &mesh ) {
+		for ( const vt::map::MeshVertex_t &vertex : mesh.m_Vertices )
 		{
 			const auto it = std::ranges::lower_bound( m_PropObjects, vertex.m_nObject );
 			if ( it != m_PropObjects.end() && *it == vertex.m_nObject )
 			{
-				m_PropBounds[ static_cast<std::size_t>( it - m_PropObjects.begin() ) ].Add( xv::map::ToPoint( vertex.m_vecPosition ) );
+				m_PropBounds[ static_cast<std::size_t>( it - m_PropObjects.begin() ) ].Add( vt::map::ToPoint( vertex.m_vecPosition ) );
 			}
 		}
 	};
@@ -680,7 +680,7 @@ void CMapRenderData::SetProps( std::shared_ptr<const xv::map::CMapMesh> pProps, 
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapRenderData::SetOverlays( std::shared_ptr<const xv::map::CMapMesh> pOverlays, std::shared_ptr<const xv::map::MeshParts_t> pParts )
+void CMapRenderData::SetOverlays( std::shared_ptr<const vt::map::CMapMesh> pOverlays, std::shared_ptr<const vt::map::MeshParts_t> pParts )
 {
 	if ( m_Document.GetScene() != m_pBuiltFor )
 	{
@@ -698,7 +698,7 @@ void CMapRenderData::SetOverlays( std::shared_ptr<const xv::map::CMapMesh> pOver
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapRenderData::SetSprites( std::shared_ptr<const std::vector<xv::map::SpritePlacement_t>> pSprites )
+void CMapRenderData::SetSprites( std::shared_ptr<const std::vector<vt::map::SpritePlacement_t>> pSprites )
 {
 	if ( m_Document.GetScene() != m_pBuiltFor )
 	{
@@ -721,7 +721,7 @@ void CMapRenderData::ApplySprites()
 	m_bSpritesShown = CPreferences::Instance().GetMapPreferences().m_bSprites;
 	m_pSprites = m_bSpritesShown ? m_pReceivedSprites : nullptr;
 	m_SpriteObjects.clear();
-	for ( const xv::map::SpritePlacement_t &sprite : m_pSprites ? *m_pSprites : std::vector<xv::map::SpritePlacement_t>{} )
+	for ( const vt::map::SpritePlacement_t &sprite : m_pSprites ? *m_pSprites : std::vector<vt::map::SpritePlacement_t>{} )
 	{
 		m_SpriteObjects.push_back( sprite.m_nObject );
 	}
@@ -735,7 +735,7 @@ void CMapRenderData::ApplySprites()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapRenderData::SetSky( std::shared_ptr<const xv::sky::CCube> pSky, std::shared_ptr<const xv::sky::SkyTransforms_t> pTransforms )
+void CMapRenderData::SetSky( std::shared_ptr<const vt::sky::CCube> pSky, std::shared_ptr<const vt::sky::SkyTransforms_t> pTransforms )
 {
 	if ( pSky != m_Frame.m_pSky || pTransforms != m_Frame.m_pSkyTransforms )
 	{
@@ -748,7 +748,7 @@ void CMapRenderData::SetSky( std::shared_ptr<const xv::sky::CCube> pSky, std::sh
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapRenderData::SetEnvMap( std::shared_ptr<const xv::sky::CCube> pEnvMap )
+void CMapRenderData::SetEnvMap( std::shared_ptr<const vt::sky::CCube> pEnvMap )
 {
 	if ( pEnvMap != m_Frame.m_pEnvMap )
 	{
@@ -795,8 +795,8 @@ bool CMapRenderData::HasRenderFx()
 //-----------------------------------------------------------------------------
 void CMapRenderData::UpdateTints()
 {
-	const xv::map::CScene *pScene = m_Document.GetScene();
-	const auto give = []( const xv::map::CScene &scene, std::vector<std::array<std::uint8_t, 4>> &tints, std::size_t nEntity, const std::array<std::uint8_t, 4> &tint ) {
+	const vt::map::CScene *pScene = m_Document.GetScene();
+	const auto give = []( const vt::map::CScene &scene, std::vector<std::array<std::uint8_t, 4>> &tints, std::size_t nEntity, const std::array<std::uint8_t, 4> &tint ) {
 		tints[ scene.EntityObject( nEntity ) ] = tint;
 		for ( const std::uint32_t nSolid : scene.m_Map.m_Entities[ nEntity ].m_Solids )
 			tints[ scene.SolidObject( nSolid ) ] = tint;
@@ -811,15 +811,15 @@ void CMapRenderData::UpdateTints()
 		bool bAny = false;
 		for ( std::size_t e = 0; e < pScene->m_Map.m_Entities.size(); e++ )
 		{
-			const xv::map::Entity_t &entity = pScene->m_Map.m_Entities[ e ];
+			const vt::map::Entity_t &entity = pScene->m_Map.m_Entities[ e ];
 			if ( entity.m_bDeleted )
 				continue;
 			// A world text's rainbow (MapView3D's PaintWorldTexts) moves on as time passes.
-			if ( entity.HasKey( "rainbow" ) && xv::ParseNumber<double>( entity.GetValue( "rainbow" ) ).value_or( 0.0 ) != 0.0 )
+			if ( entity.HasKey( "rainbow" ) && vt::ParseNumber<double>( entity.GetValue( "rainbow" ) ).value_or( 0.0 ) != 0.0 )
 				m_bRainbowText = true;
 			if ( !entity.HasKey( "rendercolor" ) && !entity.HasKey( "rendermode" ) )
 				continue;
-			const xv::map::RenderLook_t look = xv::map::RenderLookOf( entity, 0.0, static_cast<std::uint32_t>( entity.m_nId ) );
+			const vt::map::RenderLook_t look = vt::map::RenderLookOf( entity, 0.0, static_cast<std::uint32_t>( entity.m_nId ) );
 			if ( look.m_bAnimated )
 				m_FxEntities.push_back( e );
 			if ( look.m_Tint != std::array<std::uint8_t, 4>{ 255, 255, 255, 255 } || look.m_bAnimated )
@@ -839,8 +839,8 @@ void CMapRenderData::UpdateTints()
 	auto pTints = std::make_shared<std::vector<std::array<std::uint8_t, 4>>>( *m_pBaseTints );
 	for ( const std::size_t e : m_FxEntities )
 	{
-		const xv::map::Entity_t &entity = pScene->m_Map.m_Entities[ e ];
-		give( *pScene, *pTints, e, xv::map::RenderLookOf( entity, m_flFxTime, static_cast<std::uint32_t>( entity.m_nId ) ).m_Tint );
+		const vt::map::Entity_t &entity = pScene->m_Map.m_Entities[ e ];
+		give( *pScene, *pTints, e, vt::map::RenderLookOf( entity, m_flFxTime, static_cast<std::uint32_t>( entity.m_nId ) ).m_Tint );
 	}
 	m_Frame.m_pTints = std::move( pTints );
 	m_nGeneration++;
@@ -851,7 +851,7 @@ void CMapRenderData::UpdateTints()
 //-----------------------------------------------------------------------------
 std::shared_ptr<const std::vector<std::array<std::uint8_t, 3>>> CMapRenderData::GetLineColors( const MapViewSettings_t &settings )
 {
-	const xv::map::CScene *pScene = m_Document.GetScene();
+	const vt::map::CScene *pScene = m_Document.GetScene();
 	if ( pScene != m_pBuiltFor )
 	{
 		Rebuild();
@@ -873,9 +873,9 @@ std::shared_ptr<const std::vector<std::array<std::uint8_t, 3>>> CMapRenderData::
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-MapFrame_t CMapRenderData::Snapshot( const xv::map::CViewCamera &camera, const xv::map::RasterOptions_t &options, const MapViewSettings_t &settings )
+MapFrame_t CMapRenderData::Snapshot( const vt::map::CViewCamera &camera, const vt::map::RasterOptions_t &options, const MapViewSettings_t &settings )
 {
-	const xv::map::CScene *pScene = m_Document.GetScene();
+	const vt::map::CScene *pScene = m_Document.GetScene();
 	if ( pScene != m_pBuiltFor )
 	{
 		Rebuild();
@@ -885,46 +885,46 @@ MapFrame_t CMapRenderData::Snapshot( const xv::map::CViewCamera &camera, const x
 		m_nStateFor = m_Document.GetStateGeneration();
 		m_nStateRevision = CPreferences::Instance().GetMapRevision();
 		auto pFlags = std::make_shared<std::vector<std::uint8_t>>( pScene->GetObjectCount(), 0 );
-		for ( const xv::map::PlacedInstance_t &placed : pScene->m_Instances )
+		for ( const vt::map::PlacedInstance_t &placed : pScene->m_Instances )
 		{
-			( *pFlags )[ placed.m_nObject ] = xv::map::RASTER_OBJECT_INSTANCE;
+			( *pFlags )[ placed.m_nObject ] = vt::map::RASTER_OBJECT_INSTANCE;
 		}
 		if ( pScene->m_Skybox3D )
 		{
 			for ( const std::uint32_t n : pScene->m_Skybox3D->m_Objects )
 			{
-				( *pFlags )[ n ] |= xv::map::RASTER_OBJECT_SKYBOX;
+				( *pFlags )[ n ] |= vt::map::RASTER_OBJECT_SKYBOX;
 			}
 		}
 		for ( const std::uint32_t nSolid : pScene->m_EditedSolids )
 		{
-			( *pFlags )[ pScene->SolidObject( nSolid ) ] |= xv::map::RASTER_OBJECT_EDITED;
+			( *pFlags )[ pScene->SolidObject( nSolid ) ] |= vt::map::RASTER_OBJECT_EDITED;
 		}
 		for ( const auto &[ nSolid, pMesh ] : pScene->m_SolidMeshes )
 		{
-			( *pFlags )[ pScene->SolidObject( nSolid ) ] |= xv::map::RASTER_OBJECT_OVERRIDDEN;
+			( *pFlags )[ pScene->SolidObject( nSolid ) ] |= vt::map::RASTER_OBJECT_OVERRIDDEN;
 		}
 		for ( std::uint32_t n = 0; n < pScene->GetObjectCount(); n++ )
 		{
-			std::uint8_t nFlags = ( *pFlags )[ n ] | ( m_Document.IsShown( n ) ? xv::map::RASTER_OBJECT_SHOWN : 0 );
-			nFlags |= m_Document.IsSelected( n ) ? xv::map::RASTER_OBJECT_SELECTED : 0;
-			nFlags |= pScene->IsSolidObject( n ) && !pScene->m_Solids[ pScene->GetIndex( n ) ].IsValid() ? xv::map::RASTER_OBJECT_INVALID : 0;
+			std::uint8_t nFlags = ( *pFlags )[ n ] | ( m_Document.IsShown( n ) ? vt::map::RASTER_OBJECT_SHOWN : 0 );
+			nFlags |= m_Document.IsSelected( n ) ? vt::map::RASTER_OBJECT_SELECTED : 0;
+			nFlags |= pScene->IsSolidObject( n ) && !pScene->m_Solids[ pScene->GetIndex( n ) ].IsValid() ? vt::map::RASTER_OBJECT_INVALID : 0;
 			( *pFlags )[ n ] = nFlags;
 		}
 		for ( const auto nObject : m_Frame.m_EntityOverrides )
-			( *pFlags )[ nObject ] |= xv::map::RASTER_OBJECT_EDITED;
+			( *pFlags )[ nObject ] |= vt::map::RASTER_OBJECT_EDITED;
 		if ( m_Document.GetEntityPreviewBase() )
 			for ( const auto nObject : m_Document.GetPreviewObjects() )
-				( *pFlags )[ nObject ] |= xv::map::RASTER_OBJECT_EDITED;
+				( *pFlags )[ nObject ] |= vt::map::RASTER_OBJECT_EDITED;
 		// Selected models that show their box: flagged, and their boxes' edges in a mesh of their own.
-		auto pBoxes = std::make_shared<xv::map::CMapMesh>();
+		auto pBoxes = std::make_shared<vt::map::CMapMesh>();
 		for ( const std::uint32_t n : m_Document.GetSelection() )
 		{
 			const auto it = std::ranges::lower_bound( m_PropObjects, n );
 			if ( it != m_PropObjects.end() && *it == n && !MapSelectedModelEdges( *pScene, n ) )
 			{
-				( *pFlags )[ n ] |= xv::map::RASTER_OBJECT_BOXED;
-				const xv::map::Box_t &model = m_PropBounds[ static_cast<std::size_t>( it - m_PropObjects.begin() ) ];
+				( *pFlags )[ n ] |= vt::map::RASTER_OBJECT_BOXED;
+				const vt::map::Box_t &model = m_PropBounds[ static_cast<std::size_t>( it - m_PropObjects.begin() ) ];
 				AddBox( *pBoxes, model.IsEmpty() ? m_Document.GetObjectBounds( n ) : model, n );
 			}
 		}
@@ -958,14 +958,14 @@ MapFrame_t CMapRenderData::Snapshot( const xv::map::CViewCamera &camera, const x
 		{
 			m_SpritesRight = right;
 			m_SpritesUp = up;
-			m_Frame.m_pSpriteMesh = std::make_shared<const xv::map::CMapMesh>( xv::map::BuildSpriteMesh( *m_pSprites, right, up, true ) );
+			m_Frame.m_pSpriteMesh = std::make_shared<const vt::map::CMapMesh>( vt::map::BuildSpriteMesh( *m_pSprites, right, up, true ) );
 		}
 	}
 	if ( m_Frame.m_bEntityPreview && ( camera.GetRight() != m_PreviewRight || camera.GetUp() != m_PreviewUp ) )
 		UpdateEntityPreview( camera.GetRight(), camera.GetUp() );
 	// The particles face this camera; their materials follow everything else's.
-	std::shared_ptr<const xv::map::CMapMesh> pParticles;
-	const bool bTextured = options.m_Shade.m_nMode != xv::map::RasterMode_t::RASTER_MODE_WIREFRAME && options.m_Shade.m_nMode != xv::map::RasterMode_t::RASTER_MODE_FLAT;
+	std::shared_ptr<const vt::map::CMapMesh> pParticles;
+	const bool bTextured = options.m_Shade.m_nMode != vt::map::RasterMode_t::RASTER_MODE_WIREFRAME && options.m_Shade.m_nMode != vt::map::RasterMode_t::RASTER_MODE_FLAT;
 	if ( m_pParticles && ( settings.m_bParticles || settings.m_bDetailProps ) && bTextured && pScene )
 	{
 		const std::uint32_t nFirst = m_Frame.m_pMaterials ? static_cast<std::uint32_t>( m_Frame.m_pMaterials->size() ) : 0;
@@ -973,7 +973,7 @@ MapFrame_t CMapRenderData::Snapshot( const xv::map::CViewCamera &camera, const x
 		const auto &pOwn = m_pParticles->GetMaterials();
 		if ( pParticles && std::pair<const void *, const void *>{ m_Frame.m_pMaterials.get(), pOwn.get() } != m_WithParticlesFor )
 		{
-			auto pAll = std::make_shared<std::vector<xv::map::RasterMaterial_t>>( m_Frame.m_pMaterials ? *m_Frame.m_pMaterials : std::vector<xv::map::RasterMaterial_t>{} );
+			auto pAll = std::make_shared<std::vector<vt::map::RasterMaterial_t>>( m_Frame.m_pMaterials ? *m_Frame.m_pMaterials : std::vector<vt::map::RasterMaterial_t>{} );
 			pAll->insert( pAll->end(), pOwn->begin(), pOwn->end() );
 			m_pWithParticles = std::move( pAll );
 			m_WithParticlesFor = { m_Frame.m_pMaterials.get(), pOwn.get() };
@@ -997,15 +997,15 @@ MapFrame_t CMapRenderData::Snapshot( const xv::map::CViewCamera &camera, const x
 	frame.m_Options.m_Shade.m_bLightHdr = preferences.m_bLightHdr;
 	frame.m_Options.m_Shade.m_bLightOnly = preferences.m_bLightOnly;
 	frame.m_Options.m_Shade.m_flMonitorGamma = static_cast<float>( std::clamp( preferences.m_flLightMonitorGamma, 1.6, 2.6 ) );
-	const xv::map::RasterMode_t nMode = options.m_Shade.m_nMode;
-	if ( nMode == xv::map::RasterMode_t::RASTER_MODE_LIGHTING && pScene && m_pLighting )
+	const vt::map::RasterMode_t nMode = options.m_Shade.m_nMode;
+	if ( nMode == vt::map::RasterMode_t::RASTER_MODE_LIGHTING && pScene && m_pLighting )
 	{
 		UpdateMeshLights();
 		frame.m_pLighting = m_pLighting;
 		frame.m_pMeshLights = m_pMeshLights;
 		frame.m_Options.m_Shade.m_pLighting = m_pLighting.get();
 	}
-	const bool bFogged = nMode == xv::map::RasterMode_t::RASTER_MODE_TEXTURED || nMode == xv::map::RasterMode_t::RASTER_MODE_TEXTURED_SHADED || nMode == xv::map::RasterMode_t::RASTER_MODE_LIGHTING;
+	const bool bFogged = nMode == vt::map::RasterMode_t::RASTER_MODE_TEXTURED || nMode == vt::map::RasterMode_t::RASTER_MODE_TEXTURED_SHADED || nMode == vt::map::RasterMode_t::RASTER_MODE_LIGHTING;
 	if ( bFogged && settings.m_bFog && pScene )
 	{
 		// The fog as the game draws it, in the textured views (the Fog toggle).
@@ -1015,8 +1015,8 @@ MapFrame_t CMapRenderData::Snapshot( const xv::map::CViewCamera &camera, const x
 			m_pFogFor = pScene;
 			m_nFogRevision = pScene->m_nRevision;
 			m_nFogControllerFor = settings.m_nFogController;
-			const auto fog = xv::map::ReadFog( pScene->m_Map, settings.m_nFogController );
-			m_pFog = fog ? std::make_shared<const xv::map::Fog_t>( *fog ) : nullptr;
+			const auto fog = vt::map::ReadFog( pScene->m_Map, settings.m_nFogController );
+			m_pFog = fog ? std::make_shared<const vt::map::Fog_t>( *fog ) : nullptr;
 		}
 		frame.m_pFog = m_pFog;
 		frame.m_Options.m_Shade.m_pFog = m_pFog.get();
@@ -1025,19 +1025,19 @@ MapFrame_t CMapRenderData::Snapshot( const xv::map::CViewCamera &camera, const x
 	{
 		m_pTonemapFor = pScene;
 		m_nTonemapRevision = pScene->m_nRevision;
-		m_Tonemap = xv::map::ReadTonemap( pScene->m_Map );
+		m_Tonemap = vt::map::ReadTonemap( pScene->m_Map );
 	}
 	if ( pScene )
 	{
 		frame.m_flExposureMin = m_Tonemap.m_flExposureMin;
 		frame.m_flExposureMax = m_Tonemap.m_flExposureMax;
 	}
-	frame.m_Options.m_Shade.m_vecViewForward = xv::map::ToVec3( camera.GetForward() );
+	frame.m_Options.m_Shade.m_vecViewForward = vt::map::ToVec3( camera.GetForward() );
 	// Hammer++ draws the 3D skybox by default; Alt+V turns it off.
 	frame.m_Options.m_SkyboxCamera.reset();
 	if ( settings.m_bSkybox3D && pScene && pScene->m_Skybox3D )
 	{
-		frame.m_Options.m_SkyboxCamera = xv::map::SkyboxCamera( camera, *pScene->m_Skybox3D );
+		frame.m_Options.m_SkyboxCamera = vt::map::SkyboxCamera( camera, *pScene->m_Skybox3D );
 		frame.m_Options.m_SkyboxRoom = pScene->m_Skybox3D->m_Room;
 	}
 	// The 2D sky behind everything, where nothing is drawn (the Sky toggle).
@@ -1050,7 +1050,7 @@ MapFrame_t CMapRenderData::Snapshot( const xv::map::CViewCamera &camera, const x
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapRenderData::SetLighting( std::shared_ptr<const xv::map::CLighting> pLighting )
+void CMapRenderData::SetLighting( std::shared_ptr<const vt::map::CLighting> pLighting )
 {
 	if ( pLighting == m_pLighting )
 	{
@@ -1067,14 +1067,14 @@ void CMapRenderData::SetLighting( std::shared_ptr<const xv::map::CLighting> pLig
 //-----------------------------------------------------------------------------
 void CMapRenderData::UpdateMeshLights()
 {
-	const std::shared_ptr<const xv::map::CScene> pScene = m_Document.GetSharedScene();
-	std::vector<std::shared_ptr<const xv::map::CMapMesh>> lit{ pScene->m_pMesh, pScene->m_pInstanceMesh, pScene->m_pEditMesh };
+	const std::shared_ptr<const vt::map::CScene> pScene = m_Document.GetSharedScene();
+	std::vector<std::shared_ptr<const vt::map::CMapMesh>> lit{ pScene->m_pMesh, pScene->m_pInstanceMesh, pScene->m_pEditMesh };
 	for ( const auto &[ nSolid, pMesh ] : pScene->m_SolidMeshes )
 	{
 		lit.push_back( pMesh );
 	}
 	// The props and overlays, whole and in parts (whichever the frame draws), then the sprites.
-	auto add = [ &lit ]( const std::shared_ptr<const xv::map::CMapMesh> &pMesh, const std::shared_ptr<const xv::map::MeshParts_t> &pParts ) {
+	auto add = [ &lit ]( const std::shared_ptr<const vt::map::CMapMesh> &pMesh, const std::shared_ptr<const vt::map::MeshParts_t> &pParts ) {
 		lit.push_back( pMesh );
 		if ( pParts )
 		{
@@ -1095,7 +1095,7 @@ void CMapRenderData::UpdateMeshLights()
 	auto pLights = std::make_shared<MapMeshLights_t>();
 	for ( std::size_t i = 0; i < lit.size(); i++ )
 	{
-		const std::shared_ptr<const xv::map::CMapMesh> &pMesh = lit[ i ];
+		const std::shared_ptr<const vt::map::CMapMesh> &pMesh = lit[ i ];
 		if ( !pMesh )
 		{
 			continue;
@@ -1108,7 +1108,7 @@ void CMapRenderData::UpdateMeshLights()
 				continue;
 			}
 		}
-		( *pLights )[ pMesh.get() ] = std::make_shared<const std::vector<xv::map::LightVertex_t>>( i >= nSprites ? SpriteLights( *pMesh ) : m_pLighting->MeshVertices( *pScene, *pMesh ) );
+		( *pLights )[ pMesh.get() ] = std::make_shared<const std::vector<vt::map::LightVertex_t>>( i >= nSprites ? SpriteLights( *pMesh ) : m_pLighting->MeshVertices( *pScene, *pMesh ) );
 	}
 	m_pMeshLights = std::move( pLights );
 	m_MeshLightsKeep = std::move( lit );
@@ -1119,10 +1119,10 @@ void CMapRenderData::UpdateMeshLights()
 // Purpose: Sprites face the camera, so their meshes change as it turns: each takes its entity's
 //          light from the bake. Those added (glows) stay as they are, as the game draws them.
 //-----------------------------------------------------------------------------
-std::vector<xv::map::LightVertex_t> CMapRenderData::SpriteLights( const xv::map::CMapMesh &mesh ) const
+std::vector<vt::map::LightVertex_t> CMapRenderData::SpriteLights( const vt::map::CMapMesh &mesh ) const
 {
-	std::vector<xv::map::LightVertex_t> out( mesh.m_Vertices.size(), xv::map::LightVertex_t{ 0.0f, 0.0f, 0.0f, xv::map::LIGHT_KIND_FULLBRIGHT } );
-	for ( const xv::map::MeshBatch_t &batch : mesh.m_Batches )
+	std::vector<vt::map::LightVertex_t> out( mesh.m_Vertices.size(), vt::map::LightVertex_t{ 0.0f, 0.0f, 0.0f, vt::map::LIGHT_KIND_FULLBRIGHT } );
+	for ( const vt::map::MeshBatch_t &batch : mesh.m_Batches )
 	{
 		const bool bAdded = m_Frame.m_pMaterials && batch.m_nMaterial < m_Frame.m_pMaterials->size() && ( *m_Frame.m_pMaterials )[ batch.m_nMaterial ].m_Shade.m_bAdditive;
 		if ( bAdded )
@@ -1134,7 +1134,7 @@ std::vector<xv::map::LightVertex_t> CMapRenderData::SpriteLights( const xv::map:
 			const std::uint32_t nVertex = mesh.m_Indices[ n ];
 			if ( const auto it = m_pLighting->m_Points.find( mesh.m_Vertices[ nVertex ].m_nObject ); it != m_pLighting->m_Points.end() )
 			{
-				out[ nVertex ] = { it->second[ 0 ], it->second[ 1 ], it->second[ 2 ], xv::map::LIGHT_KIND_VERTEX };
+				out[ nVertex ] = { it->second[ 0 ], it->second[ 1 ], it->second[ 2 ], vt::map::LIGHT_KIND_VERTEX };
 			}
 		}
 	}

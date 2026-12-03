@@ -12,7 +12,7 @@
 
 #include "map/Lighting.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -783,4 +783,4 @@ RefractColor_t ShadeRefract( const ShadeMaterial_t &material, const ShadeInput_t
 	return out;
 }
 
-} // namespace xv::map
+} // namespace vt::map

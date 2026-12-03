@@ -58,7 +58,7 @@ private:
 	[[nodiscard]] QString ClipFileName( std::size_t nSpeech ) const;
 
 	CDemoViewer &m_Viewer;
-	std::shared_ptr<const xv::demo::CContents> m_pContents;
+	std::shared_ptr<const vt::demo::CContents> m_pContents;
 	QTableWidget *m_pList = nullptr;
 	QComboBox *m_pTalker = nullptr;
 	QPushButton *m_pPlay = nullptr;

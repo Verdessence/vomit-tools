@@ -12,4 +12,4 @@
 #include "sky/Sky.h"
 #include "texture/Image.h"
 
-[[nodiscard]] xv::texture::CImage SkyTestPattern( xv::sky::Face_t nFace, int nSize );
+[[nodiscard]] vt::texture::CImage SkyTestPattern( vt::sky::Face_t nFace, int nSize );

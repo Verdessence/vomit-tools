@@ -129,7 +129,7 @@ public:
 	[[nodiscard]] QImage RenderPicture( const DemoPathPicture_t &options );
 	// A place in the map to widget pixels (top: x right, y up, as Hammer's top view);
 	// pDepth gets how far into the picture it is (larger: further).
-	[[nodiscard]] QPointF ToWidget( const xv::CVec3 &vecAt, double *pDepth = nullptr ) const;
+	[[nodiscard]] QPointF ToWidget( const vt::CVec3 &vecAt, double *pDepth = nullptr ) const;
 	[[nodiscard]] DemoPathView_t GetView() const { return m_nView; }
 	void SetView( DemoPathView_t nView );
 	// The isometric view's turn about the vertical, in degrees.
@@ -147,10 +147,10 @@ public:
 	void SetShowingMap( bool bShow );
 	void SetPreferRadar( bool bPrefer );
 	// The places the paths cover, for a cut's first values.
-	[[nodiscard]] const xv::CVec3 &GetMins() const { return m_vecMins; }
-	[[nodiscard]] const xv::CVec3 &GetMaxs() const { return m_vecMaxs; }
-	[[nodiscard]] bool IsInCut( const xv::CVec3 &vecAt ) const;
-	[[nodiscard]] static std::vector<xv::map::Point_t> ClipPolygon( std::vector<xv::map::Point_t> corners, int nAxis, double flAt, bool bKeepAbove );
+	[[nodiscard]] const vt::CVec3 &GetMins() const { return m_vecMins; }
+	[[nodiscard]] const vt::CVec3 &GetMaxs() const { return m_vecMaxs; }
+	[[nodiscard]] bool IsInCut( const vt::CVec3 &vecAt ) const;
+	[[nodiscard]] static std::vector<vt::map::Point_t> ClipPolygon( std::vector<vt::map::Point_t> corners, int nAxis, double flAt, bool bKeepAbove );
 	[[nodiscard]] DemoPathMode_t GetMode() const { return m_nMode; }
 	void SetMode( DemoPathMode_t nMode );
 	// Heatmaps of the demo up to the playhead only (else the whole of it).
@@ -202,7 +202,7 @@ private:
 	// pan or zoom, and for a turn exact at the middle height (near enough for a moment).
 	[[nodiscard]] QTransform Reprojection( const Projection_t &from ) const;
 	[[nodiscard]] QPointF Project( const Projection_t &projection, double x, double y, double z, double *pDepth = nullptr ) const;
-	[[nodiscard]] QPointF Facing( const xv::CVec3 &vecAt, double flYaw, double flLength ) const;
+	[[nodiscard]] QPointF Facing( const vt::CVec3 &vecAt, double flYaw, double flLength ) const;
 	// One stretch of a path without a jump in it (a respawn or a teleport breaks it), in
 	// widget pixels, thinned to what the widget's size can show.
 	struct Stretch_t
@@ -218,9 +218,9 @@ private:
 		DemoPathMode_t m_nMode = DemoPathMode_t::DEMO_PATH_PLAYERS;
 		int m_nTeam = 0;
 		Projection_t m_Projection;
-		xv::CVec3 m_vecCentre;
-		const xv::demo::CPlayers *m_pPlayers = nullptr;
-		const std::vector<xv::demo::View_t> *m_pViews = nullptr;
+		vt::CVec3 m_vecCentre;
+		const vt::demo::CPlayers *m_pPlayers = nullptr;
+		const std::vector<vt::demo::View_t> *m_pViews = nullptr;
 		double m_flTickInterval = 0.015;
 		QColor m_Highlight, m_Text;
 		QSize m_Pixels;
@@ -234,7 +234,7 @@ private:
 		Projection_t m_Projection;
 		int m_nGeneration = 0;
 	};
-	[[nodiscard]] static QPointF ProjectAround( const Projection_t &projection, const xv::CVec3 &vecCentre, double x, double y, double z, double *pDepth = nullptr );
+	[[nodiscard]] static QPointF ProjectAround( const Projection_t &projection, const vt::CVec3 &vecCentre, double x, double y, double z, double *pDepth = nullptr );
 	[[nodiscard]] static std::vector<Stretch_t> BuildStretches( const PathInputs_t &inputs );
 	[[nodiscard]] static PathPictures_t DrawPaths( const PathInputs_t &inputs );
 	// Draws the paths for the view now: at once (bNow), else on a worker while the last
@@ -273,8 +273,8 @@ private:
 	DemoPathMode_t m_nMode = DemoPathMode_t::DEMO_PATH_CAMERA;
 	bool m_bUpToPlayhead = false;
 	int m_nTeam = 0;
-	xv::CVec3 m_vecMins;
-	xv::CVec3 m_vecMaxs;
+	vt::CVec3 m_vecMins;
+	vt::CVec3 m_vecMaxs;
 	std::vector<Stretch_t> m_Stretches;
 	QImage m_FaintPaths;
 	QImage m_PlayedPaths; // m_StrongPaths where m_PathTicks is at or before the playhead
@@ -289,7 +289,7 @@ private:
 	qint64 m_nPathPalette = 0;
 	QTimer *m_pPathTimer = nullptr;
 	QImage m_Radar;
-	xv::map::Point_t m_RadarOrigin{};
+	vt::map::Point_t m_RadarOrigin{};
 	double m_flRadarScale = 0.0;
 	QImage m_Floor;     // the map from above, at the widget's size
 	Projection_t m_FloorProjection; // what m_Floor was drawn with
@@ -319,7 +319,7 @@ private:
 	// The heat in world space: each bin's weighted middle and its seconds (or deaths).
 	struct HeatPoint_t
 	{
-		xv::CVec3 m_vecAt;
+		vt::CVec3 m_vecAt;
 		float m_flAmount = 0.0f;
 	};
 	std::vector<HeatPoint_t> m_HeatPoints;
@@ -333,14 +333,14 @@ class CDemoViewer : public QWidget, public IEditorTab
 public:
 	// szName: the game path or file name shown; disk: the file on disk, empty for a game file.
 	// players: the demo's players, followed through its packets (empty when they weren't).
-	CDemoViewer( const QString &szName, xv::demo::CDemo demo, const std::filesystem::path &disk, bool bFromGame, xv::demo::CPlayers players = {}, std::shared_ptr<const xv::demo::CContents> pContents = {}, QWidget *pParent = nullptr );
+	CDemoViewer( const QString &szName, vt::demo::CDemo demo, const std::filesystem::path &disk, bool bFromGame, vt::demo::CPlayers players = {}, std::shared_ptr<const vt::demo::CContents> pContents = {}, QWidget *pParent = nullptr );
 	~CDemoViewer() override;
 
-	[[nodiscard]] const xv::demo::CDemo &GetDemo() const { return m_Demo; }
-	[[nodiscard]] const xv::demo::CPlayers &GetPlayers() const { return m_Players; }
+	[[nodiscard]] const vt::demo::CDemo &GetDemo() const { return m_Demo; }
+	[[nodiscard]] const vt::demo::CPlayers &GetPlayers() const { return m_Players; }
 	// Everything else the packets hold (the entities, events, messages); null when not read.
-	[[nodiscard]] const xv::demo::CContents *GetContents() const { return m_pContents.get(); }
-	[[nodiscard]] std::shared_ptr<const xv::demo::CContents> GetContentsShared() const { return m_pContents; }
+	[[nodiscard]] const vt::demo::CContents *GetContents() const { return m_pContents.get(); }
+	[[nodiscard]] std::shared_ptr<const vt::demo::CContents> GetContentsShared() const { return m_pContents; }
 	// The Voice tab: every stretch of talking, to hear, save and put in words.
 	[[nodiscard]] CDemoVoice *GetVoice() const { return m_pVoice; }
 	// The side's pages ("summary", "players", "chat", "kills", "messages", "commands", "voice",
@@ -378,7 +378,7 @@ public:
 	// The game's files: the HUD's layout, scheme and icons, and the language the demo's texts
 	// are put in words with. Null for none.
 	// nAudio: where the demo's sound goes (tests: offline).
-	void SetGameFiles( CHudEditor::ReadFile_t pfnRead, xv::audio::CEngine::Output_t nAudio = xv::audio::CEngine::Output_t::OUTPUT_DEVICE );
+	void SetGameFiles( CHudEditor::ReadFile_t pfnRead, vt::audio::CEngine::Output_t nAudio = vt::audio::CEngine::Output_t::OUTPUT_DEVICE );
 	// The sounds and the HUD read the map's files (its packed ones first) once they are in.
 	void UseMapFiles();
 	// The demo's sounds and the map's soundscape, heard from the view's camera while playing.
@@ -386,7 +386,7 @@ public:
 	void SetPlayerMuted( int nEntity, int nTick, bool bMuted );
 	[[nodiscard]] CDemoSound &GetSound() { return *m_pSound; }
 	// What the demo put on screens.
-	[[nodiscard]] const xv::demo::CFeed &GetFeed() const { return m_Feed; }
+	[[nodiscard]] const vt::demo::CFeed &GetFeed() const { return m_Feed; }
 	// The followed player's HUD over the picture (else the panels alone say it).
 	[[nodiscard]] bool IsShowingHud() const { return m_bHud; }
 	void SetShowingHud( bool bShow );
@@ -414,7 +414,7 @@ public:
 	[[nodiscard]] int PlayerTeam( int nEntity, int nTick ) const;
 	// The map's logic guessed at (E): each change of a named entity with the outputs that may
 	// have made it, once the map is read.
-	[[nodiscard]] const std::vector<xv::demo::LogicGuess_t> &GetLogicGuesses() const { return m_Guesses; }
+	[[nodiscard]] const std::vector<vt::demo::LogicGuess_t> &GetLogicGuesses() const { return m_Guesses; }
 	// Puts the playhead at a guess and marks it in the view: the entity that changed, and
 	// what may have set it off.
 	void ShowGuess( std::size_t nGuess );
@@ -472,13 +472,13 @@ private:
 	void UpdateTimeLabel();
 	void AskGoTo();
 	void IndexConnections();
-	[[nodiscard]] std::optional<std::pair<int, bool>> ConnectionTime( const xv::demo::PlayerTrack_t &track, int nTick ) const;
+	[[nodiscard]] std::optional<std::pair<int, bool>> ConnectionTime( const vt::demo::PlayerTrack_t &track, int nTick ) const;
 	[[nodiscard]] QString FormatConnection( const std::pair<int, bool> &time ) const;
 
-	xv::demo::CDemo m_Demo;
-	xv::demo::CPlayers m_Players;
+	vt::demo::CDemo m_Demo;
+	vt::demo::CPlayers m_Players;
 	std::set<std::pair<int, int>> m_MutedPlayers; // slot and user ID for players without a Steam ID
-	std::shared_ptr<const xv::demo::CContents> m_pContents;
+	std::shared_ptr<const vt::demo::CContents> m_pContents;
 	QString m_szName;
 	std::filesystem::path m_Disk;
 	bool m_bFromGame = false;
@@ -531,18 +531,18 @@ private:
 	QPushButton *m_pPlay = nullptr;
 	QComboBox *m_pSpeed = nullptr;
 	QPushButton *m_pTime = nullptr;
-	xv::demo::CFeed m_Feed;
+	vt::demo::CFeed m_Feed;
 	CDemoHud m_Hud;
 	std::unique_ptr<CDemoSound> m_pSound;
 	bool m_bHud = true;
 	// SetGameFiles was called: the game is mounted, and its audio output.
 	bool m_bGameFiles = false;
-	xv::audio::CEngine::Output_t m_nAudio = xv::audio::CEngine::Output_t::OUTPUT_DEVICE;
+	vt::audio::CEngine::Output_t m_nAudio = vt::audio::CEngine::Output_t::OUTPUT_DEVICE;
 	CDemoLog *m_pChatLog = nullptr;
 	CDemoLog *m_pKillLog = nullptr;
 	CDemoLog *m_pMessageLog = nullptr;
 	CDemoLog *m_pLogicLog = nullptr;
-	std::vector<xv::demo::LogicGuess_t> m_Guesses;
+	std::vector<vt::demo::LogicGuess_t> m_Guesses;
 	QLabel *m_pRound = nullptr;
 	QFormLayout *m_pSummaryForm = nullptr;
 };

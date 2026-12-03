@@ -33,7 +33,7 @@
 //-----------------------------------------------------------------------------
 int main( int nArgc, char *argv[] )
 {
-	xv::TuneAllocator();
+	vt::TuneAllocator();
 	QApplication::setApplicationName( QStringLiteral( "vomit-tools" ) );
 	QApplication::setOrganizationName( QStringLiteral( "vomit-tools" ) );
 	// Qt's own settings as Squirrel tables (vomit-tools.state.nut), beside the settings in

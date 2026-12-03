@@ -14,7 +14,7 @@
 #include "util/Numbers.h"
 #include "util/Scan.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -271,4 +271,4 @@ EntityVisual_t DescribeEntity( const Entity_t &entity, const CFgd *pFgd )
 	return visual;
 }
 
-} // namespace xv::map
+} // namespace vt::map

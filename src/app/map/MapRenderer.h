@@ -3,7 +3,7 @@
 //
 // Purpose: The map's 3D view on the graphics card. The meshes go up once per map, in buffers
 //          that never change; each object's colours and flags go in small textures, so selecting
-//          and hiding only rewrite those. It draws what xv::map::RenderView draws: see
+//          and hiding only rewrite those. It draws what vt::map::RenderView draws: see
 //          shaders/map.frag, which follows core/map/Shade.cpp.
 //
 //===========================================================================//
@@ -62,7 +62,7 @@ public:
 	void Release() override;
 
 	// The HDR lighting preview's auto exposure: now and then a picture is read back and measured
-	// (xv::map::NextExposure), and pfnExposure given what the next should use; pfnAgain asks for
+	// (vt::map::NextExposure), and pfnExposure given what the next should use; pfnAgain asks for
 	// another picture while a reading is on its way (it arrives a frame or two later).
 	void SetExposureSink( std::function<void( float )> pfnExposure, std::function<void()> pfnAgain );
 
@@ -73,19 +73,19 @@ public:
 private:
 	struct Mesh_t
 	{
-		const xv::map::CMapMesh *m_pFor = nullptr;
+		const vt::map::CMapMesh *m_pFor = nullptr;
 		std::unique_ptr<QRhiBuffer> m_pVertices;
 		std::unique_ptr<QRhiBuffer> m_pIndices;
 		std::unique_ptr<QRhiBuffer> m_pLines;
 		std::unique_ptr<QRhiBuffer> m_pLight; // per vertex, where its light is in the lighting atlas
-		std::shared_ptr<const std::vector<xv::map::LightVertex_t>> m_pLightFor; // null: none (every vertex unlit)
+		std::shared_ptr<const std::vector<vt::map::LightVertex_t>> m_pLightFor; // null: none (every vertex unlit)
 		bool m_bLightUp = false;
 	};
 	struct Material_t
 	{
-		const xv::map::RasterTexture_t *m_pBaseFor = nullptr;
-		const xv::map::RasterTexture_t *m_pBase2For = nullptr;
-		const xv::map::RasterTexture_t *m_pDetailFor = nullptr;
+		const vt::map::RasterTexture_t *m_pBaseFor = nullptr;
+		const vt::map::RasterTexture_t *m_pBase2For = nullptr;
+		const vt::map::RasterTexture_t *m_pDetailFor = nullptr;
 		std::unique_ptr<QRhiTexture> m_pBase;
 		std::unique_ptr<QRhiTexture> m_pBase2;
 		std::unique_ptr<QRhiTexture> m_pDetail;
@@ -94,21 +94,21 @@ private:
 		// Refract and Water: the reflection's pass (added over the tint's multiply).
 		std::unique_ptr<QRhiBuffer> m_pReflectUniforms;
 		std::unique_ptr<QRhiShaderResourceBindings> m_pReflectBindings;
-		xv::map::RasterMaterial_t m_Source; // what the uniforms and bindings were made from
+		vt::map::RasterMaterial_t m_Source; // what the uniforms and bindings were made from
 		bool m_bMade = false;
 		// An animated material's frames already on the card, by texture, so its proxies can move
 		// through them without uploading each again.
-		std::vector<std::pair<const xv::map::RasterTexture_t *, std::unique_ptr<QRhiTexture>>> m_Frames;
+		std::vector<std::pair<const vt::map::RasterTexture_t *, std::unique_ptr<QRhiTexture>>> m_Frames;
 		const void *m_pFramesFor = nullptr; // the frame set they belong to (RasterMaterial_t::m_pFrames)
 	};
 
 	void UploadMeshes( const MapFrame_t &frame, QRhiResourceUpdateBatch *pUpdates );
 	void UploadState( const MapFrame_t &frame, QRhiResourceUpdateBatch *pUpdates );
 	void UploadMaterials( const MapFrame_t &frame, QRhiResourceUpdateBatch *pUpdates );
-	[[nodiscard]] QRhiTexture *Upload( const xv::map::RasterTexture_t &texture, std::unique_ptr<QRhiTexture> &pTexture, QRhiResourceUpdateBatch *pUpdates );
-	[[nodiscard]] QRhiSampler *SamplerFor( const xv::map::RasterTexture_t *pTexture ) const;
+	[[nodiscard]] QRhiTexture *Upload( const vt::map::RasterTexture_t &texture, std::unique_ptr<QRhiTexture> &pTexture, QRhiResourceUpdateBatch *pUpdates );
+	[[nodiscard]] QRhiSampler *SamplerFor( const vt::map::RasterTexture_t *pTexture ) const;
 	void MakeSkyBehindBindings();
-	void MakeBindings( Material_t &material, QRhiTexture *pBase, QRhiTexture *pBase2, const xv::map::RasterTexture_t *pBaseTexture, const xv::map::RasterTexture_t *pBase2Texture, QRhiTexture *pDetail = nullptr, const xv::map::RasterTexture_t *pDetailTexture = nullptr );
+	void MakeBindings( Material_t &material, QRhiTexture *pBase, QRhiTexture *pBase2, const vt::map::RasterTexture_t *pBaseTexture, const vt::map::RasterTexture_t *pBase2Texture, QRhiTexture *pDetail = nullptr, const vt::map::RasterTexture_t *pDetailTexture = nullptr );
 	void MakePipelines( QRhiRenderTarget *pTarget );
 	bool UploadSky( const MapFrame_t &frame, QRhiResourceUpdateBatch *pUpdates );
 	// The lighting preview's atlas, when another bake arrives. Returns whether it changed (the
@@ -133,14 +133,14 @@ private:
 	std::unique_ptr<QRhiTexture> m_pWhite;
 	std::unique_ptr<QRhiBuffer> m_pSkyUniforms;
 	std::array<std::unique_ptr<QRhiTexture>, 6> m_SkyFaces;
-	const xv::sky::CCube *m_pSkyFor = nullptr;
-	std::shared_ptr<const xv::sky::SkyTransforms_t> m_pSkyTransformsFor; // its faces as moved, when it scrolls
+	const vt::sky::CCube *m_pSkyFor = nullptr;
+	std::shared_ptr<const vt::sky::SkyTransforms_t> m_pSkyTransformsFor; // its faces as moved, when it scrolls
 	// env_cubemap's stand-in: its six faces side by side, rt bk lf over ft up dn (one sampler,
 	// where six would pass OpenGL's sixteen).
 	std::unique_ptr<QRhiTexture> m_pEnvAtlas;
-	std::shared_ptr<const xv::sky::CCube> m_pEnvFor; // held, so its address stays its own
+	std::shared_ptr<const vt::sky::CCube> m_pEnvFor; // held, so its address stays its own
 	std::unique_ptr<QRhiTexture> m_pLightmap;
-	std::shared_ptr<const xv::map::CLighting> m_pLightmapFor; // held, so its address stays its own
+	std::shared_ptr<const vt::map::CLighting> m_pLightmapFor; // held, so its address stays its own
 	std::unique_ptr<QRhiSampler> m_pLightSampler;
 	std::array<std::unique_ptr<QRhiSampler>, 4> m_Samplers; // repeat or clamp in s and t
 	std::array<std::unique_ptr<QRhiSampler>, 4> m_PointSamplers;

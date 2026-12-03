@@ -37,7 +37,7 @@
 #include "model/Phy.h"
 #include "model/Transform.h"
 
-using namespace xv;
+using namespace vt;
 
 namespace
 {

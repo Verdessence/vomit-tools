@@ -15,7 +15,7 @@
 
 #include "Kv1.h"
 
-namespace xv::kv1
+namespace vt::kv1
 {
 
 struct Token_t
@@ -58,4 +58,4 @@ private:
 	std::vector<std::size_t> m_Starts;
 };
 
-} // namespace xv::kv1
+} // namespace vt::kv1

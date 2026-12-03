@@ -41,7 +41,7 @@ void CVfsModel::Clear()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CVfsModel::Rebuild( const xv::vfs::CFileSystem &fileSystem )
+void CVfsModel::Rebuild( const vt::vfs::CFileSystem &fileSystem )
 {
 	beginResetModel();
 	m_pRoot = std::make_unique<Node_t>();
@@ -121,7 +121,7 @@ QModelIndex CVfsModel::IndexForPath( const std::string &szPath ) const
 //-----------------------------------------------------------------------------
 // Purpose: Walk down the path, inserting missing folders and the file where sorting puts them.
 //-----------------------------------------------------------------------------
-void CVfsModel::AddFile( const std::string &szPath, const xv::vfs::CMount *pMount )
+void CVfsModel::AddFile( const std::string &szPath, const vt::vfs::CMount *pMount )
 {
 	if ( !m_pRoot )
 	{
@@ -263,7 +263,7 @@ QVariant CVfsModel::data( const QModelIndex &index, int nRole ) const
 						return QLocale{}.formattedDataSize( static_cast<qint64>( *nSize ) );
 				return {};
 			}
-			return pNode->m_pMount ? QString::fromStdString( xv::vfs::ToUtf8( pNode->m_pMount->GetLocation().filename() ) ) : QVariant{};
+			return pNode->m_pMount ? QString::fromStdString( vt::vfs::ToUtf8( pNode->m_pMount->GetLocation().filename() ) ) : QVariant{};
 		case Qt::TextAlignmentRole:
 			return index.column() == COLUMN_SIZE_COLUMN ? QVariant( Qt::AlignRight | Qt::AlignVCenter ) : QVariant{};
 		case Qt::DecorationRole:

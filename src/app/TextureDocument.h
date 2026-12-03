@@ -30,7 +30,7 @@ public:
 	[[nodiscard]] const QString &GetGamePath() const { return m_szGamePath; }
 	void SetGamePath( QString szGamePath ) { m_szGamePath = std::move( szGamePath ); }
 	[[nodiscard]] QString GetFileName() const;
-	[[nodiscard]] const xv::texture::CVtf &GetVtf() const { return m_Vtf; }
+	[[nodiscard]] const vt::texture::CVtf &GetVtf() const { return m_Vtf; }
 	[[nodiscard]] const std::vector<std::byte> &GetBytes() const { return m_Vtf.m_Data; }
 	[[nodiscard]] QUndoStack *GetUndoStack() const { return m_pUndo; }
 	[[nodiscard]] bool IsModified() const;
@@ -59,7 +59,7 @@ private:
 	void UpdateModified();
 
 	QString m_szGamePath;
-	xv::texture::CVtf m_Vtf;
+	vt::texture::CVtf m_Vtf;
 	bool m_bValid = false;
 	std::filesystem::path m_DiskPath;
 	std::filesystem::path m_SuggestedPath;

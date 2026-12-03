@@ -6,7 +6,7 @@
 #include "Anim.h"
 #include "Edit.h"
 #include <span>
-namespace xv::model
+namespace vt::model
 {
 struct Export_t
 {
@@ -45,4 +45,4 @@ struct SourceOptions_t
 [[nodiscard]] Export_t CollectModelFiles( std::string_view szPath, const Reader_t &pfnRead );
 // File names from untrusted model/material data must not escape an export directory.
 [[nodiscard]] bool IsExportPath( std::string_view szPath );
-} // namespace xv::model
+} // namespace vt::model

@@ -20,7 +20,7 @@
 
 #include "util/Vec3.h"
 
-namespace xv::demo
+namespace vt::demo
 {
 
 // The demo protocol whose frames this reads (Source 2007 to 2013: Half-Life 2, Counter-Strike:
@@ -133,4 +133,4 @@ private:
 	bool m_bCamera = false;
 };
 
-} // namespace xv::demo
+} // namespace vt::demo

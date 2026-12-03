@@ -7,11 +7,11 @@
 #include "particles/Render.h"
 struct ModelMaterial_t
 {
-	xv::material::CMaterial m_Material;
-	xv::material::CTextureSet m_Textures;
+	vt::material::CMaterial m_Material;
+	vt::material::CTextureSet m_Textures;
 };
 // Shared material loading for the editor and the browser's smaller preview.
-void LoadModelMaterials( const xv::model::CModel &model, const xv::model::Reader_t &pfnRead, std::vector<xv::particles::Sprite_t> &sprites, std::vector<ModelMaterial_t> &materials, int nMaxSize = 1024 );
+void LoadModelMaterials( const vt::model::CModel &model, const vt::model::Reader_t &pfnRead, std::vector<vt::particles::Sprite_t> &sprites, std::vector<ModelMaterial_t> &materials, int nMaxSize = 1024 );
 #ifdef VOMIT_TOOLS_GPU
 #include "MaterialRenderer.h"
 #include "ParticleRenderer.h"
@@ -20,10 +20,10 @@ class CModelRenderer : public IGpuRenderer
 public:
 	struct Frame_t
 	{
-		const xv::model::CModel *m_pReference = nullptr, *m_pPosed = nullptr;
+		const vt::model::CModel *m_pReference = nullptr, *m_pPosed = nullptr;
 		const std::vector<ModelMaterial_t> *m_pMaterials = nullptr;
-		xv::particles::CCamera m_Camera;
-		std::vector<xv::particles::ScreenQuad_t> m_Quads;
+		vt::particles::CCamera m_Camera;
+		std::vector<vt::particles::ScreenQuad_t> m_Quads;
 	};
 	using Source_t = std::function<Frame_t( QSize )>;
 	explicit CModelRenderer( Source_t pfnSource );

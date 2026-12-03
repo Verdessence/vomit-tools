@@ -12,7 +12,7 @@
 
 #include "Edit.h"
 
-namespace xv::model
+namespace vt::model
 {
 
 // Bones, hitboxes, attachments, bounds, eyes, flexes, animations (their positions and IK rules),
@@ -46,4 +46,4 @@ void LimitLods( Files_t &files, int nKeep );
 // hard. Tangents are worked out again to match.
 void RecomputeNormals( Files_t &files, float flHardAngle );
 
-} // namespace xv::model
+} // namespace vt::model

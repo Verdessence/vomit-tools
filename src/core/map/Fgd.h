@@ -18,7 +18,7 @@
 #include <string_view>
 #include <vector>
 
-namespace xv::map
+namespace vt::map
 {
 
 enum class FgdClassKind_t
@@ -151,4 +151,4 @@ private:
 	int m_nIncludeDepth = 0;
 };
 
-} // namespace xv::map
+} // namespace vt::map

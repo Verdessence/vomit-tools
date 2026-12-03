@@ -59,11 +59,11 @@ class CTextureEditor;
 class CVfsModel;
 class CEditorTabWidget;
 class CTabGroups;
-namespace xv::bsp
+namespace vt::bsp
 {
 class CBsp;
 }
-namespace xv::vfs
+namespace vt::vfs
 {
 class CPackage;
 }
@@ -75,7 +75,7 @@ class CMainWindow : public QMainWindow
 
 public:
 	// Tests pass Output::Offline so nothing is played aloud.
-	explicit CMainWindow( QWidget *pParent = nullptr, xv::audio::CEngine::Output_t nAudio = xv::audio::CEngine::Output_t::OUTPUT_DEVICE );
+	explicit CMainWindow( QWidget *pParent = nullptr, vt::audio::CEngine::Output_t nAudio = vt::audio::CEngine::Output_t::OUTPUT_DEVICE );
 	~CMainWindow() override;
 
 	// Opens whatever is at path: a gameinfo.txt mounts its game, a folder opens in the folder
@@ -130,8 +130,8 @@ public:
 	CSkyEditor *NewSky( CSkyDocument *pDocument = nullptr );
 	// Opens a sky the mounted game has (its materials/skybox/<name>rt.vmt and so on).
 	CSkyEditor *OpenSky( const QString &szName );
-	// Opens a sky saved as files on disk (found from one of its faces with xv::sky::findSkyFiles).
-	CSkyEditor *OpenSkyFiles( const xv::sky::CSkyFiles &files );
+	// Opens a sky saved as files on disk (found from one of its faces with vt::sky::findSkyFiles).
+	CSkyEditor *OpenSkyFiles( const vt::sky::CSkyFiles &files );
 	// Opens a particle file from the mounted game ("particles/fire_01.pcf") in an editor tab.
 	CParticleEditor *OpenParticleFile( const QString &szGamePath );
 	// Opens a texture from the mounted game ("materials/x.vtf") in an editor tab, with the
@@ -149,9 +149,9 @@ public:
 	// Game > Manifests: the window generating one manifest, not shown yet (null without a game). For
 	// a map's <map>_particles.txt szMap names the map; its entities and packed files (pMap,
 	// pPacked) tick the particle files it needs.
-	CManifestDialog *MakeManifestDialog( CManifestDialog::Format_t nFormat, const QString &szMap = {}, const xv::bsp::CBsp *pMap = nullptr, const xv::vfs::CPackage *pPacked = nullptr );
+	CManifestDialog *MakeManifestDialog( CManifestDialog::Format_t nFormat, const QString &szMap = {}, const vt::bsp::CBsp *pMap = nullptr, const vt::vfs::CPackage *pPacked = nullptr );
 	// Shows that window and writes the manifest when it's saved.
-	void GenerateManifest( CManifestDialog::Format_t nFormat, const QString &szMap = {}, const xv::bsp::CBsp *pMap = nullptr, const xv::vfs::CPackage *pPacked = nullptr );
+	void GenerateManifest( CManifestDialog::Format_t nFormat, const QString &szMap = {}, const vt::bsp::CBsp *pMap = nullptr, const vt::vfs::CPackage *pPacked = nullptr );
 	// Opens a file of an archive tab in its editor as an unsaved copy; returns that editor's tab.
 	QWidget *OpenArchiveFile( CVpkEditor *pArchive, const QString &szPath );
 	// Shows the search over every particle system, with query typed in.
@@ -225,17 +225,17 @@ private:
 	// Asks which map, then generates its <map>_particles.txt.
 	void ChooseMapParticles();
 	void AutoMountFor( const QString &szPath );
-	CModelEditor *AddModelEditor( const QString &szPath, xv::material::Reader_t pfnRead, const QString &szOrigin = {} );
+	CModelEditor *AddModelEditor( const QString &szPath, vt::material::Reader_t pfnRead, const QString &szOrigin = {} );
 	void PreviewFile( const QModelIndex &proxyIndex );
 	void PreviewGameFile( const QString &szPath, const QString &szSource );
 	void PreviewDiskFile( const QString &szPath );
 	// The real file behind a game path, when it's a loose file; empty for files in VPKs.
 	[[nodiscard]] QString DiskPathForGame( const QString &szGamePath ) const;
-	void LinkMaterial( QWidget *pView, const xv::material::Reader_t &pfnRead, const QString &szMaterial, const std::function<void()> &pfnBack );
+	void LinkMaterial( QWidget *pView, const vt::material::Reader_t &pfnRead, const QString &szMaterial, const std::function<void()> &pfnBack );
 	[[nodiscard]] QWidget *WithEditButton( QWidget *pView, const QString &szText, const QString &szButton, const std::function<void()> &pfnOpen, const QString &szSecond = {}, const std::function<void()> &pfnSecond = {} );
 	// OpenDiskFile, with a sky's face files opened as a sky (or as what they are).
 	void OpenDiskFileAs( const QString &szPath, bool bSkies );
-	void NewSoundFile( xv::sound::FileKind_t nKind, const QString &szName );
+	void NewSoundFile( vt::sound::FileKind_t nKind, const QString &szName );
 	bool AskAddToManifest( const QString &szText );
 	bool Save( CSoundEditor *pEditor );
 	bool SaveAs( CSoundEditor *pEditor );
@@ -251,7 +251,7 @@ private:
 	void SetUpMaterial( CMaterialEditor *pMaterial );
 	// The textures a material in a texture's tab reads: that texture as edited, then beside the
 	// material's file (when it has one), then the game.
-	[[nodiscard]] xv::material::Reader_t ReaderFor( CTextureEditor *pTexture, const std::filesystem::path &material );
+	[[nodiscard]] vt::material::Reader_t ReaderFor( CTextureEditor *pTexture, const std::filesystem::path &material );
 	// Shows a material's editor, in its own tab or its texture's.
 	void ShowMaterialEditor( CMaterialEditor *pEditor );
 	// Puts a texture's material away, asking first about unsaved changes.
@@ -285,7 +285,7 @@ private:
 	// The textures the game has, as materials name them (no materials/, no .vtf).
 	[[nodiscard]] QStringList TextureNames() const;
 	void NewParticleFile( QString szName );
-	CParticleEditor *AddParticleEditor( CParticleDocument *pDocument, std::shared_ptr<const xv::vfs::CPackage> pPackage = {} );
+	CParticleEditor *AddParticleEditor( CParticleDocument *pDocument, std::shared_ptr<const vt::vfs::CPackage> pPackage = {} );
 	bool Save( CParticleEditor *pEditor );
 	// Save As also converts: binary 1 or 2, or keyvalues2 text for reading.
 	bool SaveAs( CParticleEditor *pEditor );
@@ -328,11 +328,11 @@ private:
 	void SetPreview( QWidget *pView );
 	CSoundEditor *AddEditor( CSoundDocument *pDocument );
 
-	std::optional<xv::vfs::CGameInfo> m_Game;
-	std::unique_ptr<xv::vfs::CFileSystem> m_pFileSystem;
+	std::optional<vt::vfs::CGameInfo> m_Game;
+	std::unique_ptr<vt::vfs::CFileSystem> m_pFileSystem;
 	CSoundIndex m_SoundIndex;
 	CSoundPlayer *m_pPlayer = nullptr;
-	xv::audio::CEngine::Output_t m_nAudio = xv::audio::CEngine::Output_t::OUTPUT_DEVICE; // where sound goes (tests: offline)
+	vt::audio::CEngine::Output_t m_nAudio = vt::audio::CEngine::Output_t::OUTPUT_DEVICE; // where sound goes (tests: offline)
 	CVfsModel *m_pModel = nullptr;
 	QSortFilterProxyModel *m_pFilter = nullptr;
 	QTreeView *m_pTree = nullptr;
@@ -351,7 +351,7 @@ private:
 	QLabel *m_pGameIcon = nullptr;
 	QLabel *m_pGameLabel = nullptr;
 	QUndoGroup *m_pUndoGroup = nullptr;
-	std::optional<std::vector<xv::vfs::SteamGame_t>> m_SteamGames;
+	std::optional<std::vector<vt::vfs::SteamGame_t>> m_SteamGames;
 	std::optional<ParticleGame_t> m_ParticleGame;
 	CParticleSearch *m_pParticleSearch = nullptr;
 	CPreferencesDialog *m_pPreferences = nullptr;

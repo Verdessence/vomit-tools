@@ -14,7 +14,7 @@
 #include "util/Numbers.h"
 #include "vfs/Vfs.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -958,4 +958,4 @@ bool CFgd::HasErrors() const
 	return std::ranges::any_of( m_Diagnostics, &FgdDiagnostic_t::m_bError );
 }
 
-} // namespace xv::map
+} // namespace vt::map

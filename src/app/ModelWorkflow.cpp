@@ -35,7 +35,7 @@ namespace
 //-----------------------------------------------------------------------------
 // Purpose: Produces binary-safe text artifacts for a source project.
 //-----------------------------------------------------------------------------
-xv::model::Bytes_t Bytes( const QByteArray &bytes )
+vt::model::Bytes_t Bytes( const QByteArray &bytes )
 {
 	return { reinterpret_cast<const std::byte *>( bytes.data() ), reinterpret_cast<const std::byte *>( bytes.data() + bytes.size() ) };
 }
@@ -59,7 +59,7 @@ QLineEdit *FileRow( QFormLayout *pForm, const QString &szLabel, const QString &s
 //-----------------------------------------------------------------------------
 // Purpose: Presents source and export operations separately from edits to compiled input bytes.
 //-----------------------------------------------------------------------------
-CModelWorkflow::CModelWorkflow( QString szPath, xv::model::Reader_t pfnRead, xv::model::CModel model, xv::model::CStudioFile source, xv::model::Clip_t clip, std::optional<xv::vfs::CGameInfo> game, QWidget *pParent )
+CModelWorkflow::CModelWorkflow( QString szPath, vt::model::Reader_t pfnRead, vt::model::CModel model, vt::model::CStudioFile source, vt::model::Clip_t clip, std::optional<vt::vfs::CGameInfo> game, QWidget *pParent )
 	: QDialog( pParent ),
 	  m_szPath( std::move( szPath ) ),
 	  m_pfnRead( std::move( pfnRead ) ),
@@ -118,7 +118,7 @@ CModelWorkflow::CModelWorkflow( QString szPath, xv::model::Reader_t pfnRead, xv:
 	sequence();
 	// Retargeting is performed from decoded source bones onto this model's bind pose by name.
 	auto *pRetarget = FileRow( pAnimationForm, tr( "Animation model (optional)" ), tr( "Models (*.mdl)" ), this );
-	connect( pRetarget, &QLineEdit::editingFinished, this, [ this, pRetarget ] {try{if(pRetarget->text().isEmpty())return;const auto path=QFileInfo(pRetarget->text()).absoluteFilePath();const auto dir=QFileInfo(path).absolutePath();const auto reader=[this,dir](std::string_view szFile)->std::optional<std::vector<std::byte>>{QFile f(QDir(dir).filePath(QFileInfo(QString::fromUtf8(szFile.data(),szFile.size())).fileName()));if(f.open(QIODevice::ReadOnly))return Bytes(f.readAll());return m_pfnRead(szFile);};std::string error;auto file=xv::model::ReadStudio(QFileInfo(path).fileName().toStdString(),reader,&error);if(!file)throw std::runtime_error(error);m_Source=std::move(*file);m_pSequences->clear();for(const auto &seq:m_Source.m_Sequences)m_pSequences->addItem(QString::fromStdString(seq.m_szName));}catch(const std::exception &e){Log(QString::fromUtf8(e.what()));} } );
+	connect( pRetarget, &QLineEdit::editingFinished, this, [ this, pRetarget ] {try{if(pRetarget->text().isEmpty())return;const auto path=QFileInfo(pRetarget->text()).absoluteFilePath();const auto dir=QFileInfo(path).absolutePath();const auto reader=[this,dir](std::string_view szFile)->std::optional<std::vector<std::byte>>{QFile f(QDir(dir).filePath(QFileInfo(QString::fromUtf8(szFile.data(),szFile.size())).fileName()));if(f.open(QIODevice::ReadOnly))return Bytes(f.readAll());return m_pfnRead(szFile);};std::string error;auto file=vt::model::ReadStudio(QFileInfo(path).fileName().toStdString(),reader,&error);if(!file)throw std::runtime_error(error);m_Source=std::move(*file);m_pSequences->clear();for(const auto &seq:m_Source.m_Sequences)m_pSequences->addItem(QString::fromStdString(seq.m_szName));}catch(const std::exception &e){Log(QString::fromUtf8(e.what()));} } );
 	pTabs->addTab( pAnimation, tr( "Animation" ) );
 	auto *pSource = new QWidget;
 	auto *pForm = new QFormLayout( pSource );
@@ -132,7 +132,7 @@ CModelWorkflow::CModelWorkflow( QString szPath, xv::model::Reader_t pfnRead, xv:
 	m_pBodygroup = new QComboBox;
 	m_pBodyModel = new QComboBox;
 	std::string error;
-	auto own = xv::model::ReadStudio( m_szPath.toStdString(), m_pfnRead, &error );
+	auto own = vt::model::ReadStudio( m_szPath.toStdString(), m_pfnRead, &error );
 	if ( own )
 		for ( const auto &group : own->m_Bodygroups )
 			m_pBodygroup->addItem( QString::fromStdString( group.m_szName ) );
@@ -172,7 +172,7 @@ CModelWorkflow::CModelWorkflow( QString szPath, xv::model::Reader_t pfnRead, xv:
 	auto *pPlayerStatus = new QLabel;
 	pPlayerStatus->setObjectName( QStringLiteral( "workflowPlayerStatus" ) );
 	pPlayerStatus->setWordWrap( true );
-	const std::vector<std::string> missing = xv::model::MissingPlayerBones( m_Model );
+	const std::vector<std::string> missing = vt::model::MissingPlayerBones( m_Model );
 	if ( missing.empty() )
 		pPlayerStatus->setText( tr( "On the ValveBiped skeleton: GMod's player animations move it as they are. Its ragdoll comes from its .phy." ) );
 	else
@@ -256,7 +256,7 @@ CModelWorkflow::~CModelWorkflow()
 //-----------------------------------------------------------------------------
 // Purpose: Reads the currently chosen animation range and pose parameters.
 //-----------------------------------------------------------------------------
-xv::model::Clip_t CModelWorkflow::Clip() const
+vt::model::Clip_t CModelWorkflow::Clip() const
 {
 	auto clip = m_Clip;
 	clip.m_nSequence = m_pSequences->currentIndex();
@@ -269,10 +269,10 @@ xv::model::Clip_t CModelWorkflow::Clip() const
 //-----------------------------------------------------------------------------
 // Purpose: Resolves the game explicitly selected for this external tool job.
 //-----------------------------------------------------------------------------
-xv::vfs::CGameInfo CModelWorkflow::Game() const
+vt::vfs::CGameInfo CModelWorkflow::Game() const
 {
 	std::string error;
-	const auto game = xv::vfs::CGameInfo::Load( ToPath( m_pGame->text() ), &error );
+	const auto game = vt::vfs::CGameInfo::Load( ToPath( m_pGame->text() ), &error );
 	if ( !game )
 		throw std::runtime_error( error );
 	return *game;
@@ -294,11 +294,11 @@ void CModelWorkflow::UpdateTools()
 //-----------------------------------------------------------------------------
 // Purpose: Writes only bounded relative export paths using atomic per-file replacement.
 //-----------------------------------------------------------------------------
-bool CModelWorkflow::Write( const xv::model::Export_t &files, const QString &szFolder )
+bool CModelWorkflow::Write( const vt::model::Export_t &files, const QString &szFolder )
 {
 	for ( const auto &[ path, bytes ] : files.m_Files )
 	{
-		if ( !xv::model::IsExportPath( path ) )
+		if ( !vt::model::IsExportPath( path ) )
 			throw std::runtime_error( "Unsafe export path" );
 		const auto target = QDir( szFolder ).filePath( QString::fromStdString( path ) );
 		if ( !QDir().mkpath( QFileInfo( target ).absolutePath() ) )
@@ -321,17 +321,17 @@ void CModelWorkflow::Export( int nFormat )
 		return;
 	try
 	{
-		xv::model::Export_t files;
+		vt::model::Export_t files;
 		if ( nFormat == 0 )
-			files = xv::model::ExportObj( m_Model, m_pfnRead );
+			files = vt::model::ExportObj( m_Model, m_pfnRead );
 		else if ( nFormat == 1 )
-			files.m_Files[ "model.smd" ] = Bytes( QByteArray::fromStdString( xv::model::ExportSmd( m_Model ) ) );
+			files.m_Files[ "model.smd" ] = Bytes( QByteArray::fromStdString( vt::model::ExportSmd( m_Model ) ) );
 		else if ( nFormat == 2 )
-			files = xv::model::ExportGltf( m_Model, m_pfnRead, m_pAnimation->isChecked() ? &m_Source : nullptr, Clip() );
+			files = vt::model::ExportGltf( m_Model, m_pfnRead, m_pAnimation->isChecked() ? &m_Source : nullptr, Clip() );
 		else if ( nFormat == 3 )
-			files.m_Files[ "animation.smd" ] = Bytes( QByteArray::fromStdString( xv::model::ExportAnimationSmd( m_Source, m_Model, Clip() ) ) );
+			files.m_Files[ "animation.smd" ] = Bytes( QByteArray::fromStdString( vt::model::ExportAnimationSmd( m_Source, m_Model, Clip() ) ) );
 		else
-			files = xv::model::CollectModelFiles( m_szPath.toStdString(), m_pfnRead );
+			files = vt::model::CollectModelFiles( m_szPath.toStdString(), m_pfnRead );
 		Write( files, folder );
 		Log( tr( "Exported to %1" ).arg( folder ) );
 	}
@@ -343,15 +343,15 @@ void CModelWorkflow::Export( int nFormat )
 //-----------------------------------------------------------------------------
 // Purpose: Converts glTF input when needed; supported native source formats are left to studiomdl.
 //-----------------------------------------------------------------------------
-xv::model::Export_t CModelWorkflow::Sources()
+vt::model::Export_t CModelWorkflow::Sources()
 {
-	xv::model::SourceOptions_t options;
+	vt::model::SourceOptions_t options;
 	options.m_szModelName = m_pModelName->text().trimmed().toStdString();
 	options.m_nBodygroup = m_pBodygroup->currentIndex();
 	options.m_nBodyModel = m_pBodyModel->currentIndex();
 	options.m_bAppendBodygroup = m_pOperation->currentIndex() == 1;
-	std::optional<xv::model::CModel> mesh, collision;
-	const auto convert = [ & ]( QLineEdit *p, std::optional<xv::model::CModel> &model ) -> std::string {if(p->text().isEmpty())return {};const auto path=QFileInfo(p->text()).absoluteFilePath();if(!QFileInfo(path).isFile())throw std::runtime_error("Source mesh does not exist");const auto suffix=QFileInfo(path).suffix().toLower();if(suffix==u"gltf"||suffix==u"glb"){model=ImportGltfMesh(path,m_Model);return {};}if(suffix!=u"smd"&&suffix!=u"obj"&&suffix!=u"dmx")throw std::runtime_error("Choose SMD, OBJ, DMX or glTF source meshes");return QDir::fromNativeSeparators(path).toStdString(); };
+	std::optional<vt::model::CModel> mesh, collision;
+	const auto convert = [ & ]( QLineEdit *p, std::optional<vt::model::CModel> &model ) -> std::string {if(p->text().isEmpty())return {};const auto path=QFileInfo(p->text()).absoluteFilePath();if(!QFileInfo(path).isFile())throw std::runtime_error("Source mesh does not exist");const auto suffix=QFileInfo(path).suffix().toLower();if(suffix==u"gltf"||suffix==u"glb"){model=ImportGltfMesh(path,m_Model);return {};}if(suffix!=u"smd"&&suffix!=u"obj"&&suffix!=u"dmx")throw std::runtime_error("Choose SMD, OBJ, DMX or glTF source meshes");return QDir::fromNativeSeparators(path).toStdString(); };
 	options.m_szMeshSource = convert( m_pMesh, mesh );
 	options.m_szCollisionSource = convert( m_pCollision, collision );
 	if ( mesh )
@@ -363,7 +363,7 @@ xv::model::Export_t CModelWorkflow::Sources()
 		options.m_pAnimationSource = &m_Source;
 		options.m_Clip = Clip();
 	}
-	return xv::model::ExportSourceProject( m_szPath.toStdString(), m_pfnRead, options );
+	return vt::model::ExportSourceProject( m_szPath.toStdString(), m_pfnRead, options );
 }
 //-----------------------------------------------------------------------------
 // Purpose: Produces an inspectable source project before any external compiler is run.
@@ -391,12 +391,12 @@ bool CModelWorkflow::ExportPlayermodel( const QString &szFolder )
 {
 	try
 	{
-		xv::model::PlayermodelOptions_t options;
+		vt::model::PlayermodelOptions_t options;
 		options.m_szName = m_pPlayerName->text().trimmed().toStdString();
 		options.m_szDisplayName = m_pPlayerDisplay->text().trimmed().toStdString();
-		options.m_nAnimations = static_cast<xv::model::PlayerAnimations_t>( m_pPlayerAnimations->currentIndex() );
+		options.m_nAnimations = static_cast<vt::model::PlayerAnimations_t>( m_pPlayerAnimations->currentIndex() );
 		options.m_szHands = m_pPlayerHands->text().trimmed().toStdString();
-		if ( !Write( xv::model::ExportPlayermodel( m_szPath.toStdString(), m_pfnRead, options ), szFolder ) )
+		if ( !Write( vt::model::ExportPlayermodel( m_szPath.toStdString(), m_pfnRead, options ), szFolder ) )
 			return false;
 		m_pQc->setText( QDir( szFolder ).filePath( QStringLiteral( "model.qc" ) ) );
 		Log( tr( "Playermodel project exported to %1 (see export-notes.txt)" ).arg( szFolder ) );
@@ -465,12 +465,12 @@ void CModelWorkflow::Pack()
 		if ( QFileInfo( output ).absoluteFilePath() == QFileInfo( m_pMap->text() ).absoluteFilePath() )
 			throw std::runtime_error( "Choose a different output map to preserve the input" );
 		std::string error;
-		if ( !xv::bsp::CBsp::Load( ToPath( m_pMap->text() ), &error ) )
+		if ( !vt::bsp::CBsp::Load( ToPath( m_pMap->text() ), &error ) )
 			throw std::runtime_error( error );
 		m_pWork = std::make_unique<QTemporaryDir>();
 		if ( !m_pWork->isValid() )
 			throw std::runtime_error( "Could not create pack workspace" );
-		const auto files = xv::model::CollectModelFiles( m_szPath.toStdString(), m_pfnRead );
+		const auto files = vt::model::CollectModelFiles( m_szPath.toStdString(), m_pfnRead );
 		if ( !files.m_Notes.empty() )
 			throw std::runtime_error( "Resolve missing model dependencies before packing" );
 		const auto folder = QDir( m_pWork->path() ).filePath( QStringLiteral( "files" ) );
@@ -510,7 +510,7 @@ void CModelWorkflow::Finished( bool bSuccess )
 		{
 			const auto path = QDir( m_pWork->path() ).filePath( QStringLiteral( "packed.bsp" ) );
 			std::string error;
-			if ( !xv::bsp::CBsp::Load( ToPath( path ), &error ) )
+			if ( !vt::bsp::CBsp::Load( ToPath( path ), &error ) )
 				throw std::runtime_error( "bspzip did not produce a valid map: " + error );
 			QFile input( path );
 			if ( !input.open( QIODevice::ReadOnly ) )
@@ -529,10 +529,10 @@ void CModelWorkflow::Finished( bool bSuccess )
 		{
 			const auto path = models.next();
 			const auto relative = QDir( root ).relativeFilePath( path ).toStdString();
-			const xv::model::Reader_t read = [ root ]( std::string_view path ) -> std::optional<std::vector<std::byte>> {if(!xv::model::IsExportPath(path))return std::nullopt;QFile f(QDir(root).filePath(QString::fromUtf8(path.data(),path.size())));return f.open(QIODevice::ReadOnly)?std::optional{Bytes(f.readAll())}:std::nullopt; };
+			const vt::model::Reader_t read = [ root ]( std::string_view path ) -> std::optional<std::vector<std::byte>> {if(!vt::model::IsExportPath(path))return std::nullopt;QFile f(QDir(root).filePath(QString::fromUtf8(path.data(),path.size())));return f.open(QIODevice::ReadOnly)?std::optional{Bytes(f.readAll())}:std::nullopt; };
 			std::string error;
-			const auto studio = xv::model::ReadStudio( relative, read, &error );
-			if ( !studio || ( !studio->m_Bodygroups.empty() && !xv::model::LoadModel( relative, read, &error ) ) )
+			const auto studio = vt::model::ReadStudio( relative, read, &error );
+			if ( !studio || ( !studio->m_Bodygroups.empty() && !vt::model::LoadModel( relative, read, &error ) ) )
 				throw std::runtime_error( "Compiler output failed validation: " + error );
 			nModels++;
 		}

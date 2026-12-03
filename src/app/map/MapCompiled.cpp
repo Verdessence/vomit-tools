@@ -20,7 +20,7 @@
 namespace
 {
 
-using xv::map::Point_t;
+using vt::map::Point_t;
 
 // The entity whose brushes carry the compiled faces' materials into the scene's table, and
 // whose object the faces are drawn as (a brush entity's own object draws nothing).
@@ -52,7 +52,7 @@ enum class CubeLight_t
 // Purpose: A cube near a point: at it, else a little above (a point on a floor is often just
 //          inside the solid leaf under it, which has none).
 //-----------------------------------------------------------------------------
-std::optional<xv::bsp::CAmbientLighting::Cube_t> CubeNear( const xv::bsp::CAmbientLighting &ambient, Point_t point )
+std::optional<vt::bsp::CAmbientLighting::Cube_t> CubeNear( const vt::bsp::CAmbientLighting &ambient, Point_t point )
 {
 	for ( const double flUp : { 0.0, 16.0, 48.0 } )
 	{
@@ -69,10 +69,10 @@ std::optional<xv::bsp::CAmbientLighting::Cube_t> CubeNear( const xv::bsp::CAmbie
 //          light baked on the surface under it. One set in a wall (a window, a balcony) has
 //          only solid under it: the ground in front of it, around it, is what lights it.
 //-----------------------------------------------------------------------------
-CMapCompiled::ModelLight_t ModelLightNear( const xv::bsp::CAmbientLighting &ambient, const xv::bsp::CSurfaceLight *pSurface, const xv::map::Box_t &bounds )
+CMapCompiled::ModelLight_t ModelLightNear( const vt::bsp::CAmbientLighting &ambient, const vt::bsp::CSurfaceLight *pSurface, const vt::map::Box_t &bounds )
 {
 	CMapCompiled::ModelLight_t light;
-	const Point_t middle = xv::map::Scale( xv::map::Add( bounds.m_Mins, bounds.m_Maxs ), 0.5 );
+	const Point_t middle = vt::map::Scale( vt::map::Add( bounds.m_Mins, bounds.m_Maxs ), 0.5 );
 	light.m_Cube = ambient.IsEmpty() ? std::nullopt : CubeNear( ambient, middle );
 	light.m_vecBelow = pSurface ? pSurface->Below( middle ) : std::nullopt;
 	const double flHalf = std::max( bounds.m_Maxs[ 0 ] - bounds.m_Mins[ 0 ], bounds.m_Maxs[ 1 ] - bounds.m_Mins[ 1 ] ) * 0.5;
@@ -97,22 +97,22 @@ CMapCompiled::ModelLight_t ModelLightNear( const xv::bsp::CAmbientLighting &ambi
 //          cube just off it. Models in one mesh (CUBE_LIGHT_MODELS): each vertex as a model
 //          there would be. Null when neither is to be had.
 //-----------------------------------------------------------------------------
-std::shared_ptr<const std::vector<xv::map::LightVertex_t>> LightFromCubes( const xv::map::CMapMesh &mesh, const xv::bsp::CAmbientLighting &ambient, const xv::bsp::CSurfaceLight *pSurface, CubeLight_t nWay )
+std::shared_ptr<const std::vector<vt::map::LightVertex_t>> LightFromCubes( const vt::map::CMapMesh &mesh, const vt::bsp::CAmbientLighting &ambient, const vt::bsp::CSurfaceLight *pSurface, CubeLight_t nWay )
 {
 	if ( mesh.m_Vertices.empty() )
 	{
 		return nullptr;
 	}
-	auto pLights = std::make_shared<std::vector<xv::map::LightVertex_t>>( mesh.m_Vertices.size(), xv::map::LIGHT_VERTEX_NONE );
+	auto pLights = std::make_shared<std::vector<vt::map::LightVertex_t>>( mesh.m_Vertices.size(), vt::map::LIGHT_VERTEX_NONE );
 	const bool bPerVertex = nWay == CubeLight_t::CUBE_LIGHT_OVERLAY;
-	std::optional<xv::bsp::CAmbientLighting::Cube_t> whole;
-	std::optional<xv::CVec3> below;
+	std::optional<vt::bsp::CAmbientLighting::Cube_t> whole;
+	std::optional<vt::CVec3> below;
 	if ( nWay == CubeLight_t::CUBE_LIGHT_MODEL )
 	{
-		xv::map::Box_t bounds;
-		for ( const xv::map::MeshVertex_t &vertex : mesh.m_Vertices )
+		vt::map::Box_t bounds;
+		for ( const vt::map::MeshVertex_t &vertex : mesh.m_Vertices )
 		{
-			bounds.Add( xv::map::ToPoint( vertex.m_vecPosition ) );
+			bounds.Add( vt::map::ToPoint( vertex.m_vecPosition ) );
 		}
 		const CMapCompiled::ModelLight_t light = ModelLightNear( ambient, pSurface, bounds );
 		whole = light.m_Cube;
@@ -125,12 +125,12 @@ std::shared_ptr<const std::vector<xv::map::LightVertex_t>> LightFromCubes( const
 	bool bAny = false;
 	// An overlay's corners past the face's edge (on another face, or off it) take the light its
 	// others found.
-	std::vector<std::optional<xv::CVec3>> onFace( bPerVertex ? mesh.m_Vertices.size() : 0 );
-	xv::CVec3 vecFound;
+	std::vector<std::optional<vt::CVec3>> onFace( bPerVertex ? mesh.m_Vertices.size() : 0 );
+	vt::CVec3 vecFound;
 	int nFound = 0;
 	for ( std::size_t i = 0; i < onFace.size() && pSurface; i++ )
 	{
-		onFace[ i ] = pSurface->On( xv::map::ToPoint( mesh.m_Vertices[ i ].m_vecPosition ), xv::map::ToPoint( mesh.m_Vertices[ i ].m_vecNormal ) );
+		onFace[ i ] = pSurface->On( vt::map::ToPoint( mesh.m_Vertices[ i ].m_vecPosition ), vt::map::ToPoint( mesh.m_Vertices[ i ].m_vecNormal ) );
 		if ( onFace[ i ] )
 		{
 			vecFound += *onFace[ i ];
@@ -139,8 +139,8 @@ std::shared_ptr<const std::vector<xv::map::LightVertex_t>> LightFromCubes( const
 	}
 	for ( std::size_t i = 0; i < mesh.m_Vertices.size(); i++ )
 	{
-		const xv::map::MeshVertex_t &vertex = mesh.m_Vertices[ i ];
-		std::optional<xv::CVec3> light;
+		const vt::map::MeshVertex_t &vertex = mesh.m_Vertices[ i ];
+		std::optional<vt::CVec3> light;
 		if ( bPerVertex )
 		{
 			light = onFace[ i ];
@@ -150,9 +150,9 @@ std::shared_ptr<const std::vector<xv::map::LightVertex_t>> LightFromCubes( const
 			}
 			if ( !light && !ambient.IsEmpty() )
 			{
-				if ( const auto cube = CubeNear( ambient, xv::map::ToPoint( vertex.m_vecPosition + vertex.m_vecNormal * 2.0f ) ) )
+				if ( const auto cube = CubeNear( ambient, vt::map::ToPoint( vertex.m_vecPosition + vertex.m_vecNormal * 2.0f ) ) )
 				{
-					light = xv::bsp::CAmbientLighting::LightFor( *cube, vertex.m_vecNormal );
+					light = vt::bsp::CAmbientLighting::LightFor( *cube, vertex.m_vecNormal );
 				}
 			}
 		}
@@ -161,11 +161,11 @@ std::shared_ptr<const std::vector<xv::map::LightVertex_t>> LightFromCubes( const
 			if ( nWay == CubeLight_t::CUBE_LIGHT_MODELS )
 			{
 				// A little above the vertex: one on a model's base lies on the floor.
-				const Point_t at = xv::map::ToPoint( vertex.m_vecPosition + xv::CVec3{ 0.0f, 0.0f, 8.0f } );
+				const Point_t at = vt::map::ToPoint( vertex.m_vecPosition + vt::CVec3{ 0.0f, 0.0f, 8.0f } );
 				whole = ambient.IsEmpty() ? std::nullopt : CubeNear( ambient, at );
 				below = pSurface ? pSurface->Below( at ) : std::nullopt;
 			}
-			xv::CVec3 vecLight = whole ? xv::bsp::CAmbientLighting::LightFor( *whole, vertex.m_vecNormal ) : xv::CVec3{};
+			vt::CVec3 vecLight = whole ? vt::bsp::CAmbientLighting::LightFor( *whole, vertex.m_vecNormal ) : vt::CVec3{};
 			if ( below )
 			{
 				vecLight += *below * std::clamp( 0.5f + 0.5f * vertex.m_vecNormal.m_flZ, 0.25f, 1.0f );
@@ -174,7 +174,7 @@ std::shared_ptr<const std::vector<xv::map::LightVertex_t>> LightFromCubes( const
 		}
 		if ( light )
 		{
-			( *pLights )[ i ] = { light->m_flX, light->m_flY, light->m_flZ, xv::map::LIGHT_KIND_VERTEX };
+			( *pLights )[ i ] = { light->m_flX, light->m_flY, light->m_flZ, vt::map::LIGHT_KIND_VERTEX };
 			bAny = true;
 		}
 	}
@@ -186,7 +186,7 @@ std::shared_ptr<const std::vector<xv::map::LightVertex_t>> LightFromCubes( const
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-CMapCompiled::CMapCompiled( std::shared_ptr<const xv::bsp::CompiledMap_t> pCompiled )
+CMapCompiled::CMapCompiled( std::shared_ptr<const vt::bsp::CompiledMap_t> pCompiled )
 	: m_pCompiled( std::move( pCompiled ) )
 {
 }
@@ -197,7 +197,7 @@ CMapCompiled::~CMapCompiled() = default;
 // Purpose: Hidden from the start (visgroupshown 0), so neither it nor its boxes show in the
 //          2D views; the boxes are 16 units at the origin.
 //-----------------------------------------------------------------------------
-std::string CMapCompiled::MapText( const xv::bsp::CompiledMap_t &compiled, int nFirstId )
+std::string CMapCompiled::MapText( const vt::bsp::CompiledMap_t &compiled, int nFirstId )
 {
 	int nId = nFirstId;
 	const std::string szHidden = "editor\n{\n\"color\" \"0 180 0\"\n\"visgroupshown\" \"0\"\n\"visgroupautoshown\" \"1\"\n}\n";
@@ -238,7 +238,7 @@ std::string CMapCompiled::MapText( const xv::bsp::CompiledMap_t &compiled, int n
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapCompiled::Build( const xv::map::CScene &scene )
+void CMapCompiled::Build( const vt::map::CScene &scene )
 {
 	m_Meshes.clear();
 	m_Hidden.assign( scene.m_SolidObjects.begin(), scene.m_SolidObjects.end() );
@@ -274,23 +274,23 @@ void CMapCompiled::Build( const xv::map::CScene &scene )
 			materials[ i ] = found->second;
 		}
 	}
-	for ( const xv::bsp::CompiledModel_t &model : m_pCompiled->m_Models )
+	for ( const vt::bsp::CompiledModel_t &model : m_pCompiled->m_Models )
 	{
 		if ( !model.m_pMesh || model.m_pMesh->m_Vertices.empty() )
 		{
 			m_Meshes.push_back( nullptr );
 			continue;
 		}
-		auto pOwn = std::make_shared<xv::map::CMapMesh>( *model.m_pMesh );
-		for ( xv::map::MeshBatch_t &batch : pOwn->m_Batches )
+		auto pOwn = std::make_shared<vt::map::CMapMesh>( *model.m_pMesh );
+		for ( vt::map::MeshBatch_t &batch : pOwn->m_Batches )
 		{
 			batch.m_nMaterial = batch.m_nMaterial < materials.size() ? materials[ batch.m_nMaterial ] : 0;
 		}
-		for ( xv::map::MeshFace_t &face : pOwn->m_Faces )
+		for ( vt::map::MeshFace_t &face : pOwn->m_Faces )
 		{
 			face.m_nMaterial = face.m_nMaterial < materials.size() ? materials[ face.m_nMaterial ] : 0;
 		}
-		for ( xv::map::MeshVertex_t &vertex : pOwn->m_Vertices )
+		for ( vt::map::MeshVertex_t &vertex : pOwn->m_Vertices )
 		{
 			vertex.m_nObject = m_nObject;
 		}
@@ -298,8 +298,8 @@ void CMapCompiled::Build( const xv::map::CScene &scene )
 	}
 	if ( !m_pCompiled->m_Models.empty() )
 	{
-		const xv::bsp::CompiledModel_t &world = m_pCompiled->m_Models.front();
-		m_pSurfaceLight = std::make_unique<xv::bsp::CSurfaceLight>( world.m_pMesh, world.m_pLights, m_pCompiled->m_pLighting );
+		const vt::bsp::CompiledModel_t &world = m_pCompiled->m_Models.front();
+		m_pSurfaceLight = std::make_unique<vt::bsp::CSurfaceLight>( world.m_pMesh, world.m_pLights, m_pCompiled->m_pLighting );
 	}
 	m_bBuilt = true;
 }
@@ -307,9 +307,9 @@ void CMapCompiled::Build( const xv::map::CScene &scene )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-const std::shared_ptr<const xv::map::CMapMesh> &CMapCompiled::GetModelMesh( std::size_t nModel ) const
+const std::shared_ptr<const vt::map::CMapMesh> &CMapCompiled::GetModelMesh( std::size_t nModel ) const
 {
-	static const std::shared_ptr<const xv::map::CMapMesh> NONE;
+	static const std::shared_ptr<const vt::map::CMapMesh> NONE;
 	return nModel < m_Meshes.size() ? m_Meshes[ nModel ] : NONE;
 }
 
@@ -323,15 +323,15 @@ const std::vector<CMapCompiled::Drawn_t> &CMapCompiled::GetLumpPlacements()
 		return m_LumpPlacements;
 	}
 	m_bLumpPlaced = true;
-	for ( const xv::bsp::ModelPlacement_t &placement : m_pCompiled->m_Placements )
+	for ( const vt::bsp::ModelPlacement_t &placement : m_pCompiled->m_Placements )
 	{
 		const auto nModel = static_cast<std::size_t>( placement.m_nModel );
 		if ( nModel == 0 || !GetModelMesh( nModel ) )
 		{
 			continue;
 		}
-		auto pPlaced = std::make_shared<xv::map::CMapMesh>();
-		xv::map::AppendPlaced( *pPlaced, *m_Meshes[ nModel ], xv::map::Transform_t::FromAngles( placement.m_Origin, placement.m_Angles ), m_nObject );
+		auto pPlaced = std::make_shared<vt::map::CMapMesh>();
+		vt::map::AppendPlaced( *pPlaced, *m_Meshes[ nModel ], vt::map::Transform_t::FromAngles( placement.m_Origin, placement.m_Angles ), m_nObject );
 		m_LumpPlacements.push_back( { std::move( pPlaced ), m_pCompiled->m_Models[ nModel ].m_pLights } );
 	}
 	return m_LumpPlacements;
@@ -340,7 +340,7 @@ const std::vector<CMapCompiled::Drawn_t> &CMapCompiled::GetLumpPlacements()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-std::shared_ptr<const std::vector<xv::map::LightVertex_t>> CMapCompiled::LightPlaced( const xv::map::CMapMesh &mesh ) const
+std::shared_ptr<const std::vector<vt::map::LightVertex_t>> CMapCompiled::LightPlaced( const vt::map::CMapMesh &mesh ) const
 {
 	return m_pCompiled->m_pAmbient ? LightFromCubes( mesh, *m_pCompiled->m_pAmbient, m_pSurfaceLight.get(), CubeLight_t::CUBE_LIGHT_MODEL ) : nullptr;
 }
@@ -348,7 +348,7 @@ std::shared_ptr<const std::vector<xv::map::LightVertex_t>> CMapCompiled::LightPl
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-std::shared_ptr<const std::vector<xv::map::LightVertex_t>> CMapCompiled::CubeLights( const std::shared_ptr<const xv::map::CMapMesh> &pMesh, int nWay )
+std::shared_ptr<const std::vector<vt::map::LightVertex_t>> CMapCompiled::CubeLights( const std::shared_ptr<const vt::map::CMapMesh> &pMesh, int nWay )
 {
 	if ( const auto found = m_CubeLit.find( pMesh.get() ); found != m_CubeLit.end() && found->second.m_pMesh == pMesh )
 	{
@@ -377,10 +377,10 @@ void CMapCompiled::SetClusters( std::vector<int> clusters )
 //          vertices and so the light stay as they are); displacements always, as the
 //          compiler puts them in no leaf. Kept for the last few sets of clusters.
 //-----------------------------------------------------------------------------
-std::shared_ptr<const xv::map::CMapMesh> CMapCompiled::VisibleWorld()
+std::shared_ptr<const vt::map::CMapMesh> CMapCompiled::VisibleWorld()
 {
-	const std::shared_ptr<const xv::map::CMapMesh> &pWorld = m_Meshes.front();
-	const xv::bsp::CVisibility *pVisibility = m_pCompiled->m_pVisibility.get();
+	const std::shared_ptr<const vt::map::CMapMesh> &pWorld = m_Meshes.front();
+	const vt::bsp::CVisibility *pVisibility = m_pCompiled->m_pVisibility.get();
 	const std::vector<std::int32_t> &numbers = m_pCompiled->m_Models.front().m_FaceNumbers;
 	if ( m_Clusters.empty() || !pVisibility || numbers.size() != pWorld->m_Faces.size() )
 		return pWorld;
@@ -399,13 +399,13 @@ std::shared_ptr<const xv::map::CMapMesh> CMapCompiled::VisibleWorld()
 			for ( std::size_t i = 0; i < visible.size() && i < seen.size(); i++ )
 				visible[ i ] = visible[ i ] || seen[ i ];
 	}
-	auto pMesh = std::make_shared<xv::map::CMapMesh>( *pWorld );
+	auto pMesh = std::make_shared<vt::map::CMapMesh>( *pWorld );
 	pMesh->m_Indices.clear();
 	pMesh->m_TriangleFaces.clear();
 	pMesh->m_Batches.clear();
-	for ( const xv::map::MeshBatch_t &batch : pWorld->m_Batches )
+	for ( const vt::map::MeshBatch_t &batch : pWorld->m_Batches )
 	{
-		xv::map::MeshBatch_t kept = batch;
+		vt::map::MeshBatch_t kept = batch;
 		kept.m_nFirstIndex = static_cast<std::uint32_t>( pMesh->m_Indices.size() );
 		for ( std::uint32_t i = batch.m_nFirstIndex; i + 2 < batch.m_nFirstIndex + batch.m_nIndexCount; i += 3 )
 		{
@@ -437,9 +437,9 @@ void CMapCompiled::Apply( MapFrame_t &frame, const std::vector<Drawn_t> &placed,
 		return;
 	}
 	auto pLights = std::make_shared<MapMeshLights_t>();
-	auto pParts = std::make_shared<xv::map::MeshParts_t>( frame.m_pEntityParts ? *frame.m_pEntityParts : xv::map::MeshParts_t{} );
+	auto pParts = std::make_shared<vt::map::MeshParts_t>( frame.m_pEntityParts ? *frame.m_pEntityParts : vt::map::MeshParts_t{} );
 	std::uint32_t nPart = FIRST_PART;
-	const auto add = [ & ]( const std::shared_ptr<const xv::map::CMapMesh> &pMesh, const std::shared_ptr<const std::vector<xv::map::LightVertex_t>> &pMeshLights ) {
+	const auto add = [ & ]( const std::shared_ptr<const vt::map::CMapMesh> &pMesh, const std::shared_ptr<const std::vector<vt::map::LightVertex_t>> &pMeshLights ) {
 		( *pParts )[ nPart++ ] = pMesh;
 		if ( pMeshLights )
 		{
@@ -448,7 +448,7 @@ void CMapCompiled::Apply( MapFrame_t &frame, const std::vector<Drawn_t> &placed,
 	};
 	if ( !m_Meshes.empty() && m_Meshes.front() )
 	{
-		const std::shared_ptr<const xv::map::CMapMesh> pWorld = VisibleWorld();
+		const std::shared_ptr<const vt::map::CMapMesh> pWorld = VisibleWorld();
 		m_nWorldTriangles = pWorld->m_Indices.size() / 3;
 		add( pWorld, m_pCompiled->m_Models.front().m_pLights );
 	}
@@ -464,22 +464,22 @@ void CMapCompiled::Apply( MapFrame_t &frame, const std::vector<Drawn_t> &placed,
 
 	// The scene's solids aren't drawn; the compiled faces, on their object, are.
 	auto pFlags = std::make_shared<std::vector<std::uint8_t>>( frame.m_pFlags ? *frame.m_pFlags : std::vector<std::uint8_t>{} );
-	pFlags->resize( std::max<std::size_t>( { pFlags->size(), frame.m_pScene->GetObjectCount(), m_nObject + std::size_t{ 1 } } ), static_cast<std::uint8_t>( xv::map::RASTER_OBJECT_SHOWN ) );
-	( *pFlags )[ m_nObject ] = static_cast<std::uint8_t>( xv::map::RASTER_OBJECT_SHOWN );
+	pFlags->resize( std::max<std::size_t>( { pFlags->size(), frame.m_pScene->GetObjectCount(), m_nObject + std::size_t{ 1 } } ), static_cast<std::uint8_t>( vt::map::RASTER_OBJECT_SHOWN ) );
+	( *pFlags )[ m_nObject ] = static_cast<std::uint8_t>( vt::map::RASTER_OBJECT_SHOWN );
 	for ( const std::vector<std::uint32_t> *pList : { &std::as_const( m_Hidden ), &hidden } )
 	{
 		for ( const std::uint32_t nObject : *pList )
 		{
 			if ( nObject < pFlags->size() && nObject != m_nObject )
 			{
-				( *pFlags )[ nObject ] &= static_cast<std::uint8_t>( ~xv::map::RASTER_OBJECT_SHOWN );
+				( *pFlags )[ nObject ] &= static_cast<std::uint8_t>( ~vt::map::RASTER_OBJECT_SHOWN );
 			}
 		}
 	}
 	frame.m_pFlags = std::move( pFlags );
 
 	// The scene's props and overlays, lit from the cubes.
-	const auto lightParts = [ & ]( const std::shared_ptr<const xv::map::MeshParts_t> &pParts, const std::shared_ptr<const xv::map::CMapMesh> &pCombined, bool bOverlay ) {
+	const auto lightParts = [ & ]( const std::shared_ptr<const vt::map::MeshParts_t> &pParts, const std::shared_ptr<const vt::map::CMapMesh> &pCombined, bool bOverlay ) {
 		const CubeLight_t nPart = bOverlay ? CubeLight_t::CUBE_LIGHT_OVERLAY : CubeLight_t::CUBE_LIGHT_MODEL;
 		const CubeLight_t nCombined = bOverlay ? CubeLight_t::CUBE_LIGHT_OVERLAY : CubeLight_t::CUBE_LIGHT_MODELS;
 		if ( pParts )
@@ -509,11 +509,11 @@ void CMapCompiled::Apply( MapFrame_t &frame, const std::vector<Drawn_t> &placed,
 
 	// The compile's light in a lighting view; the textured ones show the map unlit, as they
 	// would a map's text.
-	xv::map::ShadeOptions_t &shade = frame.m_Options.m_Shade;
-	if ( shade.m_nMode == xv::map::RasterMode_t::RASTER_MODE_LIGHTING )
+	vt::map::ShadeOptions_t &shade = frame.m_Options.m_Shade;
+	if ( shade.m_nMode == vt::map::RasterMode_t::RASTER_MODE_LIGHTING )
 	{
 		frame.m_pLighting = m_pCompiled->m_pLighting;
-		shade.m_nMode = xv::map::RasterMode_t::RASTER_MODE_LIGHTING;
+		shade.m_nMode = vt::map::RasterMode_t::RASTER_MODE_LIGHTING;
 		shade.m_pLighting = m_pCompiled->m_pLighting.get();
 		shade.m_bLightHdr = m_pCompiled->m_bHdr;
 		shade.m_bLightOnly = false;
@@ -529,9 +529,9 @@ void CMapCompiled::Apply( MapFrame_t &frame, const std::vector<Drawn_t> &placed,
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-CMapCompiled::ModelLight_t CMapCompiled::ModelLightAt( const xv::map::Box_t &bounds ) const
+CMapCompiled::ModelLight_t CMapCompiled::ModelLightAt( const vt::map::Box_t &bounds ) const
 {
-	static const xv::bsp::CAmbientLighting NONE;
+	static const vt::bsp::CAmbientLighting NONE;
 	return ModelLightNear( m_pCompiled->m_pAmbient ? *m_pCompiled->m_pAmbient : NONE, m_pSurfaceLight.get(), bounds );
 }
 
@@ -539,22 +539,22 @@ CMapCompiled::ModelLight_t CMapCompiled::ModelLightAt( const xv::map::Box_t &bou
 // Purpose: Each vertex from the cube by its normal, and the light under the model, full on
 //          what faces up and less on what faces down.
 //-----------------------------------------------------------------------------
-std::shared_ptr<const std::vector<xv::map::LightVertex_t>> CMapCompiled::LightModel( const xv::map::CMapMesh &mesh, const ModelLight_t &light )
+std::shared_ptr<const std::vector<vt::map::LightVertex_t>> CMapCompiled::LightModel( const vt::map::CMapMesh &mesh, const ModelLight_t &light )
 {
 	if ( mesh.m_Vertices.empty() || ( !light.m_Cube && !light.m_vecBelow ) )
 	{
 		return nullptr;
 	}
-	auto pLights = std::make_shared<std::vector<xv::map::LightVertex_t>>( mesh.m_Vertices.size() );
+	auto pLights = std::make_shared<std::vector<vt::map::LightVertex_t>>( mesh.m_Vertices.size() );
 	for ( std::size_t i = 0; i < mesh.m_Vertices.size(); i++ )
 	{
-		const xv::CVec3 &vecNormal = mesh.m_Vertices[ i ].m_vecNormal;
-		xv::CVec3 vecLight = light.m_Cube ? xv::bsp::CAmbientLighting::LightFor( *light.m_Cube, vecNormal ) : xv::CVec3{};
+		const vt::CVec3 &vecNormal = mesh.m_Vertices[ i ].m_vecNormal;
+		vt::CVec3 vecLight = light.m_Cube ? vt::bsp::CAmbientLighting::LightFor( *light.m_Cube, vecNormal ) : vt::CVec3{};
 		if ( light.m_vecBelow )
 		{
 			vecLight += *light.m_vecBelow * std::clamp( 0.5f + 0.5f * vecNormal.m_flZ, 0.25f, 1.0f );
 		}
-		( *pLights )[ i ] = { vecLight.m_flX, vecLight.m_flY, vecLight.m_flZ, xv::map::LIGHT_KIND_VERTEX };
+		( *pLights )[ i ] = { vecLight.m_flX, vecLight.m_flY, vecLight.m_flZ, vt::map::LIGHT_KIND_VERTEX };
 	}
 	return pLights;
 }

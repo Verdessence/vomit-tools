@@ -34,7 +34,7 @@ public:
 	CSoundEditor( CSoundDocument *pDocument, const CSoundIndex &index, CSoundPlayer *pPlayer = nullptr, QWidget *pParent = nullptr );
 
 	[[nodiscard]] CSoundDocument *GetDocument() const { return m_pDocument; }
-	[[nodiscard]] const std::vector<xv::sound::Issue_t> &GetIssues() const { return m_Issues; }
+	[[nodiscard]] const std::vector<vt::sound::Issue_t> &GetIssues() const { return m_Issues; }
 	[[nodiscard]] bool GetListedInManifest() const { return m_bListedInManifest; }
 
 	// Re-run the linter, e.g. after the game was remounted.
@@ -51,7 +51,7 @@ private:
 	void ShowEntry();
 	void Lint();
 	void ShowIssueList();
-	void JumpTo( const xv::sound::NodePath_t &path );
+	void JumpTo( const vt::sound::NodePath_t &path );
 	void ShowUsedPositions();
 	void AddEntry();
 	void DuplicateEntry();
@@ -76,8 +76,8 @@ private:
 
 	std::optional<std::size_t> m_Current;
 	std::optional<std::size_t> m_PlayingSoundscape; // the entry this editor last played as a whole, while it plays
-	std::vector<xv::sound::Issue_t> m_Issues;
-	std::optional<xv::sound::NodePath_t> m_PendingEdit;
+	std::vector<vt::sound::Issue_t> m_Issues;
+	std::optional<vt::sound::NodePath_t> m_PendingEdit;
 	bool m_bListedInManifest = true;
 	bool m_bRefreshQueued = false;
 };

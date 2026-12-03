@@ -24,12 +24,12 @@ namespace vpkpp
 class PackFile;
 }
 
-namespace xv::bsp
+namespace vt::bsp
 {
 class CBsp;
 }
 
-namespace xv::vfs
+namespace vt::vfs
 {
 
 struct PackageEntry_t
@@ -97,4 +97,4 @@ private:
 	std::uint64_t m_nTotalSize = 0;
 };
 
-} // namespace xv::vfs
+} // namespace vt::vfs

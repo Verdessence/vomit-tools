@@ -27,8 +27,8 @@
 #include "DebugLog.h"
 #include "ImageFiles.h"
 
-using namespace xv;
-using xv::detail::NodePath_t;
+using namespace vt;
+using vt::detail::NodePath_t;
 
 namespace
 {

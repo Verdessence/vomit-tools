@@ -303,7 +303,7 @@ std::vector<int> CMaterialList::TakeWanted()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-CMaterialBrowser::CMaterialBrowser( const xv::vfs::CGameInfo &game, QStringList used, const QString &szCurrent, QWidget *pParent, bool bSprites )
+CMaterialBrowser::CMaterialBrowser( const vt::vfs::CGameInfo &game, QStringList used, const QString &szCurrent, QWidget *pParent, bool bSprites )
 	: QDialog( pParent ),
 	  m_Game( game ),
 	  m_Used( std::move( used ) ),
@@ -436,16 +436,16 @@ CMaterialBrowser::CMaterialBrowser( const xv::vfs::CGameInfo &game, QStringList 
 struct CMaterialPreview::Loaded_t
 {
 	QString m_szName;
-	std::optional<xv::material::CMaterial> m_Material;
-	xv::material::CTextureSet m_Textures;
-	std::unique_ptr<xv::material::CProxies> m_pProxies;
+	std::optional<vt::material::CMaterial> m_Material;
+	vt::material::CTextureSet m_Textures;
+	std::unique_ptr<vt::material::CProxies> m_pProxies;
 	QString m_szProblem;
 };
 
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-CMaterialPreview::CMaterialPreview( const xv::vfs::CGameInfo &game, QWidget *pParent )
+CMaterialPreview::CMaterialPreview( const vt::vfs::CGameInfo &game, QWidget *pParent )
 	: QWidget( pParent ),
 	  m_Game( game )
 {
@@ -487,7 +487,7 @@ CMaterialPreview::CMaterialPreview( const xv::vfs::CGameInfo &game, QWidget *pPa
 	connect( m_pAnimate, &QTimer::timeout, this, &CMaterialPreview::Render );
 	m_Clock.start();
 	m_Worker = std::thread( [ this ] {
-		std::unique_ptr<xv::vfs::CFileSystem> pFileSystem;
+		std::unique_ptr<vt::vfs::CFileSystem> pFileSystem;
 		for ( ;; )
 		{
 			QString szName;
@@ -502,21 +502,21 @@ CMaterialPreview::CMaterialPreview( const xv::vfs::CGameInfo &game, QWidget *pPa
 			}
 			if ( !pFileSystem )
 			{
-				pFileSystem = std::make_unique<xv::vfs::CFileSystem>();
+				pFileSystem = std::make_unique<vt::vfs::CFileSystem>();
 				pFileSystem->Mount( m_Game );
 			}
-			const xv::material::Reader_t read = [ &fileSystem = *pFileSystem ]( std::string_view szPath ) { return fileSystem.Read( szPath ); };
+			const vt::material::Reader_t read = [ &fileSystem = *pFileSystem ]( std::string_view szPath ) { return fileSystem.Read( szPath ); };
 			auto pLoaded = std::make_shared<Loaded_t>();
 			pLoaded->m_szName = szName;
 			const std::string szPath = "materials/" + szName.toLower().toStdString() + ".vmt";
 			if ( const auto bytes = read( szPath ) )
 			{
 				std::string szError;
-				pLoaded->m_Material = xv::material::ParseMaterial( std::string_view{ reinterpret_cast<const char *>( bytes->data() ), bytes->size() }, read, {}, &szError );
+				pLoaded->m_Material = vt::material::ParseMaterial( std::string_view{ reinterpret_cast<const char *>( bytes->data() ), bytes->size() }, read, {}, &szError );
 				if ( pLoaded->m_Material )
 				{
-					pLoaded->m_Textures = xv::material::CTextureSet::Load( *pLoaded->m_Material, read, PREVIEW_TEXTURE_SIZE );
-					pLoaded->m_pProxies = std::make_unique<xv::material::CProxies>( *pLoaded->m_Material );
+					pLoaded->m_Textures = vt::material::CTextureSet::Load( *pLoaded->m_Material, read, PREVIEW_TEXTURE_SIZE );
+					pLoaded->m_pProxies = std::make_unique<vt::material::CProxies>( *pLoaded->m_Material );
 				}
 				else
 				{
@@ -626,15 +626,15 @@ void CMaterialPreview::Render()
 		return;
 	}
 	const float flTime = static_cast<float>( m_Clock.elapsed() ) / 1000.0f;
-	const xv::material::CMaterial now = loaded.m_pProxies->At( flTime, [ &loaded ]( std::string_view szParameter ) { return loaded.m_Textures.FrameCount( szParameter ); } );
-	xv::material::PreviewOptions_t options;
+	const vt::material::CMaterial now = loaded.m_pProxies->At( flTime, [ &loaded ]( std::string_view szParameter ) { return loaded.m_Textures.FrameCount( szParameter ); } );
+	vt::material::PreviewOptions_t options;
 	options.m_nSize = PREVIEW_SIZE;
-	options.m_nShape = m_pShape->currentIndex() == 1 ? xv::material::Shape_t::SHAPE_SPHERE : xv::material::Shape_t::SHAPE_FLAT;
-	const xv::texture::CImage image = xv::material::RenderPreview( now, loaded.m_Textures, options );
+	options.m_nShape = m_pShape->currentIndex() == 1 ? vt::material::Shape_t::SHAPE_SPHERE : vt::material::Shape_t::SHAPE_FLAT;
+	const vt::texture::CImage image = vt::material::RenderPreview( now, loaded.m_Textures, options );
 	m_Picture = QImage( image.m_Pixels.data(), image.m_nWidth, image.m_nHeight, image.m_nWidth * 4, QImage::Format_RGBA8888 ).copy();
 	m_pPicture->setPixmap( QPixmap::fromImage( m_Picture ) );
 	QString szAbout = QString::fromStdString( loaded.m_Material->m_szShader );
-	if ( const xv::material::Texture_t *pBase = loaded.m_Textures.Find( "$basetexture" ); pBase && pBase->m_Info )
+	if ( const vt::material::Texture_t *pBase = loaded.m_Textures.Find( "$basetexture" ); pBase && pBase->m_Info )
 		szAbout += QStringLiteral( " · %1×%2" ).arg( pBase->m_Info->m_nWidth ).arg( pBase->m_Info->m_nHeight );
 	if ( IsAnimated() )
 		szAbout += tr( " · animated" );
@@ -677,7 +677,7 @@ QString CMaterialBrowser::CacheFolder()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-std::optional<QString> CMaterialBrowser::Pick( QWidget *pParent, const xv::vfs::CGameInfo &game, const QStringList &used, const QString &szCurrent )
+std::optional<QString> CMaterialBrowser::Pick( QWidget *pParent, const vt::vfs::CGameInfo &game, const QStringList &used, const QString &szCurrent )
 {
 	CMaterialBrowser browser( game, used, szCurrent, pParent );
 	if ( browser.exec() != QDialog::Accepted || browser.GetPicked().isEmpty() )
@@ -690,7 +690,7 @@ std::optional<QString> CMaterialBrowser::Pick( QWidget *pParent, const xv::vfs::
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-std::optional<QString> CMaterialBrowser::PickFromList( QWidget *pParent, const xv::vfs::CGameInfo &game, const QStringList &used, const QString &szCurrent )
+std::optional<QString> CMaterialBrowser::PickFromList( QWidget *pParent, const vt::vfs::CGameInfo &game, const QStringList &used, const QString &szCurrent )
 {
 	CMaterialBrowser browser( game, used, szCurrent, pParent );
 	browser.ShowAsList();
@@ -725,7 +725,7 @@ void CMaterialBrowser::ShowAsList()
 // Purpose: Sprite keys name the material's file below materials/, with its extension; an old
 //          .spr name finds the material of the same name.
 //-----------------------------------------------------------------------------
-std::optional<QString> CMaterialBrowser::PickSprite( QWidget *pParent, const xv::vfs::CGameInfo &game, const QStringList &used, const QString &szCurrent )
+std::optional<QString> CMaterialBrowser::PickSprite( QWidget *pParent, const vt::vfs::CGameInfo &game, const QStringList &used, const QString &szCurrent )
 {
 	QString szStart = szCurrent;
 	if ( szStart.endsWith( QStringLiteral( ".vmt" ), Qt::CaseInsensitive ) || szStart.endsWith( QStringLiteral( ".spr" ), Qt::CaseInsensitive ) )
@@ -746,13 +746,13 @@ std::optional<QString> CMaterialBrowser::PickSprite( QWidget *pParent, const xv:
 //-----------------------------------------------------------------------------
 void CMaterialBrowser::Run()
 {
-	xv::vfs::CFileSystem fileSystem;
+	vt::vfs::CFileSystem fileSystem;
 	fileSystem.Mount( m_Game );
 	QStringList names;
 	std::vector<std::string> paths;
 	for ( const std::string &szPath : fileSystem.Find( "materials", ".vmt", true ) )
 	{
-		if ( szPath.size() > 17 && xv::kv1::EqualsIgnoreCase( std::string_view{ szPath }.substr( 0, 17 ), "materials/models/" ) )
+		if ( szPath.size() > 17 && vt::kv1::EqualsIgnoreCase( std::string_view{ szPath }.substr( 0, 17 ), "materials/models/" ) )
 		{
 			continue;
 		}
@@ -772,12 +772,12 @@ void CMaterialBrowser::Run()
 		{
 			if ( m_bStop )
 				return;
-			bool bSprite = szPath.size() > 18 && xv::kv1::EqualsIgnoreCase( std::string_view{ szPath }.substr( 0, 18 ), "materials/sprites/" );
+			bool bSprite = szPath.size() > 18 && vt::kv1::EqualsIgnoreCase( std::string_view{ szPath }.substr( 0, 18 ), "materials/sprites/" );
 			if ( !bSprite )
 			{
 				const std::optional<std::string> vmt = fileSystem.ReadText( szPath );
 				const std::string_view szShader = vmt ? ShaderOf( *vmt ) : std::string_view{};
-				bSprite = xv::kv1::EqualsIgnoreCase( szShader, "Sprite" ) || xv::kv1::EqualsIgnoreCase( szShader, "SpriteCard" );
+				bSprite = vt::kv1::EqualsIgnoreCase( szShader, "Sprite" ) || vt::kv1::EqualsIgnoreCase( szShader, "SpriteCard" );
 			}
 			sprites.push_back( bSprite );
 		}

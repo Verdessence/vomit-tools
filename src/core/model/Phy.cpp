@@ -5,7 +5,7 @@
 #include "Phy.h"
 #include "Binary.h"
 #include <set>
-namespace xv::model
+namespace vt::model
 {
 //-----------------------------------------------------------------------------
 // Purpose: Traverses each compact surface's ledge tree to find the convex pieces it describes.
@@ -97,4 +97,4 @@ std::optional<Physics_t> ReadPhysics( std::span<const std::byte> bytes, std::str
 		return std::nullopt;
 	}
 }
-} // namespace xv::model
+} // namespace vt::model

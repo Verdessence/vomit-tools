@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace xv::vfs
+namespace vt::vfs
 {
 
 struct SteamGame_t
@@ -25,4 +25,4 @@ struct SteamGame_t
 // Every gameinfo.txt one folder deep inside each game in steamapps/common, plus source mods.
 [[nodiscard]] std::vector<SteamGame_t> FindSourceGames( const std::vector<std::filesystem::path> &libraries );
 
-} // namespace xv::vfs
+} // namespace vt::vfs

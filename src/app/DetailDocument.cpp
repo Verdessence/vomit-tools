@@ -12,7 +12,7 @@ public:
 	//-----------------------------------------------------------------------------
 	// Purpose: Keep the complete before and after token trees for one atomic edit.
 	//-----------------------------------------------------------------------------
-	CDetailEditCommand( CDetailDocument *pDocument, xv::kv1::CDocument after, const QString &szDescription, std::function<void( bool )> pfnContext )
+	CDetailEditCommand( CDetailDocument *pDocument, vt::kv1::CDocument after, const QString &szDescription, std::function<void( bool )> pfnContext )
 		: QUndoCommand( szDescription ),
 		  m_pDocument( pDocument ),
 		  m_Before( pDocument->m_Document ),
@@ -46,15 +46,15 @@ public:
 
 private:
 	CDetailDocument *m_pDocument;
-	xv::kv1::CDocument m_Before;
-	xv::kv1::CDocument m_After;
+	vt::kv1::CDocument m_Before;
+	vt::kv1::CDocument m_After;
 	std::function<void( bool )> m_pfnContext;
 };
 
 //-----------------------------------------------------------------------------
 // Purpose: Own the parsed tokens and their undo history.
 //-----------------------------------------------------------------------------
-CDetailDocument::CDetailDocument( QString szGamePath, xv::kv1::CParseResult parsed, QObject *pParent )
+CDetailDocument::CDetailDocument( QString szGamePath, vt::kv1::CParseResult parsed, QObject *pParent )
 	: QObject( pParent ),
 	  m_Document( std::move( parsed.m_Document ) ),
 	  m_Diagnostics( std::move( parsed.m_Diagnostics ) ),
@@ -94,11 +94,11 @@ void CDetailDocument::MarkUnsaved()
 //-----------------------------------------------------------------------------
 // Purpose: Commit an atomic token edit; snapshots restore comments and layout exactly.
 //-----------------------------------------------------------------------------
-void CDetailDocument::Edit( const QString &szDescription, const std::function<void( xv::kv1::CDocument & )> &pfnEdit, std::function<void( bool )> pfnContext )
+void CDetailDocument::Edit( const QString &szDescription, const std::function<void( vt::kv1::CDocument & )> &pfnEdit, std::function<void( bool )> pfnContext )
 {
 	auto after = m_Document;
 	pfnEdit( after );
-	if ( xv::kv1::Write( after ) != GetSerialize() )
+	if ( vt::kv1::Write( after ) != GetSerialize() )
 	{
 		m_pUndo->push( new CDetailEditCommand( this, std::move( after ), szDescription, std::move( pfnContext ) ) );
 	}

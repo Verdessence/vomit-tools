@@ -16,7 +16,7 @@
 #include <unordered_set>
 #include <utility>
 
-namespace xv::dmx
+namespace vt::dmx
 {
 
 static_assert( std::endian::native == std::endian::little, "DMX binary I/O assumes a little-endian host" );
@@ -1212,4 +1212,4 @@ std::string FormatGuid( const Guid_t &g )
 		g[ 8 ], g[ 9 ], g[ 10 ], g[ 11 ], g[ 12 ], g[ 13 ], g[ 14 ], g[ 15 ] );
 }
 
-} // namespace xv::dmx
+} // namespace vt::dmx

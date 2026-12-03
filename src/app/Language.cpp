@@ -25,17 +25,17 @@ std::string ReadResource( const QString &szPath )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-const xv::particles::CNames &ParticleNames()
+const vt::particles::CNames &ParticleNames()
 {
-	static const xv::particles::CNames names = xv::particles::CNames::Parse( ReadResource( QStringLiteral( ":/data/lang_en.txt" ) ), ReadResource( QStringLiteral( ":/data/particle_inputs.txt" ) ) );
+	static const vt::particles::CNames names = vt::particles::CNames::Parse( ReadResource( QStringLiteral( ":/data/lang_en.txt" ) ), ReadResource( QStringLiteral( ":/data/particle_inputs.txt" ) ) );
 	return names;
 }
 
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-const xv::material::CParameterTable &MaterialParameters()
+const vt::material::CParameterTable &MaterialParameters()
 {
-	static const xv::material::CParameterTable table = xv::material::CParameterTable::Parse( ReadResource( QStringLiteral( ":/data/material_parameters.txt" ) ) );
+	static const vt::material::CParameterTable table = vt::material::CParameterTable::Parse( ReadResource( QStringLiteral( ":/data/material_parameters.txt" ) ) );
 	return table;
 }

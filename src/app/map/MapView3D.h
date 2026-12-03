@@ -65,12 +65,12 @@ public:
 	[[nodiscard]] MapViewType_t GetType() const override { return m_nType; }
 	void SetType( MapViewType_t nType ) override;
 	bool Run( MapAction_t nAction ) override;
-	void CenterOn( const xv::map::Box_t &box ) override;
+	void CenterOn( const vt::map::Box_t &box ) override;
 
-	[[nodiscard]] const xv::map::CViewCamera &GetCamera() const { return m_Camera; }
+	[[nodiscard]] const vt::map::CViewCamera &GetCamera() const { return m_Camera; }
 	// The HDR lighting preview's auto exposure, as this view last measured it.
 	[[nodiscard]] float GetExposure() const { return m_flExposure; }
-	void SetCamera( const xv::map::CViewCamera &camera );
+	void SetCamera( const vt::map::CViewCamera &camera );
 	// A parallel projection (Blender's orthographic view), scaled so what is ahead keeps its size
 	// on screen; the wheel then zooms rather than moving.
 	void SetOrthographic( bool bOrthographic );
@@ -84,10 +84,10 @@ public:
 	// map's active camera, as in Hammer.
 	void ResetCamera();
 	// What a click at a widget point would hit, nearest first.
-	[[nodiscard]] std::vector<xv::map::TraceHit_t> HitsAt( QPointF at );
+	[[nodiscard]] std::vector<vt::map::TraceHit_t> HitsAt( QPointF at );
 	// Where a click at a widget point meets the nearest thing drawn, and the way that surface
 	// faces (towards the camera).
-	[[nodiscard]] std::optional<std::pair<xv::map::Point_t, xv::map::Point_t>> SurfaceAt( QPointF at );
+	[[nodiscard]] std::optional<std::pair<vt::map::Point_t, vt::map::Point_t>> SurfaceAt( QPointF at );
 	// The picture as it would be drawn now, in software, synchronously (for tests and the
 	// comparison with the graphics card).
 	[[nodiscard]] QImage RenderNow( QSize size );
@@ -116,11 +116,11 @@ public:
 		double m_flDepth = 0.0;
 	};
 	[[nodiscard]] MapGridPlane_t BoxFrame() const;
-	[[nodiscard]] std::pair<xv::map::Point_t, xv::map::Point_t> BoxRay( QPointF at ) const;
-	[[nodiscard]] std::array<xv::map::Point_t, 6> BoxHandles( const xv::map::Box_t &box ) const;
-	[[nodiscard]] std::optional<BoxArrow_t> BoxArrow( const xv::map::Box_t &box, int nFace ) const;
+	[[nodiscard]] std::pair<vt::map::Point_t, vt::map::Point_t> BoxRay( QPointF at ) const;
+	[[nodiscard]] std::array<vt::map::Point_t, 6> BoxHandles( const vt::map::Box_t &box ) const;
+	[[nodiscard]] std::optional<BoxArrow_t> BoxArrow( const vt::map::Box_t &box, int nFace ) const;
 	[[nodiscard]] int BoxHandleAt( QPointF at ) const;
-	[[nodiscard]] std::optional<std::pair<int, xv::map::Point_t>> BoxSurfaceAt( QPointF at ) const;
+	[[nodiscard]] std::optional<std::pair<int, vt::map::Point_t>> BoxSurfaceAt( QPointF at ) const;
 	void DragBox( QPointF at, Qt::KeyboardModifiers modifiers );
 	void EndBoxDrag( bool bCommit );
 	// A new box dragged out in the view: on the world grid's plane while it shows, else on the
@@ -131,19 +131,19 @@ public:
 	void EndBlockDrag( bool bCommit );
 	[[nodiscard]] bool IsDraggingBlock() const { return m_BlockPlane.has_value(); }
 	// The world grid's plane moved and turned by a transform (its axes kept square).
-	[[nodiscard]] static MapGridPlane_t MovedPlane( const MapGridPlane_t &plane, const xv::map::Transform_t &transform );
+	[[nodiscard]] static MapGridPlane_t MovedPlane( const MapGridPlane_t &plane, const vt::map::Transform_t &transform );
 	// A cross while the Displacement tab's brush is on, else the arrow (not during mouselook).
 	void UpdateCursor();
 	[[nodiscard]] bool HasPaintBrushRing() const;
 	[[nodiscard]] QString GetPaintCosts() const;
 	// The brush face under a widget point (the nearest hit's triangle, when it is a brush's).
-	[[nodiscard]] std::optional<xv::map::FaceRef_t> FaceAt( QPointF at, bool bThroughOverlays = false );
+	[[nodiscard]] std::optional<vt::map::FaceRef_t> FaceAt( QPointF at, bool bThroughOverlays = false );
 	// FaceAt for many points, with the frame made once (a fine brush's handles each ask).
-	[[nodiscard]] std::vector<std::optional<xv::map::FaceRef_t>> FacesAt( std::span<const QPointF> points, bool bThroughOverlays = false );
+	[[nodiscard]] std::vector<std::optional<vt::map::FaceRef_t>> FacesAt( std::span<const QPointF> points, bool bThroughOverlays = false );
 	// For each point, whether a brush other than its own object hides it (the brush tools'
 	// handles: a part facing the view can't be behind its own convex brush).
-	[[nodiscard]] std::vector<bool> BrushesHide( std::span<const xv::map::Point_t> points, std::span<const std::uint32_t> objects );
-	[[nodiscard]] xv::map::CViewCamera GetSizedCamera() const;
+	[[nodiscard]] std::vector<bool> BrushesHide( std::span<const vt::map::Point_t> points, std::span<const std::uint32_t> objects );
+	[[nodiscard]] vt::map::CViewCamera GetSizedCamera() const;
 	// The world texts alone, as the overlay paints them (for timing them).
 	void PaintWorldTextsForTest( QPainter &painter ) { PaintWorldTexts( painter ); }
 
@@ -198,16 +198,16 @@ private:
 	[[nodiscard]] std::optional<std::pair<std::uint32_t, int>> OverlayHandleAt( QPointF at ) const;
 	void PreviewOverlayDrag( QPointF at );
 	void EndOverlayDrag( bool bCommit );
-	std::shared_ptr<const xv::map::CScene> m_pOverlayScene;
-	xv::map::MapEdit_t m_OverlayEdit;
-	xv::map::Point_t m_OverlayFrom{};
+	std::shared_ptr<const vt::map::CScene> m_pOverlayScene;
+	vt::map::MapEdit_t m_OverlayEdit;
+	vt::map::Point_t m_OverlayFrom{};
 	std::uint32_t m_nOverlayEntity = 0;
 	int m_nOverlayCorner = -1;
 	void BeginModalTransform( MapGizmoMode_t nMode );
 	void PreviewModalTransform( Qt::KeyboardModifiers modifiers );
 	void EndModalTransform( bool bCommit );
 	std::optional<CMapModalTransform> m_ModalTransform;
-	xv::map::Transform_t m_ModalResult;
+	vt::map::Transform_t m_ModalResult;
 	bool m_bConsumeModalRelease = false;
 	void PreviewGizmo( QPointF at, Qt::KeyboardModifiers modifiers );
 	void EndGizmo( bool bCommit, QPointF at, Qt::KeyboardModifiers modifiers );
@@ -225,19 +225,19 @@ private:
 	void BeginSprinkle( QPointF at, Qt::KeyboardModifiers modifiers );
 	void SprinkleAt( QPointF at, Qt::KeyboardModifiers modifiers );
 	void EndSprinkle( bool bCommit );
-	std::unique_ptr<xv::map::CSprinkleStroke> m_pSprinkleStroke;
+	std::unique_ptr<vt::map::CSprinkleStroke> m_pSprinkleStroke;
 	std::optional<MapFrame_t> m_SprinkleFrame; // what a dab's rays trace, made once a dab
-	xv::map::RasterScene_t m_SprinkleRaster;
+	vt::map::RasterScene_t m_SprinkleRaster;
 	QPoint m_SprinkleLast;
 	std::uint32_t m_nSprinkleStrokes = 0;
 	void PaintStroke( QPointF at );
 	void PreviewPaint();
 	void PaintFrameSubmitted();
 	void EndPaint( bool bCommit );
-	[[nodiscard]] xv::map::RasterMode_t GetMode() const;
+	[[nodiscard]] vt::map::RasterMode_t GetMode() const;
 
 	MapViewType_t m_nType;
-	xv::map::CViewCamera m_Camera;
+	vt::map::CViewCamera m_Camera;
 	int m_nCameraLoad = -1; // the map (by the document's load count) the camera was placed for
 	CGpuView *m_pGpu = nullptr;
 	CMapOverlay3D *m_pOverlay = nullptr;
@@ -283,14 +283,14 @@ private:
 	bool m_bOrbit = false;     // Alt and a right drag: round m_OrbitCenter
 	bool m_bMenuPending = false; // the right button down with the selection tool: its menu at m_MenuAt on release
 	QPointF m_MenuAt;
-	xv::map::Point_t m_OrbitCenter{};
+	vt::map::Point_t m_OrbitCenter{};
 	Qt::MouseButtons m_Dragging;
 	QPoint m_LastMouse;
 	QPoint m_PressAt;
 	bool m_bMoved = false;
 
 	// Page Up and Page Down step through what was under the last click.
-	std::vector<xv::map::TraceHit_t> m_Hits;
+	std::vector<vt::map::TraceHit_t> m_Hits;
 	std::size_t m_nHit = 0;
 	bool m_bStatistics = false;
 	// The gizmo: the axis under the mouse, and a drag on one (from where, on which scene).
@@ -298,14 +298,14 @@ private:
 	int m_nGizmoDrag = -1;
 	QPointF m_GizmoFrom;
 	std::optional<CMapGizmo> m_DragGizmo;
-	std::shared_ptr<const xv::map::CScene> m_pGizmoScene;
+	std::shared_ptr<const vt::map::CScene> m_pGizmoScene;
 	std::vector<std::uint32_t> m_GizmoSelection;
 	// The block tool's box while it is dragged or moved by the keys: the box as it was.
-	std::optional<xv::map::Box_t> m_BoxFrom;
+	std::optional<vt::map::Box_t> m_BoxFrom;
 	int m_nBoxFace = -1;      // the face dragged by its arrow
 	int m_nBoxFaceHover = -1; // the face whose arrow is under the pointer
 	int m_nBoxPlane = -1;     // the axis the box slides across, dragged by itself
-	xv::map::Point_t m_BoxGrab{}; // where on the box that drag began
+	vt::map::Point_t m_BoxGrab{}; // where on the box that drag began
 	bool m_bBoxHover = false; // the pointer is over the box itself
 	// A new box being dragged out: the plane it is drawn on, where on it the drag began, which
 	// side of the plane it stands on and how tall, the box in the plane's measures, and the
@@ -313,22 +313,22 @@ private:
 	std::optional<MapGridPlane_t> m_BlockPlane;
 	std::array<double, 2> m_BlockFrom{};
 	double m_flBlockDepth = 0.0;
-	std::optional<xv::map::Box_t> m_BlockLocal;
-	std::optional<xv::map::Box_t> m_BlockBefore;
+	std::optional<vt::map::Box_t> m_BlockLocal;
+	std::optional<vt::map::Box_t> m_BlockBefore;
 	std::optional<MapGridPlane_t> m_BlockPlaneBefore;
 	// The world grid's plane as it was, while the gizmo or the keys move it.
 	std::optional<MapGridPlane_t> m_GridFrom;
 	// A paint stroke: the scene it started from, the displacements as the stroke leaves them,
 	// whether the right button (lowering) began it, where it last painted, and the brush's
 	// place under the mouse (its ring).
-	std::shared_ptr<const xv::map::CScene> m_pCollapsibleScene;
-	std::vector<xv::map::FaceRef_t> m_CollapsibleFaces;
+	std::shared_ptr<const vt::map::CScene> m_pCollapsibleScene;
+	std::vector<vt::map::FaceRef_t> m_CollapsibleFaces;
 	std::vector<std::vector<std::size_t>> m_CollapsibleVertices;
 	std::vector<std::vector<double>> m_SculptApplied;
 	Qt::KeyboardModifiers m_PaintModifiers;
 	bool m_bPaintAlpha = false;
 	bool m_bPaintSculpt = false;
-	std::vector<xv::map::FaceRef_t> m_PaintChanged;
+	std::vector<vt::map::FaceRef_t> m_PaintChanged;
 	QTimer *m_pPaintPreview = nullptr;
 	bool m_bPaintPending = false;
 	bool m_bPaintPreviewUsed = false;
@@ -339,11 +339,11 @@ private:
 	QElapsedTimer m_PaintClock;
 	double m_flGridPaintMs = 0.0;
 	double m_flDispEditMs = 0.0;
-	std::shared_ptr<const xv::map::CScene> m_pPaintScene;
-	std::vector<std::pair<xv::map::FaceRef_t, xv::map::DispInfo_t>> m_Painted;
+	std::shared_ptr<const vt::map::CScene> m_pPaintScene;
+	std::vector<std::pair<vt::map::FaceRef_t, vt::map::DispInfo_t>> m_Painted;
 	bool m_bPaintLower = false;
 	QPoint m_PaintLast;
-	std::optional<std::pair<xv::map::Point_t, xv::map::Point_t>> m_BrushAt;
+	std::optional<std::pair<vt::map::Point_t, vt::map::Point_t>> m_BrushAt;
 	// Alt+drag sizing the brush: where it began and the radius then.
 	std::optional<QPoint> m_RadiusFrom;
 	double m_flRadiusFrom = 0.0;

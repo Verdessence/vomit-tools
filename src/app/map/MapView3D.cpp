@@ -211,10 +211,10 @@ struct WorldTextLook_t
 WorldTextLook_t WorldTextLookOf( std::string_view szFont )
 {
 	int nKey = 0;
-	if ( const auto nNumber = xv::ParseNumber<int>( szFont ) )
+	if ( const auto nNumber = vt::ParseNumber<int>( szFont ) )
 		nKey = *nNumber;
 	else if ( const std::size_t nAt = szFont.rfind( "worldtext_" ); nAt != std::string_view::npos )
-		nKey = xv::ParseNumber<int>( szFont.substr( nAt + 10 ) ).value_or( 1 ) - 1;
+		nKey = vt::ParseNumber<int>( szFont.substr( nAt + 10 ) ).value_or( 1 ) - 1;
 	nKey = std::clamp( nKey, 0, 12 );
 	const QColor black( 0, 0, 0 );
 	if ( nKey == 12 )
@@ -247,7 +247,7 @@ constexpr double BOX_ARROW_SLACK = 6.0;   // how near the pointer has to be
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-QImage ToQImage( const xv::texture::CImage &image )
+QImage ToQImage( const vt::texture::CImage &image )
 {
 	return QImage( image.m_Pixels.data(), image.m_nWidth, image.m_nHeight, image.m_nWidth * 4, QImage::Format_RGBA8888 ).copy();
 }
@@ -384,16 +384,16 @@ void CMapView3D::SetType( MapViewType_t nType )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-xv::map::RasterMode_t CMapView3D::GetMode() const
+vt::map::RasterMode_t CMapView3D::GetMode() const
 {
 	switch ( m_nType )
 	{
-		case MapViewType_t::MAP_VIEW_TYPE_3D_WIREFRAME: return xv::map::RasterMode_t::RASTER_MODE_WIREFRAME;
-		case MapViewType_t::MAP_VIEW_TYPE_3D_FLAT: return xv::map::RasterMode_t::RASTER_MODE_FLAT;
-		case MapViewType_t::MAP_VIEW_TYPE_3D_TEXTURED_SHADED: return xv::map::RasterMode_t::RASTER_MODE_TEXTURED_SHADED;
-		case MapViewType_t::MAP_VIEW_TYPE_3D_LIGHTMAP_GRID: return xv::map::RasterMode_t::RASTER_MODE_LIGHTMAP_GRID;
-		case MapViewType_t::MAP_VIEW_TYPE_3D_LIGHTING: return xv::map::RasterMode_t::RASTER_MODE_LIGHTING;
-		default: return xv::map::RasterMode_t::RASTER_MODE_TEXTURED;
+		case MapViewType_t::MAP_VIEW_TYPE_3D_WIREFRAME: return vt::map::RasterMode_t::RASTER_MODE_WIREFRAME;
+		case MapViewType_t::MAP_VIEW_TYPE_3D_FLAT: return vt::map::RasterMode_t::RASTER_MODE_FLAT;
+		case MapViewType_t::MAP_VIEW_TYPE_3D_TEXTURED_SHADED: return vt::map::RasterMode_t::RASTER_MODE_TEXTURED_SHADED;
+		case MapViewType_t::MAP_VIEW_TYPE_3D_LIGHTMAP_GRID: return vt::map::RasterMode_t::RASTER_MODE_LIGHTMAP_GRID;
+		case MapViewType_t::MAP_VIEW_TYPE_3D_LIGHTING: return vt::map::RasterMode_t::RASTER_MODE_LIGHTING;
+		default: return vt::map::RasterMode_t::RASTER_MODE_TEXTURED;
 	}
 }
 
@@ -403,12 +403,12 @@ xv::map::RasterMode_t CMapView3D::GetMode() const
 //-----------------------------------------------------------------------------
 void CMapView3D::PlaceCamera()
 {
-	const xv::map::CScene *pScene = GetDocument().GetScene();
+	const vt::map::CScene *pScene = GetDocument().GetScene();
 	m_nCameraLoad = GetDocument().GetLoadCount();
 	m_Camera.m_Eye = {};
 	m_Camera.m_flYaw = 0.0;
 	m_Camera.m_flPitch = 0.0;
-	if ( const std::optional<xv::map::CViewCamera> &remembered = m_Editor.GetRememberedCamera(); pScene && remembered )
+	if ( const std::optional<vt::map::CViewCamera> &remembered = m_Editor.GetRememberedCamera(); pScene && remembered )
 	{
 		m_Camera.m_Eye = remembered->m_Eye;
 		m_Camera.m_flYaw = remembered->m_flYaw;
@@ -417,7 +417,7 @@ void CMapView3D::PlaceCamera()
 	else if ( pScene && !pScene->m_Map.m_Cameras.empty() )
 	{
 		const int nActive = std::clamp( pScene->m_Map.m_nActiveCamera, 0, static_cast<int>( pScene->m_Map.m_Cameras.size() ) - 1 );
-		const xv::map::Camera_t &camera = pScene->m_Map.m_Cameras[ static_cast<std::size_t>( nActive ) ];
+		const vt::map::Camera_t &camera = pScene->m_Map.m_Cameras[ static_cast<std::size_t>( nActive ) ];
 		m_Camera.LookAt( camera.m_Position, camera.m_Look );
 	}
 }
@@ -434,7 +434,7 @@ void CMapView3D::ResetCamera()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapView3D::SetCamera( const xv::map::CViewCamera &camera )
+void CMapView3D::SetCamera( const vt::map::CViewCamera &camera )
 {
 	m_Camera = camera;
 	Changed();
@@ -459,14 +459,14 @@ MapFrame_t CMapView3D::MakeFrame( QSize size )
 	{
 		PlaceCamera();
 	}
-	xv::map::CViewCamera camera = m_Camera;
+	vt::map::CViewCamera camera = m_Camera;
 	camera.m_nWidth = std::max( 1, size.width() );
 	camera.m_nHeight = std::max( 1, size.height() );
 	const MapPreferences_t &preferences = CPreferences::Instance().GetMapPreferences();
 	const MapColors_t &colors = preferences.m_Colors;
-	auto vector = []( const QColor &color ) { return xv::CVec3{ static_cast<float>( color.redF() ), static_cast<float>( color.greenF() ), static_cast<float>( color.blueF() ) }; };
+	auto vector = []( const QColor &color ) { return vt::CVec3{ static_cast<float>( color.redF() ), static_cast<float>( color.greenF() ), static_cast<float>( color.blueF() ) }; };
 	auto bytes = []( const QColor &color ) { return std::array<std::uint8_t, 3>{ static_cast<std::uint8_t>( color.red() ), static_cast<std::uint8_t>( color.green() ), static_cast<std::uint8_t>( color.blue() ) }; };
-	xv::map::RasterOptions_t options;
+	vt::map::RasterOptions_t options;
 	options.m_Shade.m_nMode = GetMode();
 	options.m_Shade.m_vecSelection = vector( colors.m_Selection3D );
 	options.m_Shade.m_flSelectionTint = static_cast<float>( preferences.m_flSelectionTint );
@@ -483,7 +483,7 @@ MapFrame_t CMapView3D::MakeFrame( QSize size )
 	options.m_InvalidEdge = bytes( colors.m_Invalid );
 	// The 3D grid (P), on the 2D views' grid: the world units a pixel covers grow with distance,
 	// or are the same everywhere looking orthographic.
-	if ( const MapViewSettings_t &settings = m_Editor.GetSettings(); settings.m_bShow3DGrid && options.m_Shade.m_nMode != xv::map::RasterMode_t::RASTER_MODE_WIREFRAME )
+	if ( const MapViewSettings_t &settings = m_Editor.GetSettings(); settings.m_bShow3DGrid && options.m_Shade.m_nMode != vt::map::RasterMode_t::RASTER_MODE_WIREFRAME )
 	{
 		options.m_Shade.m_flGrid = static_cast<float>( settings.m_nGridSize );
 		if ( camera.IsOrthographic() )
@@ -511,7 +511,7 @@ MapFrame_t CMapView3D::MakeFrame( QSize size )
 	{
 		pCompiled = nullptr;
 	}
-	if ( options.m_Shade.m_nMode == xv::map::RasterMode_t::RASTER_MODE_LIGHTING && !pCompiled )
+	if ( options.m_Shade.m_nMode == vt::map::RasterMode_t::RASTER_MODE_LIGHTING && !pCompiled )
 	{
 		m_Editor.WantLighting();
 	}
@@ -526,7 +526,7 @@ MapFrame_t CMapView3D::MakeFrame( QSize size )
 	{
 		auto pFlags = std::make_shared<std::vector<std::uint8_t>>( *frame.m_pFlags );
 		for ( auto &nFlags : *pFlags )
-			nFlags &= ~xv::map::RASTER_OBJECT_SELECTED;
+			nFlags &= ~vt::map::RASTER_OBJECT_SELECTED;
 		frame.m_pFlags = std::move( pFlags );
 	}
 	frame.m_bModelEdges = preferences.m_bWireframeModels;
@@ -580,7 +580,7 @@ void CMapView3D::RequestRender()
 //-----------------------------------------------------------------------------
 void CMapView3D::WorkerLoop()
 {
-	xv::texture::CImage image;
+	vt::texture::CImage image;
 	for ( ;; )
 	{
 		MapFrame_t frame;
@@ -596,13 +596,13 @@ void CMapView3D::WorkerLoop()
 		}
 		QElapsedTimer timer;
 		timer.start();
-		xv::map::RenderView( frame.MakeScene(), frame.m_Camera, frame.m_Options, image );
+		vt::map::RenderView( frame.MakeScene(), frame.m_Camera, frame.m_Options, image );
 		if ( frame.m_pScreenEffect )
 			frame.m_pScreenEffect->Apply( image, frame.m_flScreenTime );
 		const double flMs = static_cast<double>( timer.nsecsElapsed() ) / 1e6;
 		QImage picture = ToQImage( image );
 		// The HDR lighting preview's next exposure, from this picture (every fourth pixel each way).
-		const float flExposure = frame.m_flExposure > 0.0f ? xv::map::NextExposure( xv::map::ShownLuminance( image.m_Pixels.data(), image.m_nWidth, image.m_nHeight, static_cast<std::size_t>( image.m_nWidth ) * 4, 4, frame.m_Options.m_Shade.m_flMonitorGamma ), frame.m_flExposure, frame.m_flExposureMin, frame.m_flExposureMax ) : 0.0f;
+		const float flExposure = frame.m_flExposure > 0.0f ? vt::map::NextExposure( vt::map::ShownLuminance( image.m_Pixels.data(), image.m_nWidth, image.m_nHeight, static_cast<std::size_t>( image.m_nWidth ) * 4, 4, frame.m_Options.m_Shade.m_flMonitorGamma ), frame.m_flExposure, frame.m_flExposureMin, frame.m_flExposureMax ) : 0.0f;
 		QMetaObject::invokeMethod(
 			this, [ this, picture = std::move( picture ), flMs, flExposure ]() mutable {
 				m_Image = std::move( picture );
@@ -655,8 +655,8 @@ MapRenderStats_t CMapView3D::GetStats() const
 QImage CMapView3D::RenderNow( QSize size )
 {
 	const MapFrame_t frame = MakeFrame( size );
-	xv::texture::CImage image;
-	xv::map::RenderView( frame.MakeScene(), frame.m_Camera, frame.m_Options, image );
+	vt::texture::CImage image;
+	vt::map::RenderView( frame.MakeScene(), frame.m_Camera, frame.m_Options, image );
 	if ( frame.m_pScreenEffect )
 		frame.m_pScreenEffect->Apply( image, frame.m_flScreenTime );
 	return ToQImage( image );
@@ -668,10 +668,10 @@ QImage CMapView3D::RenderNow( QSize size )
 //-----------------------------------------------------------------------------
 void CMapView3D::PaintGameTexts( QPainter &painter ) const
 {
-	const xv::map::CScene *pScene = GetDocument().GetScene();
+	const vt::map::CScene *pScene = GetDocument().GetScene();
 	if ( !pScene )
 		return;
-	std::map<int, xv::demo::HudText_t> channels;
+	std::map<int, vt::demo::HudText_t> channels;
 	for ( const std::uint32_t nObject : GetDocument().GetSelection() )
 	{
 		if ( nObject >= pScene->GetObjectCount() || pScene->IsSolidObject( nObject ) )
@@ -679,10 +679,10 @@ void CMapView3D::PaintGameTexts( QPainter &painter ) const
 		const int nEntity = pScene->GetObjectEntity( nObject );
 		if ( nEntity < 0 || static_cast<std::size_t>( nEntity ) >= pScene->m_Map.m_Entities.size() )
 			continue;
-		const xv::map::Entity_t &entity = pScene->m_Map.m_Entities[ static_cast<std::size_t>( nEntity ) ];
-		if ( !xv::kv1::EqualsIgnoreCase( entity.GetClassname(), "game_text" ) )
+		const vt::map::Entity_t &entity = pScene->m_Map.m_Entities[ static_cast<std::size_t>( nEntity ) ];
+		if ( !vt::kv1::EqualsIgnoreCase( entity.GetClassname(), "game_text" ) )
 			continue;
-		xv::demo::HudText_t text = xv::demo::HudTextFromGameText( [ & ]( std::string_view szKey ) { return entity.GetValue( szKey ); } );
+		vt::demo::HudText_t text = vt::demo::HudTextFromGameText( [ & ]( std::string_view szKey ) { return entity.GetValue( szKey ); } );
 		if ( !text.m_szText.empty() )
 			channels[ text.m_nChannel ] = std::move( text );
 	}
@@ -692,7 +692,7 @@ void CMapView3D::PaintGameTexts( QPainter &painter ) const
 	painter.setRenderHint( QPainter::TextAntialiasing, true );
 	const QFont font = DemoHudTextFont( height() );
 	for ( const auto &[ nChannel, text ] : channels )
-		DemoPaintHudText( painter, rect(), text, xv::demo::HudTextHeldAt( text ), font );
+		DemoPaintHudText( painter, rect(), text, vt::demo::HudTextHeldAt( text ), font );
 	painter.restore();
 }
 
@@ -710,19 +710,19 @@ void CMapView3D::PaintGameTexts( QPainter &painter ) const
 //-----------------------------------------------------------------------------
 void CMapView3D::PaintWorldTexts( QPainter &painter )
 {
-	const xv::map::CScene *pScene = GetDocument().GetScene();
+	const vt::map::CScene *pScene = GetDocument().GetScene();
 	if ( !pScene )
 		return;
 	std::vector<std::size_t> texts;
 	for ( std::size_t e = 0; e < pScene->m_Map.m_Entities.size(); e++ )
 	{
-		const xv::map::Entity_t &entity = pScene->m_Map.m_Entities[ e ];
+		const vt::map::Entity_t &entity = pScene->m_Map.m_Entities[ e ];
 		if ( entity.m_bDeleted || !pScene->m_Entities[ e ].m_bPoint )
 			continue;
 		const std::string_view szClass = entity.GetClassname();
-		bool bText = xv::kv1::EqualsIgnoreCase( szClass, "editor_text" ) || xv::kv1::EqualsIgnoreCase( szClass, "point_worldtext" );
+		bool bText = vt::kv1::EqualsIgnoreCase( szClass, "editor_text" ) || vt::kv1::EqualsIgnoreCase( szClass, "point_worldtext" );
 		if ( !bText && pScene->m_pFgd )
-			if ( const xv::map::FgdClass_t *pClass = pScene->m_pFgd->Find( szClass ) )
+			if ( const vt::map::FgdClass_t *pClass = pScene->m_pFgd->Find( szClass ) )
 				bText = pClass->FindHelper( "worldtext" ) != nullptr;
 		if ( bText && GetDocument().IsShown( pScene->EntityObject( e ) ) )
 			texts.push_back( e );
@@ -732,12 +732,12 @@ void CMapView3D::PaintWorldTexts( QPainter &painter )
 		m_WorldTexts.clear();
 		return;
 	}
-	const xv::map::CViewCamera camera = GetSizedCamera();
+	const vt::map::CViewCamera camera = GetSizedCamera();
 	const MapFrame_t frame = MakeFrame( size() );
-	const xv::map::RasterScene_t scene = frame.MakeScene();
+	const vt::map::RasterScene_t scene = frame.MakeScene();
 	const MapViewSettings_t &settings = m_Editor.GetSettings();
-	const auto number = [ & ]( const xv::map::Entity_t &entity, std::string_view szKey, double flDefault ) {
-		return xv::ParseNumber<double>( entity.GetValue( szKey ) ).value_or( flDefault );
+	const auto number = [ & ]( const vt::map::Entity_t &entity, std::string_view szKey, double flDefault ) {
+		return vt::ParseNumber<double>( entity.GetValue( szKey ) ).value_or( flDefault );
 	};
 	// Pictures of texts no longer shown go.
 	std::erase_if( m_WorldTexts, [ & ]( const auto &entry ) { return !std::ranges::binary_search( texts, entry.first ); } );
@@ -745,18 +745,18 @@ void CMapView3D::PaintWorldTexts( QPainter &painter )
 	painter.setRenderHint( QPainter::Antialiasing, true );
 	for ( const std::size_t e : texts )
 	{
-		const xv::map::Entity_t &entity = pScene->m_Map.m_Entities[ e ];
+		const vt::map::Entity_t &entity = pScene->m_Map.m_Entities[ e ];
 		const QString szMessage = QString::fromUtf8( entity.HasKey( "message" ) ? entity.GetValue( "message" ) : std::string_view{ "Hello World" } );
 		if ( szMessage.isEmpty() )
 			continue;
-		const xv::map::Point_t origin = pScene->m_Entities[ e ].m_Origin;
-		const xv::map::Point_t toText = xv::map::Subtract( origin, camera.m_Eye );
-		const double flDistance = xv::map::Length( toText );
+		const vt::map::Point_t origin = pScene->m_Entities[ e ].m_Origin;
+		const vt::map::Point_t toText = vt::map::Subtract( origin, camera.m_Eye );
+		const double flDistance = vt::map::Length( toText );
 		if ( flDistance < 1.0 || flDistance > camera.m_flFar )
 			continue;
 		// Which way the text reads and which way is up.
-		xv::map::Point_t reading = camera.GetRight();
-		xv::map::Point_t up = camera.GetUp();
+		vt::map::Point_t reading = camera.GetRight();
+		vt::map::Point_t up = camera.GetUp();
 		const int nOrientation = static_cast<int>( number( entity, "orientation", 0.0 ) );
 		if ( nOrientation == 2 )
 		{
@@ -765,16 +765,16 @@ void CMapView3D::PaintWorldTexts( QPainter &painter )
 		else if ( nOrientation != 1 )
 		{
 			std::vector<double> angles;
-			if ( !xv::map::ParseNumbers( entity.GetValue( "angles" ), 3, angles ) )
+			if ( !vt::map::ParseNumbers( entity.GetValue( "angles" ), 3, angles ) )
 				angles = { 0.0, 0.0, 0.0 };
-			const xv::map::Transform_t turn = xv::map::Transform_t::FromAngles( {}, { angles[ 0 ], angles[ 1 ], angles[ 2 ] } );
+			const vt::map::Transform_t turn = vt::map::Transform_t::FromAngles( {}, { angles[ 0 ], angles[ 1 ], angles[ 2 ] } );
 			reading = turn.Rotate( { 0, -1, 0 } ); // Source's right: its left turned around
 			up = turn.Rotate( { 0, 0, 1 } );
 		}
 		// Something drawn in front of its origin hides it.
 		bool bHidden = false;
-		const xv::map::Point_t dir = xv::map::Scale( toText, 1.0 / flDistance );
-		for ( const xv::map::TraceHit_t &hit : xv::map::TraceScene( scene, settings.m_bToolTextures, settings.m_bNodraw, camera.m_Eye, dir, flDistance - 1.0 ) )
+		const vt::map::Point_t dir = vt::map::Scale( toText, 1.0 / flDistance );
+		for ( const vt::map::TraceHit_t &hit : vt::map::TraceScene( scene, settings.m_bToolTextures, settings.m_bNodraw, camera.m_Eye, dir, flDistance - 1.0 ) )
 		{
 			if ( hit.m_nObject != pScene->EntityObject( e ) )
 			{
@@ -789,7 +789,7 @@ void CMapView3D::PaintWorldTexts( QPainter &painter )
 			continue;
 		// The face and its look: Hammer++'s editor_text is bold monospace letters outlined in
 		// black; point_worldtext's font key picks one of the game's.
-		const bool bEditorText = xv::kv1::EqualsIgnoreCase( entity.GetClassname(), "editor_text" );
+		const bool bEditorText = vt::kv1::EqualsIgnoreCase( entity.GetClassname(), "editor_text" );
 		WorldTextLook_t look;
 		QFont lettered;
 		double flSheet = WORLD_TEXT_PIXELS;
@@ -819,7 +819,7 @@ void CMapView3D::PaintWorldTexts( QPainter &painter )
 		// color is r g b, and a when given; rainbow gives each letter a hue instead, moving.
 		std::vector<double> rgba;
 		QColor color = Qt::white;
-		if ( const std::string_view szColor = entity.GetValue( "color" ); xv::map::ParseNumbers( szColor, 4, rgba ) || xv::map::ParseNumbers( szColor, 3, rgba ) )
+		if ( const std::string_view szColor = entity.GetValue( "color" ); vt::map::ParseNumbers( szColor, 4, rgba ) || vt::map::ParseNumbers( szColor, 3, rgba ) )
 			color = QColor( std::clamp( static_cast<int>( rgba[ 0 ] ), 0, 255 ), std::clamp( static_cast<int>( rgba[ 1 ] ), 0, 255 ), std::clamp( static_cast<int>( rgba[ 2 ] ), 0, 255 ), rgba.size() > 3 ? std::clamp( static_cast<int>( rgba[ 3 ] ), 0, 255 ) : 255 );
 		const bool bRainbow = !look.m_Fixed.isValid() && number( entity, "rainbow", 0.0 ) != 0.0;
 		if ( look.m_Fixed.isValid() )
@@ -867,10 +867,10 @@ void CMapView3D::PaintWorldTexts( QPainter &painter )
 			picture.m_Area = picture.m_Bounds.adjusted( -flMargin, -flMargin, flMargin, flMargin );
 		}
 		const QRectF &bounds = picture.m_Bounds;
-		const auto corner = [ & ]( double x, double y ) { return xv::map::Add( origin, xv::map::Add( xv::map::Scale( reading, x * flScale ), xv::map::Scale( up, -y * flScale ) ) ); };
-		const std::array<xv::map::Point_t, 4> world{ corner( bounds.left(), bounds.top() ), corner( bounds.right(), bounds.top() ), corner( bounds.right(), bounds.bottom() ), corner( bounds.left(), bounds.bottom() ) };
+		const auto corner = [ & ]( double x, double y ) { return vt::map::Add( origin, vt::map::Add( vt::map::Scale( reading, x * flScale ), vt::map::Scale( up, -y * flScale ) ) ); };
+		const std::array<vt::map::Point_t, 4> world{ corner( bounds.left(), bounds.top() ), corner( bounds.right(), bounds.top() ), corner( bounds.right(), bounds.bottom() ), corner( bounds.left(), bounds.bottom() ) };
 		QPolygonF screen;
-		for ( const xv::map::Point_t &point : world )
+		for ( const vt::map::Point_t &point : world )
 		{
 			const auto projected = camera.Project( point );
 			if ( !projected )
@@ -1010,8 +1010,8 @@ void CMapView3D::PaintOriginAxes( QPainter &painter ) const
 	{
 		return;
 	}
-	const xv::map::CViewCamera camera = GetSizedCamera();
-	const std::array<std::pair<xv::map::Point_t, QColor>, 3> axes{ { { { mapstyle::ORIGIN_AXIS_LENGTH, 0, 0 }, mapstyle::AXIS_X }, { { 0, mapstyle::ORIGIN_AXIS_LENGTH, 0 }, mapstyle::AXIS_Y }, { { 0, 0, mapstyle::ORIGIN_AXIS_LENGTH }, mapstyle::AXIS_Z } } };
+	const vt::map::CViewCamera camera = GetSizedCamera();
+	const std::array<std::pair<vt::map::Point_t, QColor>, 3> axes{ { { { mapstyle::ORIGIN_AXIS_LENGTH, 0, 0 }, mapstyle::AXIS_X }, { { 0, mapstyle::ORIGIN_AXIS_LENGTH, 0 }, mapstyle::AXIS_Y }, { { 0, 0, mapstyle::ORIGIN_AXIS_LENGTH }, mapstyle::AXIS_Z } } };
 	painter.save();
 	painter.setRenderHint( QPainter::Antialiasing, true );
 	for ( const auto &[ tip, color ] : axes )
@@ -1035,61 +1035,61 @@ void CMapView3D::PaintOriginAxes( QPainter &painter ) const
 //-----------------------------------------------------------------------------
 void CMapView3D::PaintEntityAngles( QPainter &painter ) const
 {
-	const xv::map::CScene *pScene = GetDocument().GetScene();
+	const vt::map::CScene *pScene = GetDocument().GetScene();
 	if ( !m_Editor.GetSettings().m_bEntityAngles || !pScene )
 		return;
-	const xv::map::CViewCamera camera = GetSizedCamera();
-	const auto line = [ & ]( const xv::map::Point_t &from, const xv::map::Point_t &to, const QPen &pen ) {
+	const vt::map::CViewCamera camera = GetSizedCamera();
+	const auto line = [ & ]( const vt::map::Point_t &from, const vt::map::Point_t &to, const QPen &pen ) {
 		if ( const auto projected = camera.ProjectLine( from, to ) )
 		{
 			painter.setPen( pen );
 			painter.drawLine( QPointF{ projected->first[ 0 ], projected->first[ 1 ] }, QPointF{ projected->second[ 0 ], projected->second[ 1 ] } );
 		}
 	};
-	const auto arrow = [ & ]( const xv::map::Point_t &from, const xv::map::Point_t &dir, double flLength, const QPen &pen ) {
-		const xv::map::Point_t tip = xv::map::Add( from, xv::map::Scale( dir, flLength ) );
+	const auto arrow = [ & ]( const vt::map::Point_t &from, const vt::map::Point_t &dir, double flLength, const QPen &pen ) {
+		const vt::map::Point_t tip = vt::map::Add( from, vt::map::Scale( dir, flLength ) );
 		line( from, tip, pen );
-		const xv::map::Point_t u = xv::map::Normalized( xv::map::Cross( dir, std::abs( dir[ 2 ] ) < 0.9 ? xv::map::Point_t{ 0, 0, 1 } : xv::map::Point_t{ 1, 0, 0 } ) );
-		const xv::map::Point_t v = xv::map::Cross( dir, u );
-		const xv::map::Point_t back = xv::map::Subtract( tip, xv::map::Scale( dir, flLength / 4.0 ) );
-		for ( const xv::map::Point_t &side : { u, xv::map::Scale( u, -1.0 ), v, xv::map::Scale( v, -1.0 ) } )
-			line( tip, xv::map::Add( back, xv::map::Scale( side, flLength / 8.0 ) ), pen );
+		const vt::map::Point_t u = vt::map::Normalized( vt::map::Cross( dir, std::abs( dir[ 2 ] ) < 0.9 ? vt::map::Point_t{ 0, 0, 1 } : vt::map::Point_t{ 1, 0, 0 } ) );
+		const vt::map::Point_t v = vt::map::Cross( dir, u );
+		const vt::map::Point_t back = vt::map::Subtract( tip, vt::map::Scale( dir, flLength / 4.0 ) );
+		for ( const vt::map::Point_t &side : { u, vt::map::Scale( u, -1.0 ), v, vt::map::Scale( v, -1.0 ) } )
+			line( tip, vt::map::Add( back, vt::map::Scale( side, flLength / 8.0 ) ), pen );
 	};
 	painter.save();
 	painter.setRenderHint( QPainter::Antialiasing, true );
 	const double flLength = mapstyle::ENTITY_AXIS_LENGTH;
 	for ( std::size_t e = 0; e < pScene->m_Map.m_Entities.size(); e++ )
 	{
-		const xv::map::Entity_t &entity = pScene->m_Map.m_Entities[ e ];
+		const vt::map::Entity_t &entity = pScene->m_Map.m_Entities[ e ];
 		if ( entity.m_bDeleted || !pScene->m_Entities[ e ].m_bPoint || !GetDocument().IsShown( pScene->EntityObject( e ) ) )
 			continue;
 		const std::string_view szClass = entity.GetClassname();
-		const bool bLight = szClass.size() >= 5 && xv::kv1::EqualsIgnoreCase( szClass.substr( 0, 5 ), "light" ) && ( entity.HasKey( "pitch" ) || entity.HasKey( "_cone" ) );
+		const bool bLight = szClass.size() >= 5 && vt::kv1::EqualsIgnoreCase( szClass.substr( 0, 5 ), "light" ) && ( entity.HasKey( "pitch" ) || entity.HasKey( "_cone" ) );
 		if ( !bLight && !entity.HasKey( "angles" ) && !entity.HasKey( "angle" ) )
 			continue;
-		const xv::map::Point_t origin = pScene->m_Entities[ e ].m_Origin;
-		if ( xv::map::Length( xv::map::Subtract( origin, camera.m_Eye ) ) > mapstyle::ENTITY_AXIS_RANGE )
+		const vt::map::Point_t origin = pScene->m_Entities[ e ].m_Origin;
+		if ( vt::map::Length( vt::map::Subtract( origin, camera.m_Eye ) ) > mapstyle::ENTITY_AXIS_RANGE )
 			continue;
 		std::array<double, 3> angles{};
 		std::vector<double> parsed;
-		if ( xv::map::ParseNumbers( entity.GetValue( "angles" ), 3, parsed ) )
+		if ( vt::map::ParseNumbers( entity.GetValue( "angles" ), 3, parsed ) )
 			angles = { parsed[ 0 ], parsed[ 1 ], parsed[ 2 ] };
-		else if ( const auto flAngle = xv::ParseNumber<double>( entity.GetValue( "angle" ) ) )
+		else if ( const auto flAngle = vt::ParseNumber<double>( entity.GetValue( "angle" ) ) )
 			angles = *flAngle == -1.0 ? std::array<double, 3>{ -90.0, 0.0, 0.0 } : *flAngle == -2.0 ? std::array<double, 3>{ 90.0, 0.0, 0.0 }
 																									: std::array<double, 3>{ 0.0, *flAngle, 0.0 };
-		const xv::map::Transform_t turn = xv::map::Transform_t::FromAngles( {}, angles );
-		const xv::map::Point_t forward = turn.Rotate( { 1, 0, 0 } );
+		const vt::map::Transform_t turn = vt::map::Transform_t::FromAngles( {}, angles );
+		const vt::map::Point_t forward = turn.Rotate( { 1, 0, 0 } );
 		if ( bLight )
 		{
-			const xv::map::Point_t aim = xv::map::Normalized( xv::map::LightDirection( entity ) );
+			const vt::map::Point_t aim = vt::map::Normalized( vt::map::LightDirection( entity ) );
 			arrow( origin, aim, flLength * 1.5, QPen{ mapstyle::LIGHT_AIM, 2.0, Qt::SolidLine, Qt::RoundCap } );
-			if ( xv::map::Dot( aim, forward ) < std::cos( std::numbers::pi / 180.0 ) )
-				line( origin, xv::map::Add( origin, xv::map::Scale( forward, flLength * 1.5 ) ), QPen{ mapstyle::AXIS_X, 1.5, Qt::DashLine, Qt::RoundCap } );
+			if ( vt::map::Dot( aim, forward ) < std::cos( std::numbers::pi / 180.0 ) )
+				line( origin, vt::map::Add( origin, vt::map::Scale( forward, flLength * 1.5 ) ), QPen{ mapstyle::AXIS_X, 1.5, Qt::DashLine, Qt::RoundCap } );
 			continue;
 		}
 		arrow( origin, forward, flLength, QPen{ mapstyle::AXIS_X, 2.0, Qt::SolidLine, Qt::RoundCap } );
-		line( origin, xv::map::Add( origin, xv::map::Scale( turn.Rotate( { 0, 1, 0 } ), flLength / 2.0 ) ), QPen{ mapstyle::AXIS_Y, 2.0, Qt::SolidLine, Qt::RoundCap } );
-		line( origin, xv::map::Add( origin, xv::map::Scale( turn.Rotate( { 0, 0, 1 } ), flLength / 2.0 ) ), QPen{ mapstyle::AXIS_Z, 2.0, Qt::SolidLine, Qt::RoundCap } );
+		line( origin, vt::map::Add( origin, vt::map::Scale( turn.Rotate( { 0, 1, 0 } ), flLength / 2.0 ) ), QPen{ mapstyle::AXIS_Y, 2.0, Qt::SolidLine, Qt::RoundCap } );
+		line( origin, vt::map::Add( origin, vt::map::Scale( turn.Rotate( { 0, 0, 1 } ), flLength / 2.0 ) ), QPen{ mapstyle::AXIS_Z, 2.0, Qt::SolidLine, Qt::RoundCap } );
 	}
 	painter.restore();
 }
@@ -1154,23 +1154,23 @@ void CMapView3D::PaintLabels( QPainter &painter )
 	PaintPortals( painter );
 	// The axes as the camera sees them, in the bottom left corner: which way is which.
 	{
-		const xv::map::Point_t right = m_Camera.GetRight();
-		const xv::map::Point_t up = m_Camera.GetUp();
-		const xv::map::Point_t forward = m_Camera.GetForward();
+		const vt::map::Point_t right = m_Camera.GetRight();
+		const vt::map::Point_t up = m_Camera.GetUp();
+		const vt::map::Point_t forward = m_Camera.GetForward();
 		const QPointF centre{ static_cast<double>( mapstyle::GIZMO_MARGIN + mapstyle::GIZMO_SIZE ), static_cast<double>( height() - mapstyle::GIZMO_MARGIN - mapstyle::GIZMO_SIZE ) };
 		struct Axis_t
 		{
-			xv::map::Point_t m_Direction;
+			vt::map::Point_t m_Direction;
 			QColor m_Color;
 			QChar m_chName;
 		};
 		std::array<Axis_t, 3> axes{ { { { 1, 0, 0 }, mapstyle::AXIS_X, QLatin1Char( 'x' ) }, { { 0, 1, 0 }, mapstyle::AXIS_Y, QLatin1Char( 'y' ) }, { { 0, 0, 1 }, mapstyle::AXIS_Z, QLatin1Char( 'z' ) } } };
 		// The one pointing furthest away first, so the nearer ones lie over it.
-		std::ranges::sort( axes, [ & ]( const Axis_t &a, const Axis_t &b ) { return xv::map::Dot( a.m_Direction, forward ) > xv::map::Dot( b.m_Direction, forward ); } );
+		std::ranges::sort( axes, [ & ]( const Axis_t &a, const Axis_t &b ) { return vt::map::Dot( a.m_Direction, forward ) > vt::map::Dot( b.m_Direction, forward ); } );
 		painter.setRenderHint( QPainter::Antialiasing, true );
 		for ( const Axis_t &axis : axes )
 		{
-			const QPointF tip = centre + QPointF{ xv::map::Dot( axis.m_Direction, right ), -xv::map::Dot( axis.m_Direction, up ) } * mapstyle::GIZMO_SIZE;
+			const QPointF tip = centre + QPointF{ vt::map::Dot( axis.m_Direction, right ), -vt::map::Dot( axis.m_Direction, up ) } * mapstyle::GIZMO_SIZE;
 			painter.setPen( QPen{ axis.m_Color, 2.0 } );
 			painter.drawLine( centre, tip );
 			const QPointF label = centre + ( tip - centre ) * 1.35;
@@ -1430,7 +1430,7 @@ void CMapView3D::mousePressEvent( QMouseEvent *pEvent )
 		{
 			if ( const auto face = FaceAt( pEvent->position() ) )
 			{
-				if ( const xv::map::FaceGeometry_t *pFace = GetDocument().GetScene()->m_Solids[ face->m_nSolid ].FindFace( face->m_nSide ) )
+				if ( const vt::map::FaceGeometry_t *pFace = GetDocument().GetScene()->m_Solids[ face->m_nSolid ].FindFace( face->m_nSide ) )
 				{
 					sheet.SetPaintNormal( pFace->m_Plane.m_Normal );
 				}
@@ -1452,7 +1452,7 @@ void CMapView3D::mousePressEvent( QMouseEvent *pEvent )
 	}
 	if ( IsPaintingDisplacements() && ( pEvent->button() == Qt::LeftButton || pEvent->button() == Qt::RightButton ) && !m_bSpaceHeld && !m_bMouselook )
 	{
-		const std::vector<xv::map::FaceRef_t> faces = m_Editor.GetPaintFaces( FaceAt( pEvent->position() ) );
+		const std::vector<vt::map::FaceRef_t> faces = m_Editor.GetPaintFaces( FaceAt( pEvent->position() ) );
 		if ( !faces.empty() )
 		{
 			m_PaintClock.start();
@@ -1463,7 +1463,7 @@ void CMapView3D::mousePressEvent( QMouseEvent *pEvent )
 			m_pPaintScene = GetDocument().GetSharedScene();
 			m_Painted.clear();
 			m_PaintChanged.clear();
-			for ( const xv::map::FaceRef_t &face : faces )
+			for ( const vt::map::FaceRef_t &face : faces )
 			{
 				m_Painted.emplace_back( face, *m_pPaintScene->m_Map.m_Solids[ face.m_nSolid ].m_Sides[ face.m_nSide ].m_pDisp );
 			}
@@ -1526,8 +1526,8 @@ std::optional<std::pair<std::uint32_t, int>> CMapView3D::OverlayHandleAt( QPoint
 		if ( pScene->IsSolidObject( nObject ) )
 			continue;
 		const auto &entity = pScene->m_Map.m_Entities[ pScene->GetIndex( nObject ) ];
-		const auto corners = xv::map::OverlayCorners( entity );
-		const auto origin = xv::map::ParsePoint( entity.GetValue( "BasisOrigin" ) );
+		const auto corners = vt::map::OverlayCorners( entity );
+		const auto origin = vt::map::ParsePoint( entity.GetValue( "BasisOrigin" ) );
 		if ( !corners || !origin )
 			continue;
 		for ( int n = 0; n < 5; ++n )
@@ -1552,8 +1552,8 @@ bool CMapView3D::BeginOverlayDrag( QPointF at )
 	if ( !handle )
 		return false;
 	const auto &entity = GetDocument().GetScene()->m_Map.m_Entities[ handle->first ];
-	const auto corners = xv::map::OverlayCorners( entity );
-	const auto origin = xv::map::ParsePoint( entity.GetValue( "BasisOrigin" ) );
+	const auto corners = vt::map::OverlayCorners( entity );
+	const auto origin = vt::map::ParsePoint( entity.GetValue( "BasisOrigin" ) );
 	if ( !corners || !origin )
 		return false;
 	m_pOverlayScene = GetDocument().GetSharedScene();
@@ -1573,22 +1573,22 @@ void CMapView3D::PreviewOverlayDrag( QPointF at )
 	if ( !m_pOverlayScene )
 		return;
 	const auto &entity = m_pOverlayScene->m_Map.m_Entities[ m_nOverlayEntity ];
-	const auto normal = xv::map::ParsePoint( entity.GetValue( "BasisNormal" ) );
+	const auto normal = vt::map::ParsePoint( entity.GetValue( "BasisNormal" ) );
 	if ( !normal )
 		return;
 	const auto [ from, direction ] = GetSizedCamera().Ray( at.x(), at.y() );
-	const double flDenominator = xv::map::Dot( direction, *normal );
+	const double flDenominator = vt::map::Dot( direction, *normal );
 	if ( std::abs( flDenominator ) < 1e-9 )
 		return;
-	const double flDistance = xv::map::Dot( xv::map::Subtract( m_OverlayFrom, from ), *normal ) / flDenominator;
+	const double flDistance = vt::map::Dot( vt::map::Subtract( m_OverlayFrom, from ), *normal ) / flDenominator;
 	if ( flDistance < 0 )
 		return;
-	const auto p = xv::map::Add( from, xv::map::Scale( direction, flDistance ) );
-	xv::map::Entity_t changed = entity;
+	const auto p = vt::map::Add( from, vt::map::Scale( direction, flDistance ) );
+	vt::map::Entity_t changed = entity;
 	if ( m_nOverlayCorner < 4 )
-		changed = xv::map::MoveOverlayCorner( *m_pOverlayScene, entity, m_nOverlayCorner, p );
-	else if ( const auto surface = xv::map::OverlaySurfacePoint( *m_pOverlayScene, entity, p ) )
-		changed = xv::map::TransformEntity( m_pOverlayScene->m_Map, entity, xv::map::Transform_t::Translation( xv::map::Subtract( *surface, m_OverlayFrom ) ) );
+		changed = vt::map::MoveOverlayCorner( *m_pOverlayScene, entity, m_nOverlayCorner, p );
+	else if ( const auto surface = vt::map::OverlaySurfacePoint( *m_pOverlayScene, entity, p ) )
+		changed = vt::map::TransformEntity( m_pOverlayScene->m_Map, entity, vt::map::Transform_t::Translation( vt::map::Subtract( *surface, m_OverlayFrom ) ) );
 	m_OverlayEdit.m_Entities = { { m_nOverlayEntity, std::move( changed ) } };
 	GetDocument().Preview( m_OverlayEdit );
 }
@@ -1616,14 +1616,14 @@ void CMapView3D::EndOverlayDrag( bool bCommit )
 std::optional<CMapGizmo> CMapView3D::GetGizmo() const
 {
 	const CMapDocument &document = GetDocument();
-	const xv::map::CScene *pScene = document.GetScene();
+	const vt::map::CScene *pScene = document.GetScene();
 	if ( m_Editor.IsWorldGridEdited() )
 	{
 		// The world grid's: at its origin on its own axes, arrows to move it or rings to turn it.
 		const MapGridPlane_t &plane = m_Editor.GetSettings().m_WorldGrid;
 		CMapGizmo gizmo;
 		gizmo.Place( plane.m_Origin, plane.m_Axes );
-		gizmo.SetBounds( xv::map::Box_t{ plane.m_Origin, plane.m_Origin } );
+		gizmo.SetBounds( vt::map::Box_t{ plane.m_Origin, plane.m_Origin } );
 		gizmo.SetMode( m_Editor.GetGizmoMode() == MapGizmoMode_t::MAP_GIZMO_MODE_ROTATE ? MapGizmoMode_t::MAP_GIZMO_MODE_ROTATE : MapGizmoMode_t::MAP_GIZMO_MODE_TRANSLATE );
 		return gizmo;
 	}
@@ -1631,17 +1631,17 @@ std::optional<CMapGizmo> CMapView3D::GetGizmo() const
 	{
 		return std::nullopt;
 	}
-	const xv::map::Box_t bounds = document.GetSelectionBounds();
+	const vt::map::Box_t bounds = document.GetSelectionBounds();
 	if ( bounds.IsEmpty() )
 	{
 		return std::nullopt;
 	}
-	std::array<xv::map::Point_t, 3> axes{ { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } } };
+	std::array<vt::map::Point_t, 3> axes{ { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } } };
 	if ( m_Editor.IsGizmoLocal() && document.GetSelection().size() == 1 && !pScene->IsSolidObject( document.GetSelection().front() ) )
 	{
-		const xv::map::EntityVisual_t &visual = pScene->m_Entities[ pScene->GetIndex( document.GetSelection().front() ) ];
-		const xv::map::Transform_t turn = xv::map::Transform_t::FromAngles( {}, visual.m_Angles );
-		for ( xv::map::Point_t &axis : axes )
+		const vt::map::EntityVisual_t &visual = pScene->m_Entities[ pScene->GetIndex( document.GetSelection().front() ) ];
+		const vt::map::Transform_t turn = vt::map::Transform_t::FromAngles( {}, visual.m_Angles );
+		for ( vt::map::Point_t &axis : axes )
 		{
 			axis = turn.Rotate( axis );
 		}
@@ -1665,10 +1665,10 @@ MapGridPlane_t CMapView3D::BoxFrame() const
 //-----------------------------------------------------------------------------
 // Purpose: The middle of each of the box's faces, in the box's own measures.
 //-----------------------------------------------------------------------------
-std::array<xv::map::Point_t, 6> CMapView3D::BoxHandles( const xv::map::Box_t &box ) const
+std::array<vt::map::Point_t, 6> CMapView3D::BoxHandles( const vt::map::Box_t &box ) const
 {
-	std::array<xv::map::Point_t, 6> handles{};
-	const xv::map::Point_t centre = box.GetCenter();
+	std::array<vt::map::Point_t, 6> handles{};
+	const vt::map::Point_t centre = box.GetCenter();
 	for ( int f = 0; f < 6; f++ )
 	{
 		handles[ f ] = centre;
@@ -1682,11 +1682,11 @@ std::array<xv::map::Point_t, 6> CMapView3D::BoxHandles( const xv::map::Box_t &bo
 //          face looks. An axis that points at the camera has no direction on screen: its arrow
 //          is a point (drawn as a dot), and its depth says which of two such is nearer.
 //-----------------------------------------------------------------------------
-std::optional<CMapView3D::BoxArrow_t> CMapView3D::BoxArrow( const xv::map::Box_t &box, int nFace ) const
+std::optional<CMapView3D::BoxArrow_t> CMapView3D::BoxArrow( const vt::map::Box_t &box, int nFace ) const
 {
-	const xv::map::CViewCamera camera = GetSizedCamera();
+	const vt::map::CViewCamera camera = GetSizedCamera();
 	const MapGridPlane_t frame = BoxFrame();
-	const xv::map::Point_t from = BoxHandles( box )[ static_cast<std::size_t>( nFace ) ];
+	const vt::map::Point_t from = BoxHandles( box )[ static_cast<std::size_t>( nFace ) ];
 	const auto foot = camera.Project( frame.ToWorld( from ) );
 	if ( !foot )
 		return std::nullopt;
@@ -1696,7 +1696,7 @@ std::optional<CMapView3D::BoxArrow_t> CMapView3D::BoxArrow( const xv::map::Box_t
 	arrow.m_flDepth = ( *foot )[ 2 ];
 	// A step out of the face, as long as the box is wide there at least, so the direction on
 	// screen is the axis's however near the camera is.
-	xv::map::Point_t out = from;
+	vt::map::Point_t out = from;
 	out[ static_cast<std::size_t>( nFace / 2 ) ] += ( nFace % 2 ? 1.0 : -1.0 ) * std::max( 1.0, box.GetSize()[ static_cast<std::size_t>( nFace / 2 ) ] * 0.25 );
 	if ( const auto ahead = camera.Project( frame.ToWorld( out ) ) )
 	{
@@ -1713,7 +1713,7 @@ std::optional<CMapView3D::BoxArrow_t> CMapView3D::BoxArrow( const xv::map::Box_t
 //-----------------------------------------------------------------------------
 int CMapView3D::BoxHandleAt( QPointF at ) const
 {
-	const std::optional<xv::map::Box_t> &box = m_Editor.GetBlockBox();
+	const std::optional<vt::map::Box_t> &box = m_Editor.GetBlockBox();
 	if ( m_Editor.GetTool() != MapTool_t::MAP_TOOL_BLOCK || !box || box->IsEmpty() )
 		return -1;
 	int nBest = -1;
@@ -1744,7 +1744,7 @@ int CMapView3D::BoxHandleAt( QPointF at ) const
 // Purpose: The pointer's ray in the box's own measures, where a turned box is one along the
 //          axes like any other.
 //-----------------------------------------------------------------------------
-std::pair<xv::map::Point_t, xv::map::Point_t> CMapView3D::BoxRay( QPointF at ) const
+std::pair<vt::map::Point_t, vt::map::Point_t> CMapView3D::BoxRay( QPointF at ) const
 {
 	const MapGridPlane_t frame = BoxFrame();
 	const auto [ origin, direction ] = GetSizedCamera().Ray( at.x(), at.y() );
@@ -1756,9 +1756,9 @@ std::pair<xv::map::Point_t, xv::map::Point_t> CMapView3D::BoxRay( QPointF at ) c
 //          them) and the point, in the box's own measures. None when it misses, or from inside
 //          the box.
 //-----------------------------------------------------------------------------
-std::optional<std::pair<int, xv::map::Point_t>> CMapView3D::BoxSurfaceAt( QPointF at ) const
+std::optional<std::pair<int, vt::map::Point_t>> CMapView3D::BoxSurfaceAt( QPointF at ) const
 {
-	const std::optional<xv::map::Box_t> &box = m_Editor.GetBlockBox();
+	const std::optional<vt::map::Box_t> &box = m_Editor.GetBlockBox();
 	if ( m_Editor.GetTool() != MapTool_t::MAP_TOOL_BLOCK || !box || box->IsEmpty() )
 		return std::nullopt;
 	const auto [ origin, direction ] = BoxRay( at );
@@ -1785,7 +1785,7 @@ std::optional<std::pair<int, xv::map::Point_t>> CMapView3D::BoxSurfaceAt( QPoint
 	}
 	if ( nFace < 0 || flEnter > flLeave )
 		return std::nullopt;
-	return std::pair{ nFace, xv::map::Add( origin, xv::map::Scale( direction, flEnter ) ) };
+	return std::pair{ nFace, vt::map::Add( origin, vt::map::Scale( direction, flEnter ) ) };
 }
 
 //-----------------------------------------------------------------------------
@@ -1801,7 +1801,7 @@ void CMapView3D::DragBox( QPointF at, Qt::KeyboardModifiers modifiers )
 	const MapViewSettings_t &settings = m_Editor.GetSettings();
 	const double flGrid = modifiers.testFlag( Qt::AltModifier ) || !settings.m_bSnapToGrid ? 0.0 : static_cast<double>( settings.m_nGridSize );
 	const auto [ origin, direction ] = BoxRay( at );
-	xv::map::Box_t box = *m_BoxFrom;
+	vt::map::Box_t box = *m_BoxFrom;
 	if ( m_nBoxFace < 0 )
 	{
 		const auto nNormal = static_cast<std::size_t>( m_nBoxPlane );
@@ -1810,25 +1810,25 @@ void CMapView3D::DragBox( QPointF at, Qt::KeyboardModifiers modifiers )
 		const double t = ( m_BoxGrab[ nNormal ] - origin[ nNormal ] ) / direction[ nNormal ];
 		if ( t <= 0.0 )
 			return;
-		xv::map::Point_t offset = xv::map::Subtract( xv::map::Add( origin, xv::map::Scale( direction, t ) ), m_BoxGrab );
+		vt::map::Point_t offset = vt::map::Subtract( vt::map::Add( origin, vt::map::Scale( direction, t ) ), m_BoxGrab );
 		offset[ nNormal ] = 0.0;
 		if ( flGrid > 0.0 )
 			for ( double &flAlong : offset )
 				flAlong = std::round( flAlong / flGrid ) * flGrid;
-		box.m_Mins = xv::map::Add( box.m_Mins, offset );
-		box.m_Maxs = xv::map::Add( box.m_Maxs, offset );
+		box.m_Mins = vt::map::Add( box.m_Mins, offset );
+		box.m_Maxs = vt::map::Add( box.m_Maxs, offset );
 	}
 	else
 	{
 		const auto nAxis = static_cast<std::size_t>( m_nBoxFace / 2 );
-		const xv::map::Point_t handle = BoxHandles( *m_BoxFrom )[ static_cast<std::size_t>( m_nBoxFace ) ];
-		xv::map::Point_t along{};
+		const vt::map::Point_t handle = BoxHandles( *m_BoxFrom )[ static_cast<std::size_t>( m_nBoxFace ) ];
+		vt::map::Point_t along{};
 		along[ nAxis ] = 1.0;
 		// The closest points of two lines: the ray's and the axis's through the handle.
-		const xv::map::Point_t w0 = xv::map::Subtract( origin, handle );
-		const double b = xv::map::Dot( direction, along );
-		const double d = xv::map::Dot( direction, w0 );
-		const double e = xv::map::Dot( along, w0 );
+		const vt::map::Point_t w0 = vt::map::Subtract( origin, handle );
+		const double b = vt::map::Dot( direction, along );
+		const double d = vt::map::Dot( direction, w0 );
+		const double e = vt::map::Dot( along, w0 );
 		const double flDenominator = 1.0 - b * b;
 		if ( std::abs( flDenominator ) < 1e-6 )
 			return; // looking straight along the axis: no way to tell how far
@@ -1869,7 +1869,7 @@ void CMapView3D::EndBoxDrag( bool bCommit )
 bool CMapView3D::BeginBlockDrag( QPointF at )
 {
 	const MapViewSettings_t &settings = m_Editor.GetSettings();
-	const xv::map::CViewCamera camera = GetSizedCamera();
+	const vt::map::CViewCamera camera = GetSizedCamera();
 	const auto [ origin, direction ] = camera.Ray( at.x(), at.y() );
 	MapGridPlane_t plane;
 	if ( settings.m_bWorldGrid )
@@ -1892,11 +1892,11 @@ bool CMapView3D::BeginBlockDrag( QPointF at )
 		// The mesh's corners are floats: a face at 128 is a hair off it.
 		plane.m_Origin[ nAxis ] = std::round( surface->first[ nAxis ] * 64.0 ) / 64.0;
 	}
-	const double flAlong = xv::map::Dot( direction, plane.m_Axes[ 2 ] );
-	const double flGap = xv::map::Dot( xv::map::Subtract( plane.m_Origin, origin ), plane.m_Axes[ 2 ] );
+	const double flAlong = vt::map::Dot( direction, plane.m_Axes[ 2 ] );
+	const double flGap = vt::map::Dot( vt::map::Subtract( plane.m_Origin, origin ), plane.m_Axes[ 2 ] );
 	if ( std::abs( flAlong ) < 1e-6 || flGap / flAlong <= 0.0 )
 		return false; // the plane is edge on, or behind the pointer
-	const xv::map::Point_t local = plane.ToLocal( xv::map::Add( origin, xv::map::Scale( direction, flGap / flAlong ) ) );
+	const vt::map::Point_t local = plane.ToLocal( vt::map::Add( origin, vt::map::Scale( direction, flGap / flAlong ) ) );
 	const double flGrid = settings.m_bSnapToGrid ? static_cast<double>( settings.m_nGridSize ) : 0.0;
 	const auto snapped = [ & ]( double flValue ) { return flGrid > 0.0 ? std::round( flValue / flGrid ) * flGrid : flValue; };
 	m_BlockFrom = { snapped( local[ 0 ] ), snapped( local[ 1 ] ) };
@@ -1930,23 +1930,23 @@ void CMapView3D::DragBlock( QPointF at, Qt::KeyboardModifiers modifiers )
 	const MapViewSettings_t &settings = m_Editor.GetSettings();
 	const double flGrid = modifiers.testFlag( Qt::AltModifier ) || !settings.m_bSnapToGrid ? 0.0 : static_cast<double>( settings.m_nGridSize );
 	const auto [ origin, direction ] = GetSizedCamera().Ray( at.x(), at.y() );
-	const double flAlong = xv::map::Dot( direction, plane.m_Axes[ 2 ] );
-	const double flGap = xv::map::Dot( xv::map::Subtract( plane.m_Origin, origin ), plane.m_Axes[ 2 ] );
+	const double flAlong = vt::map::Dot( direction, plane.m_Axes[ 2 ] );
+	const double flGap = vt::map::Dot( vt::map::Subtract( plane.m_Origin, origin ), plane.m_Axes[ 2 ] );
 	if ( std::abs( flAlong ) < 1e-6 || flGap / flAlong <= 0.0 )
 		return;
-	xv::map::Point_t to = plane.ToLocal( xv::map::Add( origin, xv::map::Scale( direction, flGap / flAlong ) ) );
+	vt::map::Point_t to = plane.ToLocal( vt::map::Add( origin, vt::map::Scale( direction, flGap / flAlong ) ) );
 	if ( flGrid > 0.0 )
 		to = { std::round( to[ 0 ] / flGrid ) * flGrid, std::round( to[ 1 ] / flGrid ) * flGrid, 0.0 };
-	xv::map::Box_t local;
-	local.Add( xv::map::Point_t{ m_BlockFrom[ 0 ], m_BlockFrom[ 1 ], 0.0 } );
-	local.Add( xv::map::Point_t{ to[ 0 ], to[ 1 ], m_flBlockDepth } );
+	vt::map::Box_t local;
+	local.Add( vt::map::Point_t{ m_BlockFrom[ 0 ], m_BlockFrom[ 1 ], 0.0 } );
+	local.Add( vt::map::Point_t{ to[ 0 ], to[ 1 ], m_flBlockDepth } );
 	m_BlockLocal = local;
 	if ( plane.IsAlongWorld() )
 	{
-		xv::map::Box_t box;
-		for ( const xv::map::Point_t &corner : { local.m_Mins, local.m_Maxs } )
+		vt::map::Box_t box;
+		for ( const vt::map::Point_t &corner : { local.m_Mins, local.m_Maxs } )
 		{
-			xv::map::Point_t world = plane.ToWorld( corner );
+			vt::map::Point_t world = plane.ToWorld( corner );
 			for ( double &flPart : world )
 				flPart = std::round( flPart * 1024.0 ) / 1024.0;
 			box.Add( world );
@@ -1968,7 +1968,7 @@ void CMapView3D::EndBlockDrag( bool bCommit )
 {
 	if ( !m_BlockPlane )
 		return;
-	const std::optional<xv::map::Box_t> local = m_BlockLocal;
+	const std::optional<vt::map::Box_t> local = m_BlockLocal;
 	m_BlockPlane.reset();
 	m_BlockLocal.reset();
 	const bool bSized = local && local->m_Maxs[ 0 ] > local->m_Mins[ 0 ] && local->m_Maxs[ 1 ] > local->m_Mins[ 1 ];
@@ -1983,15 +1983,15 @@ void CMapView3D::EndBlockDrag( bool bCommit )
 // Purpose: The plane's origin carried by the transform and its axes turned by it, then made
 //          square again (many small turns add up their rounding).
 //-----------------------------------------------------------------------------
-MapGridPlane_t CMapView3D::MovedPlane( const MapGridPlane_t &plane, const xv::map::Transform_t &transform )
+MapGridPlane_t CMapView3D::MovedPlane( const MapGridPlane_t &plane, const vt::map::Transform_t &transform )
 {
 	MapGridPlane_t moved;
 	moved.m_Origin = transform.Apply( plane.m_Origin );
-	const xv::map::Point_t u = xv::map::Normalized( transform.Rotate( plane.m_Axes[ 0 ] ) );
-	const xv::map::Point_t normal = xv::map::Normalized( xv::map::Cross( u, transform.Rotate( plane.m_Axes[ 1 ] ) ) );
-	moved.m_Axes = { u, xv::map::Cross( normal, u ), normal };
+	const vt::map::Point_t u = vt::map::Normalized( transform.Rotate( plane.m_Axes[ 0 ] ) );
+	const vt::map::Point_t normal = vt::map::Normalized( vt::map::Cross( u, transform.Rotate( plane.m_Axes[ 1 ] ) ) );
+	moved.m_Axes = { u, vt::map::Cross( normal, u ), normal };
 	// A turn back onto the world's axes lands on them, not a rounding off.
-	for ( xv::map::Point_t &axis : moved.m_Axes )
+	for ( vt::map::Point_t &axis : moved.m_Axes )
 		for ( double &flPart : axis )
 			if ( std::abs( flPart ) < 1e-12 || std::abs( std::abs( flPart ) - 1.0 ) < 1e-12 )
 				flPart = std::round( flPart );
@@ -2014,11 +2014,11 @@ void CMapView3D::mouseDoubleClickEvent( QMouseEvent *pEvent )
 	if ( !surface )
 		return;
 	MapGridPlane_t plane;
-	const xv::map::Point_t normal = xv::map::Normalized( surface->second );
+	const vt::map::Point_t normal = vt::map::Normalized( surface->second );
 	if ( std::abs( normal[ 2 ] ) < 1.0 - 1e-9 )
 	{
-		const xv::map::Point_t level = xv::map::Normalized( xv::map::Cross( xv::map::Point_t{ 0, 0, 1 }, normal ) );
-		plane.m_Axes = { level, xv::map::Cross( normal, level ), normal };
+		const vt::map::Point_t level = vt::map::Normalized( vt::map::Cross( vt::map::Point_t{ 0, 0, 1 }, normal ) );
+		plane.m_Axes = { level, vt::map::Cross( normal, level ), normal };
 	}
 	else if ( normal[ 2 ] < 0.0 )
 		plane.m_Axes = { { { 1, 0, 0 }, { 0, -1, 0 }, { 0, 0, -1 } } };
@@ -2026,7 +2026,7 @@ void CMapView3D::mouseDoubleClickEvent( QMouseEvent *pEvent )
 	plane.m_Origin = surface->first;
 	const double flGrid = std::max( 1, m_Editor.GetSettings().m_nGridSize );
 	const MapGridPlane_t fromWorld{ {}, plane.m_Axes };
-	xv::map::Point_t local = fromWorld.ToLocal( surface->first );
+	vt::map::Point_t local = fromWorld.ToLocal( surface->first );
 	local = { std::round( local[ 0 ] / flGrid ) * flGrid, std::round( local[ 1 ] / flGrid ) * flGrid, std::round( local[ 2 ] * 64.0 ) / 64.0 };
 	plane.m_Origin = fromWorld.ToWorld( local );
 	m_Editor.SetWorldGridPlane( MovedPlane( plane, {} ) );
@@ -2051,7 +2051,7 @@ void CMapView3D::SetOrthographic( bool bOrthographic )
 	double flDistance = ORTHO_DEFAULT_DISTANCE;
 	if ( const auto surface = SurfaceAt( QPointF{ width() / 2.0, height() / 2.0 } ) )
 	{
-		flDistance = std::max( 16.0, xv::map::Dot( xv::map::Subtract( surface->first, m_Camera.m_Eye ), m_Camera.GetForward() ) );
+		flDistance = std::max( 16.0, vt::map::Dot( vt::map::Subtract( surface->first, m_Camera.m_Eye ), m_Camera.GetForward() ) );
 	}
 	const double flFocal = std::max( 1, width() ) / 2.0 / std::tan( std::clamp( m_Camera.m_flFov, 1.0, 179.0 ) * std::numbers::pi / 360.0 );
 	m_Camera.m_flOrthoScale = std::clamp( flFocal / flDistance, ORTHO_SMALLEST, ORTHO_LARGEST );
@@ -2061,9 +2061,9 @@ void CMapView3D::SetOrthographic( bool bOrthographic )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-xv::map::CViewCamera CMapView3D::GetSizedCamera() const
+vt::map::CViewCamera CMapView3D::GetSizedCamera() const
 {
-	xv::map::CViewCamera camera = m_Camera;
+	vt::map::CViewCamera camera = m_Camera;
 	camera.m_nWidth = std::max( 1, width() );
 	camera.m_nHeight = std::max( 1, height() );
 	return camera;
@@ -2096,7 +2096,7 @@ void CMapView3D::BeginModalTransform( MapGizmoMode_t nMode )
 	// sized about its middle.
 	if ( m_Editor.GetTool() == MapTool_t::MAP_TOOL_BLOCK )
 	{
-		const std::optional<xv::map::Box_t> &box = m_Editor.GetBlockBox();
+		const std::optional<vt::map::Box_t> &box = m_Editor.GetBlockBox();
 		if ( !box || box->IsEmpty() )
 			return;
 		if ( m_bMouselook )
@@ -2113,11 +2113,11 @@ void CMapView3D::BeginModalTransform( MapGizmoMode_t nMode )
 	const auto &document = GetDocument();
 	if ( !document.GetScene() || document.GetSelection().empty() || document.GetSelectionBounds().IsEmpty() )
 		return;
-	std::array<xv::map::Point_t, 3> axes{ { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } } };
+	std::array<vt::map::Point_t, 3> axes{ { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } } };
 	if ( document.GetSelection().size() == 1 && !document.GetScene()->IsSolidObject( document.GetSelection().front() ) )
 	{
 		const auto &visual = document.GetScene()->m_Entities[ document.GetScene()->GetIndex( document.GetSelection().front() ) ];
-		const auto rotation = xv::map::Transform_t::FromAngles( {}, visual.m_Angles );
+		const auto rotation = vt::map::Transform_t::FromAngles( {}, visual.m_Angles );
 		for ( auto &axis : axes )
 			axis = rotation.Rotate( axis );
 	}
@@ -2154,9 +2154,9 @@ void CMapView3D::PreviewModalTransform( Qt::KeyboardModifiers modifiers )
 		// left as it was. Rounded, as a quarter turn's sines aren't quite 0 and 1.
 		// A turned box is moved in the world and measured on its plane again.
 		const MapGridPlane_t frame = BoxFrame();
-		xv::map::Box_t box;
+		vt::map::Box_t box;
 		for ( int n = 0; n < 8; n++ )
-			box.Add( frame.ToLocal( m_ModalResult.Apply( frame.ToWorld( xv::map::Point_t{ ( n & 1 ) ? m_BoxFrom->m_Maxs[ 0 ] : m_BoxFrom->m_Mins[ 0 ], ( n & 2 ) ? m_BoxFrom->m_Maxs[ 1 ] : m_BoxFrom->m_Mins[ 1 ], ( n & 4 ) ? m_BoxFrom->m_Maxs[ 2 ] : m_BoxFrom->m_Mins[ 2 ] } ) ) ) );
+			box.Add( frame.ToLocal( m_ModalResult.Apply( frame.ToWorld( vt::map::Point_t{ ( n & 1 ) ? m_BoxFrom->m_Maxs[ 0 ] : m_BoxFrom->m_Mins[ 0 ], ( n & 2 ) ? m_BoxFrom->m_Maxs[ 1 ] : m_BoxFrom->m_Mins[ 1 ], ( n & 4 ) ? m_BoxFrom->m_Maxs[ 2 ] : m_BoxFrom->m_Mins[ 2 ] } ) ) ) );
 		bool bSized = true;
 		for ( std::size_t a = 0; a < 3; a++ )
 		{
@@ -2173,7 +2173,7 @@ void CMapView3D::PreviewModalTransform( Qt::KeyboardModifiers modifiers )
 	if ( m_ModalResult.IsIdentity() )
 		GetDocument().EndPreview();
 	else
-		GetDocument().Preview( xv::map::TransformObjects( *m_pGizmoScene, m_GizmoSelection, m_ModalResult, settings.m_bTextureLock, settings.m_bScaleLock ) );
+		GetDocument().Preview( vt::map::TransformObjects( *m_pGizmoScene, m_GizmoSelection, m_ModalResult, settings.m_bTextureLock, settings.m_bScaleLock ) );
 	emit m_Editor.StatusMessage( m_ModalTransform->GetDescription() );
 	RedrawLabels();
 }
@@ -2231,13 +2231,13 @@ void CMapView3D::PreviewGizmo( QPointF at, Qt::KeyboardModifiers modifiers )
 	const MapViewSettings_t &settings = m_Editor.GetSettings();
 	const double flGrid = bFree || !settings.m_bSnapToGrid ? 0.0 : static_cast<double>( settings.m_nGridSize );
 	const double flStep = bFree ? 0.0 : CPreferences::Instance().GetMapPreferences().m_flRotationSnap;
-	const xv::map::Transform_t transform = m_DragGizmo->Drag( GetSizedCamera(), m_nGizmoDrag, m_GizmoFrom, at, flGrid, flStep );
+	const vt::map::Transform_t transform = m_DragGizmo->Drag( GetSizedCamera(), m_nGizmoDrag, m_GizmoFrom, at, flGrid, flStep );
 	if ( m_GridFrom )
 	{
 		m_Editor.SetWorldGridPlane( MovedPlane( *m_GridFrom, transform ), false );
 		return;
 	}
-	GetDocument().Preview( xv::map::TransformObjects( *m_pGizmoScene, m_GizmoSelection, transform, settings.m_bTextureLock, settings.m_bScaleLock ) );
+	GetDocument().Preview( vt::map::TransformObjects( *m_pGizmoScene, m_GizmoSelection, transform, settings.m_bTextureLock, settings.m_bScaleLock ) );
 }
 
 //-----------------------------------------------------------------------------
@@ -2254,7 +2254,7 @@ void CMapView3D::EndGizmo( bool bCommit, QPointF at, Qt::KeyboardModifiers modif
 	const bool bFree = modifiers.testFlag( Qt::AltModifier );
 	const double flGrid = bFree || !settings.m_bSnapToGrid ? 0.0 : static_cast<double>( settings.m_nGridSize );
 	const double flStep = bFree ? 0.0 : CPreferences::Instance().GetMapPreferences().m_flRotationSnap;
-	const xv::map::Transform_t transform = m_DragGizmo ? m_DragGizmo->Drag( GetSizedCamera(), m_nGizmoDrag, m_GizmoFrom, at, flGrid, flStep ) : xv::map::Transform_t{};
+	const vt::map::Transform_t transform = m_DragGizmo ? m_DragGizmo->Drag( GetSizedCamera(), m_nGizmoDrag, m_GizmoFrom, at, flGrid, flStep ) : vt::map::Transform_t{};
 	const MapGizmoMode_t nMode = m_DragGizmo ? m_DragGizmo->GetPartMode( m_nGizmoDrag ) : MapGizmoMode_t::MAP_GIZMO_MODE_TRANSLATE;
 	if ( m_GridFrom )
 	{
@@ -2458,17 +2458,17 @@ void CMapView3D::DragCamera( Qt::MouseButtons buttons, QPointF delta )
 	const double flPan = preferences.m_flPanScale;
 	if ( bLeft && bRight )
 	{
-		xv::map::Point_t move = xv::map::Scale( m_Camera.GetForward(), -delta.y() * flPan );
+		vt::map::Point_t move = vt::map::Scale( m_Camera.GetForward(), -delta.y() * flPan );
 		if ( preferences.m_bBothButtonsStrafe )
 		{
 			// Sideways stays level, whatever the camera's pitch.
-			xv::map::Point_t right = m_Camera.GetRight();
+			vt::map::Point_t right = m_Camera.GetRight();
 			right[ 2 ] = 0.0;
 			const double flLength = std::hypot( right[ 0 ], right[ 1 ] );
 			if ( flLength > 1e-6 )
-				move = xv::map::Add( move, xv::map::Scale( right, delta.x() * flPan / flLength ) );
+				move = vt::map::Add( move, vt::map::Scale( right, delta.x() * flPan / flLength ) );
 		}
-		m_Camera.m_Eye = xv::map::Add( m_Camera.m_Eye, move );
+		m_Camera.m_Eye = vt::map::Add( m_Camera.m_Eye, move );
 		Changed();
 	}
 	else if ( m_bBothDrag )
@@ -2481,7 +2481,7 @@ void CMapView3D::DragCamera( Qt::MouseButtons buttons, QPointF delta )
 	}
 	else if ( bRight )
 	{
-		m_Camera.m_Eye = xv::map::Add( m_Camera.m_Eye, xv::map::Add( xv::map::Scale( m_Camera.GetRight(), delta.x() * flPan ), xv::map::Scale( m_Camera.GetUp(), -delta.y() * flPan ) ) );
+		m_Camera.m_Eye = vt::map::Add( m_Camera.m_Eye, vt::map::Add( vt::map::Scale( m_Camera.GetRight(), delta.x() * flPan ), vt::map::Scale( m_Camera.GetUp(), -delta.y() * flPan ) ) );
 		Changed();
 	}
 }
@@ -2493,17 +2493,17 @@ void CMapView3D::DragCamera( Qt::MouseButtons buttons, QPointF delta )
 void CMapView3D::BeginOrbit( QPointF at )
 {
 	const auto [ from, dir ] = GetSizedCamera().Ray( at.x(), at.y() );
-	const std::vector<xv::map::TraceHit_t> hits = HitsAt( at );
-	const xv::map::Box_t selection = GetDocument().GetSelectionBounds();
+	const std::vector<vt::map::TraceHit_t> hits = HitsAt( at );
+	const vt::map::Box_t selection = GetDocument().GetSelectionBounds();
 	if ( !hits.empty() )
-		m_OrbitCenter = xv::map::Add( from, xv::map::Scale( dir, hits.front().m_flDistance ) );
+		m_OrbitCenter = vt::map::Add( from, vt::map::Scale( dir, hits.front().m_flDistance ) );
 	else if ( !selection.IsEmpty() )
 		m_OrbitCenter = selection.GetCenter();
 	else
-		m_OrbitCenter = xv::map::Add( m_Camera.m_Eye, xv::map::Scale( m_Camera.GetForward(), ORBIT_AHEAD ) );
-	const double flRadius = std::max( ORBIT_NEAREST, xv::map::Length( xv::map::Subtract( m_Camera.m_Eye, m_OrbitCenter ) ) );
+		m_OrbitCenter = vt::map::Add( m_Camera.m_Eye, vt::map::Scale( m_Camera.GetForward(), ORBIT_AHEAD ) );
+	const double flRadius = std::max( ORBIT_NEAREST, vt::map::Length( vt::map::Subtract( m_Camera.m_Eye, m_OrbitCenter ) ) );
 	m_Camera.LookAt( m_Camera.m_Eye, m_OrbitCenter );
-	m_Camera.m_Eye = xv::map::Subtract( m_OrbitCenter, xv::map::Scale( m_Camera.GetForward(), flRadius ) );
+	m_Camera.m_Eye = vt::map::Subtract( m_OrbitCenter, vt::map::Scale( m_Camera.GetForward(), flRadius ) );
 	Changed();
 	m_bOrbit = true;
 	CapturePointer( at.toPoint(), [ this ]( QPointF delta ) { Orbit( delta ); } );
@@ -2517,11 +2517,11 @@ void CMapView3D::Orbit( QPointF delta )
 {
 	if ( delta.isNull() )
 		return;
-	const double flRadius = xv::map::Length( xv::map::Subtract( m_Camera.m_Eye, m_OrbitCenter ) );
+	const double flRadius = vt::map::Length( vt::map::Subtract( m_Camera.m_Eye, m_OrbitCenter ) );
 	const double flSensitivity = CPreferences::Instance().GetMapPreferences().m_flSensitivity;
 	m_Camera.m_flYaw -= delta.x() * flSensitivity;
 	m_Camera.m_flPitch = std::clamp( m_Camera.m_flPitch + delta.y() * flSensitivity, -89.0, 89.0 );
-	m_Camera.m_Eye = xv::map::Subtract( m_OrbitCenter, xv::map::Scale( m_Camera.GetForward(), flRadius ) );
+	m_Camera.m_Eye = vt::map::Subtract( m_OrbitCenter, vt::map::Scale( m_Camera.GetForward(), flRadius ) );
 	Changed();
 }
 
@@ -2583,7 +2583,7 @@ void CMapView3D::mouseReleaseEvent( QMouseEvent *pEvent )
 		m_bMenuPending = false;
 		if ( ( pEvent->position() - m_MenuAt ).manhattanLength() <= QApplication::startDragDistance() )
 		{
-			const std::vector<xv::map::TraceHit_t> hits = HitsAt( m_MenuAt );
+			const std::vector<vt::map::TraceHit_t> hits = HitsAt( m_MenuAt );
 			m_Editor.ShowObjectMenu( this, mapToGlobal( m_MenuAt.toPoint() ), hits.empty() ? std::nullopt : std::optional<std::uint32_t>{ hits.front().m_nObject }, FaceAt( m_MenuAt ) );
 		}
 		return;
@@ -2732,7 +2732,7 @@ void CMapView3D::mouseReleaseEvent( QMouseEvent *pEvent )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-std::vector<xv::map::TraceHit_t> CMapView3D::HitsAt( QPointF at )
+std::vector<vt::map::TraceHit_t> CMapView3D::HitsAt( QPointF at )
 {
 	const MapFrame_t frame = MakeFrame( size() );
 	if ( !frame.m_pScene )
@@ -2740,13 +2740,13 @@ std::vector<xv::map::TraceHit_t> CMapView3D::HitsAt( QPointF at )
 		return {};
 	}
 	const auto [ from, dir ] = frame.m_Camera.Ray( at.x(), at.y() );
-	return xv::map::TraceScene( frame.MakeScene(), m_Editor.GetSettings().m_bToolTextures, m_Editor.GetSettings().m_bNodraw, from, dir, m_Camera.m_flFar );
+	return vt::map::TraceScene( frame.MakeScene(), m_Editor.GetSettings().m_bToolTextures, m_Editor.GetSettings().m_bNodraw, from, dir, m_Camera.m_flFar );
 }
 
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-std::optional<xv::map::FaceRef_t> CMapView3D::FaceAt( QPointF at, bool bThroughOverlays )
+std::optional<vt::map::FaceRef_t> CMapView3D::FaceAt( QPointF at, bool bThroughOverlays )
 {
 	return FacesAt( std::span<const QPointF>( &at, 1 ), bThroughOverlays ).front();
 }
@@ -2754,14 +2754,14 @@ std::optional<xv::map::FaceRef_t> CMapView3D::FaceAt( QPointF at, bool bThroughO
 //-----------------------------------------------------------------------------
 // Purpose: Along each point's ray, as the view casts it, up to just short of the point.
 //-----------------------------------------------------------------------------
-std::vector<bool> CMapView3D::BrushesHide( std::span<const xv::map::Point_t> points, std::span<const std::uint32_t> objects )
+std::vector<bool> CMapView3D::BrushesHide( std::span<const vt::map::Point_t> points, std::span<const std::uint32_t> objects )
 {
 	std::vector<bool> hidden( points.size(), false );
 	const MapFrame_t frame = MakeFrame( size() );
 	if ( !frame.m_pScene )
 		return hidden;
-	const xv::map::RasterScene_t scene = frame.MakeScene();
-	std::vector<const xv::map::CMapMesh *> brushes{ &frame.m_pScene->GetMesh(), &frame.m_pScene->GetEditMesh() };
+	const vt::map::RasterScene_t scene = frame.MakeScene();
+	std::vector<const vt::map::CMapMesh *> brushes{ &frame.m_pScene->GetMesh(), &frame.m_pScene->GetEditMesh() };
 	for ( const auto &entry : frame.m_pScene->m_SolidMeshes )
 		brushes.push_back( entry.second.get() );
 	for ( std::size_t i = 0; i < points.size(); i++ )
@@ -2770,8 +2770,8 @@ std::vector<bool> CMapView3D::BrushesHide( std::span<const xv::map::Point_t> poi
 		if ( !screen )
 			continue;
 		const auto [ from, dir ] = frame.m_Camera.Ray( ( *screen )[ 0 ], ( *screen )[ 1 ] );
-		const double flDistance = xv::map::Dot( xv::map::Subtract( points[ i ], from ), dir ) - 0.1;
-		hidden[ i ] = flDistance > 0 && xv::map::TraceBlocked( scene, m_Editor.GetSettings().m_bToolTextures, m_Editor.GetSettings().m_bNodraw, from, dir, flDistance, brushes, objects[ i ] );
+		const double flDistance = vt::map::Dot( vt::map::Subtract( points[ i ], from ), dir ) - 0.1;
+		hidden[ i ] = flDistance > 0 && vt::map::TraceBlocked( scene, m_Editor.GetSettings().m_bToolTextures, m_Editor.GetSettings().m_bNodraw, from, dir, flDistance, brushes, objects[ i ] );
 	}
 	return hidden;
 }
@@ -2779,29 +2779,29 @@ std::vector<bool> CMapView3D::BrushesHide( std::span<const xv::map::Point_t> poi
 //-----------------------------------------------------------------------------
 // Purpose: Only the map's own meshes (as read, and the edit mesh) map triangles back to sides.
 //-----------------------------------------------------------------------------
-std::vector<std::optional<xv::map::FaceRef_t>> CMapView3D::FacesAt( std::span<const QPointF> points, bool bThroughOverlays )
+std::vector<std::optional<vt::map::FaceRef_t>> CMapView3D::FacesAt( std::span<const QPointF> points, bool bThroughOverlays )
 {
-	std::vector<std::optional<xv::map::FaceRef_t>> faces( points.size() );
+	std::vector<std::optional<vt::map::FaceRef_t>> faces( points.size() );
 	const MapFrame_t frame = MakeFrame( size() );
 	if ( !frame.m_pScene )
 	{
 		return faces;
 	}
-	const xv::map::RasterScene_t scene = frame.MakeScene();
-	const auto isMapMesh = [ & ]( const xv::map::CMapMesh &mesh ) {
+	const vt::map::RasterScene_t scene = frame.MakeScene();
+	const auto isMapMesh = [ & ]( const vt::map::CMapMesh &mesh ) {
 		return &mesh == &frame.m_pScene->GetMesh() || &mesh == &frame.m_pScene->GetEditMesh() || std::ranges::any_of( frame.m_pScene->m_SolidMeshes, [ &mesh ]( const auto &entry ) { return entry.second.get() == &mesh; } );
 	};
 	for ( std::size_t i = 0; i < points.size(); i++ )
 	{
 		const auto [ from, dir ] = frame.m_Camera.Ray( points[ i ].x(), points[ i ].y() );
-		const std::vector<xv::map::TraceHit_t> hits = xv::map::TraceScene( scene, m_Editor.GetSettings().m_bToolTextures, m_Editor.GetSettings().m_bNodraw, from, dir, m_Camera.m_flFar );
+		const std::vector<vt::map::TraceHit_t> hits = vt::map::TraceScene( scene, m_Editor.GetSettings().m_bToolTextures, m_Editor.GetSettings().m_bNodraw, from, dir, m_Camera.m_flFar );
 		for ( const auto &hit : hits )
 		{
-			const xv::map::CMapMesh &mesh = *scene.m_Meshes[ hit.m_nMesh ];
+			const vt::map::CMapMesh &mesh = *scene.m_Meshes[ hit.m_nMesh ];
 			if ( isMapMesh( mesh ) && hit.m_nTriangle < mesh.m_TriangleFaces.size() )
 			{
 				const auto &face = mesh.m_Faces[ mesh.m_TriangleFaces[ hit.m_nTriangle ] ];
-				faces[ i ] = xv::map::FaceRef_t{ face.m_nSolid, face.m_nSide };
+				faces[ i ] = vt::map::FaceRef_t{ face.m_nSolid, face.m_nSide };
 				break;
 			}
 			if ( bThroughOverlays && !frame.m_pScene->IsSolidObject( hit.m_nObject ) )
@@ -2819,34 +2819,34 @@ std::vector<std::optional<xv::map::FaceRef_t>> CMapView3D::FacesAt( std::span<co
 //-----------------------------------------------------------------------------
 // Purpose: The nearest hit's triangle gives the surface's direction.
 //-----------------------------------------------------------------------------
-std::optional<std::pair<xv::map::Point_t, xv::map::Point_t>> CMapView3D::SurfaceAt( QPointF at )
+std::optional<std::pair<vt::map::Point_t, vt::map::Point_t>> CMapView3D::SurfaceAt( QPointF at )
 {
 	const MapFrame_t frame = MakeFrame( size() );
 	if ( !frame.m_pScene )
 	{
 		return std::nullopt;
 	}
-	const xv::map::RasterScene_t scene = frame.MakeScene();
+	const vt::map::RasterScene_t scene = frame.MakeScene();
 	const auto [ from, dir ] = frame.m_Camera.Ray( at.x(), at.y() );
-	const std::vector<xv::map::TraceHit_t> hits = xv::map::TraceScene( scene, m_Editor.GetSettings().m_bToolTextures, m_Editor.GetSettings().m_bNodraw, from, dir, m_Camera.m_flFar );
+	const std::vector<vt::map::TraceHit_t> hits = vt::map::TraceScene( scene, m_Editor.GetSettings().m_bToolTextures, m_Editor.GetSettings().m_bNodraw, from, dir, m_Camera.m_flFar );
 	if ( hits.empty() )
 	{
 		return std::nullopt;
 	}
-	const xv::map::TraceHit_t &hit = hits.front();
-	const xv::map::CMapMesh &mesh = *scene.m_Meshes[ hit.m_nMesh ];
-	std::array<xv::map::Point_t, 3> corners{};
+	const vt::map::TraceHit_t &hit = hits.front();
+	const vt::map::CMapMesh &mesh = *scene.m_Meshes[ hit.m_nMesh ];
+	std::array<vt::map::Point_t, 3> corners{};
 	for ( std::size_t k = 0; k < 3; k++ )
 	{
 		const auto &p = mesh.m_Vertices[ mesh.m_Indices[ hit.m_nTriangle * 3 + k ] ].m_vecPosition;
 		corners[ k ] = { p.m_flX, p.m_flY, p.m_flZ };
 	}
-	xv::map::Point_t normal = xv::map::Normalized( xv::map::Cross( xv::map::Subtract( corners[ 1 ], corners[ 0 ] ), xv::map::Subtract( corners[ 2 ], corners[ 0 ] ) ) );
-	if ( xv::map::Dot( normal, dir ) > 0.0 )
+	vt::map::Point_t normal = vt::map::Normalized( vt::map::Cross( vt::map::Subtract( corners[ 1 ], corners[ 0 ] ), vt::map::Subtract( corners[ 2 ], corners[ 0 ] ) ) );
+	if ( vt::map::Dot( normal, dir ) > 0.0 )
 	{
-		normal = xv::map::Scale( normal, -1.0 );
+		normal = vt::map::Scale( normal, -1.0 );
 	}
-	return std::pair{ xv::map::Add( from, xv::map::Scale( dir, hit.m_flDistance ) ), normal };
+	return std::pair{ vt::map::Add( from, vt::map::Scale( dir, hit.m_flDistance ) ), normal };
 }
 
 //-----------------------------------------------------------------------------
@@ -2963,33 +2963,33 @@ bool CMapView3D::IsSprinkling() const
 //-----------------------------------------------------------------------------
 void CMapView3D::BeginSprinkle( QPointF at, Qt::KeyboardModifiers modifiers )
 {
-	const xv::map::SprinkleType_t *pType = m_Editor.GetSprinkle().GetType();
+	const vt::map::SprinkleType_t *pType = m_Editor.GetSprinkle().GetType();
 	if ( !pType || !GetDocument().GetScene() )
 	{
 		emit m_Editor.StatusMessage( tr( "No sprinkle type to paint with: add definitions to the game's scripts/hammer/sprinkle" ) );
 		return;
 	}
-	auto trace = [ this ]( xv::map::Point_t from, xv::map::Point_t dir, double flMax ) -> std::optional<std::pair<xv::map::Point_t, xv::map::Point_t>> {
+	auto trace = [ this ]( vt::map::Point_t from, vt::map::Point_t dir, double flMax ) -> std::optional<std::pair<vt::map::Point_t, vt::map::Point_t>> {
 		if ( !m_SprinkleFrame || !m_SprinkleFrame->m_pScene )
 			return std::nullopt;
-		const xv::map::RasterScene_t &scene = m_SprinkleRaster;
-		for ( const xv::map::TraceHit_t &hit : xv::map::TraceScene( scene, m_Editor.GetSettings().m_bToolTextures, m_Editor.GetSettings().m_bNodraw, from, dir, flMax ) )
+		const vt::map::RasterScene_t &scene = m_SprinkleRaster;
+		for ( const vt::map::TraceHit_t &hit : vt::map::TraceScene( scene, m_Editor.GetSettings().m_bToolTextures, m_Editor.GetSettings().m_bNodraw, from, dir, flMax ) )
 		{
 			if ( !m_SprinkleFrame->m_pScene->IsSolidObject( hit.m_nObject ) )
 				continue;
-			const xv::map::CMapMesh &mesh = *scene.m_Meshes[ hit.m_nMesh ];
-			std::array<xv::map::Point_t, 3> corners{};
+			const vt::map::CMapMesh &mesh = *scene.m_Meshes[ hit.m_nMesh ];
+			std::array<vt::map::Point_t, 3> corners{};
 			for ( std::size_t k = 0; k < 3; k++ )
-				corners[ k ] = xv::map::ToPoint( mesh.m_Vertices[ mesh.m_Indices[ hit.m_nTriangle * 3 + k ] ].m_vecPosition );
-			xv::map::Point_t normal = xv::map::Normalized( xv::map::Cross( xv::map::Subtract( corners[ 1 ], corners[ 0 ] ), xv::map::Subtract( corners[ 2 ], corners[ 0 ] ) ) );
-			if ( xv::map::Dot( normal, dir ) > 0.0 )
-				normal = xv::map::Scale( normal, -1.0 );
-			return std::pair{ xv::map::Add( from, xv::map::Scale( dir, hit.m_flDistance ) ), normal };
+				corners[ k ] = vt::map::ToPoint( mesh.m_Vertices[ mesh.m_Indices[ hit.m_nTriangle * 3 + k ] ].m_vecPosition );
+			vt::map::Point_t normal = vt::map::Normalized( vt::map::Cross( vt::map::Subtract( corners[ 1 ], corners[ 0 ] ), vt::map::Subtract( corners[ 2 ], corners[ 0 ] ) ) );
+			if ( vt::map::Dot( normal, dir ) > 0.0 )
+				normal = vt::map::Scale( normal, -1.0 );
+			return std::pair{ vt::map::Add( from, vt::map::Scale( dir, hit.m_flDistance ) ), normal };
 		}
 		return std::nullopt;
 	};
 	const auto nSeed = static_cast<std::uint32_t>( QDateTime::currentMSecsSinceEpoch() ) ^ ++m_nSprinkleStrokes;
-	m_pSprinkleStroke = std::make_unique<xv::map::CSprinkleStroke>( GetDocument().GetSharedScene(), *pType, m_Editor.GetSprinkle().GetOptions( nSeed ), std::move( trace ) );
+	m_pSprinkleStroke = std::make_unique<vt::map::CSprinkleStroke>( GetDocument().GetSharedScene(), *pType, m_Editor.GetSprinkle().GetOptions( nSeed ), std::move( trace ) );
 	SprinkleAt( at, modifiers );
 }
 
@@ -3006,7 +3006,7 @@ void CMapView3D::SprinkleAt( QPointF at, Qt::KeyboardModifiers modifiers )
 	RedrawLabels();
 	if ( !surface )
 		return;
-	const auto nMode = modifiers.testFlag( Qt::ControlModifier ) ? std::optional{ xv::map::SprinkleMode_t::SPRINKLE_MODE_SUBTRACTIVE } : std::nullopt;
+	const auto nMode = modifiers.testFlag( Qt::ControlModifier ) ? std::optional{ vt::map::SprinkleMode_t::SPRINKLE_MODE_SUBTRACTIVE } : std::nullopt;
 	m_SprinkleFrame = MakeFrame( size() );
 	m_SprinkleRaster = m_SprinkleFrame->MakeScene();
 	const bool bChanged = m_pSprinkleStroke->Dab( surface->first, surface->second, GetBrushRadius(), nMode );
@@ -3026,12 +3026,12 @@ void CMapView3D::EndSprinkle( bool bCommit )
 {
 	if ( !m_pSprinkleStroke )
 		return;
-	const std::unique_ptr<xv::map::CSprinkleStroke> pStroke = std::move( m_pSprinkleStroke );
+	const std::unique_ptr<vt::map::CSprinkleStroke> pStroke = std::move( m_pSprinkleStroke );
 	if ( GetDocument().IsPreviewing() )
 		GetDocument().EndPreview();
 	if ( !bCommit )
 		return;
-	xv::map::MapEdit_t edit = pStroke->GetEdit();
+	vt::map::MapEdit_t edit = pStroke->GetEdit();
 	if ( !edit.IsEmpty() )
 		GetDocument().Edit( std::move( edit ), tr( "Sprinkle" ) );
 }
@@ -3043,7 +3043,7 @@ void CMapView3D::EndSprinkle( bool bCommit )
 //-----------------------------------------------------------------------------
 void CMapView3D::PaintStroke( QPointF at )
 {
-	const std::optional<std::pair<xv::map::Point_t, xv::map::Point_t>> surface = SurfaceAt( at );
+	const std::optional<std::pair<vt::map::Point_t, vt::map::Point_t>> surface = SurfaceAt( at );
 	if ( !surface || !m_pPaintScene )
 	{
 		return;
@@ -3052,9 +3052,9 @@ void CMapView3D::PaintStroke( QPointF at )
 	m_BrushAt = surface;
 	const CMapFaceEdit &sheet = m_Editor.GetFaceEdit();
 	const bool bAlpha = m_bPaintAlpha;
-	xv::map::DispBrush_t brush = sheet.GetBrush();
+	vt::map::DispBrush_t brush = sheet.GetBrush();
 	brush.m_Centre = surface->first;
-	if ( ( m_bPaintLower && brush.m_nEffect == xv::map::PaintEffect_t::PAINT_EFFECT_RAISE_LOWER ) || ( m_bPaintSculpt && m_PaintModifiers.testFlag( Qt::ControlModifier ) ) )
+	if ( ( m_bPaintLower && brush.m_nEffect == vt::map::PaintEffect_t::PAINT_EFFECT_RAISE_LOWER ) || ( m_bPaintSculpt && m_PaintModifiers.testFlag( Qt::ControlModifier ) ) )
 	{
 		brush.m_flAmount = -brush.m_flAmount;
 	}
@@ -3065,12 +3065,12 @@ void CMapView3D::PaintStroke( QPointF at )
 	for ( auto &[ face, disp ] : m_Painted )
 	{
 		const std::size_t nFace = nStrokeFace++;
-		const xv::map::FaceGeometry_t *pFace = m_pPaintScene->m_Solids[ face.m_nSolid ].FindFace( face.m_nSide );
+		const vt::map::FaceGeometry_t *pFace = m_pPaintScene->m_Solids[ face.m_nSolid ].FindFace( face.m_nSide );
 		if ( !pFace )
 		{
 			continue;
 		}
-		xv::map::DispBrush_t own = brush;
+		vt::map::DispBrush_t own = brush;
 		if ( sheet.IsBrushAlongFaceNormal() )
 		{
 			own.m_Axis = pFace->m_Plane.m_Normal;
@@ -3078,13 +3078,13 @@ void CMapView3D::PaintStroke( QPointF at )
 		bool bPainted = false;
 		if ( m_bPaintSculpt && m_PaintModifiers.testFlag( Qt::ShiftModifier ) )
 		{
-			own.m_nEffect = xv::map::PaintEffect_t::PAINT_EFFECT_SMOOTH;
+			own.m_nEffect = vt::map::PaintEffect_t::PAINT_EFFECT_SMOOTH;
 			own.m_flAmount = 0.5;
-			bPainted = xv::map::PaintGeometry( disp, *pFace, own );
+			bPainted = vt::map::PaintGeometry( disp, *pFace, own );
 		}
 		else if ( m_bPaintSculpt )
 		{
-			xv::map::SculptBrush_t sculpt = sheet.GetSculptBrush();
+			vt::map::SculptBrush_t sculpt = sheet.GetSculptBrush();
 			sculpt.m_Right = m_Camera.GetRight();
 			const int nDirection = sheet.GetSculptDirection();
 			if ( nDirection >= 0 && nDirection <= 2 )
@@ -3094,13 +3094,13 @@ void CMapView3D::PaintStroke( QPointF at )
 			}
 			else if ( nDirection == 4 )
 			{
-				own.m_Axis = xv::map::Scale( m_Camera.GetForward(), -1 );
+				own.m_Axis = vt::map::Scale( m_Camera.GetForward(), -1 );
 			}
-			bPainted = xv::map::SculptGeometry( disp, *pFace, own, sculpt, &m_SculptApplied[ nFace ] );
+			bPainted = vt::map::SculptGeometry( disp, *pFace, own, sculpt, &m_SculptApplied[ nFace ] );
 		}
 		else
 		{
-			bPainted = bAlpha ? xv::map::PaintAlpha( disp, *pFace, own ) : xv::map::PaintGeometry( disp, *pFace, own );
+			bPainted = bAlpha ? vt::map::PaintAlpha( disp, *pFace, own ) : vt::map::PaintGeometry( disp, *pFace, own );
 		}
 		if ( bPainted )
 		{
@@ -3146,8 +3146,8 @@ void CMapView3D::PreviewPaint()
 	++m_nPaintPreviews;
 	QElapsedTimer timer;
 	timer.start();
-	const xv::map::MapEdit_t edit = xv::map::EditDisplacements( *m_pPaintScene, m_PaintChanged, [ & ]( std::vector<xv::map::DispFace_t> &refs ) {
-		for ( xv::map::DispFace_t &ref : refs )
+	const vt::map::MapEdit_t edit = vt::map::EditDisplacements( *m_pPaintScene, m_PaintChanged, [ & ]( std::vector<vt::map::DispFace_t> &refs ) {
+		for ( vt::map::DispFace_t &ref : refs )
 		{
 			for ( const auto &[ face, disp ] : m_Painted )
 			{
@@ -3214,15 +3214,15 @@ void CMapView3D::UpdateCollapsibleVertices()
 	m_pCollapsibleScene = pScene;
 	m_CollapsibleFaces = faces;
 	m_CollapsibleVertices.assign( faces.size(), {} );
-	std::vector<xv::map::DispMesh_t> neighbours;
+	std::vector<vt::map::DispMesh_t> neighbours;
 	for ( std::uint32_t s = 0; s < pScene->m_Map.m_Solids.size(); ++s )
 	{
 		if ( pScene->m_Map.m_Solids[ s ].m_bDeleted )
 			continue;
-		for ( const xv::map::FaceGeometry_t &face : pScene->m_Solids[ s ].m_Faces )
+		for ( const vt::map::FaceGeometry_t &face : pScene->m_Solids[ s ].m_Faces )
 		{
 			const auto &disp = pScene->m_Map.m_Solids[ s ].m_Sides[ face.m_nSide ].m_pDisp;
-			if ( const auto mesh = disp ? xv::map::BuildDisplacement( *disp, face ) : std::nullopt )
+			if ( const auto mesh = disp ? vt::map::BuildDisplacement( *disp, face ) : std::nullopt )
 				neighbours.push_back( *mesh );
 		}
 	}
@@ -3233,9 +3233,9 @@ void CMapView3D::UpdateCollapsibleVertices()
 			continue;
 		const auto &disp = pScene->m_Map.m_Solids[ ref.m_nSolid ].m_Sides[ ref.m_nSide ].m_pDisp;
 		const auto *pFace = pScene->m_Solids[ ref.m_nSolid ].FindFace( ref.m_nSide );
-		if ( const auto mesh = disp && pFace ? xv::map::BuildDisplacement( *disp, *pFace ) : std::nullopt )
+		if ( const auto mesh = disp && pFace ? vt::map::BuildDisplacement( *disp, *pFace ) : std::nullopt )
 		{
-			m_CollapsibleVertices[ f ] = xv::map::CollapsibleVertices( *disp, *mesh, neighbours );
+			m_CollapsibleVertices[ f ] = vt::map::CollapsibleVertices( *disp, *mesh, neighbours );
 		}
 	}
 }
@@ -3245,7 +3245,7 @@ void CMapView3D::UpdateCollapsibleVertices()
 //-----------------------------------------------------------------------------
 CMapView::PortalProjection_t CMapView3D::PortalProjection() const
 {
-	return [ camera = GetSizedCamera() ]( const xv::map::Point_t &a, const xv::map::Point_t &b ) -> std::optional<QLineF> {
+	return [ camera = GetSizedCamera() ]( const vt::map::Point_t &a, const vt::map::Point_t &b ) -> std::optional<QLineF> {
 		if ( const auto segment = camera.ProjectLine( a, b ) )
 			return QLineF( QPointF( segment->first[ 0 ], segment->first[ 1 ] ), QPointF( segment->second[ 0 ], segment->second[ 1 ] ) );
 		return std::nullopt;
@@ -3260,35 +3260,35 @@ CMapView::PortalProjection_t CMapView3D::PortalProjection() const
 void CMapView3D::PaintTools( QPainter &painter )
 {
 	UpdateCollapsibleVertices();
-	const std::optional<xv::map::Box_t> &box = m_Editor.GetBlockBox();
-	const std::optional<xv::map::Point_t> &marker = m_Editor.GetEntityMarker();
+	const std::optional<vt::map::Box_t> &box = m_Editor.GetBlockBox();
+	const std::optional<vt::map::Point_t> &marker = m_Editor.GetEntityMarker();
 	const std::optional<CMapGizmo> gizmo = m_DragGizmo ? m_DragGizmo : GetGizmo();
-	std::vector<xv::map::FaceRef_t> faces = m_Editor.GetSelectedFaces();
+	std::vector<vt::map::FaceRef_t> faces = m_Editor.GetSelectedFaces();
 	const auto &highlighted = m_Editor.GetHighlightedSides();
 	faces.insert( faces.end(), highlighted.begin(), highlighted.end() );
-	const std::optional<std::vector<xv::map::Point_t>> &pointfile = GetDocument().GetPointfile();
+	const std::optional<std::vector<vt::map::Point_t>> &pointfile = GetDocument().GetPointfile();
 	const bool bBrush = HasPaintBrushRing();
 	const bool bOverlay = m_Editor.GetTool() == MapTool_t::MAP_TOOL_OVERLAY && !GetDocument().GetSelection().empty();
 	const bool bWalkable = m_Editor.GetSettings().m_bWalkable && GetDocument().GetScene();
 	// The selected entities' FGD helpers (Ctrl+Shift+H): lines to their targets, cones, radii.
-	std::vector<const xv::map::EntityHelpers_t *> helpers;
-	if ( const xv::map::CScene *pScene = GetDocument().GetScene(); pScene && m_Editor.GetSettings().m_bHelpers )
+	std::vector<const vt::map::EntityHelpers_t *> helpers;
+	if ( const vt::map::CScene *pScene = GetDocument().GetScene(); pScene && m_Editor.GetSettings().m_bHelpers )
 		for ( const std::uint32_t nObject : GetDocument().GetSelection() )
 			if ( !pScene->IsSolidObject( nObject ) && !pScene->IsDeleted( nObject ) )
-				if ( const xv::map::EntityHelpers_t &entity = GetDocument().GetHelpers( pScene->GetIndex( nObject ) ); !entity.m_Lines.empty() || !entity.m_Rings.empty() || !entity.m_Sides.empty() )
+				if ( const vt::map::EntityHelpers_t &entity = GetDocument().GetHelpers( pScene->GetIndex( nObject ) ); !entity.m_Lines.empty() || !entity.m_Rings.empty() || !entity.m_Sides.empty() )
 					helpers.push_back( &entity );
 	// Every path's line to its next corner, selected or not, while both ends are shown.
-	std::vector<const xv::map::PathLink_t *> paths;
-	if ( const xv::map::CScene *pScene = GetDocument().GetScene(); pScene && m_Editor.GetSettings().m_bHelpers )
-		for ( const xv::map::PathLink_t &link : GetDocument().GetPathLinks() )
+	std::vector<const vt::map::PathLink_t *> paths;
+	if ( const vt::map::CScene *pScene = GetDocument().GetScene(); pScene && m_Editor.GetSettings().m_bHelpers )
+		for ( const vt::map::PathLink_t &link : GetDocument().GetPathLinks() )
 			if ( GetDocument().IsShown( pScene->EntityObject( link.m_nFrom ) ) && GetDocument().IsShown( pScene->EntityObject( link.m_nTo ) ) )
 				paths.push_back( &link );
 	if ( !box && !marker && !gizmo && faces.empty() && !pointfile && !bBrush && !bWalkable && !bOverlay && !m_ModalTransform && helpers.empty() && paths.empty() )
 	{
 		return;
 	}
-	const xv::map::CViewCamera camera = GetSizedCamera();
-	auto project = [ & ]( const std::vector<xv::map::Point_t> &points ) {
+	const vt::map::CViewCamera camera = GetSizedCamera();
+	auto project = [ & ]( const std::vector<vt::map::Point_t> &points ) {
 		QPolygonF polygon;
 		for ( const auto &at : camera.ProjectPolygon( points ) )
 			polygon << QPointF{ at[ 0 ], at[ 1 ] };
@@ -3302,7 +3302,7 @@ void CMapView3D::PaintTools( QPainter &painter )
 			if ( !pScene || pScene->IsSolidObject( nObject ) )
 				continue;
 			const auto &entity = pScene->m_Map.m_Entities[ pScene->GetIndex( nObject ) ];
-			const auto corners = xv::map::OverlayCorners( entity );
+			const auto corners = vt::map::OverlayCorners( entity );
 			if ( !corners )
 				continue;
 			painter.setPen( QPen{ Qt::white, 1.5 } );
@@ -3318,7 +3318,7 @@ void CMapView3D::PaintTools( QPainter &painter )
 					painter.setBrush( Qt::NoBrush );
 				}
 			}
-			if ( const auto origin = xv::map::ParsePoint( entity.GetValue( "BasisOrigin" ) ) )
+			if ( const auto origin = vt::map::ParsePoint( entity.GetValue( "BasisOrigin" ) ) )
 				if ( const auto at = camera.Project( *origin ) )
 					painter.drawEllipse( QPointF{ ( *at )[ 0 ], ( *at )[ 1 ] }, 5, 5 );
 		}
@@ -3327,33 +3327,33 @@ void CMapView3D::PaintTools( QPainter &painter )
 	{
 		// Hammer's Display walkable area, on the selected displacements: steep triangles red,
 		// walkable but too steep to build on yellow.
-		const xv::map::CScene &scene = *GetDocument().GetScene();
-		std::vector<xv::map::FaceRef_t> shown = xv::map::DisplacementFaces( scene, faces );
-		for ( const xv::map::FaceRef_t &face : xv::map::DisplacementFaces( scene, xv::map::FacesOf( scene, GetDocument().GetSelection() ) ) )
+		const vt::map::CScene &scene = *GetDocument().GetScene();
+		std::vector<vt::map::FaceRef_t> shown = vt::map::DisplacementFaces( scene, faces );
+		for ( const vt::map::FaceRef_t &face : vt::map::DisplacementFaces( scene, vt::map::FacesOf( scene, GetDocument().GetSelection() ) ) )
 		{
 			shown.push_back( face );
 		}
 		painter.setRenderHint( QPainter::Antialiasing, true );
 		painter.setPen( Qt::NoPen );
-		for ( const xv::map::FaceRef_t &face : shown )
+		for ( const vt::map::FaceRef_t &face : shown )
 		{
-			const xv::map::FaceGeometry_t *pFace = scene.m_Solids[ face.m_nSolid ].FindFace( face.m_nSide );
-			const xv::map::DispInfo_t &disp = *scene.m_Map.m_Solids[ face.m_nSolid ].m_Sides[ face.m_nSide ].m_pDisp;
-			const std::optional<xv::map::DispMesh_t> mesh = pFace ? xv::map::BuildDisplacement( disp, *pFace ) : std::nullopt;
+			const vt::map::FaceGeometry_t *pFace = scene.m_Solids[ face.m_nSolid ].FindFace( face.m_nSide );
+			const vt::map::DispInfo_t &disp = *scene.m_Map.m_Solids[ face.m_nSolid ].m_Sides[ face.m_nSide ].m_pDisp;
+			const std::optional<vt::map::DispMesh_t> mesh = pFace ? vt::map::BuildDisplacement( disp, *pFace ) : std::nullopt;
 			if ( !mesh )
 			{
 				continue;
 			}
 			for ( std::size_t t = 0; t * 3 + 2 < mesh->m_Indices.size() && t < disp.m_TriangleTags.size(); t++ )
 			{
-				if ( disp.m_TriangleTags[ t ] == xv::map::DISP_TAG_LEVEL )
+				if ( disp.m_TriangleTags[ t ] == vt::map::DISP_TAG_LEVEL )
 				{
 					continue;
 				}
 				const QPolygonF polygon = project( { mesh->m_Points[ mesh->m_Indices[ t * 3 ] ], mesh->m_Points[ mesh->m_Indices[ t * 3 + 1 ] ], mesh->m_Points[ mesh->m_Indices[ t * 3 + 2 ] ] } );
 				if ( polygon.size() >= 3 )
 				{
-					painter.setBrush( disp.m_TriangleTags[ t ] == xv::map::DISP_TAG_WALKABLE ? QColor{ 255, 220, 0, 90 } : QColor{ 255, 0, 0, 110 } );
+					painter.setBrush( disp.m_TriangleTags[ t ] == vt::map::DISP_TAG_WALKABLE ? QColor{ 255, 220, 0, 90 } : QColor{ 255, 0, 0, 110 } );
 					painter.drawPolygon( polygon );
 				}
 			}
@@ -3364,7 +3364,7 @@ void CMapView3D::PaintTools( QPainter &painter )
 	// The texture tool's faces, tinted (over everything: a face behind another still shows). A
 	// displacement shows as its triangles, tinted, with its grid, as Hammer shows a selected one
 	// (the Displacement tab's masks leave out either).
-	if ( const xv::map::CScene *pScene = GetDocument().GetScene(); !faces.empty() && pScene )
+	if ( const vt::map::CScene *pScene = GetDocument().GetScene(); !faces.empty() && pScene )
 	{
 		const MapColors_t &colors = CPreferences::Instance().GetMapPreferences().m_Colors;
 		QColor fill = colors.m_Selection3D;
@@ -3377,18 +3377,18 @@ void CMapView3D::PaintTools( QPainter &painter )
 		const bool bGrid = !m_Editor.GetFaceEdit().IsGridMasked();
 		painter.setRenderHint( QPainter::Antialiasing, true );
 
-		for ( const xv::map::FaceRef_t &face : faces )
+		for ( const vt::map::FaceRef_t &face : faces )
 		{
 			const bool bShade = std::ranges::find( highlighted, face ) != highlighted.end() || ( !m_Editor.GetFaceEdit().IsSelectMasked() && !m_Editor.IsFaceMaskHidden() );
 			fill = m_Editor.IsSecondarySides() && std::ranges::find( highlighted, face ) != highlighted.end() ? QColor{ 0, 180, 255, 110 } : colors.m_Selection3D;
 			fill.setAlpha( 110 );
-			const xv::map::FaceGeometry_t *pFace = face.m_nSolid < pScene->m_Solids.size() ? pScene->m_Solids[ face.m_nSolid ].FindFace( face.m_nSide ) : nullptr;
+			const vt::map::FaceGeometry_t *pFace = face.m_nSolid < pScene->m_Solids.size() ? pScene->m_Solids[ face.m_nSolid ].FindFace( face.m_nSide ) : nullptr;
 			if ( !pFace )
 			{
 				continue;
 			}
-			const xv::map::Side_t &side = pScene->m_Map.m_Solids[ face.m_nSolid ].m_Sides[ face.m_nSide ];
-			if ( const std::optional<xv::map::DispMesh_t> mesh = side.m_pDisp ? xv::map::BuildDisplacement( *side.m_pDisp, *pFace ) : std::nullopt )
+			const vt::map::Side_t &side = pScene->m_Map.m_Solids[ face.m_nSolid ].m_Sides[ face.m_nSide ];
+			if ( const std::optional<vt::map::DispMesh_t> mesh = side.m_pDisp ? vt::map::BuildDisplacement( *side.m_pDisp, *pFace ) : std::nullopt )
 			{
 				painter.setPen( bGrid ? grid : QPen{ Qt::NoPen } );
 				painter.setBrush( bShade ? QBrush{ fill } : QBrush{ Qt::NoBrush } );
@@ -3424,14 +3424,14 @@ void CMapView3D::PaintTools( QPainter &painter )
 		painter.setRenderHint( QPainter::Antialiasing, false );
 	}
 	std::vector<QLineF> lines;
-	auto line = [ & ]( xv::map::Point_t a, xv::map::Point_t b ) {
+	auto line = [ & ]( vt::map::Point_t a, vt::map::Point_t b ) {
 		if ( const auto projected = camera.ProjectLine( a, b ) )
 		{
 			const auto &[ pa, pb ] = *projected;
 			lines.emplace_back( QPointF{ pa[ 0 ], pa[ 1 ] }, QPointF{ pb[ 0 ], pb[ 1 ] } );
 		}
 	};
-	auto drawHelper = [ & ]( const xv::map::HelperLine_t &helper ) {
+	auto drawHelper = [ & ]( const vt::map::HelperLine_t &helper ) {
 		if ( const auto projected = camera.ProjectLine( helper.m_From, helper.m_To ) )
 		{
 			const auto &[ pa, pb ] = *projected;
@@ -3442,21 +3442,21 @@ void CMapView3D::PaintTools( QPainter &painter )
 	if ( !paths.empty() )
 	{
 		painter.setRenderHint( QPainter::Antialiasing, true );
-		for ( const xv::map::PathLink_t *pLink : paths )
-			for ( const xv::map::HelperLine_t &helper : pLink->m_Lines )
+		for ( const vt::map::PathLink_t *pLink : paths )
+			for ( const vt::map::HelperLine_t &helper : pLink->m_Lines )
 				drawHelper( helper );
 		painter.setRenderHint( QPainter::Antialiasing, false );
 	}
 	if ( !helpers.empty() )
 	{
-		const xv::map::CScene &scene = *GetDocument().GetScene();
+		const vt::map::CScene &scene = *GetDocument().GetScene();
 		painter.setRenderHint( QPainter::Antialiasing, true );
-		for ( const xv::map::EntityHelpers_t *pEntity : helpers )
+		for ( const vt::map::EntityHelpers_t *pEntity : helpers )
 		{
-			const xv::map::EntityHelpers_t &entity = *pEntity;
+			const vt::map::EntityHelpers_t &entity = *pEntity;
 			for ( const auto *pLines : { &entity.m_Lines, &entity.m_Rings } )
 			{
-				for ( const xv::map::HelperLine_t &helper : *pLines )
+				for ( const vt::map::HelperLine_t &helper : *pLines )
 					drawHelper( helper );
 			}
 			// A side list's faces, tinted as Hammer marks a cubemap's.
@@ -3471,7 +3471,7 @@ void CMapView3D::PaintTools( QPainter &painter )
 					{
 						if ( solid.m_bDeleted || std::ranges::find( entity.m_Sides, solid.m_Sides[ nSide ].m_nId ) == entity.m_Sides.end() )
 							continue;
-						if ( const xv::map::FaceGeometry_t *pFace = scene.m_Solids[ nSolid ].FindFace( nSide ) )
+						if ( const vt::map::FaceGeometry_t *pFace = scene.m_Solids[ nSolid ].FindFace( nSide ) )
 							painter.drawPolygon( project( pFace->m_Points ) );
 					}
 				}
@@ -3483,7 +3483,7 @@ void CMapView3D::PaintTools( QPainter &painter )
 	if ( box )
 	{
 		const MapGridPlane_t frame = BoxFrame();
-		auto corner = [ & ]( int n ) { return frame.ToWorld( xv::map::Point_t{ ( n & 1 ) ? box->m_Maxs[ 0 ] : box->m_Mins[ 0 ], ( n & 2 ) ? box->m_Maxs[ 1 ] : box->m_Mins[ 1 ], ( n & 4 ) ? box->m_Maxs[ 2 ] : box->m_Mins[ 2 ] } ); };
+		auto corner = [ & ]( int n ) { return frame.ToWorld( vt::map::Point_t{ ( n & 1 ) ? box->m_Maxs[ 0 ] : box->m_Mins[ 0 ], ( n & 2 ) ? box->m_Maxs[ 1 ] : box->m_Mins[ 1 ], ( n & 4 ) ? box->m_Maxs[ 2 ] : box->m_Mins[ 2 ] } ); };
 		for ( int n = 0; n < 8; n++ )
 		{
 			for ( const int nBit : { 1, 2, 4 } )
@@ -3546,34 +3546,34 @@ void CMapView3D::PaintTools( QPainter &painter )
 	{
 		// The brush's ring on the surface, the radius the sheet has.
 		lines.clear();
-		const xv::map::Point_t &centre = m_BrushAt->first;
-		const xv::map::Point_t normal = xv::map::Length( m_BrushAt->second ) > 1e-9 ? xv::map::Normalized( m_BrushAt->second ) : xv::map::Point_t{ 0, 0, 1 };
-		const xv::map::Point_t side = std::abs( normal[ 2 ] ) < 0.9 ? xv::map::Point_t{ 0, 0, 1 } : xv::map::Point_t{ 1, 0, 0 };
-		const xv::map::Point_t u = xv::map::Normalized( xv::map::Cross( normal, side ) );
-		const xv::map::Point_t v = xv::map::Cross( normal, u );
+		const vt::map::Point_t &centre = m_BrushAt->first;
+		const vt::map::Point_t normal = vt::map::Length( m_BrushAt->second ) > 1e-9 ? vt::map::Normalized( m_BrushAt->second ) : vt::map::Point_t{ 0, 0, 1 };
+		const vt::map::Point_t side = std::abs( normal[ 2 ] ) < 0.9 ? vt::map::Point_t{ 0, 0, 1 } : vt::map::Point_t{ 1, 0, 0 };
+		const vt::map::Point_t u = vt::map::Normalized( vt::map::Cross( normal, side ) );
+		const vt::map::Point_t v = vt::map::Cross( normal, u );
 		const double flRadius = GetBrushRadius();
 		constexpr int SEGMENTS = 36;
 		for ( int i = 0; i < SEGMENTS; i++ )
 		{
 			const double a0 = i * 2.0 * std::numbers::pi / SEGMENTS;
 			const double a1 = ( i + 1 ) * 2.0 * std::numbers::pi / SEGMENTS;
-			line( xv::map::Add( centre, xv::map::Add( xv::map::Scale( u, std::cos( a0 ) * flRadius ), xv::map::Scale( v, std::sin( a0 ) * flRadius ) ) ), xv::map::Add( centre, xv::map::Add( xv::map::Scale( u, std::cos( a1 ) * flRadius ), xv::map::Scale( v, std::sin( a1 ) * flRadius ) ) ) );
+			line( vt::map::Add( centre, vt::map::Add( vt::map::Scale( u, std::cos( a0 ) * flRadius ), vt::map::Scale( v, std::sin( a0 ) * flRadius ) ) ), vt::map::Add( centre, vt::map::Add( vt::map::Scale( u, std::cos( a1 ) * flRadius ), vt::map::Scale( v, std::sin( a1 ) * flRadius ) ) ) );
 		}
 		if ( !IsSprinkling() && m_Editor.GetFaceEdit().GetDispPaintMode() == DispPaintMode_t::DISP_PAINT_SCULPT )
 		{
-			const xv::map::SculptBrush_t sculpt = m_Editor.GetFaceEdit().GetSculptBrush();
+			const vt::map::SculptBrush_t sculpt = m_Editor.GetFaceEdit().GetSculptBrush();
 			if ( sculpt.m_bCarve )
 			{
 				const double flHeight = sculpt.m_bAdaptive ? sculpt.m_flPercent * flRadius : sculpt.m_flDistance;
-				const xv::map::Point_t across = camera.GetRight();
+				const vt::map::Point_t across = camera.GetRight();
 				for ( std::size_t i = 0; i + 1 < sculpt.m_Profile.size(); ++i )
 				{
-					auto at = [ & ]( std::size_t n ) { return xv::map::Add( centre, xv::map::Add( xv::map::Scale( across, ( static_cast<double>( n ) / 4.0 - 1 ) * flRadius ), xv::map::Scale( normal, sculpt.m_Profile[ n ] * flHeight ) ) ); };
+					auto at = [ & ]( std::size_t n ) { return vt::map::Add( centre, vt::map::Add( vt::map::Scale( across, ( static_cast<double>( n ) / 4.0 - 1 ) * flRadius ), vt::map::Scale( normal, sculpt.m_Profile[ n ] * flHeight ) ) ); };
 					line( at( i ), at( i + 1 ) );
 				}
 			}
 		}
-		line( centre, xv::map::Add( centre, xv::map::Scale( normal, flRadius * 0.5 ) ) );
+		line( centre, vt::map::Add( centre, vt::map::Scale( normal, flRadius * 0.5 ) ) );
 		drawEdged( CPreferences::Instance().GetMapPreferences().m_Colors.m_ToolSelection );
 	}
 	if ( marker )
@@ -3581,8 +3581,8 @@ void CMapView3D::PaintTools( QPainter &painter )
 		lines.clear();
 		for ( std::size_t a = 0; a < 3; a++ )
 		{
-			xv::map::Point_t from = *marker;
-			xv::map::Point_t to = *marker;
+			vt::map::Point_t from = *marker;
+			vt::map::Point_t to = *marker;
 			from[ a ] -= 16.0;
 			to[ a ] += 16.0;
 			line( from, to );
@@ -3604,11 +3604,11 @@ void CMapView3D::PaintTools( QPainter &painter )
 	{
 		// The cordon's box while it is on, as Hammer draws it in 3D.
 		lines.clear();
-		for ( const xv::map::Box_t &box : xv::map::ActiveCordonBoxes( GetDocument().GetScene()->m_Map ) )
+		for ( const vt::map::Box_t &box : vt::map::ActiveCordonBoxes( GetDocument().GetScene()->m_Map ) )
 		{
-			const xv::map::Point_t &n = box.m_Mins;
-			const xv::map::Point_t &x = box.m_Maxs;
-			const xv::map::Point_t corners[ 8 ] = { { n[ 0 ], n[ 1 ], n[ 2 ] }, { x[ 0 ], n[ 1 ], n[ 2 ] }, { x[ 0 ], x[ 1 ], n[ 2 ] }, { n[ 0 ], x[ 1 ], n[ 2 ] }, { n[ 0 ], n[ 1 ], x[ 2 ] }, { x[ 0 ], n[ 1 ], x[ 2 ] }, { x[ 0 ], x[ 1 ], x[ 2 ] }, { n[ 0 ], x[ 1 ], x[ 2 ] } };
+			const vt::map::Point_t &n = box.m_Mins;
+			const vt::map::Point_t &x = box.m_Maxs;
+			const vt::map::Point_t corners[ 8 ] = { { n[ 0 ], n[ 1 ], n[ 2 ] }, { x[ 0 ], n[ 1 ], n[ 2 ] }, { x[ 0 ], x[ 1 ], n[ 2 ] }, { n[ 0 ], x[ 1 ], n[ 2 ] }, { n[ 0 ], n[ 1 ], x[ 2 ] }, { x[ 0 ], n[ 1 ], x[ 2 ] }, { x[ 0 ], x[ 1 ], x[ 2 ] }, { n[ 0 ], x[ 1 ], x[ 2 ] } };
 			for ( int i = 0; i < 4; i++ )
 			{
 				line( corners[ i ], corners[ ( i + 1 ) % 4 ] );
@@ -3687,7 +3687,7 @@ void CMapView3D::PaintTools( QPainter &painter )
 			face.m_Color = triangle.m_nPart == nLit || nColorAxis < 0 ? look.m_Colors.m_SelectionEdge3D : nColorAxis == 0 ? mapstyle::AXIS_X
 				: nColorAxis == 1                                                                                         ? mapstyle::AXIS_Y
 																														  : mapstyle::AXIS_Z;
-			const double flLight = 0.5 + 0.5 * std::abs( xv::map::Dot( triangle.m_Normal, camera.GetForward() ) );
+			const double flLight = 0.5 + 0.5 * std::abs( vt::map::Dot( triangle.m_Normal, camera.GetForward() ) );
 			face.m_Color.setRgbF( face.m_Color.redF() * flLight, face.m_Color.greenF() * flLight, face.m_Color.blueF() * flLight, nAlpha / 255.0 );
 			faces.push_back( std::move( face ) );
 		}
@@ -3753,9 +3753,9 @@ void CMapView3D::wheelEvent( QWheelEvent *pEvent )
 	if ( m_bOrbit )
 	{
 		// Nearer the point or further out, still looking at it.
-		const double flRadius = xv::map::Length( xv::map::Subtract( m_Camera.m_Eye, m_OrbitCenter ) );
+		const double flRadius = vt::map::Length( vt::map::Subtract( m_Camera.m_Eye, m_OrbitCenter ) );
 		const double flNew = std::max( ORBIT_NEAREST, flRadius - flNotches * CPreferences::Instance().GetMapPreferences().m_flWheelStep );
-		m_Camera.m_Eye = xv::map::Subtract( m_OrbitCenter, xv::map::Scale( m_Camera.GetForward(), flNew ) );
+		m_Camera.m_Eye = vt::map::Subtract( m_OrbitCenter, vt::map::Scale( m_Camera.GetForward(), flNew ) );
 		Changed();
 		pEvent->accept();
 		return;
@@ -3763,16 +3763,16 @@ void CMapView3D::wheelEvent( QWheelEvent *pEvent )
 	if ( IsOrthographic() )
 	{
 		// Zoomed about the pointer: the point under it stays there.
-		const xv::map::CViewCamera before = GetSizedCamera();
+		const vt::map::CViewCamera before = GetSizedCamera();
 		m_Camera.m_flOrthoScale = std::clamp( m_Camera.m_flOrthoScale * std::pow( ORTHO_WHEEL_ZOOM, flNotches ), ORTHO_SMALLEST, ORTHO_LARGEST );
 		const auto from = before.Ray( pEvent->position().x(), pEvent->position().y() ).first;
 		const auto to = GetSizedCamera().Ray( pEvent->position().x(), pEvent->position().y() ).first;
-		m_Camera.m_Eye = xv::map::Add( m_Camera.m_Eye, xv::map::Subtract( from, to ) );
+		m_Camera.m_Eye = vt::map::Add( m_Camera.m_Eye, vt::map::Subtract( from, to ) );
 		Changed();
 		pEvent->accept();
 		return;
 	}
-	m_Camera.m_Eye = xv::map::Add( m_Camera.m_Eye, xv::map::Scale( m_Camera.GetForward(), flNotches * CPreferences::Instance().GetMapPreferences().m_flWheelStep ) );
+	m_Camera.m_Eye = vt::map::Add( m_Camera.m_Eye, vt::map::Scale( m_Camera.GetForward(), flNotches * CPreferences::Instance().GetMapPreferences().m_flWheelStep ) );
 	Changed();
 	pEvent->accept();
 }
@@ -3971,8 +3971,8 @@ void CMapView3D::Fly( double flSeconds )
 {
 	const double flTopSpeed = CPreferences::Instance().GetMapPreferences().m_flForwardSpeed;
 	m_flSpeed = std::min<double>( flTopSpeed, m_flSpeed + flTopSpeed / mapstyle::MAX_SPEED_TIME * flSeconds );
-	xv::map::Point_t vecMove{};
-	auto add = [ & ]( const xv::map::Point_t &vecDirection, double flSign ) { vecMove = xv::map::Add( vecMove, xv::map::Scale( vecDirection, flSign ) ); };
+	vt::map::Point_t vecMove{};
+	auto add = [ & ]( const vt::map::Point_t &vecDirection, double flSign ) { vecMove = vt::map::Add( vecMove, vt::map::Scale( vecDirection, flSign ) ); };
 	for ( const MapAction_t nAction : m_Held )
 	{
 		switch ( nAction )
@@ -3988,9 +3988,9 @@ void CMapView3D::Fly( double flSeconds )
 			default: break;
 		}
 	}
-	if ( xv::map::Length( vecMove ) > 0.0 )
+	if ( vt::map::Length( vecMove ) > 0.0 )
 	{
-		m_Camera.m_Eye = xv::map::Add( m_Camera.m_Eye, xv::map::Scale( xv::map::Normalized( vecMove ), m_flSpeed * flSeconds ) );
+		m_Camera.m_Eye = vt::map::Add( m_Camera.m_Eye, vt::map::Scale( vt::map::Normalized( vecMove ), m_flSpeed * flSeconds ) );
 		Changed();
 		if ( m_ModalTransform )
 			PreviewModalTransform( QApplication::keyboardModifiers() );
@@ -4030,16 +4030,16 @@ void CMapView3D::Tick()
 //-----------------------------------------------------------------------------
 // Purpose: Puts the box in front of the camera, far enough back to see it whole.
 //-----------------------------------------------------------------------------
-void CMapView3D::CenterOn( const xv::map::Box_t &box )
+void CMapView3D::CenterOn( const vt::map::Box_t &box )
 {
 	if ( box.IsEmpty() )
 	{
 		return;
 	}
-	const xv::map::Point_t center = box.GetCenter();
-	const double flRadius = xv::map::Length( box.GetSize() ) * 0.5;
+	const vt::map::Point_t center = box.GetCenter();
+	const double flRadius = vt::map::Length( box.GetSize() ) * 0.5;
 	const double flDistance = std::max( 64.0, flRadius / std::tan( m_Camera.m_flFov * 3.14159265358979 / 360.0 ) ) + flRadius * 0.25;
-	m_Camera.m_Eye = xv::map::Subtract( center, xv::map::Scale( m_Camera.GetForward(), flDistance ) );
+	m_Camera.m_Eye = vt::map::Subtract( center, vt::map::Scale( m_Camera.GetForward(), flDistance ) );
 	Changed();
 }
 
@@ -4095,7 +4095,7 @@ bool CMapView3D::Run( MapAction_t nAction )
 		case MapAction_t::MAP_ACTION_PREVIOUS_HIT:
 		{
 			// The camera tool steps through the map's cameras; the others through the hits.
-			const xv::map::CScene *pScene = GetDocument().GetScene();
+			const vt::map::CScene *pScene = GetDocument().GetScene();
 			if ( m_Editor.GetTool() == MapTool_t::MAP_TOOL_CAMERA && pScene && !pScene->m_Map.m_Cameras.empty() )
 			{
 				m_Editor.StepCamera( nAction == MapAction_t::MAP_ACTION_PREVIOUS_HIT ? 1 : -1 );

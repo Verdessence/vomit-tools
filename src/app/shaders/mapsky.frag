@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // mapsky.frag: the map's 2D sky behind everything in a textured 3D view, drawn first, along each
-// pixel's ray as map.frag shows the sky on its sky faces (xv::map's RasterOptions_t::m_bSkyBackground).
+// pixel's ray as map.frag shows the sky on its sky faces (vt::map's RasterOptions_t::m_bSkyBackground).
 #version 440
 
 layout(location = 0) in vec2 v_clip;

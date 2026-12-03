@@ -72,7 +72,7 @@ void AddStep( DemoGraphSeries_t &series, int nTick, double flValue, int nTeam )
 // Purpose: The key a player's lines are joined by across slots and reconnects: the Steam id,
 //          or for bots and players without one, the name.
 //-----------------------------------------------------------------------------
-QString PlayerKey( const xv::demo::PlayerIdentity_t &identity )
+QString PlayerKey( const vt::demo::PlayerIdentity_t &identity )
 {
 	if ( !identity.m_bBot && !identity.m_szSteamId.empty() && identity.m_szSteamId != "BOT" )
 		return QString::fromStdString( identity.m_szSteamId );
@@ -217,13 +217,13 @@ void CDemoGraphView::Build()
 //-----------------------------------------------------------------------------
 void CDemoGraphView::BuildTeams()
 {
-	const xv::demo::CDemo &demo = m_Viewer.GetDemo();
+	const vt::demo::CDemo &demo = m_Viewer.GetDemo();
 	const double flInterval = demo.GetTickInterval() > 0.0 ? demo.GetTickInterval() : 1.0 / 66.0;
 	const int nStep = std::max( 1, static_cast<int>( std::lround( SAMPLE_SECONDS / flInterval ) ) );
 	const std::string szGame = demo.GetHeader().m_szGameDir;
 	for ( const int nTeam : { 2, 3 } )
 	{
-		const QString szTeam = QString::fromStdString( xv::demo::TeamName( szGame, nTeam ) );
+		const QString szTeam = QString::fromStdString( vt::demo::TeamName( szGame, nTeam ) );
 		DemoGraphSeries_t players, alive;
 		players.m_szName = tr( "%1 players" ).arg( szTeam );
 		alive.m_szName = tr( "%1 alive" ).arg( szTeam );
@@ -235,7 +235,7 @@ void CDemoGraphView::BuildTeams()
 	for ( int nTick = 0;; nTick = std::min( nTick + nStep, nLast ) )
 	{
 		int nCounts[ 4 ] = {};
-		for ( const xv::demo::PlayerState_t &state : m_Viewer.GetPlayers().At( static_cast<double>( nTick ) ) )
+		for ( const vt::demo::PlayerState_t &state : m_Viewer.GetPlayers().At( static_cast<double>( nTick ) ) )
 		{
 			if ( state.m_nTeam != 2 && state.m_nTeam != 3 )
 				continue;
@@ -258,13 +258,13 @@ void CDemoGraphView::BuildTeams()
 //-----------------------------------------------------------------------------
 void CDemoGraphView::BuildScores()
 {
-	const xv::demo::CContents *pContents = m_Viewer.GetContents();
+	const vt::demo::CContents *pContents = m_Viewer.GetContents();
 	if ( !pContents )
 	{
 		m_szEmpty = tr( "The demo's packets weren't read, so there are no scores." );
 		return;
 	}
-	const xv::demo::CDemo &demo = m_Viewer.GetDemo();
+	const vt::demo::CDemo &demo = m_Viewer.GetDemo();
 	const double flInterval = demo.GetTickInterval() > 0.0 ? demo.GetTickInterval() : 1.0 / 66.0;
 	const int nStep = std::max( 1, static_cast<int>( std::lround( SAMPLE_SECONDS / flInterval ) ) );
 	const int nLast = demo.GetLastTick();
@@ -272,12 +272,12 @@ void CDemoGraphView::BuildScores()
 	bool bAnyScore = false;
 	for ( int nTick = 0;; nTick = std::min( nTick + nStep, nLast ) )
 	{
-		const xv::demo::EntityLife_t *pResource = pContents->FindLife( "CCSPlayerResource", nTick );
+		const vt::demo::EntityLife_t *pResource = pContents->FindLife( "CCSPlayerResource", nTick );
 		if ( !pResource )
 			pResource = pContents->FindLife( "CPlayerResource", nTick );
-		for ( const xv::demo::PlayerTrack_t &track : m_Viewer.GetPlayers().GetTracks() )
+		for ( const vt::demo::PlayerTrack_t &track : m_Viewer.GetPlayers().GetTracks() )
 		{
-			const xv::demo::PlayerIdentity_t *pIdentity = track.IdentityAt( nTick );
+			const vt::demo::PlayerIdentity_t *pIdentity = track.IdentityAt( nTick );
 			if ( !pIdentity || pIdentity->m_szName.empty() || pIdentity->m_bSourceTv )
 				continue;
 			const QString szKey = PlayerKey( *pIdentity );
@@ -324,7 +324,7 @@ void CDemoGraphView::BuildDamage()
 {
 	// The health a sample shows lost since the one before it the player was seen in (what it
 	// had left, when it died); 0 for none.
-	const auto lost = []( const xv::demo::PlayerTrack_t &track, const xv::demo::PlayerSample_t *pBefore, const xv::demo::PlayerSample_t &sample ) {
+	const auto lost = []( const vt::demo::PlayerTrack_t &track, const vt::demo::PlayerSample_t *pBefore, const vt::demo::PlayerSample_t &sample ) {
 		if ( !pBefore || track.IdentityAt( pBefore->m_nTick ) != track.IdentityAt( sample.m_nTick ) || !pBefore->m_bAlive || pBefore->m_nTeam != sample.m_nTeam )
 			return 0;
 		if ( sample.m_bAlive )
@@ -335,13 +335,13 @@ void CDemoGraphView::BuildDamage()
 	// fight's extra health taken back, a round's end slaying everyone), not damage: left out.
 	constexpr int BIG_DROP = 1000;
 	constexpr int SHARED_BY = 3;
-	const xv::demo::CDemo &demo = m_Viewer.GetDemo();
+	const vt::demo::CDemo &demo = m_Viewer.GetDemo();
 	const int nShareTicks = std::max( 1, static_cast<int>( std::lround( 0.25 / ( demo.GetTickInterval() > 0.0 ? demo.GetTickInterval() : 1.0 / 66.0 ) ) ) );
 	std::vector<int> bigDrops;
-	for ( const xv::demo::PlayerTrack_t &track : m_Viewer.GetPlayers().GetTracks() )
+	for ( const vt::demo::PlayerTrack_t &track : m_Viewer.GetPlayers().GetTracks() )
 	{
-		const xv::demo::PlayerSample_t *pBefore = nullptr;
-		for ( const xv::demo::PlayerSample_t &sample : track.m_Samples )
+		const vt::demo::PlayerSample_t *pBefore = nullptr;
+		for ( const vt::demo::PlayerSample_t &sample : track.m_Samples )
 		{
 			if ( !sample.m_bThere )
 				continue;
@@ -358,13 +358,13 @@ void CDemoGraphView::BuildDamage()
 	};
 	std::map<QString, std::size_t> byKey;
 	std::map<QString, double> totals;
-	for ( const xv::demo::PlayerTrack_t &track : m_Viewer.GetPlayers().GetTracks() )
+	for ( const vt::demo::PlayerTrack_t &track : m_Viewer.GetPlayers().GetTracks() )
 	{
 		// The last sample the player was in sight in, to measure from.
-		const xv::demo::PlayerSample_t *pBefore = nullptr;
-		for ( const xv::demo::PlayerSample_t &sample : track.m_Samples )
+		const vt::demo::PlayerSample_t *pBefore = nullptr;
+		for ( const vt::demo::PlayerSample_t &sample : track.m_Samples )
 		{
-			const xv::demo::PlayerIdentity_t *pIdentity = track.IdentityAt( sample.m_nTick );
+			const vt::demo::PlayerIdentity_t *pIdentity = track.IdentityAt( sample.m_nTick );
 			if ( !pIdentity || pIdentity->m_szName.empty() || pIdentity->m_bSourceTv )
 				continue;
 			const QString szKey = PlayerKey( *pIdentity );
@@ -545,7 +545,7 @@ void CDemoGraphView::paintEvent( QPaintEvent * )
 		painter.drawText( QRectF( 0, y - metrics.height() / 2.0, plot.left() - 6, metrics.height() ), Qt::AlignRight | Qt::AlignVCenter, QLocale().toString( flValue, 'f', 0 ) );
 	}
 	// The times along the bottom, a round number of seconds apart.
-	const xv::demo::CDemo &demo = m_Viewer.GetDemo();
+	const vt::demo::CDemo &demo = m_Viewer.GetDemo();
 	const int nLast = std::max( 1, demo.GetLastTick() );
 	const double flInterval = demo.GetTickInterval() > 0.0 ? demo.GetTickInterval() : 1.0 / 66.0;
 	const double flSeconds = nLast * flInterval;
@@ -628,7 +628,7 @@ void CDemoGraphView::paintEvent( QPaintEvent * )
 		{
 			if ( bPlayers && m_nTeam != 0 && m_nTeam != nTeam )
 				continue;
-			keyItem( TeamColor( nTeam ), false, QString::fromStdString( xv::demo::TeamName( szGame, nTeam ) ) );
+			keyItem( TeamColor( nTeam ), false, QString::fromStdString( vt::demo::TeamName( szGame, nTeam ) ) );
 		}
 		if ( !bPlayers )
 			keyItem( muted, true, tr( "alive" ) );

@@ -32,11 +32,11 @@ class CMapReplaceTexturesDialog : public QDialog
 public:
 	explicit CMapReplaceTexturesDialog( CMapEditor &editor );
 
-	[[nodiscard]] xv::map::ReplaceTextures_t GetValues() const;
+	[[nodiscard]] vt::map::ReplaceTextures_t GetValues() const;
 	[[nodiscard]] bool IsMarkOnly() const;     // Hammer's "do not replace textures (mark solids found)"
 	[[nodiscard]] bool IsSelectedOnly() const; // "Marked objects" rather than "Everything"
 	[[nodiscard]] bool IsHiddenToo() const;
-	void SetValues( const xv::map::ReplaceTextures_t &how, bool bMarkOnly, bool bSelectedOnly, bool bHiddenToo );
+	void SetValues( const vt::map::ReplaceTextures_t &how, bool bMarkOnly, bool bSelectedOnly, bool bHiddenToo );
 
 private:
 	void Browse( QLineEdit *pField );
@@ -88,10 +88,10 @@ public:
 
 	// The map checked again.
 	void Run();
-	[[nodiscard]] const std::vector<xv::map::Problem_t> &GetProblems() const { return m_Problems; }
+	[[nodiscard]] const std::vector<vt::map::Problem_t> &GetProblems() const { return m_Problems; }
 	[[nodiscard]] QListWidget *GetList() const { return m_pList; }
 	// The problem a row of the list shows (errors or warnings may be hidden); null for none.
-	[[nodiscard]] const xv::map::Problem_t *ProblemAt( int nRow ) const;
+	[[nodiscard]] const vt::map::Problem_t *ProblemAt( int nRow ) const;
 	void Fix();
 	void FixAll();
 
@@ -118,5 +118,5 @@ private:
 	QPushButton *m_pGoTo = nullptr;
 	QPushButton *m_pFix = nullptr;
 	QPushButton *m_pFixAll = nullptr;
-	std::vector<xv::map::Problem_t> m_Problems;
+	std::vector<vt::map::Problem_t> m_Problems;
 };

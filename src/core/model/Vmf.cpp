@@ -18,7 +18,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <tuple>
-namespace xv::model
+namespace vt::model
 {
 namespace
 {
@@ -504,4 +504,4 @@ bool CanUseStaticReference( const CStudioFile &studio )
 	const auto *pAllow = pData->Find( "allowstatic" );
 	return pAllow && pAllow->GetValue() == "1";
 }
-} // namespace xv::model
+} // namespace vt::model

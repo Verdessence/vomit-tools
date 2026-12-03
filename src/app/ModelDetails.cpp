@@ -34,11 +34,11 @@
 
 struct ModelDetailsData_t
 {
-	std::optional<xv::model::CStudioFile> m_Studio;
-	std::vector<xv::model::CStudioFile> m_Includes; // $includemodel's files, whose sequences the model plays too
-	std::optional<xv::model::CModel> m_Model;
-	std::optional<xv::model::Physics_t> m_Physics;
-	std::vector<xv::particles::Sprite_t> m_Sprites;
+	std::optional<vt::model::CStudioFile> m_Studio;
+	std::vector<vt::model::CStudioFile> m_Includes; // $includemodel's files, whose sequences the model plays too
+	std::optional<vt::model::CModel> m_Model;
+	std::optional<vt::model::Physics_t> m_Physics;
+	std::vector<vt::particles::Sprite_t> m_Sprites;
 	std::vector<ModelMaterial_t> m_Materials;
 	QStringList m_Problems;
 	QString m_szLocation;
@@ -57,7 +57,7 @@ namespace
 //-----------------------------------------------------------------------------
 // Purpose: Counts only vertices actually referenced by the selected body and detail level.
 //-----------------------------------------------------------------------------
-std::size_t UsedVertices( const xv::model::CModel &model )
+std::size_t UsedVertices( const vt::model::CModel &model )
 {
 	std::set<std::uint32_t> used;
 	for ( const auto &mesh : model.m_Meshes )
@@ -67,7 +67,7 @@ std::size_t UsedVertices( const xv::model::CModel &model )
 //-----------------------------------------------------------------------------
 // Purpose: Formats model dimensions in Source units without rich-text interpretation.
 //-----------------------------------------------------------------------------
-QString Dimensions( xv::CVec3 v )
+QString Dimensions( vt::CVec3 v )
 {
 	return QStringLiteral( "%1 × %2 × %3" ).arg( v.m_flX, 0, 'g', 5 ).arg( v.m_flY, 0, 'g', 5 ).arg( v.m_flZ, 0, 'g', 5 );
 }
@@ -212,7 +212,7 @@ CModelDetails::~CModelDetails()
 //-----------------------------------------------------------------------------
 // Purpose: Invalidates work from an earlier mount while keeping saved disk changes visible.
 //-----------------------------------------------------------------------------
-void CModelDetails::SetGame( const xv::vfs::CGameInfo &game, xv::model::Reader_t pfnRead, Location_t pfnWhere )
+void CModelDetails::SetGame( const vt::vfs::CGameInfo &game, vt::model::Reader_t pfnRead, Location_t pfnWhere )
 {
 	m_Game = game;
 	m_pfnRead = std::move( pfnRead );
@@ -318,31 +318,31 @@ void CModelDetails::Run()
 		auto data = std::make_shared<ModelDetailsData_t>();
 		try
 		{
-			xv::vfs::CFileSystem fs;
+			vt::vfs::CFileSystem fs;
 			fs.Mount( job.m_Game );
 			const std::string szPath = job.m_szPath.toStdString();
-			const xv::model::Reader_t read = [ & ]( std::string_view szFile ) { return szFile == szPath && job.m_Bytes ? job.m_Bytes : fs.Read( szFile ); };
+			const vt::model::Reader_t read = [ & ]( std::string_view szFile ) { return szFile == szPath && job.m_Bytes ? job.m_Bytes : fs.Read( szFile ); };
 			data->m_szLocation = job.m_szLocation;
 			if ( data->m_szLocation.isEmpty() )
 				if ( const auto *p = fs.Resolve( szPath ) )
 					data->m_szLocation = ToQString( p->GetLocation() );
 			std::string szError;
-			data->m_Studio = xv::model::ReadStudio( szPath, read, &szError );
+			data->m_Studio = vt::model::ReadStudio( szPath, read, &szError );
 			if ( !data->m_Studio )
 				throw std::runtime_error( szError );
 			const auto &studio = *data->m_Studio;
 			std::vector<std::string> includeProblems;
-			data->m_Includes = xv::model::LoadIncludes( studio, read, includeProblems );
+			data->m_Includes = vt::model::LoadIncludes( studio, read, includeProblems );
 			for ( const std::string &szProblem : includeProblems )
 				data->m_Problems << QString::fromStdString( szProblem );
-			data->m_Model = xv::model::LoadModel( szPath, read, &szError, job.m_Selection );
+			data->m_Model = vt::model::LoadModel( szPath, read, &szError, job.m_Selection );
 			if ( !data->m_Model && studio.m_Bodygroups.empty() )
 			{
-				xv::model::CModel skeleton;
+				vt::model::CModel skeleton;
 				for ( const auto &bone : studio.m_Bones )
-					skeleton.m_Bones.push_back( { bone.m_szName, bone.m_nParent, bone.m_PoseToBone.Inverse().value_or( xv::model::CTransform{} ) } );
+					skeleton.m_Bones.push_back( { bone.m_szName, bone.m_nParent, bone.m_PoseToBone.Inverse().value_or( vt::model::CTransform{} ) } );
 				if ( !studio.m_Sequences.empty() )
-					if ( auto pose = xv::model::SampleSequence( studio, 0, 0, {}, skeleton ) )
+					if ( auto pose = vt::model::SampleSequence( studio, 0, 0, {}, skeleton ) )
 						for ( std::size_t i = 0; i < pose->size(); i++ )
 							skeleton.m_Bones[ i ].m_ToModel = ( *pose )[ i ];
 				data->m_Model = std::move( skeleton );
@@ -351,7 +351,7 @@ void CModelDetails::Run()
 			else if ( !data->m_Model )
 				data->m_Problems << QString::fromStdString( szError );
 			const auto szBase = szPath.substr( 0, szPath.size() - 4 );
-			xv::model::Files_t files;
+			vt::model::Files_t files;
 			for ( const auto *szKind : { ".mdl", ".vvd", ".dx90.vtx", ".dx80.vtx", ".sw.vtx", ".phy" } )
 			{
 				if ( auto bytes = read( szBase + szKind ) )
@@ -370,10 +370,10 @@ void CModelDetails::Run()
 			}
 			else
 				data->m_Files.emplace_back( QStringLiteral( ".ani" ), -1 );
-			data->m_Lods = xv::model::ReadLodSwitchPoints( files );
+			data->m_Lods = vt::model::ReadLodSwitchPoints( files );
 			if ( auto found = files.find( ".phy" ); found != files.end() )
 			{
-				data->m_Physics = xv::model::ReadPhysics( found->second, &szError );
+				data->m_Physics = vt::model::ReadPhysics( found->second, &szError );
 				if ( !data->m_Physics )
 					data->m_Problems << QString::fromStdString( szError );
 				else if ( data->m_Physics->m_nChecksum != studio.m_nChecksum )
@@ -511,8 +511,8 @@ void CModelDetails::Present( std::shared_ptr<ModelDetailsData_t> data, int nGene
 		if ( file.m_nFlags & flag.m_nBit )
 			flags << QCoreApplication::translate( "CModelEditor", flag.m_pszName );
 	Fact( pPhysics, tr( "Flags" ), flags.join( QStringLiteral( ", " ) ) );
-	const auto kv = xv::kv1::Parse( file.m_szKeyValues );
-	const xv::kv1::CNode *pProp = kv.m_Document.Find( "prop_data" );
+	const auto kv = vt::kv1::Parse( file.m_szKeyValues );
+	const vt::kv1::CNode *pProp = kv.m_Document.Find( "prop_data" );
 	if ( !pProp )
 		for ( const auto &root : kv.m_Document.m_Roots )
 			if ( root.IsBlock() && ( pProp = root.Find( "prop_data" ) ) )
@@ -569,7 +569,7 @@ void CModelDetails::ShowSequences()
 	m_pSequence->clear();
 	m_pSequence->addItem( tr( "(at rest)" ) );
 	QStringList seen;
-	const auto add = [ & ]( const xv::model::CStudioFile &file, int nSource ) {
+	const auto add = [ & ]( const vt::model::CStudioFile &file, int nSource ) {
 		for ( std::size_t i = 0; i < file.m_Sequences.size(); i++ )
 		{
 			const QString szName = QString::fromStdString( file.m_Sequences[ i ].m_szName );
@@ -610,7 +610,7 @@ void CModelDetails::Animate()
 	if ( !m_pData || !m_pData->m_Studio || !source.isValid() )
 		return;
 	const QPoint at = source.toPoint();
-	const xv::model::CStudioFile &file = at.x() < 0 ? *m_pData->m_Studio : m_pData->m_Includes[ static_cast<std::size_t>( at.x() ) ];
+	const vt::model::CStudioFile &file = at.x() < 0 ? *m_pData->m_Studio : m_pData->m_Includes[ static_cast<std::size_t>( at.x() ) ];
 	const auto &seq = file.m_Sequences[ static_cast<std::size_t>( at.y() ) ];
 	const float flStep = static_cast<float>( m_Clock.restart() ) / 1000.0f;
 	if ( !seq.m_Animations.empty() && seq.m_Animations[ 0 ] >= 0 && seq.m_Animations[ 0 ] < static_cast<int>( file.m_Animations.size() ) )
@@ -638,14 +638,14 @@ void CModelDetails::Pose()
 		return;
 	}
 	const QPoint at = source.toPoint();
-	const xv::model::CStudioFile &file = at.x() < 0 ? *m_pData->m_Studio : m_pData->m_Includes[ static_cast<std::size_t>( at.x() ) ];
+	const vt::model::CStudioFile &file = at.x() < 0 ? *m_pData->m_Studio : m_pData->m_Includes[ static_cast<std::size_t>( at.x() ) ];
 	std::vector<float> parameters;
 	for ( const auto &param : file.m_Parameters )
 		parameters.push_back( std::clamp( 0.0f, std::min( param.m_flStart, param.m_flEnd ), std::max( param.m_flStart, param.m_flEnd ) ) );
 	std::string szError;
-	if ( auto pose = xv::model::SampleSequence( file, static_cast<std::size_t>( at.y() ), m_flCycle, parameters, *m_pData->m_Model, &szError ) )
+	if ( auto pose = vt::model::SampleSequence( file, static_cast<std::size_t>( at.y() ), m_flCycle, parameters, *m_pData->m_Model, &szError ) )
 	{
-		m_Posed = xv::model::Deform( *m_pData->m_Model, *pose );
+		m_Posed = vt::model::Deform( *m_pData->m_Model, *pose );
 		m_pView->SetModel( &*m_Posed, &*m_pData->m_Studio, &m_pData->m_Sprites );
 		m_pSequence->setToolTip( {} );
 	}

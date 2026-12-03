@@ -13,10 +13,10 @@
 
 class QUndoStack;
 
-namespace xv::vfs
+namespace vt::vfs
 {
 struct CGameInfo;
-} // namespace xv::vfs
+} // namespace vt::vfs
 
 class IEditorTab
 {
@@ -38,7 +38,7 @@ public:
 	// Stops background work, before the tab goes away.
 	virtual void StopWork() {}
 	// The game's files were mounted again, or another game opened (pGame null: none).
-	virtual void GameChanged( const xv::vfs::CGameInfo *pGame ) { (void)pGame; }
+	virtual void GameChanged( const vt::vfs::CGameInfo *pGame ) { (void)pGame; }
 };
 
 [[nodiscard]] inline IEditorTab *AsEditorTab( QWidget *pWidget )

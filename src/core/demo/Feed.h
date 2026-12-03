@@ -24,7 +24,7 @@
 #include "demo/Contents.h"
 #include "demo/Players.h"
 
-namespace xv::demo
+namespace vt::demo
 {
 
 //-----------------------------------------------------------------------------
@@ -241,4 +241,4 @@ private:
 // Who is talking at a tick (their entities), by the voice packets' senders.
 [[nodiscard]] std::vector<int> SpeakersAt( const CContents &contents, int nTick );
 
-} // namespace xv::demo
+} // namespace vt::demo

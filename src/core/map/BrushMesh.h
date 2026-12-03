@@ -23,7 +23,7 @@
 #include "map/Map.h"
 #include "map/Scene.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 struct BrushFace_t
@@ -146,4 +146,4 @@ struct BrushCornerMove_t
 // as MoveParts; pLock is the transform texture lock follows, or none.
 [[nodiscard]] MapEdit_t MoveCorners( const CScene &scene, std::span<const BrushCornerMove_t> moves, const Transform_t *pLock, BrushConcave_t nConcave, std::vector<std::uint32_t> *pAdded = nullptr, std::string *pProblem = nullptr );
 
-} // namespace xv::map
+} // namespace vt::map

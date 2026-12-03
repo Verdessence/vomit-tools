@@ -53,8 +53,8 @@
 namespace
 {
 
-using xv::demo::PlayerState_t;
-using xv::map::Point_t;
+using vt::demo::PlayerState_t;
+using vt::map::Point_t;
 
 // A player's figure: Source's hull is 32 wide and 72 tall (54 ducked); the figure is narrower
 // front to back, so which way it faces shows, with a band at its eyes that sticks out ahead.
@@ -130,11 +130,11 @@ std::string Lower( std::string_view szText )
 // Purpose: Two meshes as one (the second's vertices, indices, batches and chunks after the
 //          first's); either may be null.
 //-----------------------------------------------------------------------------
-std::shared_ptr<const xv::map::CMapMesh> MergeMeshes( std::shared_ptr<const xv::map::CMapMesh> pFirst, std::shared_ptr<const xv::map::CMapMesh> pSecond )
+std::shared_ptr<const vt::map::CMapMesh> MergeMeshes( std::shared_ptr<const vt::map::CMapMesh> pFirst, std::shared_ptr<const vt::map::CMapMesh> pSecond )
 {
 	if ( !pFirst || !pSecond )
 		return pFirst ? pFirst : pSecond;
-	auto pMesh = std::make_shared<xv::map::CMapMesh>( *pFirst );
+	auto pMesh = std::make_shared<vt::map::CMapMesh>( *pFirst );
 	const auto nVertices = static_cast<std::uint32_t>( pMesh->m_Vertices.size() );
 	const auto nIndices = static_cast<std::uint32_t>( pMesh->m_Indices.size() );
 	const auto nChunks = static_cast<std::uint32_t>( pMesh->m_Chunks.size() );
@@ -142,7 +142,7 @@ std::shared_ptr<const xv::map::CMapMesh> MergeMeshes( std::shared_ptr<const xv::
 	for ( const std::uint32_t nIndex : pSecond->m_Indices )
 		pMesh->m_Indices.push_back( nIndex + nVertices );
 	pMesh->m_Chunks.insert( pMesh->m_Chunks.end(), pSecond->m_Chunks.begin(), pSecond->m_Chunks.end() );
-	for ( xv::map::MeshBatch_t batch : pSecond->m_Batches )
+	for ( vt::map::MeshBatch_t batch : pSecond->m_Batches )
 	{
 		batch.m_nFirstIndex += nIndices;
 		if ( batch.m_nChunk != ~0u )
@@ -198,7 +198,7 @@ bool IsPropClass( std::string_view szClass )
 // Purpose: Whether the game draws an entity as the demo has it: not marked no-draw, and not
 //          rendered as nothing, or faded out.
 //-----------------------------------------------------------------------------
-bool IsDrawnState( const xv::demo::EntityState_t &state )
+bool IsDrawnState( const vt::demo::EntityState_t &state )
 {
 	return state.IsDrawn() && state.m_nRenderMode != RENDER_MODE_NONE && ( state.m_nRenderMode == RENDER_MODE_NORMAL || state.GetAlpha() > 0 );
 }
@@ -227,7 +227,7 @@ bool IsStudioModel( std::string_view szModel )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-bool SameTransform( const xv::map::Transform_t &a, const xv::map::Transform_t &b )
+bool SameTransform( const vt::map::Transform_t &a, const vt::map::Transform_t &b )
 {
 	return a.m_Rotation == b.m_Rotation && a.m_Offset == b.m_Offset;
 }
@@ -252,7 +252,7 @@ std::string WorldModelName( std::string_view szModel )
 //-----------------------------------------------------------------------------
 // Purpose: The model a weapon shows in its holder's hand: its world model, lower case.
 //-----------------------------------------------------------------------------
-std::string WorldModelOf( const xv::demo::CContents &contents, const xv::demo::EntityLife_t &life, const xv::demo::EntityState_t &state )
+std::string WorldModelOf( const vt::demo::CContents &contents, const vt::demo::EntityLife_t &life, const vt::demo::EntityState_t &state )
 {
 	if ( contents.GetExtras( life.m_nClass )[ 0 ] == "m_iWorldModelIndex" && state.m_flExtra[ 0 ] > 0.0f )
 	{
@@ -264,16 +264,16 @@ std::string WorldModelOf( const xv::demo::CContents &contents, const xv::demo::E
 //-----------------------------------------------------------------------------
 // Purpose: Every model a player wore over the demo.
 //-----------------------------------------------------------------------------
-std::set<std::string> PlayerModels( const xv::demo::CContents &contents )
+std::set<std::string> PlayerModels( const vt::demo::CContents &contents )
 {
 	std::set<std::string> models;
-	for ( const xv::demo::EntityLife_t &life : contents.GetLives() )
+	for ( const vt::demo::EntityLife_t &life : contents.GetLives() )
 	{
 		if ( contents.GetExtras( life.m_nClass )[ 0 ] != "m_hActiveWeapon" )
 		{
 			continue;
 		}
-		for ( const xv::demo::EntityKey_t &key : life.m_Fields[ xv::demo::ENTITY_FIELD_MODEL ] )
+		for ( const vt::demo::EntityKey_t &key : life.m_Fields[ vt::demo::ENTITY_FIELD_MODEL ] )
 		{
 			if ( const std::string_view szModel = contents.ModelName( static_cast<int>( key.m_flValue[ 0 ] ) ); IsStudioModel( szModel ) )
 			{
@@ -292,17 +292,17 @@ std::set<std::string> PlayerModels( const xv::demo::CContents &contents )
 // Purpose: The models of props the demo has in a sequence other than their first, or changing
 //          sequence: those that animate, whose studio files (with their animations) are read.
 //-----------------------------------------------------------------------------
-std::set<std::string> AnimatedModels( const xv::demo::CContents &contents )
+std::set<std::string> AnimatedModels( const vt::demo::CContents &contents )
 {
 	std::set<std::string> models;
-	for ( const xv::demo::EntityLife_t &life : contents.GetLives() )
+	for ( const vt::demo::EntityLife_t &life : contents.GetLives() )
 	{
 		if ( contents.GetExtras( life.m_nClass )[ 0 ] != "m_nSequence" )
 			continue;
-		const auto &sequences = life.m_Fields[ xv::demo::ENTITY_FIELD_EXTRA_0 ];
-		if ( !std::ranges::any_of( sequences, []( const xv::demo::EntityKey_t &key ) { return key.m_flValue[ 0 ] != 0.0f; } ) )
+		const auto &sequences = life.m_Fields[ vt::demo::ENTITY_FIELD_EXTRA_0 ];
+		if ( !std::ranges::any_of( sequences, []( const vt::demo::EntityKey_t &key ) { return key.m_flValue[ 0 ] != 0.0f; } ) )
 			continue;
-		for ( const xv::demo::EntityKey_t &key : life.m_Fields[ xv::demo::ENTITY_FIELD_MODEL ] )
+		for ( const vt::demo::EntityKey_t &key : life.m_Fields[ vt::demo::ENTITY_FIELD_MODEL ] )
 		{
 			const std::string_view szModel = contents.ModelName( static_cast<int>( key.m_flValue[ 0 ] ) );
 			if ( IsStudioModel( szModel ) )
@@ -328,12 +328,12 @@ std::optional<int> RunStart( const std::vector<Key_t> &keys, double flAt, Value_
 	return at->m_nTick;
 }
 
-std::set<std::pair<std::string, int>> PropModels( const xv::demo::CContents &contents )
+std::set<std::pair<std::string, int>> PropModels( const vt::demo::CContents &contents )
 {
 	std::set<std::pair<std::string, int>> models;
 	// The players' models (in each skin they wore), and every weapon one of them held.
 	std::set<std::pair<int, int>> held; // entity, serial
-	for ( const xv::demo::EntityLife_t &life : contents.GetLives() )
+	for ( const vt::demo::EntityLife_t &life : contents.GetLives() )
 	{
 		const auto &extras = contents.GetExtras( life.m_nClass );
 		if ( extras[ 0 ] != "m_hActiveWeapon" )
@@ -341,11 +341,11 @@ std::set<std::pair<std::string, int>> PropModels( const xv::demo::CContents &con
 			continue;
 		}
 		std::set<int> skins{ 0 };
-		for ( const xv::demo::EntityKey_t &key : life.m_Fields[ xv::demo::ENTITY_FIELD_EXTRA_1 ] )
+		for ( const vt::demo::EntityKey_t &key : life.m_Fields[ vt::demo::ENTITY_FIELD_EXTRA_1 ] )
 		{
 			skins.insert( static_cast<int>( key.m_flValue[ 0 ] ) );
 		}
-		for ( const xv::demo::EntityKey_t &key : life.m_Fields[ xv::demo::ENTITY_FIELD_MODEL ] )
+		for ( const vt::demo::EntityKey_t &key : life.m_Fields[ vt::demo::ENTITY_FIELD_MODEL ] )
 		{
 			const std::string_view szModel = contents.ModelName( static_cast<int>( key.m_flValue[ 0 ] ) );
 			for ( const int nSkin : IsStudioModel( szModel ) ? skins : std::set<int>{} )
@@ -353,23 +353,23 @@ std::set<std::pair<std::string, int>> PropModels( const xv::demo::CContents &con
 				models.emplace( Lower( szModel ), nSkin );
 			}
 		}
-		for ( const xv::demo::EntityKey_t &key : life.m_Fields[ xv::demo::ENTITY_FIELD_EXTRA_0 ] )
+		for ( const vt::demo::EntityKey_t &key : life.m_Fields[ vt::demo::ENTITY_FIELD_EXTRA_0 ] )
 		{
 			const auto nHandle = static_cast<std::uint32_t>( key.m_flValue[ 0 ] );
-			if ( nHandle != xv::demo::ENTITY_NO_HANDLE )
+			if ( nHandle != vt::demo::ENTITY_NO_HANDLE )
 			{
-				held.emplace( static_cast<int>( nHandle & xv::demo::ENTITY_HANDLE_INDEX_MASK ), static_cast<int>( nHandle >> HANDLE_SERIAL_SHIFT ) );
+				held.emplace( static_cast<int>( nHandle & vt::demo::ENTITY_HANDLE_INDEX_MASK ), static_cast<int>( nHandle >> HANDLE_SERIAL_SHIFT ) );
 			}
 		}
 	}
-	for ( const xv::demo::EntityLife_t &life : contents.GetLives() )
+	for ( const vt::demo::EntityLife_t &life : contents.GetLives() )
 	{
 		if ( !held.contains( { life.m_nEntity, life.m_nSerial } ) )
 		{
 			continue;
 		}
 		const bool bWorldModel = contents.GetExtras( life.m_nClass )[ 0 ] == "m_iWorldModelIndex";
-		for ( const xv::demo::EntityKey_t &key : life.m_Fields[ bWorldModel ? xv::demo::ENTITY_FIELD_EXTRA_0 : xv::demo::ENTITY_FIELD_MODEL ] )
+		for ( const vt::demo::EntityKey_t &key : life.m_Fields[ bWorldModel ? vt::demo::ENTITY_FIELD_EXTRA_0 : vt::demo::ENTITY_FIELD_MODEL ] )
 		{
 			if ( const std::string_view szModel = contents.ModelName( static_cast<int>( key.m_flValue[ 0 ] ) ); IsStudioModel( szModel ) )
 			{
@@ -377,7 +377,7 @@ std::set<std::pair<std::string, int>> PropModels( const xv::demo::CContents &con
 			}
 		}
 	}
-	for ( const xv::demo::EntityLife_t &life : contents.GetLives() )
+	for ( const vt::demo::EntityLife_t &life : contents.GetLives() )
 	{
 		if ( !IsPropClass( contents.ClassName( life.m_nClass ) ) )
 		{
@@ -387,14 +387,14 @@ std::set<std::pair<std::string, int>> PropModels( const xv::demo::CContents &con
 		// A weapon is drawn as its world model.
 		if ( contents.GetExtras( life.m_nClass )[ 0 ] == "m_iWorldModelIndex" )
 		{
-			for ( const xv::demo::EntityKey_t &key : life.m_Fields[ xv::demo::ENTITY_FIELD_EXTRA_0 ] )
+			for ( const vt::demo::EntityKey_t &key : life.m_Fields[ vt::demo::ENTITY_FIELD_EXTRA_0 ] )
 			{
 				if ( const std::string_view szModel = contents.ModelName( static_cast<int>( key.m_flValue[ 0 ] ) ); IsStudioModel( szModel ) )
 				{
 					models.emplace( Lower( szModel ), 0 );
 				}
 			}
-			for ( const xv::demo::EntityKey_t &key : life.m_Fields[ xv::demo::ENTITY_FIELD_MODEL ] )
+			for ( const vt::demo::EntityKey_t &key : life.m_Fields[ vt::demo::ENTITY_FIELD_MODEL ] )
 			{
 				if ( const std::string_view szModel = contents.ModelName( static_cast<int>( key.m_flValue[ 0 ] ) ); IsStudioModel( szModel ) )
 				{
@@ -406,12 +406,12 @@ std::set<std::pair<std::string, int>> PropModels( const xv::demo::CContents &con
 		std::set<int> skins{ 0 };
 		if ( bSkin )
 		{
-			for ( const xv::demo::EntityKey_t &key : life.m_Fields[ xv::demo::ENTITY_FIELD_EXTRA_1 ] )
+			for ( const vt::demo::EntityKey_t &key : life.m_Fields[ vt::demo::ENTITY_FIELD_EXTRA_1 ] )
 			{
 				skins.insert( static_cast<int>( key.m_flValue[ 0 ] ) );
 			}
 		}
-		for ( const xv::demo::EntityKey_t &key : life.m_Fields[ xv::demo::ENTITY_FIELD_MODEL ] )
+		for ( const vt::demo::EntityKey_t &key : life.m_Fields[ vt::demo::ENTITY_FIELD_MODEL ] )
 		{
 			const std::string_view szModel = contents.ModelName( static_cast<int>( key.m_flValue[ 0 ] ) );
 			if ( IsStudioModel( szModel ) )
@@ -447,7 +447,7 @@ bool HasFigure( const PlayerState_t &player )
 //          from flBack to flFront; flHalfWidth either side; flBottom to flTop above the feet.
 //          Corner i has its high side along forward, right and up for bits 0, 1 and 2.
 //-----------------------------------------------------------------------------
-std::array<Point_t, 8> TurnedBox( const xv::CVec3 &vecFeet, double flYaw, double flBack, double flFront, double flHalfWidth, double flBottom, double flTop )
+std::array<Point_t, 8> TurnedBox( const vt::CVec3 &vecFeet, double flYaw, double flBack, double flFront, double flHalfWidth, double flBottom, double flTop )
 {
 	const double flRadians = flYaw * std::numbers::pi / 180.0;
 	const Point_t forward{ std::cos( flRadians ), std::sin( flRadians ), 0.0 };
@@ -487,7 +487,7 @@ constexpr std::array<std::array<int, 2>, 12> BOX_EDGES{ { { 0, 1 }, { 1, 3 }, { 
 std::array<std::array<Point_t, 8>, 2> FigureBoxes( const PlayerState_t &player )
 {
 	const double flHeight = FigureHeight( player );
-	const double flEyes = player.m_bDucked ? xv::demo::PLAYER_DUCKED_EYE_HEIGHT : xv::demo::PLAYER_EYE_HEIGHT;
+	const double flEyes = player.m_bDucked ? vt::demo::PLAYER_DUCKED_EYE_HEIGHT : vt::demo::PLAYER_EYE_HEIGHT;
 	return { TurnedBox( player.m_vecOrigin, player.m_flYaw, -FIGURE_HALF_DEPTH, FIGURE_HALF_DEPTH, FIGURE_HALF_WIDTH, 0.0, flHeight ),
 		TurnedBox( player.m_vecOrigin, player.m_flYaw, FIGURE_HALF_DEPTH, FIGURE_HALF_DEPTH + VISOR_REACH, FIGURE_HALF_WIDTH - 2.0, flEyes - VISOR_HALF_HEIGHT, flEyes + VISOR_HALF_HEIGHT ) };
 }
@@ -496,15 +496,15 @@ std::array<std::array<Point_t, 8>, 2> FigureBoxes( const PlayerState_t &player )
 // Purpose: The recorder's camera at a tick and fractions of one: the packet's at or before
 //          it, moved towards the next (unless that one is somewhere else altogether).
 //-----------------------------------------------------------------------------
-std::optional<xv::demo::View_t> RecorderView( const xv::demo::CDemo &demo, double flTick )
+std::optional<vt::demo::View_t> RecorderView( const vt::demo::CDemo &demo, double flTick )
 {
-	const std::vector<xv::demo::View_t> &views = demo.GetViews();
-	const auto after = std::upper_bound( views.begin(), views.end(), flTick, []( double flAt, const xv::demo::View_t &view ) { return flAt < view.m_nTick; } );
+	const std::vector<vt::demo::View_t> &views = demo.GetViews();
+	const auto after = std::upper_bound( views.begin(), views.end(), flTick, []( double flAt, const vt::demo::View_t &view ) { return flAt < view.m_nTick; } );
 	if ( after == views.begin() )
 	{
 		return views.empty() ? std::nullopt : std::optional{ views.front() };
 	}
-	xv::demo::View_t view = *( after - 1 );
+	vt::demo::View_t view = *( after - 1 );
 	if ( after != views.end() && after->m_nTick > view.m_nTick && Length( after->m_vecOrigin - view.m_vecOrigin ) < 256.0f )
 	{
 		const float flPart = static_cast<float>( ( flTick - view.m_nTick ) / ( after->m_nTick - view.m_nTick ) );
@@ -678,7 +678,7 @@ bool CDemoWorld::HasMap() const
 //          loaded as any map's. The map's packed files are mounted first, as the game mounts
 //          them.
 //-----------------------------------------------------------------------------
-void CDemoWorld::LoadCompiledMap( std::vector<std::byte> bsp, std::optional<xv::vfs::CGameInfo> game, const QString &szName, const std::filesystem::path &disk )
+void CDemoWorld::LoadCompiledMap( std::vector<std::byte> bsp, std::optional<vt::vfs::CGameInfo> game, const QString &szName, const std::filesystem::path &disk )
 {
 	Stop();
 	if ( m_pMapFiles )
@@ -707,7 +707,7 @@ void CDemoWorld::LoadCompiledMap( std::vector<std::byte> bsp, std::optional<xv::
 	std::set<std::string> playerModels;
 	std::set<std::pair<std::string, int>> templates;
 	std::string szSky; // the 2D sky the server had (its sv_skyname), over the map's own
-	if ( const xv::demo::CContents *pContents = m_Viewer.GetContents() )
+	if ( const vt::demo::CContents *pContents = m_Viewer.GetContents() )
 	{
 		templates = PropModels( *pContents );
 		playerModels = PlayerModels( *pContents );
@@ -727,7 +727,7 @@ void CDemoWorld::LoadCompiledMap( std::vector<std::byte> bsp, std::optional<xv::
 	m_Decompiler = std::thread( [ this, pLoad, bsp = std::move( bsp ), game = std::move( game ), disk, szName, szSky = std::move( szSky ), templates = std::move( templates ), playerModels = std::move( playerModels ) ]() mutable {
 		// The game's files with the map's packed ones first, for the sounds and the HUD too;
 		// the studio files (with their animations) of the models that may be players'.
-		std::shared_ptr<xv::vfs::CFileSystem> pFiles;
+		std::shared_ptr<vt::vfs::CFileSystem> pFiles;
 		std::shared_ptr<QTemporaryDir> pSnapshot;
 		std::filesystem::path mount = disk;
 		if ( mount.empty() )
@@ -750,7 +750,7 @@ void CDemoWorld::LoadCompiledMap( std::vector<std::byte> bsp, std::optional<xv::
 		CDemoFigures::Studios_t studios;
 		if ( game || !mount.empty() )
 		{
-			pFiles = std::make_shared<xv::vfs::CFileSystem>();
+			pFiles = std::make_shared<vt::vfs::CFileSystem>();
 			if ( game )
 				pFiles->Mount( *game );
 			else
@@ -759,11 +759,11 @@ void CDemoWorld::LoadCompiledMap( std::vector<std::byte> bsp, std::optional<xv::
 				studios = CDemoFigures::ReadStudios( playerModels, [ &pFiles ]( std::string_view szPath ) { return pFiles->Read( szPath ); } );
 		}
 		std::string szError;
-		auto text = xv::bsp::DecompileToVmf( bsp, nullptr, &szError );
+		auto text = vt::bsp::DecompileToVmf( bsp, nullptr, &szError );
 		// The map as the game draws it: its own faces and light, the HDR compile's when it has one.
 		std::string szCompiledError;
-		auto compiled = xv::bsp::ReadCompiledMap( bsp, {}, &szCompiledError );
-		auto logicMap = xv::demo::ReadLogicMap( bsp );
+		auto compiled = vt::bsp::ReadCompiledMap( bsp, {}, &szCompiledError );
+		auto logicMap = vt::demo::ReadLogicMap( bsp );
 		bsp = {};
 		if ( text )
 		{
@@ -800,7 +800,7 @@ void CDemoWorld::LoadCompiledMap( std::vector<std::byte> bsp, std::optional<xv::
 				source.m_Game = std::move( game );
 				if ( compiled )
 				{
-					m_pCompiled = std::make_unique<CMapCompiled>( std::make_shared<const xv::bsp::CompiledMap_t>( std::move( *compiled ) ) );
+					m_pCompiled = std::make_unique<CMapCompiled>( std::make_shared<const vt::bsp::CompiledMap_t>( std::move( *compiled ) ) );
 				}
 				else
 				{
@@ -968,7 +968,7 @@ void CDemoWorld::SetShowingParticles( bool bParticles )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CDemoWorld::SetCamera( const xv::map::CViewCamera &camera )
+void CDemoWorld::SetCamera( const vt::map::CViewCamera &camera )
 {
 	m_Camera = camera;
 	m_bPlaced = true;
@@ -994,9 +994,9 @@ void CDemoWorld::PlaceCamera()
 	std::vector<PlayerState_t> players = GetPlayersShown();
 	if ( players.empty() )
 	{
-		for ( const xv::demo::PlayerTrack_t &track : m_Viewer.GetPlayers().GetTracks() )
+		for ( const vt::demo::PlayerTrack_t &track : m_Viewer.GetPlayers().GetTracks() )
 		{
-			const auto first = std::ranges::find_if( track.m_Samples, []( const xv::demo::PlayerSample_t &sample ) { return sample.m_bThere && sample.m_bAlive && sample.m_nTeam >= 2; } );
+			const auto first = std::ranges::find_if( track.m_Samples, []( const vt::demo::PlayerSample_t &sample ) { return sample.m_bThere && sample.m_bAlive && sample.m_nTeam >= 2; } );
 			if ( first != track.m_Samples.end() )
 			{
 				PlayerState_t state;
@@ -1008,7 +1008,7 @@ void CDemoWorld::PlaceCamera()
 	if ( players.empty() )
 	{
 		// No players to look at: the middle of the map, once there is one.
-		if ( const xv::map::CScene *pScene = m_pDocument->GetScene(); pScene && !pScene->m_Bounds.IsEmpty() )
+		if ( const vt::map::CScene *pScene = m_pDocument->GetScene(); pScene && !pScene->m_Bounds.IsEmpty() )
 		{
 			const Point_t centre = pScene->m_Bounds.GetCenter();
 			m_Camera.LookAt( { centre[ 0 ] - 512.0, centre[ 1 ] - 512.0, centre[ 2 ] + 384.0 }, centre );
@@ -1016,10 +1016,10 @@ void CDemoWorld::PlaceCamera()
 		}
 		return;
 	}
-	xv::map::Box_t box;
+	vt::map::Box_t box;
 	for ( const PlayerState_t &player : players )
 	{
-		box.Add( xv::map::ToPoint( player.m_vecOrigin ) );
+		box.Add( vt::map::ToPoint( player.m_vecOrigin ) );
 	}
 	const Point_t centre = box.GetCenter();
 	const Point_t size = box.GetSize();
@@ -1032,7 +1032,7 @@ void CDemoWorld::PlaceCamera()
 // Purpose: Where this frame is seen from. A following camera whose player isn't there at the
 //          playhead (dead, gone, out of the recorder's sight) stays where it last was.
 //-----------------------------------------------------------------------------
-xv::map::CViewCamera CDemoWorld::GetCamera()
+vt::map::CViewCamera CDemoWorld::GetCamera()
 {
 	const double flTick = m_Viewer.GetPlayTick();
 	switch ( m_nMode )
@@ -1040,14 +1040,14 @@ xv::map::CViewCamera CDemoWorld::GetCamera()
 		case DemoCamera_t::DEMO_CAMERA_RECORDER:
 			if ( const auto view = RecorderView( m_Viewer.GetDemo(), flTick ) )
 			{
-				m_Camera.m_Eye = xv::map::ToPoint( view->m_vecOrigin );
+				m_Camera.m_Eye = vt::map::ToPoint( view->m_vecOrigin );
 				// The packets' view is where the recorder stands, not its eye (the game adds the
 				// view offset when it plays the demo): lifted by it when it is at the recorder's
 				// feet, else the camera sits in the floor and the map below shows through.
 				if ( const auto player = m_Viewer.GetPlayers().At( m_Viewer.GetPlayers().GetRecorderEntity(), flTick ) )
 				{
-					const xv::CVec3 &vecFeet = player->m_vecOrigin;
-					const xv::CVec3 &vecView = view->m_vecOrigin;
+					const vt::CVec3 &vecFeet = player->m_vecOrigin;
+					const vt::CVec3 &vecView = view->m_vecOrigin;
 					if ( std::abs( vecFeet.m_flX - vecView.m_flX ) < RECORDER_FEET_SLACK && std::abs( vecFeet.m_flY - vecView.m_flY ) < RECORDER_FEET_SLACK && std::abs( vecFeet.m_flZ - vecView.m_flZ ) < RECORDER_FEET_SLACK )
 						m_Camera.m_Eye[ 2 ] += player->GetEye().m_flZ - vecFeet.m_flZ;
 				}
@@ -1060,7 +1060,7 @@ xv::map::CViewCamera CDemoWorld::GetCamera()
 		case DemoCamera_t::DEMO_CAMERA_CHASE:
 			if ( const auto player = m_Viewer.GetPlayers().At( m_nFollowed, flTick ) )
 			{
-				m_Camera.m_Eye = xv::map::ToPoint( player->GetEye() );
+				m_Camera.m_Eye = vt::map::ToPoint( player->GetEye() );
 				m_Camera.m_flPitch = player->m_flPitch;
 				m_Camera.m_flYaw = player->m_flYaw;
 				if ( m_nMode == DemoCamera_t::DEMO_CAMERA_CHASE )
@@ -1087,9 +1087,9 @@ xv::map::CViewCamera CDemoWorld::GetCamera()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-xv::map::CViewCamera CDemoWorld::SizedCamera()
+vt::map::CViewCamera CDemoWorld::SizedCamera()
 {
-	xv::map::CViewCamera camera = GetCamera();
+	vt::map::CViewCamera camera = GetCamera();
 	camera.m_nWidth = std::max( 1, width() );
 	camera.m_nHeight = std::max( 1, height() );
 	return camera;
@@ -1110,9 +1110,9 @@ std::vector<PlayerState_t> CDemoWorld::GetPlayersShown() const
 //          the vertices (carried where a normal would be, as particles carry theirs). The
 //          player whose eyes the camera is in has none.
 //-----------------------------------------------------------------------------
-std::shared_ptr<const xv::map::CMapMesh> CDemoWorld::BuildPlayerMesh( const std::vector<PlayerState_t> &players, std::uint32_t nMaterial ) const
+std::shared_ptr<const vt::map::CMapMesh> CDemoWorld::BuildPlayerMesh( const std::vector<PlayerState_t> &players, std::uint32_t nMaterial ) const
 {
-	auto pMesh = std::make_shared<xv::map::CMapMesh>();
+	auto pMesh = std::make_shared<vt::map::CMapMesh>();
 	for ( const PlayerState_t &player : players )
 	{
 		if ( player.m_nEntity == GetEarPlayer() )
@@ -1130,8 +1130,8 @@ std::shared_ptr<const xv::map::CMapMesh> CDemoWorld::BuildPlayerMesh( const std:
 				const auto nBase = static_cast<std::uint32_t>( pMesh->m_Vertices.size() );
 				for ( const int nCorner : face.m_Corners )
 				{
-					xv::map::MeshVertex_t vertex;
-					vertex.m_vecPosition = xv::map::ToVec3( boxes[ nBox ][ static_cast<std::size_t>( nCorner ) ] );
+					vt::map::MeshVertex_t vertex;
+					vertex.m_vecPosition = vt::map::ToVec3( boxes[ nBox ][ static_cast<std::size_t>( nCorner ) ] );
 					vertex.m_vecNormal = { base[ 0 ] * face.m_flShade, base[ 1 ] * face.m_flShade, base[ 2 ] * face.m_flShade };
 					vertex.m_flAlpha = 1.0f;
 					// Over a compiled map the scene's own objects are hidden: its faces' is not.
@@ -1156,12 +1156,12 @@ std::shared_ptr<const xv::map::CMapMesh> CDemoWorld::BuildPlayerMesh( const std:
 //-----------------------------------------------------------------------------
 MapFrame_t CDemoWorld::MakeFrame( QSize size )
 {
-	xv::map::CViewCamera camera = GetCamera();
+	vt::map::CViewCamera camera = GetCamera();
 	camera.m_nWidth = std::max( 1, size.width() );
 	camera.m_nHeight = std::max( 1, size.height() );
-	xv::map::RasterOptions_t options;
+	vt::map::RasterOptions_t options;
 	// Lit by the compile's light (CMapCompiled::Apply), unless fullbright.
-	options.m_Shade.m_nMode = xv::map::RasterMode_t::RASTER_MODE_LIGHTING;
+	options.m_Shade.m_nMode = vt::map::RasterMode_t::RASTER_MODE_LIGHTING;
 	options.m_bSelectionEdges = false;
 	MapViewSettings_t settings;
 	settings.m_bShowGrid = false;
@@ -1184,8 +1184,8 @@ MapFrame_t CDemoWorld::MakeFrame( QSize size )
 	// The players need the map's material table to put theirs after; before the map is in,
 	// the names alone show where they are.
 	// The particles are stepped first: that can read new sprites, which adds materials.
-	std::shared_ptr<const xv::map::CMapMesh> pParticles;
-	std::shared_ptr<const xv::map::CMapMesh> pSprays;
+	std::shared_ptr<const vt::map::CMapMesh> pParticles;
+	std::shared_ptr<const vt::map::CMapMesh> pSprays;
 	if ( frame.m_pScene && frame.m_pMaterials && m_bParticlesOn )
 	{
 		pParticles = StepParticles( camera, static_cast<std::uint32_t>( frame.m_pMaterials->size() ) );
@@ -1201,10 +1201,10 @@ MapFrame_t CDemoWorld::MakeFrame( QSize size )
 			m_pMaterialsFor = frame.m_pMaterials.get();
 			m_pParticleMaterialsFor = pParticleMaterials.get();
 			m_pSprayMaterialsFor = m_pSprayMaterials.get();
-			auto pMaterials = std::make_shared<std::vector<xv::map::RasterMaterial_t>>( *frame.m_pMaterials );
+			auto pMaterials = std::make_shared<std::vector<vt::map::RasterMaterial_t>>( *frame.m_pMaterials );
 			pMaterials->insert( pMaterials->end(), pParticleMaterials->begin(), pParticleMaterials->end() );
 			pMaterials->insert( pMaterials->end(), m_pSprayMaterials->begin(), m_pSprayMaterials->end() );
-			xv::map::RasterMaterial_t material;
+			vt::map::RasterMaterial_t material;
 			material.m_Shade.m_bUnlit = true;
 			material.m_Shade.m_bVertexColor = true;
 			material.m_bNoCull = true;
@@ -1237,7 +1237,7 @@ MapFrame_t CDemoWorld::MakeFrame( QSize size )
 		// Only what can be seen from where the camera is, as the game draws: the clusters of
 		// the camera and of the 3D skybox's camera.
 		std::vector<int> clusters;
-		if ( const xv::bsp::CVisibility *pVisibility = m_pCompiled->GetMap().m_pVisibility.get(); pVisibility && m_bVisibility )
+		if ( const vt::bsp::CVisibility *pVisibility = m_pCompiled->GetMap().m_pVisibility.get(); pVisibility && m_bVisibility )
 		{
 			clusters.push_back( pVisibility->ClusterAt( camera.m_Eye ) );
 			if ( frame.m_Options.m_SkyboxCamera )
@@ -1251,7 +1251,7 @@ MapFrame_t CDemoWorld::MakeFrame( QSize size )
 			frame.m_pLighting = nullptr;
 			frame.m_pMeshLights = nullptr;
 			frame.m_Options.m_Shade.m_pLighting = nullptr;
-			frame.m_Options.m_Shade.m_nMode = xv::map::RasterMode_t::RASTER_MODE_TEXTURED;
+			frame.m_Options.m_Shade.m_nMode = vt::map::RasterMode_t::RASTER_MODE_TEXTURED;
 		}
 		if ( frame.m_pLighting && frame.m_Options.m_Shade.m_bLightHdr )
 		{
@@ -1269,29 +1269,29 @@ MapFrame_t CDemoWorld::MakeFrame( QSize size )
 //          the room the map's sky_camera stands in keeps the map's (that room's contents are
 //          what the sky pass draws).
 //-----------------------------------------------------------------------------
-void CDemoWorld::ApplyDemoSky( MapFrame_t &frame, const xv::map::CViewCamera &camera )
+void CDemoWorld::ApplyDemoSky( MapFrame_t &frame, const vt::map::CViewCamera &camera )
 {
-	const xv::demo::CContents *pContents = m_Viewer.GetContents();
+	const vt::demo::CContents *pContents = m_Viewer.GetContents();
 	if ( !pContents || !frame.m_pScene )
 	{
 		return;
 	}
-	const xv::demo::DemoSky_t sky = xv::demo::SkyAt( *pContents, static_cast<int>( m_Viewer.GetPlayTick() ), GetHudPlayer() );
+	const vt::demo::DemoSky_t sky = vt::demo::SkyAt( *pContents, static_cast<int>( m_Viewer.GetPlayTick() ), GetHudPlayer() );
 	if ( m_bFog && sky.m_bFogKnown )
 	{
-		frame.m_pFog = sky.m_Fog ? std::make_shared<const xv::map::Fog_t>( *sky.m_Fog ) : nullptr;
+		frame.m_pFog = sky.m_Fog ? std::make_shared<const vt::map::Fog_t>( *sky.m_Fog ) : nullptr;
 		frame.m_Options.m_Shade.m_pFog = frame.m_pFog.get();
 	}
 	const auto &pSkybox = frame.m_pScene->m_Skybox3D;
 	if ( sky.m_Camera && pSkybox && frame.m_Options.m_SkyboxCamera )
 	{
-		const xv::map::Point_t origin = xv::map::ToPoint( sky.m_Camera->m_vecOrigin );
+		const vt::map::Point_t origin = vt::map::ToPoint( sky.m_Camera->m_vecOrigin );
 		if ( pSkybox->m_Room.Contains( origin ) )
 		{
-			xv::map::Skybox3D_t given = *pSkybox;
+			vt::map::Skybox3D_t given = *pSkybox;
 			given.m_Camera = origin;
 			given.m_flScale = sky.m_Camera->m_flScale;
-			frame.m_Options.m_SkyboxCamera = xv::map::SkyboxCamera( camera, given );
+			frame.m_Options.m_SkyboxCamera = vt::map::SkyboxCamera( camera, given );
 		}
 	}
 }
@@ -1302,9 +1302,9 @@ void CDemoWorld::ApplyDemoSky( MapFrame_t &frame, const xv::map::CViewCamera &ca
 //          entity, when sent without a place), each as old as the demo says. A playhead that
 //          went back or leapt starts them again where they'd be.
 //-----------------------------------------------------------------------------
-std::shared_ptr<const xv::map::CMapMesh> CDemoWorld::StepParticles( const xv::map::CViewCamera &camera, std::uint32_t nFirstMaterial )
+std::shared_ptr<const vt::map::CMapMesh> CDemoWorld::StepParticles( const vt::map::CViewCamera &camera, std::uint32_t nFirstMaterial )
 {
-	const xv::demo::CContents *pContents = m_Viewer.GetContents();
+	const vt::demo::CContents *pContents = m_Viewer.GetContents();
 	if ( !pContents || !m_pParticles->IsReady() )
 	{
 		return nullptr;
@@ -1330,25 +1330,25 @@ std::shared_ptr<const xv::map::CMapMesh> CDemoWorld::StepParticles( const xv::ma
 		const char *pEnd = szStat.data() + szStat.size();
 		const auto parsed = std::from_chars( szStat.data() + PREFIX.size(), pEnd, nIndex );
 		// The array starts at CP1. CP0 belongs to the system itself.
-		if ( parsed.ec == std::errc{} && parsed.ptr == pEnd && nIndex >= 0 && nIndex < xv::particles::CSimulation::CONTROL_POINTS - 1 )
+		if ( parsed.ec == std::errc{} && parsed.ptr == pEnd && nIndex >= 0 && nIndex < vt::particles::CSimulation::CONTROL_POINTS - 1 )
 			pointStats.emplace_back( static_cast<int>( i ), static_cast<std::size_t>( nIndex + 1 ) );
 	}
-	for ( const xv::demo::DemoParticles_t &system : xv::demo::ParticlesAt( *pContents, nTick, nDispatchTicks ) )
+	for ( const vt::demo::DemoParticles_t &system : vt::demo::ParticlesAt( *pContents, nTick, nDispatchTicks ) )
 	{
-		std::optional<xv::CVec3> at;
+		std::optional<vt::CVec3> at;
 		if ( system.m_pLife )
 		{
 			if ( const auto transform = EntityTransform( *system.m_pLife, flTick ) )
-				at = xv::map::ToVec3( transform->Apply( { 0, 0, 0 } ) );
+				at = vt::map::ToVec3( transform->Apply( { 0, 0, 0 } ) );
 		}
-		else if ( system.m_vecOrigin != xv::CVec3{} || system.m_nEntity <= 0 )
+		else if ( system.m_vecOrigin != vt::CVec3{} || system.m_nEntity <= 0 )
 		{
 			at = system.m_vecOrigin;
 		}
-		else if ( const xv::demo::EntityLife_t *pLife = pContents->LifeAt( system.m_nEntity, nTick ) )
+		else if ( const vt::demo::EntityLife_t *pLife = pContents->LifeAt( system.m_nEntity, nTick ) )
 		{
 			if ( const auto transform = EntityTransform( *pLife, flTick ) )
-				at = xv::map::ToVec3( transform->Apply( { 0, 0, 0 } ) );
+				at = vt::map::ToVec3( transform->Apply( { 0, 0, 0 } ) );
 		}
 		if ( !at )
 			continue;
@@ -1361,25 +1361,25 @@ std::shared_ptr<const xv::map::CMapMesh> CDemoWorld::StepParticles( const xv::ma
 			for ( const auto &[ nStat, nPoint ] : pointStats )
 			{
 				const auto handle = system.m_pLife->StatAt( nStat, nTick );
-				if ( !handle || *handle == xv::demo::ENTITY_NO_HANDLE )
+				if ( !handle || *handle == vt::demo::ENTITY_NO_HANDLE )
 					continue;
 				const auto nHandle = static_cast<std::uint32_t>( *handle );
-				const auto *pPoint = pContents->LifeAt( static_cast<int>( nHandle & xv::demo::ENTITY_HANDLE_INDEX_MASK ), nTick );
-				if ( !pPoint || pPoint->m_nSerial != static_cast<int>( nHandle / ( xv::demo::ENTITY_HANDLE_INDEX_MASK + 1 ) ) )
+				const auto *pPoint = pContents->LifeAt( static_cast<int>( nHandle & vt::demo::ENTITY_HANDLE_INDEX_MASK ), nTick );
+				if ( !pPoint || pPoint->m_nSerial != static_cast<int>( nHandle / ( vt::demo::ENTITY_HANDLE_INDEX_MASK + 1 ) ) )
 					continue;
 				const auto transform = EntityTransform( *pPoint, flTick );
 				if ( !transform )
 					continue;
 				if ( want.m_Points.size() <= nPoint )
 					want.m_Points.resize( nPoint + 1 );
-				want.m_Points[ nPoint ] = xv::map::ToVec3( transform->Apply( { 0, 0, 0 } ) );
+				want.m_Points[ nPoint ] = vt::map::ToVec3( transform->Apply( { 0, 0, 0 } ) );
 			}
 		}
 		want.m_flAge = static_cast<float>( ( flTick - system.m_nStartTick ) * flInterval );
 		wanted.push_back( std::move( want ) );
 	}
 	// Object zero can be a hidden editor brush. Use the compiled geometry's visible object.
-	m_pParticles->PlayDemo( wanted, static_cast<float>( std::max( 0.0, flStep ) ), bJumped, xv::map::ToVec3( camera.m_Eye ),
+	m_pParticles->PlayDemo( wanted, static_cast<float>( std::max( 0.0, flStep ) ), bJumped, vt::map::ToVec3( camera.m_Eye ),
 		m_pCompiled && m_pCompiled->IsBuilt() ? m_pCompiled->GetObject() : 0 );
 	return m_pParticles->BuildMesh( camera.m_Eye, camera.GetRight(), camera.GetUp(), nFirstMaterial, nullptr, true, false );
 }
@@ -1393,7 +1393,7 @@ std::set<int> CDemoWorld::PlaceFigures( std::vector<CMapCompiled::Drawn_t> &draw
 {
 	std::set<int> modelled;
 	m_LastFigures.clear();
-	const xv::demo::CContents *pContents = m_Viewer.GetContents();
+	const vt::demo::CContents *pContents = m_Viewer.GetContents();
 	if ( !pContents || !m_pResources )
 	{
 		return modelled;
@@ -1402,20 +1402,20 @@ std::set<int> CDemoWorld::PlaceFigures( std::vector<CMapCompiled::Drawn_t> &draw
 	const int nTick = static_cast<int>( std::floor( flTick ) );
 	const double flInterval = m_Viewer.GetDemo().GetTickInterval() > 0.0 ? m_Viewer.GetDemo().GetTickInterval() : 1.0 / 66.0;
 	const double flSpan = std::max( 1.0, 0.1 / flInterval ); // ticks either side
-	const xv::demo::CPlayers &players = m_Viewer.GetPlayers();
+	const vt::demo::CPlayers &players = m_Viewer.GetPlayers();
 	for ( const PlayerState_t &player : GetPlayersShown() )
 	{
 		if ( player.m_nEntity == GetEarPlayer() )
 		{
 			continue;
 		}
-		const xv::demo::EntityLife_t *pLife = pContents->LifeAt( player.m_nEntity, nTick );
+		const vt::demo::EntityLife_t *pLife = pContents->LifeAt( player.m_nEntity, nTick );
 		const auto state = pLife ? pContents->StateOf( *pLife, flTick ) : std::nullopt;
 		if ( !state )
 		{
 			continue;
 		}
-		const std::array<std::string, xv::demo::ENTITY_EXTRA_COUNT> &extras = pContents->GetExtras( pLife->m_nClass );
+		const std::array<std::string, vt::demo::ENTITY_EXTRA_COUNT> &extras = pContents->GetExtras( pLife->m_nClass );
 		CDemoFigures::Figure_t figure;
 		figure.m_nEntity = player.m_nEntity;
 		figure.m_szModel = Lower( pContents->ModelName( state->m_nModel ) );
@@ -1427,7 +1427,7 @@ std::set<int> CDemoWorld::PlaceFigures( std::vector<CMapCompiled::Drawn_t> &draw
 		}
 		if ( extras[ 0 ] == "m_hActiveWeapon" )
 		{
-			if ( const xv::demo::EntityLife_t *pWeapon = HandleLife( static_cast<std::uint32_t>( state->m_flExtra[ 0 ] ), nTick ) )
+			if ( const vt::demo::EntityLife_t *pWeapon = HandleLife( static_cast<std::uint32_t>( state->m_flExtra[ 0 ] ), nTick ) )
 			{
 				if ( const auto weapon = pContents->StateOf( *pWeapon, flTick ) )
 				{
@@ -1471,16 +1471,16 @@ std::set<int> CDemoWorld::PlaceFigures( std::vector<CMapCompiled::Drawn_t> &draw
 //-----------------------------------------------------------------------------
 // Purpose: Reuse the ambient sample until the player has moved to another lighting cell.
 //-----------------------------------------------------------------------------
-const CMapCompiled::ModelLight_t &CDemoWorld::FigureLightAt( int nPlayer, xv::CVec3 vecOrigin )
+const CMapCompiled::ModelLight_t &CDemoWorld::FigureLightAt( int nPlayer, vt::CVec3 vecOrigin )
 {
 	const std::array<int, 3> cell{ static_cast<int>( std::floor( vecOrigin.m_flX / FIGURE_LIGHT_CELL ) ),
 		static_cast<int>( std::floor( vecOrigin.m_flY / FIGURE_LIGHT_CELL ) ), static_cast<int>( std::floor( vecOrigin.m_flZ / FIGURE_LIGHT_CELL ) ) };
 	auto found = m_FigureLight.find( nPlayer );
 	if ( found == m_FigureLight.end() || found->second.first != cell )
 	{
-		xv::map::Box_t bounds;
-		bounds.Add( xv::map::ToPoint( vecOrigin + xv::CVec3{ -FIGURE_HALF_WIDTH, -FIGURE_HALF_WIDTH, 0.0f } ) );
-		bounds.Add( xv::map::ToPoint( vecOrigin + xv::CVec3{ FIGURE_HALF_WIDTH, FIGURE_HALF_WIDTH, FIGURE_HEIGHT } ) );
+		vt::map::Box_t bounds;
+		bounds.Add( vt::map::ToPoint( vecOrigin + vt::CVec3{ -FIGURE_HALF_WIDTH, -FIGURE_HALF_WIDTH, 0.0f } ) );
+		bounds.Add( vt::map::ToPoint( vecOrigin + vt::CVec3{ FIGURE_HALF_WIDTH, FIGURE_HALF_WIDTH, FIGURE_HEIGHT } ) );
 		found = m_FigureLight.insert_or_assign( nPlayer, std::pair{ cell, m_pCompiled->ModelLightAt( bounds ) } ).first;
 	}
 	return found->second.second;
@@ -1493,8 +1493,8 @@ const CMapCompiled::ModelLight_t &CDemoWorld::FigureLightAt( int nPlayer, xv::CV
 //-----------------------------------------------------------------------------
 void CDemoWorld::AddShots( MapFrame_t &frame )
 {
-	const xv::demo::CContents *pContents = m_Viewer.GetContents();
-	const xv::bsp::CSurfaceLight *pSurface = m_pCompiled ? m_pCompiled->GetSurfaceLight() : nullptr;
+	const vt::demo::CContents *pContents = m_Viewer.GetContents();
+	const vt::bsp::CSurfaceLight *pSurface = m_pCompiled ? m_pCompiled->GetSurfaceLight() : nullptr;
 	if ( !pContents )
 	{
 		return;
@@ -1505,7 +1505,7 @@ void CDemoWorld::AddShots( MapFrame_t &frame )
 	if ( m_nShotClass == SHOT_CLASS_UNKNOWN )
 	{
 		m_nShotClass = SHOT_CLASS_NONE;
-		for ( const xv::demo::TempEntity_t &shot : pContents->GetTempEntities() )
+		for ( const vt::demo::TempEntity_t &shot : pContents->GetTempEntities() )
 		{
 			if ( pContents->ClassName( shot.m_nClass ) == "CTEFireBullets" )
 			{
@@ -1514,9 +1514,9 @@ void CDemoWorld::AddShots( MapFrame_t &frame )
 			}
 		}
 	}
-	const std::vector<xv::demo::TempEntity_t> &temps = pContents->GetTempEntities();
+	const std::vector<vt::demo::TempEntity_t> &temps = pContents->GetTempEntities();
 	const int nShotTicks = std::max( 1, static_cast<int>( std::lround( TRACER_SECONDS / flInterval ) ) );
-	auto first = std::ranges::lower_bound( temps, nTick - nShotTicks + 1, {}, &xv::demo::TempEntity_t::m_nTick );
+	auto first = std::ranges::lower_bound( temps, nTick - nShotTicks + 1, {}, &vt::demo::TempEntity_t::m_nTick );
 	for ( auto it = first; m_nShotClass >= 0 && it != temps.end() && it->m_nTick <= nTick; ++it )
 	{
 		if ( it->m_nClass != m_nShotClass )
@@ -1524,23 +1524,23 @@ void CDemoWorld::AddShots( MapFrame_t &frame )
 			continue;
 		}
 		const auto nIndex = static_cast<std::size_t>( it - temps.begin() );
-		const xv::demo::PropValue_t *pOrigin = pContents->TempValue( *it, "m_vecOrigin" );
+		const vt::demo::PropValue_t *pOrigin = pContents->TempValue( *it, "m_vecOrigin" );
 		if ( !pOrigin )
 		{
 			continue;
 		}
-		const xv::map::Point_t from{ ( *pOrigin )[ 0 ], ( *pOrigin )[ 1 ], ( *pOrigin )[ 2 ] };
+		const vt::map::Point_t from{ ( *pOrigin )[ 0 ], ( *pOrigin )[ 1 ], ( *pOrigin )[ 2 ] };
 		// Kept once the map's faces can say where it ends.
 		auto end = m_ShotEnds.find( nIndex );
 		if ( end == m_ShotEnds.end() || !pSurface )
 		{
-			const xv::demo::PropValue_t *pPitch = pContents->TempValue( *it, "m_vecAngles[0]" );
-			const xv::demo::PropValue_t *pYaw = pContents->TempValue( *it, "m_vecAngles[1]" );
+			const vt::demo::PropValue_t *pPitch = pContents->TempValue( *it, "m_vecAngles[0]" );
+			const vt::demo::PropValue_t *pYaw = pContents->TempValue( *it, "m_vecAngles[1]" );
 			const double flPitch = ( pPitch ? ( *pPitch )[ 0 ] : 0.0 ) * std::numbers::pi / 180.0;
 			const double flYaw = ( pYaw ? ( *pYaw )[ 0 ] : 0.0 ) * std::numbers::pi / 180.0;
-			const xv::map::Point_t direction{ std::cos( flPitch ) * std::cos( flYaw ), std::cos( flPitch ) * std::sin( flYaw ), -std::sin( flPitch ) };
+			const vt::map::Point_t direction{ std::cos( flPitch ) * std::cos( flYaw ), std::cos( flPitch ) * std::sin( flYaw ), -std::sin( flPitch ) };
 			const auto hit = pSurface ? pSurface->Hit( from, direction, TRACER_REACH ) : std::nullopt;
-			const xv::map::Point_t to = hit.value_or( xv::map::Add( from, xv::map::Scale( direction, TRACER_REACH ) ) );
+			const vt::map::Point_t to = hit.value_or( vt::map::Add( from, vt::map::Scale( direction, TRACER_REACH ) ) );
 			if ( !pSurface )
 			{
 				frame.m_Lines.push_back( { from, to, TRACER_COLOR, false } );
@@ -1553,30 +1553,30 @@ void CDemoWorld::AddShots( MapFrame_t &frame )
 	// Deaths: the player_death events of the last few seconds, at the player's last place.
 	const int nDeathKind = pContents->FindEventKind( "player_death" );
 	const int nDeathTicks = static_cast<int>( std::lround( DEATH_SECONDS / flInterval ) );
-	const std::vector<xv::demo::GameEvent_t> &events = pContents->GetEvents();
-	for ( auto it = std::ranges::lower_bound( events, nTick - nDeathTicks, {}, &xv::demo::GameEvent_t::m_nTick ); nDeathKind >= 0 && it != events.end() && it->m_nTick <= nTick; ++it )
+	const std::vector<vt::demo::GameEvent_t> &events = pContents->GetEvents();
+	for ( auto it = std::ranges::lower_bound( events, nTick - nDeathTicks, {}, &vt::demo::GameEvent_t::m_nTick ); nDeathKind >= 0 && it != events.end() && it->m_nTick <= nTick; ++it )
 	{
 		if ( it->m_nKind != nDeathKind )
 		{
 			continue;
 		}
-		const xv::demo::Value_t *pUser = pContents->EventValue( *it, "userid" );
+		const vt::demo::Value_t *pUser = pContents->EventValue( *it, "userid" );
 		if ( !pUser )
 		{
 			continue;
 		}
-		for ( const xv::demo::PlayerTrack_t &track : m_Viewer.GetPlayers().GetTracks() )
+		for ( const vt::demo::PlayerTrack_t &track : m_Viewer.GetPlayers().GetTracks() )
 		{
-			const xv::demo::PlayerIdentity_t *pIdentity = track.IdentityAt( it->m_nTick );
+			const vt::demo::PlayerIdentity_t *pIdentity = track.IdentityAt( it->m_nTick );
 			if ( !pIdentity || pIdentity->m_nUserId != static_cast<int>( pUser->m_flNumber ) )
 			{
 				continue;
 			}
 			if ( const auto player = m_Viewer.GetPlayers().At( track.m_nEntity, it->m_nTick - 1 ) )
 			{
-				const xv::map::Point_t feet = xv::map::ToPoint( player->m_vecOrigin );
+				const vt::map::Point_t feet = vt::map::ToPoint( player->m_vecOrigin );
 				const double flArm = 14.0;
-				const auto at = [ & ]( double x, double y, double z ) { return xv::map::Point_t{ feet[ 0 ] + x, feet[ 1 ] + y, feet[ 2 ] + z }; };
+				const auto at = [ & ]( double x, double y, double z ) { return vt::map::Point_t{ feet[ 0 ] + x, feet[ 1 ] + y, feet[ 2 ] + z }; };
 				frame.m_Lines.push_back( { at( -flArm, -flArm, 2.0 ), at( flArm, flArm, 2.0 ), DEATH_COLOR, false } );
 				frame.m_Lines.push_back( { at( -flArm, flArm, 2.0 ), at( flArm, -flArm, 2.0 ), DEATH_COLOR, false } );
 				frame.m_Lines.push_back( { at( 0.0, 0.0, 2.0 ), at( 0.0, 0.0, 48.0 ), DEATH_COLOR, false } );
@@ -1589,14 +1589,14 @@ void CDemoWorld::AddShots( MapFrame_t &frame )
 //-----------------------------------------------------------------------------
 // Purpose: The life a handle names at a tick: its entity's, if the serial is the same.
 //-----------------------------------------------------------------------------
-const xv::demo::EntityLife_t *CDemoWorld::HandleLife( std::uint32_t nHandle, int nTick ) const
+const vt::demo::EntityLife_t *CDemoWorld::HandleLife( std::uint32_t nHandle, int nTick ) const
 {
-	const xv::demo::CContents *pContents = m_Viewer.GetContents();
-	if ( !pContents || nHandle == xv::demo::ENTITY_NO_HANDLE )
+	const vt::demo::CContents *pContents = m_Viewer.GetContents();
+	if ( !pContents || nHandle == vt::demo::ENTITY_NO_HANDLE )
 	{
 		return nullptr;
 	}
-	const xv::demo::EntityLife_t *pLife = pContents->LifeAt( static_cast<int>( nHandle & xv::demo::ENTITY_HANDLE_INDEX_MASK ), nTick );
+	const vt::demo::EntityLife_t *pLife = pContents->LifeAt( static_cast<int>( nHandle & vt::demo::ENTITY_HANDLE_INDEX_MASK ), nTick );
 	return pLife && pLife->m_nSerial == static_cast<int>( nHandle >> HANDLE_SERIAL_SHIFT ) ? pLife : nullptr;
 }
 
@@ -1614,10 +1614,10 @@ void CDemoWorld::BuildCompiledMeshes()
 	{
 		return;
 	}
-	const xv::demo::CContents *pContents = m_Viewer.GetContents();
+	const vt::demo::CContents *pContents = m_Viewer.GetContents();
 	for ( std::size_t nEntity = 0; nEntity < pScene->m_Map.m_Entities.size(); nEntity++ )
 	{
-		const xv::map::Entity_t &entity = pScene->m_Map.m_Entities[ nEntity ];
+		const vt::map::Entity_t &entity = pScene->m_Map.m_Entities[ nEntity ];
 		const std::string_view szModel = entity.GetValue( "model" );
 		if ( entity.GetValue( "targetname" ) == PROP_TEMPLATE_NAME )
 		{
@@ -1645,18 +1645,18 @@ void CDemoWorld::BuildCompiledMeshes()
 //          its parent's (a parented entity's are its parent's way of seeing it). The
 //          attachment it may hang from isn't followed (that needs the parent's pose).
 //-----------------------------------------------------------------------------
-std::optional<xv::map::Transform_t> CDemoWorld::EntityTransform( const xv::demo::EntityLife_t &life, double flTick, int nDepth ) const
+std::optional<vt::map::Transform_t> CDemoWorld::EntityTransform( const vt::demo::EntityLife_t &life, double flTick, int nDepth ) const
 {
-	const xv::demo::CContents *pContents = m_Viewer.GetContents();
+	const vt::demo::CContents *pContents = m_Viewer.GetContents();
 	const auto state = pContents ? pContents->StateOf( life, flTick ) : std::nullopt;
 	if ( !state )
 	{
 		return std::nullopt;
 	}
-	const xv::map::Transform_t local = xv::map::Transform_t::FromAngles( xv::map::ToPoint( state->m_vecOrigin ), { state->m_vecAngles.m_flX, state->m_vecAngles.m_flY, state->m_vecAngles.m_flZ } );
+	const vt::map::Transform_t local = vt::map::Transform_t::FromAngles( vt::map::ToPoint( state->m_vecOrigin ), { state->m_vecAngles.m_flX, state->m_vecAngles.m_flY, state->m_vecAngles.m_flZ } );
 	if ( state->m_nParent > 0 && nDepth < PARENT_DEPTH )
 	{
-		if ( const xv::demo::EntityLife_t *pParent = pContents->LifeAt( state->m_nParent, static_cast<int>( std::floor( flTick ) ) ) )
+		if ( const vt::demo::EntityLife_t *pParent = pContents->LifeAt( state->m_nParent, static_cast<int>( std::floor( flTick ) ) ) )
 		{
 			if ( const auto parent = EntityTransform( *pParent, flTick, nDepth + 1 ) )
 			{
@@ -1679,9 +1679,9 @@ void CDemoWorld::PlaceEntities( std::vector<CMapCompiled::Drawn_t> &drawn )
 	m_LastPlaced.clear();
 	m_nPropsPosed = 0;
 	const std::uint32_t nObject = m_pCompiled->GetObject();
-	const auto place = [ & ]( const void *pKey, int nPart, const std::shared_ptr<const xv::map::CMapMesh> &pMesh, const xv::map::Transform_t &transform, const std::shared_ptr<const std::vector<xv::map::LightVertex_t>> &pLights ) {
-		std::shared_ptr<const xv::map::CMapMesh> pOut;
-		std::shared_ptr<const std::vector<xv::map::LightVertex_t>> pOutLights = pLights;
+	const auto place = [ & ]( const void *pKey, int nPart, const std::shared_ptr<const vt::map::CMapMesh> &pMesh, const vt::map::Transform_t &transform, const std::shared_ptr<const std::vector<vt::map::LightVertex_t>> &pLights ) {
+		std::shared_ptr<const vt::map::CMapMesh> pOut;
+		std::shared_ptr<const std::vector<vt::map::LightVertex_t>> pOutLights = pLights;
 		if ( const auto found = m_Placed.find( { pKey, nPart } ); found != m_Placed.end() && found->second.m_pSource == pMesh && SameTransform( found->second.m_Transform, transform ) )
 		{
 			pOut = found->second.m_pMesh;
@@ -1689,8 +1689,8 @@ void CDemoWorld::PlaceEntities( std::vector<CMapCompiled::Drawn_t> &drawn )
 		}
 		else
 		{
-			auto pNew = std::make_shared<xv::map::CMapMesh>();
-			xv::map::AppendPlaced( *pNew, *pMesh, transform, nObject );
+			auto pNew = std::make_shared<vt::map::CMapMesh>();
+			vt::map::AppendPlaced( *pNew, *pMesh, transform, nObject );
 			// A prop is lit where it now stands; a brush model keeps its lightmaps.
 			if ( !pOutLights )
 			{
@@ -1702,11 +1702,11 @@ void CDemoWorld::PlaceEntities( std::vector<CMapCompiled::Drawn_t> &drawn )
 		drawn.push_back( { pOut, pOutLights } );
 	};
 
-	const xv::demo::CContents *pContents = m_Viewer.GetContents();
+	const vt::demo::CContents *pContents = m_Viewer.GetContents();
 	if ( !pContents )
 	{
 		drawn = m_pCompiled->GetLumpPlacements();
-		for ( const xv::bsp::ModelPlacement_t &placement : m_pCompiled->GetMap().m_Placements )
+		for ( const vt::bsp::ModelPlacement_t &placement : m_pCompiled->GetMap().m_Placements )
 		{
 			if ( placement.m_nModel > 0 && m_pCompiled->GetModelMesh( static_cast<std::size_t>( placement.m_nModel ) ) )
 			{
@@ -1725,15 +1725,15 @@ void CDemoWorld::PlaceEntities( std::vector<CMapCompiled::Drawn_t> &drawn )
 		// nullopt when it isn't carried; a held weapon itself is the figure's to draw.
 		struct Carried_t
 		{
-			std::optional<xv::map::Transform_t> m_Transform;
+			std::optional<vt::map::Transform_t> m_Transform;
 			bool m_bHeldWeapon = false;
 		};
-		const auto carried = [ & ]( const xv::demo::EntityLife_t &life, const xv::demo::EntityState_t &state ) -> std::optional<Carried_t> {
-			const auto localOf = []( const xv::demo::EntityState_t &at ) { return xv::map::Transform_t::FromAngles( xv::map::ToPoint( at.m_vecOrigin ), { at.m_vecAngles.m_flX, at.m_vecAngles.m_flY, at.m_vecAngles.m_flZ } ); };
-			const auto isWeapon = [ & ]( const xv::demo::EntityLife_t &of ) { return pContents->GetExtras( of.m_nClass )[ 0 ] == "m_iWorldModelIndex"; };
-			xv::map::Transform_t below = localOf( state );
-			xv::demo::EntityState_t child = state;
-			const xv::demo::EntityLife_t *pChild = &life;
+		const auto carried = [ & ]( const vt::demo::EntityLife_t &life, const vt::demo::EntityState_t &state ) -> std::optional<Carried_t> {
+			const auto localOf = []( const vt::demo::EntityState_t &at ) { return vt::map::Transform_t::FromAngles( vt::map::ToPoint( at.m_vecOrigin ), { at.m_vecAngles.m_flX, at.m_vecAngles.m_flY, at.m_vecAngles.m_flZ } ); };
+			const auto isWeapon = [ & ]( const vt::demo::EntityLife_t &of ) { return pContents->GetExtras( of.m_nClass )[ 0 ] == "m_iWorldModelIndex"; };
+			vt::map::Transform_t below = localOf( state );
+			vt::demo::EntityState_t child = state;
+			const vt::demo::EntityLife_t *pChild = &life;
 			for ( int nDepth = 0; child.m_nParent > 0 && nDepth < PARENT_DEPTH; nDepth++ )
 			{
 				const int nParent = child.m_nParent;
@@ -1741,7 +1741,7 @@ void CDemoWorld::PlaceEntities( std::vector<CMapCompiled::Drawn_t> &drawn )
 				{
 					Carried_t out;
 					out.m_bHeldWeapon = pChild == &life && isWeapon( life );
-					std::optional<xv::map::Transform_t> anchor;
+					std::optional<vt::map::Transform_t> anchor;
 					if ( child.m_nParentAttachment > 0 )
 					{
 						anchor = m_Figures.AttachmentOf( nParent, child.m_nParentAttachment - 1 );
@@ -1754,7 +1754,7 @@ void CDemoWorld::PlaceEntities( std::vector<CMapCompiled::Drawn_t> &drawn )
 					{
 						if ( const auto player = m_Viewer.GetPlayers().At( nParent, flTick ) )
 						{
-							anchor = xv::map::Transform_t::FromAngles( xv::map::ToPoint( player->m_vecOrigin ), { 0.0, player->m_flYaw, 0.0 } );
+							anchor = vt::map::Transform_t::FromAngles( vt::map::ToPoint( player->m_vecOrigin ), { 0.0, player->m_flYaw, 0.0 } );
 						}
 					}
 					if ( anchor )
@@ -1763,7 +1763,7 @@ void CDemoWorld::PlaceEntities( std::vector<CMapCompiled::Drawn_t> &drawn )
 					}
 					return out;
 				}
-				const xv::demo::EntityLife_t *pParent = pContents->LifeAt( nParent, nTick );
+				const vt::demo::EntityLife_t *pParent = pContents->LifeAt( nParent, nTick );
 				const auto parent = pParent ? pContents->StateOf( *pParent, flTick ) : std::nullopt;
 				if ( !parent )
 				{
@@ -1776,8 +1776,8 @@ void CDemoWorld::PlaceEntities( std::vector<CMapCompiled::Drawn_t> &drawn )
 			}
 			return std::nullopt;
 		};
-		const std::shared_ptr<const xv::map::MeshParts_t> pParts = m_pResources->GetPropParts();
-		for ( const xv::demo::EntityLife_t &life : pContents->GetLives() )
+		const std::shared_ptr<const vt::map::MeshParts_t> pParts = m_pResources->GetPropParts();
+		for ( const vt::demo::EntityLife_t &life : pContents->GetLives() )
 		{
 			// One out of the recorder's sight (a player's own demo) still stands where it was
 			// last seen: a brush entity making a floor doesn't vanish behind the player.
@@ -1836,7 +1836,7 @@ void CDemoWorld::PlaceEntities( std::vector<CMapCompiled::Drawn_t> &drawn )
 				continue;
 			}
 			// A prop_dynamic in its sequence, at the cycle the game would have it in.
-			std::shared_ptr<const xv::map::CMapMesh> pShape = part->second;
+			std::shared_ptr<const vt::map::CMapMesh> pShape = part->second;
 			if ( pContents->GetExtras( life.m_nClass )[ 0 ] == "m_nSequence" && m_Figures.HasStudio( szShown ) )
 			{
 				const int nSequence = static_cast<int>( state->m_flExtra[ 0 ] );
@@ -1881,27 +1881,27 @@ std::optional<std::uint32_t> CDemoWorld::SpriteMaterial( const std::string &szMa
 	if ( const auto found = m_SpriteMaterialOf.find( key ); found != m_SpriteMaterialOf.end() )
 		return found->second;
 	std::optional<std::uint32_t> nMaterial;
-	if ( const std::shared_ptr<const xv::vfs::CFileSystem> pFiles = m_pMapFiles )
+	if ( const std::shared_ptr<const vt::vfs::CFileSystem> pFiles = m_pMapFiles )
 	{
-		xv::particles::Sprite_t sprite = xv::particles::LoadSprite( szMaterial, [ pFiles ]( std::string_view szPath ) { return pFiles->Read( szPath ); } );
+		vt::particles::Sprite_t sprite = vt::particles::LoadSprite( szMaterial, [ pFiles ]( std::string_view szPath ) { return pFiles->Read( szPath ); } );
 		if ( sprite.m_szProblem.empty() && !sprite.m_Mips.empty() && sprite.m_bVisible )
 		{
-			auto pTexture = std::make_shared<xv::map::RasterTexture_t>();
+			auto pTexture = std::make_shared<vt::map::RasterTexture_t>();
 			pTexture->m_Mips = std::move( sprite.m_Mips );
 			pTexture->m_nWidth = pTexture->m_Mips.front().m_nWidth;
 			pTexture->m_nHeight = pTexture->m_Mips.front().m_nHeight;
 			pTexture->m_bClampS = pTexture->m_bClampT = true;
-			xv::map::RasterMaterial_t material;
+			vt::map::RasterMaterial_t material;
 			material.m_Shade.m_pBase = pTexture.get();
 			material.m_Shade.m_nWidth = pTexture->m_nWidth;
 			material.m_Shade.m_nHeight = pTexture->m_nHeight;
 			material.m_Shade.m_bUnlit = true;
 			material.m_Shade.m_bVertexColor = true;
-			material.m_Shade.m_bAdditive = bAdditive || sprite.m_nBlend != xv::particles::Sprite_t::Blend_t::BLEND_ALPHA;
+			material.m_Shade.m_bAdditive = bAdditive || sprite.m_nBlend != vt::particles::Sprite_t::Blend_t::BLEND_ALPHA;
 			material.m_Shade.m_bTranslucent = !material.m_Shade.m_bAdditive;
 			material.m_Shade.m_bPremultiplied = true;
 			material.m_bNoCull = true;
-			auto pMaterials = std::make_shared<std::vector<xv::map::RasterMaterial_t>>( *m_pSprayMaterials );
+			auto pMaterials = std::make_shared<std::vector<vt::map::RasterMaterial_t>>( *m_pSprayMaterials );
 			nMaterial = static_cast<std::uint32_t>( pMaterials->size() );
 			pMaterials->push_back( material );
 			m_pSprayMaterials = std::move( pMaterials );
@@ -1917,18 +1917,18 @@ std::optional<std::uint32_t> CDemoWorld::SpriteMaterial( const std::string &szMa
 //          parents), its texture's size times its scale, its colour times its brightness
 //          (premultiplied, so a glow adds that much), facing the camera.
 //-----------------------------------------------------------------------------
-std::shared_ptr<const xv::map::CMapMesh> CDemoWorld::BuildEntitySpriteMesh( const xv::map::CViewCamera &camera, std::uint32_t nFirstMaterial )
+std::shared_ptr<const vt::map::CMapMesh> CDemoWorld::BuildEntitySpriteMesh( const vt::map::CViewCamera &camera, std::uint32_t nFirstMaterial )
 {
 	m_nEntitySpritesDrawn = 0;
-	const xv::demo::CContents *pContents = m_Viewer.GetContents();
+	const vt::demo::CContents *pContents = m_Viewer.GetContents();
 	if ( !pContents || !m_pCompiled )
 		return nullptr;
 	const double flTick = m_Viewer.GetPlayTick();
 	const int nTick = static_cast<int>( std::floor( flTick ) );
 	const Point_t right = camera.GetRight();
 	const Point_t up = camera.GetUp();
-	auto pMesh = std::make_shared<xv::map::CMapMesh>();
-	for ( const xv::demo::EntityLife_t &life : pContents->GetLives() )
+	auto pMesh = std::make_shared<vt::map::CMapMesh>();
+	for ( const vt::demo::EntityLife_t &life : pContents->GetLives() )
 	{
 		const auto &extras = pContents->GetExtras( life.m_nClass );
 		if ( ( extras[ 0 ] != "m_flBrightness" && extras[ 0 ] != "m_nBrightness" ) || !life.IsThere( nTick ) )
@@ -1950,7 +1950,7 @@ std::shared_ptr<const xv::map::CMapMesh> CDemoWorld::BuildEntitySpriteMesh( cons
 			continue;
 		const float flBrightness = std::clamp( state->m_flExtra[ 0 ], 0.0f, 255.0f ) / 255.0f;
 		const float flScale = state->m_flExtra[ 1 ] > 0.0f ? state->m_flExtra[ 1 ] : 1.0f;
-		const xv::map::RasterTexture_t *pTexture = ( *m_pSprayMaterials )[ *nMaterial ].m_Shade.m_pBase;
+		const vt::map::RasterTexture_t *pTexture = ( *m_pSprayMaterials )[ *nMaterial ].m_Shade.m_pBase;
 		const double flHalfW = pTexture->m_nWidth * flScale * 0.5;
 		const double flHalfH = pTexture->m_nHeight * flScale * 0.5;
 		const float flAlpha = flBrightness * ( state->m_nRenderMode == RENDER_MODE_NORMAL ? 1.0f : state->GetAlpha() / 255.0f );
@@ -1962,8 +1962,8 @@ std::shared_ptr<const xv::map::CMapMesh> CDemoWorld::BuildEntitySpriteMesh( cons
 		const std::array<std::array<double, 2>, 4> corners = { { { -1, 1 }, { 1, 1 }, { 1, -1 }, { -1, -1 } } };
 		for ( const auto &corner : corners )
 		{
-			xv::map::MeshVertex_t vertex;
-			vertex.m_vecPosition = xv::map::ToVec3( xv::map::Add( centre, xv::map::Add( xv::map::Scale( right, corner[ 0 ] * flHalfW ), xv::map::Scale( up, corner[ 1 ] * flHalfH ) ) ) );
+			vt::map::MeshVertex_t vertex;
+			vertex.m_vecPosition = vt::map::ToVec3( vt::map::Add( centre, vt::map::Add( vt::map::Scale( right, corner[ 0 ] * flHalfW ), vt::map::Scale( up, corner[ 1 ] * flHalfH ) ) ) );
 			// Premultiplied: the colour carries the alpha.
 			vertex.m_vecNormal = { flR * flAlpha, flG * flAlpha, flB * flAlpha };
 			vertex.m_flAlpha = flAlpha;
@@ -1999,23 +1999,23 @@ std::optional<std::uint32_t> CDemoWorld::SprayMaterial( std::uint32_t nLogo )
 	std::optional<std::uint32_t> nMaterial;
 	if ( m_Game && nLogo != 0 )
 	{
-		QFile file( QString::fromStdU16String( ( m_Game->m_GameDir / xv::demo::SprayFile( nLogo ) ).u16string() ) );
+		QFile file( QString::fromStdU16String( ( m_Game->m_GameDir / vt::demo::SprayFile( nLogo ) ).u16string() ) );
 		if ( file.open( QIODevice::ReadOnly ) )
 		{
 			const QByteArray bytes = file.readAll();
 			const std::vector<std::byte> data( reinterpret_cast<const std::byte *>( bytes.constData() ), reinterpret_cast<const std::byte *>( bytes.constData() ) + bytes.size() );
-			const auto vtf = xv::texture::ReadVtf( data );
+			const auto vtf = vt::texture::ReadVtf( data );
 			const auto image = vtf ? vtf->Decode() : std::nullopt;
 			if ( image )
 			{
-				auto pTexture = std::make_shared<xv::map::RasterTexture_t>();
+				auto pTexture = std::make_shared<vt::map::RasterTexture_t>();
 				pTexture->m_Mips = { *image };
 				while ( pTexture->m_Mips.back().m_nWidth > 1 || pTexture->m_Mips.back().m_nHeight > 1 )
-					pTexture->m_Mips.push_back( xv::texture::HalfSize( pTexture->m_Mips.back() ) );
+					pTexture->m_Mips.push_back( vt::texture::HalfSize( pTexture->m_Mips.back() ) );
 				pTexture->m_nWidth = image->m_nWidth;
 				pTexture->m_nHeight = image->m_nHeight;
 				pTexture->m_bClampS = pTexture->m_bClampT = true;
-				xv::map::RasterMaterial_t material;
+				vt::map::RasterMaterial_t material;
 				material.m_Shade.m_pBase = pTexture.get();
 				material.m_Shade.m_nWidth = pTexture->m_nWidth;
 				material.m_Shade.m_nHeight = pTexture->m_nHeight;
@@ -2023,7 +2023,7 @@ std::optional<std::uint32_t> CDemoWorld::SprayMaterial( std::uint32_t nLogo )
 				material.m_Shade.m_bVertexColor = true;
 				material.m_Shade.m_bTranslucent = true;
 				material.m_bNoCull = true;
-				auto pMaterials = std::make_shared<std::vector<xv::map::RasterMaterial_t>>( *m_pSprayMaterials );
+				auto pMaterials = std::make_shared<std::vector<vt::map::RasterMaterial_t>>( *m_pSprayMaterials );
 				nMaterial = static_cast<std::uint32_t>( pMaterials->size() );
 				pMaterials->push_back( material );
 				m_pSprayMaterials = std::move( pMaterials );
@@ -2040,31 +2040,31 @@ std::optional<std::uint32_t> CDemoWorld::SprayMaterial( std::uint32_t nLogo )
 //          where rays along the axes meet the world beside the point, its top toward the
 //          world's up (on a floor, toward north), a little off the surface.
 //-----------------------------------------------------------------------------
-std::shared_ptr<const xv::map::CMapMesh> CDemoWorld::BuildSprayMesh( std::uint32_t nFirstMaterial )
+std::shared_ptr<const vt::map::CMapMesh> CDemoWorld::BuildSprayMesh( std::uint32_t nFirstMaterial )
 {
 	m_nSpraysDrawn = 0;
-	const xv::demo::CContents *pContents = m_Viewer.GetContents();
-	const xv::bsp::CSurfaceLight *pSurface = m_pCompiled ? m_pCompiled->GetSurfaceLight() : nullptr;
+	const vt::demo::CContents *pContents = m_Viewer.GetContents();
+	const vt::bsp::CSurfaceLight *pSurface = m_pCompiled ? m_pCompiled->GetSurfaceLight() : nullptr;
 	if ( !pContents || !pSurface )
 		return nullptr;
 	if ( !m_pSprays )
-		m_pSprays = std::make_unique<xv::demo::CSprays>( *pContents, m_Viewer.GetPlayers() );
-	auto pMesh = std::make_shared<xv::map::CMapMesh>();
-	for ( const xv::demo::DemoSpray_t &spray : m_pSprays->At( static_cast<int>( m_Viewer.GetPlayTick() ) ) )
+		m_pSprays = std::make_unique<vt::demo::CSprays>( *pContents, m_Viewer.GetPlayers() );
+	auto pMesh = std::make_shared<vt::map::CMapMesh>();
+	for ( const vt::demo::DemoSpray_t &spray : m_pSprays->At( static_cast<int>( m_Viewer.GetPlayTick() ) ) )
 	{
 		const auto nMaterial = SprayMaterial( spray.m_nLogo );
 		if ( !nMaterial )
 			continue;
-		const Point_t at = xv::map::ToPoint( spray.m_vecOrigin );
+		const Point_t at = vt::map::ToPoint( spray.m_vecOrigin );
 		// The axis whose ray from just before the point meets the surface nearest it.
 		std::optional<Point_t> way;
 		double flNearest = SPRAY_REACH;
 		for ( const Point_t direction : { Point_t{ 1, 0, 0 }, Point_t{ -1, 0, 0 }, Point_t{ 0, 1, 0 }, Point_t{ 0, -1, 0 }, Point_t{ 0, 0, 1 }, Point_t{ 0, 0, -1 } } )
 		{
-			const Point_t from = xv::map::Subtract( at, xv::map::Scale( direction, SPRAY_REACH ) );
+			const Point_t from = vt::map::Subtract( at, vt::map::Scale( direction, SPRAY_REACH ) );
 			if ( const auto hit = pSurface->Hit( from, direction, SPRAY_REACH * 2.0 ) )
 			{
-				const double flAway = xv::map::Length( xv::map::Subtract( *hit, at ) );
+				const double flAway = vt::map::Length( vt::map::Subtract( *hit, at ) );
 				if ( flAway < flNearest )
 				{
 					flNearest = flAway;
@@ -2076,31 +2076,31 @@ std::shared_ptr<const xv::map::CMapMesh> CDemoWorld::BuildSprayMesh( std::uint32
 			continue;
 		// The surface's own facing, from three hits along that axis near the point.
 		const Point_t side = std::abs( ( *way )[ 2 ] ) > 0.5 ? Point_t{ 1, 0, 0 } : Point_t{ 0, 0, 1 };
-		const Point_t other = xv::map::Normalized( xv::map::Cross( *way, side ) );
-		const auto hitAt = [ & ]( Point_t offset ) { return pSurface->Hit( xv::map::Subtract( xv::map::Add( at, offset ), xv::map::Scale( *way, SPRAY_REACH ) ), *way, SPRAY_REACH * 2.0 ); };
+		const Point_t other = vt::map::Normalized( vt::map::Cross( *way, side ) );
+		const auto hitAt = [ & ]( Point_t offset ) { return pSurface->Hit( vt::map::Subtract( vt::map::Add( at, offset ), vt::map::Scale( *way, SPRAY_REACH ) ), *way, SPRAY_REACH * 2.0 ); };
 		const auto p0 = hitAt( { 0, 0, 0 } );
-		const auto p1 = hitAt( xv::map::Scale( side, 4.0 ) );
-		const auto p2 = hitAt( xv::map::Scale( other, 4.0 ) );
-		Point_t normal = xv::map::Scale( *way, -1.0 );
+		const auto p1 = hitAt( vt::map::Scale( side, 4.0 ) );
+		const auto p2 = hitAt( vt::map::Scale( other, 4.0 ) );
+		Point_t normal = vt::map::Scale( *way, -1.0 );
 		if ( p0 && p1 && p2 )
 		{
-			const Point_t found = xv::map::Normalized( xv::map::Cross( xv::map::Subtract( *p1, *p0 ), xv::map::Subtract( *p2, *p0 ) ) );
-			if ( xv::map::Length( found ) > 0.5 )
-				normal = xv::map::Dot( found, normal ) < 0.0 ? xv::map::Scale( found, -1.0 ) : found;
+			const Point_t found = vt::map::Normalized( vt::map::Cross( vt::map::Subtract( *p1, *p0 ), vt::map::Subtract( *p2, *p0 ) ) );
+			if ( vt::map::Length( found ) > 0.5 )
+				normal = vt::map::Dot( found, normal ) < 0.0 ? vt::map::Scale( found, -1.0 ) : found;
 		}
-		const Point_t centre = xv::map::Add( p0 ? *p0 : at, xv::map::Scale( normal, SPRAY_LIFT ) );
+		const Point_t centre = vt::map::Add( p0 ? *p0 : at, vt::map::Scale( normal, SPRAY_LIFT ) );
 		Point_t up = std::abs( normal[ 2 ] ) > 0.9 ? Point_t{ 0, 1, 0 } : Point_t{ 0, 0, 1 };
-		up = xv::map::Normalized( xv::map::Subtract( up, xv::map::Scale( normal, xv::map::Dot( up, normal ) ) ) );
-		const Point_t right = xv::map::Normalized( xv::map::Cross( up, normal ) );
-		const xv::map::RasterTexture_t *pTexture = ( *m_pSprayMaterials )[ *nMaterial ].m_Shade.m_pBase;
+		up = vt::map::Normalized( vt::map::Subtract( up, vt::map::Scale( normal, vt::map::Dot( up, normal ) ) ) );
+		const Point_t right = vt::map::Normalized( vt::map::Cross( up, normal ) );
+		const vt::map::RasterTexture_t *pTexture = ( *m_pSprayMaterials )[ *nMaterial ].m_Shade.m_pBase;
 		const float flW = static_cast<float>( pTexture->m_nWidth ), flH = static_cast<float>( pTexture->m_nHeight );
 		const double flHalf = SPRAY_SIZE * 0.5;
 		const auto nBase = static_cast<std::uint32_t>( pMesh->m_Vertices.size() );
 		const std::array<std::array<double, 2>, 4> corners = { { { -1, 1 }, { 1, 1 }, { 1, -1 }, { -1, -1 } } };
 		for ( const auto &corner : corners )
 		{
-			xv::map::MeshVertex_t vertex;
-			vertex.m_vecPosition = xv::map::ToVec3( xv::map::Add( centre, xv::map::Add( xv::map::Scale( right, corner[ 0 ] * flHalf ), xv::map::Scale( up, corner[ 1 ] * flHalf ) ) ) );
+			vt::map::MeshVertex_t vertex;
+			vertex.m_vecPosition = vt::map::ToVec3( vt::map::Add( centre, vt::map::Add( vt::map::Scale( right, corner[ 0 ] * flHalf ), vt::map::Scale( up, corner[ 1 ] * flHalf ) ) ) );
 			vertex.m_vecNormal = { 1.0f, 1.0f, 1.0f }; // the colour: as it is
 			vertex.m_flAlpha = 1.0f;
 			vertex.m_Texel = { corner[ 0 ] < 0 ? 0.0f : flW, corner[ 1 ] > 0 ? 0.0f : flH };
@@ -2121,14 +2121,14 @@ std::shared_ptr<const xv::map::CMapMesh> CDemoWorld::BuildSprayMesh( std::uint32
 //          that starts it again) last changed, at the playback rate, wrapping when the
 //          sequence loops; the server's own cycle when it sends one that moves.
 //-----------------------------------------------------------------------------
-double CDemoWorld::PropCycle( const xv::demo::EntityLife_t &life, const std::string &szModel, int nSequence, double flAt ) const
+double CDemoWorld::PropCycle( const vt::demo::EntityLife_t &life, const std::string &szModel, int nSequence, double flAt ) const
 {
-	const xv::demo::CContents *pContents = m_Viewer.GetContents();
+	const vt::demo::CContents *pContents = m_Viewer.GetContents();
 	const auto timing = m_Figures.SequenceTiming( szModel, nSequence );
 	if ( !pContents || !timing || timing->m_flSeconds <= 0.0 )
 		return 0.0;
 	const int nTick = static_cast<int>( std::floor( flAt ) );
-	const auto stat = [ & ]( std::string_view szName ) -> const std::vector<xv::demo::StatKey_t> * {
+	const auto stat = [ & ]( std::string_view szName ) -> const std::vector<vt::demo::StatKey_t> * {
 		const int nStat = pContents->FindStat( life.m_nClass, szName );
 		return nStat >= 0 && static_cast<std::size_t>( nStat ) < life.m_Stats.size() ? &life.m_Stats[ static_cast<std::size_t>( nStat ) ] : nullptr;
 	};
@@ -2138,11 +2138,11 @@ double CDemoWorld::PropCycle( const xv::demo::EntityLife_t &life, const std::str
 			return *flCycle;
 	}
 	double flStart = life.m_nFrom;
-	if ( const auto nStart = RunStart( life.m_Fields[ xv::demo::ENTITY_FIELD_EXTRA_0 ], flAt, []( const xv::demo::EntityKey_t &key ) { return key.m_flValue[ 0 ]; } ) )
+	if ( const auto nStart = RunStart( life.m_Fields[ vt::demo::ENTITY_FIELD_EXTRA_0 ], flAt, []( const vt::demo::EntityKey_t &key ) { return key.m_flValue[ 0 ]; } ) )
 		flStart = std::max( flStart, static_cast<double>( *nStart ) );
 	if ( const auto *pParities = stat( "m_nNewSequenceParity" ) )
 	{
-		if ( const auto nStart = RunStart( *pParities, flAt, []( const xv::demo::StatKey_t &key ) { return key.m_flValue; } ) )
+		if ( const auto nStart = RunStart( *pParities, flAt, []( const vt::demo::StatKey_t &key ) { return key.m_flValue; } ) )
 			flStart = std::max( flStart, static_cast<double>( *nStart ) );
 	}
 	const double flRate = pContents->StatOf( life, "m_flPlaybackRate", nTick ).value_or( 1.0f );
@@ -2209,7 +2209,7 @@ void CDemoWorld::Redraw()
 //-----------------------------------------------------------------------------
 void CDemoWorld::WorkerLoop()
 {
-	xv::texture::CImage image;
+	vt::texture::CImage image;
 	for ( ;; )
 	{
 		MapFrame_t frame;
@@ -2223,10 +2223,10 @@ void CDemoWorld::WorkerLoop()
 			frame = std::move( *m_Pending );
 			m_Pending.reset();
 		}
-		xv::map::RenderView( frame.MakeScene(), frame.m_Camera, frame.m_Options, image );
+		vt::map::RenderView( frame.MakeScene(), frame.m_Camera, frame.m_Options, image );
 		QImage picture = ToQImage( image );
 		// HDR's next exposure, from this picture (every fourth pixel each way).
-		const float flExposure = frame.m_flExposure > 0.0f ? xv::map::NextExposure( xv::map::ShownLuminance( image.m_Pixels.data(), image.m_nWidth, image.m_nHeight, static_cast<std::size_t>( image.m_nWidth ) * 4, 4, frame.m_Options.m_Shade.m_flMonitorGamma ), frame.m_flExposure, frame.m_flExposureMin, frame.m_flExposureMax ) : 0.0f;
+		const float flExposure = frame.m_flExposure > 0.0f ? vt::map::NextExposure( vt::map::ShownLuminance( image.m_Pixels.data(), image.m_nWidth, image.m_nHeight, static_cast<std::size_t>( image.m_nWidth ) * 4, 4, frame.m_Options.m_Shade.m_flMonitorGamma ), frame.m_flExposure, frame.m_flExposureMin, frame.m_flExposureMax ) : 0.0f;
 		QMetaObject::invokeMethod(
 			this, [ this, picture = std::move( picture ), flExposure ]() mutable {
 				m_Image = std::move( picture );
@@ -2246,8 +2246,8 @@ void CDemoWorld::WorkerLoop()
 QImage CDemoWorld::RenderNow( QSize size )
 {
 	const MapFrame_t frame = MakeFrame( size );
-	xv::texture::CImage image;
-	xv::map::RenderView( frame.MakeScene(), frame.m_Camera, frame.m_Options, image );
+	vt::texture::CImage image;
+	vt::map::RenderView( frame.MakeScene(), frame.m_Camera, frame.m_Options, image );
 	QImage picture = ToQImage( image );
 	if ( const QImage viewModel = RenderViewModel( frame.m_Camera ); !viewModel.isNull() )
 	{
@@ -2263,7 +2263,7 @@ QImage CDemoWorld::RenderNow( QSize size )
 //-----------------------------------------------------------------------------
 int CDemoWorld::PlayerAt( QPointF at )
 {
-	const xv::map::CViewCamera camera = SizedCamera();
+	const vt::map::CViewCamera camera = SizedCamera();
 	int nBest = 0;
 	double flBestDepth = 2.0;
 	for ( const PlayerState_t &player : GetPlayersShown() )
@@ -2300,7 +2300,7 @@ int CDemoWorld::PlayerAt( QPointF at )
 //-----------------------------------------------------------------------------
 void CDemoWorld::PaintLabels( QPainter &painter )
 {
-	const xv::map::CViewCamera camera = SizedCamera();
+	const vt::map::CViewCamera camera = SizedCamera();
 	if ( const QImage viewModel = RenderViewModel( camera ); !viewModel.isNull() )
 	{
 		painter.save();
@@ -2342,8 +2342,8 @@ void CDemoWorld::PaintLabels( QPainter &painter )
 			continue;
 		}
 		const Point_t top{ player.m_vecOrigin.m_flX, player.m_vecOrigin.m_flY, player.m_vecOrigin.m_flZ + FigureHeight( player ) + NAME_RISE };
-		const Point_t away = xv::map::Subtract( top, camera.m_Eye );
-		if ( xv::map::Dot( away, away ) > NAME_DISTANCE * NAME_DISTANCE && player.m_nEntity != m_nFollowed )
+		const Point_t away = vt::map::Subtract( top, camera.m_Eye );
+		if ( vt::map::Dot( away, away ) > NAME_DISTANCE * NAME_DISTANCE && player.m_nEntity != m_nFollowed )
 		{
 			continue;
 		}
@@ -2589,9 +2589,9 @@ void CDemoWorld::SetHighlights( std::vector<Highlight_t> highlights )
 // Purpose: Each marked thing's box as lines, its label over it; a demo entity where it is at
 //          the playhead (its brush model's box turned as it is), when it is there.
 //-----------------------------------------------------------------------------
-void CDemoWorld::PaintHighlights( QPainter &painter, const xv::map::CViewCamera &camera )
+void CDemoWorld::PaintHighlights( QPainter &painter, const vt::map::CViewCamera &camera )
 {
-	const xv::demo::CContents *pContents = m_Viewer.GetContents();
+	const vt::demo::CContents *pContents = m_Viewer.GetContents();
 	const double flTick = m_Viewer.GetPlayTick();
 	for ( const Highlight_t &highlight : m_Highlights )
 	{
@@ -2599,14 +2599,14 @@ void CDemoWorld::PaintHighlights( QPainter &painter, const xv::map::CViewCamera 
 		bool bHave = false;
 		if ( highlight.m_nEntity && pContents )
 		{
-			const xv::demo::EntityLife_t *pLife = pContents->LifeAt( highlight.m_nEntity, static_cast<int>( flTick ) );
+			const vt::demo::EntityLife_t *pLife = pContents->LifeAt( highlight.m_nEntity, static_cast<int>( flTick ) );
 			const auto transform = pLife && pLife->IsThere( static_cast<int>( flTick ) ) ? EntityTransform( *pLife, flTick ) : std::nullopt;
 			if ( transform )
 			{
-				xv::map::Box_t box;
+				vt::map::Box_t box;
 				box.Add( Point_t{ -8, -8, -8 } );
 				box.Add( Point_t{ 8, 8, 8 } );
-				const std::string_view szModel = pContents->ModelName( static_cast<int>( pLife->ValueAt( xv::demo::ENTITY_FIELD_MODEL, static_cast<int>( flTick ) )[ 0 ] ) );
+				const std::string_view szModel = pContents->ModelName( static_cast<int>( pLife->ValueAt( vt::demo::ENTITY_FIELD_MODEL, static_cast<int>( flTick ) )[ 0 ] ) );
 				const std::size_t nModel = szModel.starts_with( '*' ) ? static_cast<std::size_t>( std::atoi( std::string( szModel.substr( 1 ) ).c_str() ) ) : 0;
 				if ( nModel > 0 && nModel < m_LogicMap.m_ModelBounds.size() && !m_LogicMap.m_ModelBounds[ nModel ].IsEmpty() )
 					box = m_LogicMap.m_ModelBounds[ nModel ];
@@ -2617,7 +2617,7 @@ void CDemoWorld::PaintHighlights( QPainter &painter, const xv::map::CViewCamera 
 		}
 		if ( !bHave && highlight.m_Box && !highlight.m_Box->IsEmpty() )
 		{
-			const xv::map::Box_t &box = *highlight.m_Box;
+			const vt::map::Box_t &box = *highlight.m_Box;
 			for ( int i = 0; i < 8; i++ )
 				corners[ static_cast<std::size_t>( i ) ] = { ( i & 1 ) ? box.m_Maxs[ 0 ] : box.m_Mins[ 0 ], ( i & 2 ) ? box.m_Maxs[ 1 ] : box.m_Mins[ 1 ], ( i & 4 ) ? box.m_Maxs[ 2 ] : box.m_Mins[ 2 ] };
 			bHave = true;
@@ -2634,7 +2634,7 @@ void CDemoWorld::PaintHighlights( QPainter &painter, const xv::map::CViewCamera 
 		Point_t middle{ 0, 0, 0 };
 		for ( const Point_t &corner : corners )
 		{
-			middle = xv::map::Add( middle, xv::map::Scale( corner, 1.0 / 8.0 ) );
+			middle = vt::map::Add( middle, vt::map::Scale( corner, 1.0 / 8.0 ) );
 			top[ 2 ] = std::max( top[ 2 ], corner[ 2 ] );
 		}
 		top[ 0 ] = middle[ 0 ];
@@ -2706,7 +2706,7 @@ void CDemoWorld::wheelEvent( QWheelEvent *pEvent )
 	{
 		TakeCamera();
 		const Point_t forward = m_Camera.GetForward();
-		m_Camera.m_Eye = xv::map::Add( m_Camera.m_Eye, xv::map::Scale( forward, flSteps * WHEEL_STEP ) );
+		m_Camera.m_Eye = vt::map::Add( m_Camera.m_Eye, vt::map::Scale( forward, flSteps * WHEEL_STEP ) );
 	}
 	Redraw();
 }
@@ -2845,16 +2845,16 @@ void CDemoWorld::Fly()
 		switch ( nKey )
 		{
 			case Qt::Key_W:
-				move = xv::map::Add( move, forward );
+				move = vt::map::Add( move, forward );
 				break;
 			case Qt::Key_S:
-				move = xv::map::Subtract( move, forward );
+				move = vt::map::Subtract( move, forward );
 				break;
 			case Qt::Key_D:
-				move = xv::map::Add( move, right );
+				move = vt::map::Add( move, right );
 				break;
 			case Qt::Key_A:
-				move = xv::map::Subtract( move, right );
+				move = vt::map::Subtract( move, right );
 				break;
 			case Qt::Key_E:
 				move[ 2 ] += 1.0;
@@ -2866,6 +2866,6 @@ void CDemoWorld::Fly()
 				break;
 		}
 	}
-	m_Camera.m_Eye = xv::map::Add( m_Camera.m_Eye, xv::map::Scale( move, flStep ) );
+	m_Camera.m_Eye = vt::map::Add( m_Camera.m_Eye, vt::map::Scale( move, flStep ) );
 	Redraw();
 }

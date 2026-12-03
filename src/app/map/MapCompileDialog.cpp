@@ -145,11 +145,11 @@ CMapCompileDialog::CMapCompileDialog( CMapEditor &editor )
 	auto *pCommandForm = new QFormLayout;
 	m_pSpecial = new QComboBox;
 	m_pSpecial->setObjectName( QStringLiteral( "compileSpecial" ) );
-	m_pSpecial->addItem( tr( "Run a program" ), static_cast<int>( xv::map::COMPILE_SPECIAL_RUN ) );
-	m_pSpecial->addItem( tr( "Change directory" ), static_cast<int>( xv::map::COMPILE_SPECIAL_CHANGE_DIR ) );
-	m_pSpecial->addItem( tr( "Copy file" ), static_cast<int>( xv::map::COMPILE_SPECIAL_COPY ) );
-	m_pSpecial->addItem( tr( "Delete file" ), static_cast<int>( xv::map::COMPILE_SPECIAL_DELETE ) );
-	m_pSpecial->addItem( tr( "Rename file" ), static_cast<int>( xv::map::COMPILE_SPECIAL_RENAME ) );
+	m_pSpecial->addItem( tr( "Run a program" ), static_cast<int>( vt::map::COMPILE_SPECIAL_RUN ) );
+	m_pSpecial->addItem( tr( "Change directory" ), static_cast<int>( vt::map::COMPILE_SPECIAL_CHANGE_DIR ) );
+	m_pSpecial->addItem( tr( "Copy file" ), static_cast<int>( vt::map::COMPILE_SPECIAL_COPY ) );
+	m_pSpecial->addItem( tr( "Delete file" ), static_cast<int>( vt::map::COMPILE_SPECIAL_DELETE ) );
+	m_pSpecial->addItem( tr( "Rename file" ), static_cast<int>( vt::map::COMPILE_SPECIAL_RENAME ) );
 	pCommandForm->addRow( tr( "Command" ), m_pSpecial );
 	auto *pRunRow = new QHBoxLayout;
 	m_pRun = new QLineEdit;
@@ -281,11 +281,11 @@ void CMapCompileDialog::LoadSequences()
 	const QString szSaved = QSettings{}.value( SequencesSetting() ).toString();
 	if ( !szSaved.isEmpty() )
 	{
-		m_Sequences = xv::map::ReadSequencesText( szSaved.toStdString() );
+		m_Sequences = vt::map::ReadSequencesText( szSaved.toStdString() );
 	}
 	if ( m_Sequences.empty() )
 	{
-		if ( const std::optional<xv::vfs::CGameInfo> &game = m_Editor.GetDocument().GetGame() )
+		if ( const std::optional<vt::vfs::CGameInfo> &game = m_Editor.GetDocument().GetGame() )
 		{
 			const QString szRoot = QString::fromStdString( game->m_BaseDir.string() );
 			for ( const QString &szFile : { szRoot + QStringLiteral( "/bin/x64/hammerplusplus/hammerplusplus_sequences.cfg" ), szRoot + QStringLiteral( "/BIN/x64/hammerplusplus/hammerplusplus_sequences.cfg" ) } )
@@ -293,7 +293,7 @@ void CMapCompileDialog::LoadSequences()
 				QFile file( szFile );
 				if ( m_Sequences.empty() && file.open( QIODevice::ReadOnly ) )
 				{
-					m_Sequences = xv::map::ReadSequencesText( file.readAll().toStdString() );
+					m_Sequences = vt::map::ReadSequencesText( file.readAll().toStdString() );
 				}
 			}
 			for ( const QString &szFile : { szRoot + QStringLiteral( "/bin/CmdSeq.wc" ), szRoot + QStringLiteral( "/BIN/CmdSeq.wc" ) } )
@@ -302,18 +302,18 @@ void CMapCompileDialog::LoadSequences()
 				if ( m_Sequences.empty() && file.open( QIODevice::ReadOnly ) )
 				{
 					const QByteArray bytes = file.readAll();
-					m_Sequences = xv::map::ReadCmdSeq( std::span<const std::byte>( reinterpret_cast<const std::byte *>( bytes.constData() ), static_cast<std::size_t>( bytes.size() ) ) );
+					m_Sequences = vt::map::ReadCmdSeq( std::span<const std::byte>( reinterpret_cast<const std::byte *>( bytes.constData() ), static_cast<std::size_t>( bytes.size() ) ) );
 				}
 			}
 		}
 	}
 	if ( m_Sequences.empty() )
 	{
-		m_Sequences = xv::map::BuiltinSequences();
+		m_Sequences = vt::map::BuiltinSequences();
 	}
 	m_bFilling = true;
 	m_pSequence->clear();
-	for ( const xv::map::CompileSequence_t &sequence : m_Sequences )
+	for ( const vt::map::CompileSequence_t &sequence : m_Sequences )
 	{
 		m_pSequence->addItem( QString::fromStdString( sequence.m_szName ) );
 	}
@@ -326,13 +326,13 @@ void CMapCompileDialog::LoadSequences()
 //-----------------------------------------------------------------------------
 void CMapCompileDialog::SaveSequences()
 {
-	QSettings{}.setValue( SequencesSetting(), QString::fromStdString( xv::map::WriteSequencesText( m_Sequences ) ) );
+	QSettings{}.setValue( SequencesSetting(), QString::fromStdString( vt::map::WriteSequencesText( m_Sequences ) ) );
 }
 
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-xv::map::CompileSequence_t *CMapCompileDialog::CurrentSequence()
+vt::map::CompileSequence_t *CMapCompileDialog::CurrentSequence()
 {
 	const int n = m_pSequence->currentIndex();
 	return n >= 0 && static_cast<std::size_t>( n ) < m_Sequences.size() ? &m_Sequences[ static_cast<std::size_t>( n ) ] : nullptr;
@@ -341,9 +341,9 @@ xv::map::CompileSequence_t *CMapCompileDialog::CurrentSequence()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-xv::map::CompileCommand_t *CMapCompileDialog::CurrentCommand()
+vt::map::CompileCommand_t *CMapCompileDialog::CurrentCommand()
 {
-	xv::map::CompileSequence_t *pSequence = CurrentSequence();
+	vt::map::CompileSequence_t *pSequence = CurrentSequence();
 	const int n = m_pCommands->currentRow();
 	return pSequence && n >= 0 && static_cast<std::size_t>( n ) < pSequence->m_Commands.size() ? &pSequence->m_Commands[ static_cast<std::size_t>( n ) ] : nullptr;
 }
@@ -359,17 +359,17 @@ void CMapCompileDialog::ShowSequence()
 	}
 	m_bFilling = true;
 	m_pCommands->clear();
-	if ( const xv::map::CompileSequence_t *pSequence = CurrentSequence() )
+	if ( const vt::map::CompileSequence_t *pSequence = CurrentSequence() )
 	{
-		for ( const xv::map::CompileCommand_t &command : pSequence->m_Commands )
+		for ( const vt::map::CompileCommand_t &command : pSequence->m_Commands )
 		{
 			QString szText;
 			switch ( command.m_nSpecial )
 			{
-				case xv::map::COMPILE_SPECIAL_CHANGE_DIR: szText = tr( "cd %1" ).arg( QString::fromStdString( command.m_szParms ) ); break;
-				case xv::map::COMPILE_SPECIAL_COPY: szText = tr( "copy %1" ).arg( QString::fromStdString( command.m_szParms ) ); break;
-				case xv::map::COMPILE_SPECIAL_DELETE: szText = tr( "delete %1" ).arg( QString::fromStdString( command.m_szParms ) ); break;
-				case xv::map::COMPILE_SPECIAL_RENAME: szText = tr( "rename %1" ).arg( QString::fromStdString( command.m_szParms ) ); break;
+				case vt::map::COMPILE_SPECIAL_CHANGE_DIR: szText = tr( "cd %1" ).arg( QString::fromStdString( command.m_szParms ) ); break;
+				case vt::map::COMPILE_SPECIAL_COPY: szText = tr( "copy %1" ).arg( QString::fromStdString( command.m_szParms ) ); break;
+				case vt::map::COMPILE_SPECIAL_DELETE: szText = tr( "delete %1" ).arg( QString::fromStdString( command.m_szParms ) ); break;
+				case vt::map::COMPILE_SPECIAL_RENAME: szText = tr( "rename %1" ).arg( QString::fromStdString( command.m_szParms ) ); break;
 				default: szText = QString::fromStdString( command.m_szRun + " " + command.m_szParms ); break;
 			}
 			auto *pItem = new QListWidgetItem( szText );
@@ -396,7 +396,7 @@ void CMapCompileDialog::ShowCommand()
 		return;
 	}
 	m_bFilling = true;
-	const xv::map::CompileCommand_t *pCommand = CurrentCommand();
+	const vt::map::CompileCommand_t *pCommand = CurrentCommand();
 	m_pSpecial->setCurrentIndex( pCommand ? std::max( 0, m_pSpecial->findData( pCommand->m_nSpecial ) ) : 0 );
 	m_pRun->setText( pCommand ? QString::fromStdString( pCommand->m_szRun ) : QString{} );
 	m_pParms->setText( pCommand ? QString::fromStdString( pCommand->m_szParms ) : QString{} );
@@ -407,7 +407,7 @@ void CMapCompileDialog::ShowCommand()
 	{
 		pWidget->setEnabled( pCommand != nullptr );
 	}
-	m_pRun->setEnabled( pCommand && pCommand->m_nSpecial == xv::map::COMPILE_SPECIAL_RUN );
+	m_pRun->setEnabled( pCommand && pCommand->m_nSpecial == vt::map::COMPILE_SPECIAL_RUN );
 	m_bFilling = false;
 }
 
@@ -416,7 +416,7 @@ void CMapCompileDialog::ShowCommand()
 //-----------------------------------------------------------------------------
 void CMapCompileDialog::CommandEdited()
 {
-	xv::map::CompileCommand_t *pCommand = CurrentCommand();
+	vt::map::CompileCommand_t *pCommand = CurrentCommand();
 	if ( m_bFilling || !pCommand )
 	{
 		return;
@@ -442,12 +442,12 @@ void CMapCompileDialog::CommandEdited()
 //-----------------------------------------------------------------------------
 void CMapCompileDialog::AddCommand()
 {
-	xv::map::CompileSequence_t *pSequence = CurrentSequence();
+	vt::map::CompileSequence_t *pSequence = CurrentSequence();
 	if ( !pSequence )
 	{
 		return;
 	}
-	xv::map::CompileCommand_t command;
+	vt::map::CompileCommand_t command;
 	command.m_szRun = "$bsp_exe";
 	command.m_szParms = "-game $gamedir $path\\$file";
 	const int nAt = std::clamp( m_pCommands->currentRow() + 1, 0, static_cast<int>( pSequence->m_Commands.size() ) );
@@ -462,7 +462,7 @@ void CMapCompileDialog::AddCommand()
 //-----------------------------------------------------------------------------
 void CMapCompileDialog::RemoveCommand()
 {
-	xv::map::CompileSequence_t *pSequence = CurrentSequence();
+	vt::map::CompileSequence_t *pSequence = CurrentSequence();
 	const int nRow = m_pCommands->currentRow();
 	if ( !pSequence || nRow < 0 || static_cast<std::size_t>( nRow ) >= pSequence->m_Commands.size() )
 	{
@@ -479,7 +479,7 @@ void CMapCompileDialog::RemoveCommand()
 //-----------------------------------------------------------------------------
 void CMapCompileDialog::MoveCommand( int nBy )
 {
-	xv::map::CompileSequence_t *pSequence = CurrentSequence();
+	vt::map::CompileSequence_t *pSequence = CurrentSequence();
 	const int nRow = m_pCommands->currentRow();
 	const int nTo = nRow + nBy;
 	if ( !pSequence || nRow < 0 || nTo < 0 || static_cast<std::size_t>( nTo ) >= pSequence->m_Commands.size() )
@@ -503,7 +503,7 @@ void CMapCompileDialog::AddSequence()
 	{
 		return;
 	}
-	xv::map::CompileSequence_t sequence = CurrentSequence() ? *CurrentSequence() : xv::map::BuiltinSequences().front();
+	vt::map::CompileSequence_t sequence = CurrentSequence() ? *CurrentSequence() : vt::map::BuiltinSequences().front();
 	sequence.m_szName = szName.toStdString();
 	m_Sequences.push_back( std::move( sequence ) );
 	m_bFilling = true;
@@ -534,12 +534,12 @@ void CMapCompileDialog::RemoveSequence()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-xv::map::NormalOptions_t CMapCompileDialog::GetNormalOptions() const
+vt::map::NormalOptions_t CMapCompileDialog::GetNormalOptions() const
 {
-	xv::map::NormalOptions_t options;
-	options.m_nBsp = static_cast<xv::map::NormalOptions_t::Bsp_t>( std::max( 0, m_pBsp->checkedId() ) );
-	options.m_nVis = static_cast<xv::map::NormalOptions_t::Vis_t>( std::max( 0, m_pVis->checkedId() ) );
-	options.m_nRad = static_cast<xv::map::NormalOptions_t::Rad_t>( std::max( 0, m_pRad->checkedId() ) );
+	vt::map::NormalOptions_t options;
+	options.m_nBsp = static_cast<vt::map::NormalOptions_t::Bsp_t>( std::max( 0, m_pBsp->checkedId() ) );
+	options.m_nVis = static_cast<vt::map::NormalOptions_t::Vis_t>( std::max( 0, m_pVis->checkedId() ) );
+	options.m_nRad = static_cast<vt::map::NormalOptions_t::Rad_t>( std::max( 0, m_pRad->checkedId() ) );
 	options.m_bHdr = m_pHdr->isChecked();
 	options.m_bRun = !m_pNoGame->isChecked();
 	options.m_szGameParameters = m_pGameParameters->text().trimmed().toStdString();
@@ -557,13 +557,13 @@ bool CMapCompileDialog::IsExpert() const
 //-----------------------------------------------------------------------------
 // Purpose: The map's own names, the game's folders and the tools as Preferences has them.
 //-----------------------------------------------------------------------------
-xv::map::CompileVariables_t CMapCompileDialog::GetVariables() const
+vt::map::CompileVariables_t CMapCompileDialog::GetVariables() const
 {
-	xv::map::CompileVariables_t variables;
+	vt::map::CompileVariables_t variables;
 	const QFileInfo map( m_Editor.GetPath() );
 	variables.m_szFile = map.completeBaseName().toStdString();
 	variables.m_szPath = m_pCordonFolder ? m_pCordonFolder->path().toStdString() : map.absolutePath().toStdString();
-	if ( const std::optional<xv::vfs::CGameInfo> &game = m_Editor.GetDocument().GetGame() )
+	if ( const std::optional<vt::vfs::CGameInfo> &game = m_Editor.GetDocument().GetGame() )
 	{
 		variables.m_szGameDir = game->m_GameDir.string();
 		variables.m_szExeDir = game->m_BaseDir.string();
@@ -579,15 +579,15 @@ xv::map::CompileVariables_t CMapCompileDialog::GetVariables() const
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-std::vector<xv::map::ResolvedCommand_t> CMapCompileDialog::GetCommands() const
+std::vector<vt::map::ResolvedCommand_t> CMapCompileDialog::GetCommands() const
 {
-	const xv::map::CompileVariables_t variables = GetVariables();
+	const vt::map::CompileVariables_t variables = GetVariables();
 	if ( IsExpert() )
 	{
 		const int n = m_pSequence->currentIndex();
-		return n >= 0 && static_cast<std::size_t>( n ) < m_Sequences.size() ? xv::map::ResolveSequence( m_Sequences[ static_cast<std::size_t>( n ) ], variables ) : std::vector<xv::map::ResolvedCommand_t>{};
+		return n >= 0 && static_cast<std::size_t>( n ) < m_Sequences.size() ? vt::map::ResolveSequence( m_Sequences[ static_cast<std::size_t>( n ) ], variables ) : std::vector<vt::map::ResolvedCommand_t>{};
 	}
-	return xv::map::ResolveSequence( xv::map::SequenceFromNormal( GetNormalOptions() ), variables );
+	return vt::map::ResolveSequence( vt::map::SequenceFromNormal( GetNormalOptions() ), variables );
 }
 
 //-----------------------------------------------------------------------------
@@ -621,14 +621,14 @@ bool CMapCompileDialog::Run()
 	// those faces made one: vbsp refuses them, and the map itself keeps them.
 	m_pCordonFolder.reset();
 	std::size_t nMerged = 0;
-	const xv::map::CScene &scene = *m_Editor.GetDocument().GetScene();
-	const xv::map::MapEdit_t merge = xv::map::MergeCoplanarSides( scene, &nMerged );
+	const vt::map::CScene &scene = *m_Editor.GetDocument().GetScene();
+	const vt::map::MapEdit_t merge = vt::map::MergeCoplanarSides( scene, &nMerged );
 	if ( m_Editor.IsCordonActive() || nMerged > 0 )
 	{
-		const std::shared_ptr<const xv::map::CScene> pMerged = nMerged > 0 ? xv::map::ApplyEdit( scene, merge ) : nullptr;
+		const std::shared_ptr<const vt::map::CScene> pMerged = nMerged > 0 ? vt::map::ApplyEdit( scene, merge ) : nullptr;
 		const QFileInfo map( m_Editor.GetPath() );
 		auto pFolder = std::make_unique<QTemporaryDir>( QDir::temp().filePath( QStringLiteral( "vomit-tools-compile-XXXXXX" ) ) );
-		xv::map::MapCopy_t copy;
+		vt::map::MapCopy_t copy;
 		copy.m_Instances.m_MapFile = map.absoluteFilePath().toStdString();
 		if ( const std::optional<std::filesystem::path> path = GameInstancePath( *m_Editor.GetDocument().GetGame() ) )
 		{
@@ -637,7 +637,7 @@ bool CMapCompileDialog::Run()
 		copy.m_CopyFolder = pFolder->path().toStdString();
 		const QString szCopy = QDir( pFolder->path() ).filePath( map.fileName() );
 		QFile file( szCopy );
-		const std::string szText = xv::map::CordonedMapText( pMerged ? *pMerged : scene, mapstyle::CORDON_MATERIAL, copy );
+		const std::string szText = vt::map::CordonedMapText( pMerged ? *pMerged : scene, mapstyle::CORDON_MATERIAL, copy );
 		if ( !pFolder->isValid() || !file.open( QIODevice::WriteOnly | QIODevice::Truncate ) || file.write( szText.data(), static_cast<qint64>( szText.size() ) ) != static_cast<qint64>( szText.size() ) )
 		{
 			m_pLog->appendPlainText( tr( "The copy to compile, %1, couldn't be written, so nothing was compiled." ).arg( szCopy ) );
@@ -655,15 +655,15 @@ bool CMapCompileDialog::Run()
 		if ( nMerged > 0 )
 			m_pLog->appendPlainText( tr( "%n brush(es) have faces on one plane (split faces, loop cuts): the compilers get them as one face; the map keeps them.", nullptr, static_cast<int>( nMerged ) ) );
 	}
-	const std::vector<xv::map::ResolvedCommand_t> commands = GetCommands();
+	const std::vector<vt::map::ResolvedCommand_t> commands = GetCommands();
 	if ( commands.empty() )
 	{
 		m_pLog->appendPlainText( tr( "Nothing to run." ) );
 		m_pCordonFolder.reset();
 		return false;
 	}
-	const xv::map::CompileVariables_t variables = GetVariables();
-	const std::string szLaunchGame = xv::map::LaunchGameDir( variables );
+	const vt::map::CompileVariables_t variables = GetVariables();
+	const std::string szLaunchGame = vt::map::LaunchGameDir( variables );
 	if ( szLaunchGame != variables.m_szGameDir )
 	{
 		m_pLog->appendPlainText( tr( "The game launcher uses %1 from its own install; compilers use %2." ).arg( QString::fromStdString( szLaunchGame ), QString::fromStdString( variables.m_szGameDir ) ) );
@@ -699,7 +699,7 @@ bool CMapCompileDialog::Run()
 //-----------------------------------------------------------------------------
 // Purpose: The problems listed, and the leak's line read from beside the map and shown.
 //-----------------------------------------------------------------------------
-void CMapCompileDialog::Finished( bool bSuccess, const xv::map::CompileReport_t &report )
+void CMapCompileDialog::Finished( bool bSuccess, const vt::map::CompileReport_t &report )
 {
 	m_Report = report;
 	m_pGo->setEnabled( true );
@@ -717,7 +717,7 @@ void CMapCompileDialog::Finished( bool bSuccess, const xv::map::CompileReport_t 
 			m_Editor.UnloadPortalFile();
 	}
 	const double flSeconds = m_Clock.elapsed() / 1000.0;
-	for ( const xv::map::CompileProblem_t &problem : report.m_Problems )
+	for ( const vt::map::CompileProblem_t &problem : report.m_Problems )
 	{
 		auto *pItem = new QListWidgetItem( QStringLiteral( "%1%2" ).arg( problem.m_szTool.empty() ? QString{} : QString::fromStdString( problem.m_szTool ) + QStringLiteral( ": " ), QString::fromStdString( problem.m_szMessage ) ) );
 		pItem->setForeground( problem.m_bError ? QBrush{ QColor{ 220, 0, 0 } } : QBrush{ QColor{ 200, 140, 0 } } );
@@ -725,11 +725,11 @@ void CMapCompileDialog::Finished( bool bSuccess, const xv::map::CompileReport_t 
 	}
 	if ( report.m_bLeaked )
 	{
-		const xv::map::CompileVariables_t variables = GetVariables();
+		const vt::map::CompileVariables_t variables = GetVariables();
 		QFile file( QDir( QString::fromStdString( variables.m_szPath ) ).filePath( QString::fromStdString( variables.m_szFile ) + QStringLiteral( ".lin" ) ) );
 		if ( file.open( QIODevice::ReadOnly ) )
 		{
-			const std::vector<xv::map::Point_t> points = xv::map::ReadPointfile( file.readAll().toStdString() );
+			const std::vector<vt::map::Point_t> points = vt::map::ReadPointfile( file.readAll().toStdString() );
 			if ( !points.empty() )
 			{
 				m_Editor.GetDocument().SetPointfile( points );
@@ -780,7 +780,7 @@ void CMapCompileDialog::ProblemPicked( int nRow )
 	{
 		return;
 	}
-	const xv::map::CompileProblem_t &problem = m_Report.m_Problems[ static_cast<std::size_t>( nRow ) ];
+	const vt::map::CompileProblem_t &problem = m_Report.m_Problems[ static_cast<std::size_t>( nRow ) ];
 	if ( problem.m_nBrushId )
 	{
 		m_Editor.GoToObjectId( *problem.m_nBrushId );

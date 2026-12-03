@@ -55,7 +55,7 @@ private:
 //-----------------------------------------------------------------------------
 // Purpose: A small square of a colour over a checker, so its alpha shows.
 //-----------------------------------------------------------------------------
-QIcon Swatch( const xv::hud::Color_t &color )
+QIcon Swatch( const vt::hud::Color_t &color )
 {
 	QPixmap pixmap( 14, 14 );
 	pixmap.fill( Qt::transparent );
@@ -86,12 +86,12 @@ QString PathKey( const CSchemeEditor::Path_t &path )
 //          for a key ("NewKey2"). A block whose children are numbered ("1", "2": a font's
 //          entries, a border's lines) gets the next number.
 //-----------------------------------------------------------------------------
-std::string UniqueKey( const xv::kv1::CNode &block, std::string szBase )
+std::string UniqueKey( const vt::kv1::CNode &block, std::string szBase )
 {
 	const auto has = [ & ]( const std::string &szKey ) {
-		return std::ranges::any_of( block.GetChildren(), [ & ]( const xv::kv1::CNode &child ) { return xv::kv1::EqualsIgnoreCase( child.GetKey(), szKey ); } );
+		return std::ranges::any_of( block.GetChildren(), [ & ]( const vt::kv1::CNode &child ) { return vt::kv1::EqualsIgnoreCase( child.GetKey(), szKey ); } );
 	};
-	const bool bNumbered = !block.GetChildren().empty() && std::ranges::all_of( block.GetChildren(), []( const xv::kv1::CNode &child ) {
+	const bool bNumbered = !block.GetChildren().empty() && std::ranges::all_of( block.GetChildren(), []( const vt::kv1::CNode &child ) {
 		const std::string szKey = child.GetKey();
 		return !szKey.empty() && std::ranges::all_of( szKey, []( unsigned char ch ) { return std::isdigit( ch ) != 0; } );
 	} );
@@ -118,10 +118,10 @@ CSchemeEditor::CSchemeEditor( const QString &szName, const std::string &szText, 
 	  m_szName( szName ),
 	  m_Disk( disk ),
 	  m_bFromGame( bFromGame ),
-	  m_Document( xv::kv1::Parse( szText ).m_Document )
+	  m_Document( vt::kv1::Parse( szText ).m_Document )
 {
 	setObjectName( QStringLiteral( "schemeEditor" ) );
-	m_Scheme = xv::hud::CScheme::FromDocument( m_Document );
+	m_Scheme = vt::hud::CScheme::FromDocument( m_Document );
 	m_pUndo = new QUndoStack( this );
 	connect( m_pUndo, &QUndoStack::cleanChanged, this, [ this ]( bool bClean ) { emit ModifiedChanged( !bClean ); } );
 
@@ -222,7 +222,7 @@ CSchemeEditor::CSchemeEditor( const QString &szName, const std::string &szText, 
 //-----------------------------------------------------------------------------
 std::string CSchemeEditor::GetText() const
 {
-	return xv::kv1::Write( m_Document );
+	return vt::kv1::Write( m_Document );
 }
 
 //-----------------------------------------------------------------------------
@@ -236,19 +236,19 @@ bool CSchemeEditor::IsModified() const
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-const xv::kv1::CNode *CSchemeEditor::NodeAt( const Path_t &path ) const
+const vt::kv1::CNode *CSchemeEditor::NodeAt( const Path_t &path ) const
 {
-	return NodeAt( const_cast<xv::kv1::CDocument &>( m_Document ), path );
+	return NodeAt( const_cast<vt::kv1::CDocument &>( m_Document ), path );
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: Down from the root the path starts with.
 //-----------------------------------------------------------------------------
-xv::kv1::CNode *CSchemeEditor::NodeAt( xv::kv1::CDocument &document, const Path_t &path ) const
+vt::kv1::CNode *CSchemeEditor::NodeAt( vt::kv1::CDocument &document, const Path_t &path ) const
 {
 	if ( path.empty() || path.front() >= document.m_Roots.size() )
 		return nullptr;
-	xv::kv1::CNode *pNode = &document.m_Roots[ path.front() ];
+	vt::kv1::CNode *pNode = &document.m_Roots[ path.front() ];
 	for ( std::size_t n = 1; n < path.size(); n++ )
 	{
 		if ( !pNode->IsBlock() || path[ n ] >= pNode->GetChildren().size() )
@@ -265,15 +265,15 @@ CSchemeEditor::Path_t CSchemeEditor::FindSection( std::string_view szSection ) c
 {
 	for ( std::size_t nRoot = 0; nRoot < m_Document.m_Roots.size(); nRoot++ )
 	{
-		const xv::kv1::CNode &root = m_Document.m_Roots[ nRoot ];
-		if ( !root.IsBlock() || !xv::kv1::EqualsIgnoreCase( root.GetKey(), "Scheme" ) )
+		const vt::kv1::CNode &root = m_Document.m_Roots[ nRoot ];
+		if ( !root.IsBlock() || !vt::kv1::EqualsIgnoreCase( root.GetKey(), "Scheme" ) )
 			continue;
 		if ( szSection.empty() )
 			return { nRoot };
 		for ( std::size_t n = 0; n < root.GetChildren().size(); n++ )
 		{
-			const xv::kv1::CNode &child = root.Child( n );
-			if ( child.IsBlock() && !child.GetCondition() && xv::kv1::EqualsIgnoreCase( child.GetKey(), szSection ) )
+			const vt::kv1::CNode &child = root.Child( n );
+			if ( child.IsBlock() && !child.GetCondition() && vt::kv1::EqualsIgnoreCase( child.GetKey(), szSection ) )
 				return { nRoot, n };
 		}
 	}
@@ -285,8 +285,8 @@ CSchemeEditor::Path_t CSchemeEditor::FindSection( std::string_view szSection ) c
 //-----------------------------------------------------------------------------
 bool CSchemeEditor::SetNodeValue( const Path_t &path, const QString &szValue )
 {
-	xv::kv1::CDocument document = m_Document;
-	xv::kv1::CNode *pNode = NodeAt( document, path );
+	vt::kv1::CDocument document = m_Document;
+	vt::kv1::CNode *pNode = NodeAt( document, path );
 	if ( !pNode || !pNode->IsPair() || pNode->GetValue() == szValue.toStdString() || !pNode->SetValue( szValue.toStdString() ) )
 		return false;
 	Edit( document, tr( "Set %1" ).arg( QString::fromStdString( pNode->GetKey() ) ) );
@@ -298,8 +298,8 @@ bool CSchemeEditor::SetNodeValue( const Path_t &path, const QString &szValue )
 //-----------------------------------------------------------------------------
 bool CSchemeEditor::SetNodeKey( const Path_t &path, const QString &szKey )
 {
-	xv::kv1::CDocument document = m_Document;
-	xv::kv1::CNode *pNode = NodeAt( document, path );
+	vt::kv1::CDocument document = m_Document;
+	vt::kv1::CNode *pNode = NodeAt( document, path );
 	if ( !pNode || path.size() < 2 || szKey.trimmed().isEmpty() || pNode->GetKey() == szKey.toStdString() )
 		return false;
 	const QString szBefore = QString::fromStdString( pNode->GetKey() );
@@ -314,7 +314,7 @@ bool CSchemeEditor::SetNodeKey( const Path_t &path, const QString &szKey )
 //-----------------------------------------------------------------------------
 bool CSchemeEditor::RemoveNode( const Path_t &path )
 {
-	xv::kv1::CDocument document = m_Document;
+	vt::kv1::CDocument document = m_Document;
 	if ( path.size() < 2 || !NodeAt( document, path ) )
 		return false;
 	Path_t parent = path;
@@ -330,17 +330,17 @@ bool CSchemeEditor::RemoveNode( const Path_t &path )
 //-----------------------------------------------------------------------------
 bool CSchemeEditor::DuplicateNode( const Path_t &path )
 {
-	xv::kv1::CDocument document = m_Document;
+	vt::kv1::CDocument document = m_Document;
 	if ( path.size() < 2 || !NodeAt( document, path ) )
 		return false;
 	Path_t parent = path;
 	parent.pop_back();
-	xv::kv1::CNode *pParent = NodeAt( document, parent );
-	xv::kv1::CNode copy = pParent->Child( path.back() );
+	vt::kv1::CNode *pParent = NodeAt( document, parent );
+	vt::kv1::CNode copy = pParent->Child( path.back() );
 	const std::string szKey = copy.GetKey();
 	if ( !copy.SetKey( UniqueKey( *pParent, szKey + "Copy" ) ) )
 		return false;
-	pParent->InsertChild( path.back() + 1, std::move( copy ), xv::kv1::Layout_t::LAYOUT_KEEP );
+	pParent->InsertChild( path.back() + 1, std::move( copy ), vt::kv1::Layout_t::LAYOUT_KEEP );
 	Edit( document, tr( "Duplicate %1" ).arg( QString::fromStdString( szKey ) ) );
 	return true;
 }
@@ -350,12 +350,12 @@ bool CSchemeEditor::DuplicateNode( const Path_t &path )
 //-----------------------------------------------------------------------------
 bool CSchemeEditor::AddPair( const Path_t &parent, const QString &szKey, const QString &szValue )
 {
-	xv::kv1::CDocument document = m_Document;
-	xv::kv1::CNode *pParent = NodeAt( document, parent );
+	vt::kv1::CDocument document = m_Document;
+	vt::kv1::CNode *pParent = NodeAt( document, parent );
 	if ( !pParent || !pParent->IsBlock() )
 		return false;
 	const std::string szUnique = UniqueKey( *pParent, szKey.toStdString() );
-	pParent->AppendChild( xv::kv1::CNode::MakePair( szUnique, szValue.toStdString() ) );
+	pParent->AppendChild( vt::kv1::CNode::MakePair( szUnique, szValue.toStdString() ) );
 	Edit( document, tr( "Add %1" ).arg( QString::fromStdString( szUnique ) ) );
 	return true;
 }
@@ -365,12 +365,12 @@ bool CSchemeEditor::AddPair( const Path_t &parent, const QString &szKey, const Q
 //-----------------------------------------------------------------------------
 bool CSchemeEditor::AddBlock( const Path_t &parent, const QString &szKey )
 {
-	xv::kv1::CDocument document = m_Document;
-	xv::kv1::CNode *pParent = NodeAt( document, parent );
+	vt::kv1::CDocument document = m_Document;
+	vt::kv1::CNode *pParent = NodeAt( document, parent );
 	if ( !pParent || !pParent->IsBlock() )
 		return false;
 	const std::string szUnique = UniqueKey( *pParent, szKey.toStdString() );
-	pParent->AppendChild( xv::kv1::CNode::MakeBlock( szUnique ) );
+	pParent->AppendChild( vt::kv1::CNode::MakeBlock( szUnique ) );
 	Edit( document, tr( "Add %1" ).arg( QString::fromStdString( szUnique ) ) );
 	return true;
 }
@@ -381,17 +381,17 @@ bool CSchemeEditor::AddBlock( const Path_t &parent, const QString &szKey )
 //-----------------------------------------------------------------------------
 bool CSchemeEditor::AddFont( const QString &szName )
 {
-	xv::kv1::CDocument document = m_Document;
-	xv::kv1::CNode *pFonts = NodeAt( document, FindSection( "Fonts" ) );
+	vt::kv1::CDocument document = m_Document;
+	vt::kv1::CNode *pFonts = NodeAt( document, FindSection( "Fonts" ) );
 	if ( !pFonts )
 		return false;
 	const std::string szUnique = UniqueKey( *pFonts, szName.toStdString() );
-	xv::kv1::CNode &font = pFonts->AppendChild( xv::kv1::CNode::MakeBlock( szUnique ) );
-	xv::kv1::CNode &entry = font.AppendChild( xv::kv1::CNode::MakeBlock( "1" ) );
-	entry.AppendChild( xv::kv1::CNode::MakePair( "name", "Verdana" ) );
-	entry.AppendChild( xv::kv1::CNode::MakePair( "tall", "12" ) );
-	entry.AppendChild( xv::kv1::CNode::MakePair( "weight", "500" ) );
-	entry.AppendChild( xv::kv1::CNode::MakePair( "antialias", "1" ) );
+	vt::kv1::CNode &font = pFonts->AppendChild( vt::kv1::CNode::MakeBlock( szUnique ) );
+	vt::kv1::CNode &entry = font.AppendChild( vt::kv1::CNode::MakeBlock( "1" ) );
+	entry.AppendChild( vt::kv1::CNode::MakePair( "name", "Verdana" ) );
+	entry.AppendChild( vt::kv1::CNode::MakePair( "tall", "12" ) );
+	entry.AppendChild( vt::kv1::CNode::MakePair( "weight", "500" ) );
+	entry.AppendChild( vt::kv1::CNode::MakePair( "antialias", "1" ) );
 	Edit( document, tr( "Add %1" ).arg( QString::fromStdString( szUnique ) ) );
 	return true;
 }
@@ -452,7 +452,7 @@ CSchemeEditor::Path_t CSchemeEditor::GetAddTarget() const
 	if ( const QTreeWidgetItem *pItem = pSection->m_pTree->currentItem() )
 	{
 		Path_t path = PathOf( pItem );
-		const xv::kv1::CNode *pNode = NodeAt( path );
+		const vt::kv1::CNode *pNode = NodeAt( path );
 		if ( pNode && !pNode->IsBlock() )
 			path.pop_back();
 		// In the lists of plain names (colours, settings, font files) a new one goes to the
@@ -513,7 +513,7 @@ void CSchemeEditor::FillTree( const Section_t &section )
 	section.m_pTree->setRootIsDecorated( section.m_szBlock != "Colors" && section.m_szBlock != "BaseSettings" && section.m_szBlock != "CustomFontFiles" );
 	for ( std::size_t nRoot = 0; nRoot < m_Document.m_Roots.size(); nRoot++ )
 	{
-		const xv::kv1::CNode &root = m_Document.m_Roots[ nRoot ];
+		const vt::kv1::CNode &root = m_Document.m_Roots[ nRoot ];
 		if ( !root.IsBlock() )
 			continue;
 		if ( section.m_szBlock.empty() )
@@ -523,12 +523,12 @@ void CSchemeEditor::FillTree( const Section_t &section )
 			AddItems( section, pItem, root, { nRoot }, 1 );
 			continue;
 		}
-		if ( !xv::kv1::EqualsIgnoreCase( root.GetKey(), "Scheme" ) )
+		if ( !vt::kv1::EqualsIgnoreCase( root.GetKey(), "Scheme" ) )
 			continue;
 		for ( std::size_t n = 0; n < root.GetChildren().size(); n++ )
 		{
-			const xv::kv1::CNode &child = root.Child( n );
-			if ( child.IsBlock() && xv::kv1::EqualsIgnoreCase( child.GetKey(), section.m_szBlock ) )
+			const vt::kv1::CNode &child = root.Child( n );
+			if ( child.IsBlock() && vt::kv1::EqualsIgnoreCase( child.GetKey(), section.m_szBlock ) )
 				AddItems( section, nullptr, child, { nRoot, n }, 0 );
 		}
 	}
@@ -539,17 +539,17 @@ void CSchemeEditor::FillTree( const Section_t &section )
 //          filter leaves: a key by its name or value, a block by its name or anything in
 //          it. Values that are colours get their swatch; a font, the face it gets.
 //-----------------------------------------------------------------------------
-void CSchemeEditor::AddItems( const Section_t &section, QTreeWidgetItem *pParent, const xv::kv1::CNode &block, const Path_t &path, int nDepth )
+void CSchemeEditor::AddItems( const Section_t &section, QTreeWidgetItem *pParent, const vt::kv1::CNode &block, const Path_t &path, int nDepth )
 {
 	const QString szFilter = m_pFilter->text().trimmed();
-	const auto matches = [ & ]( const auto &self, const xv::kv1::CNode &node ) -> bool {
+	const auto matches = [ & ]( const auto &self, const vt::kv1::CNode &node ) -> bool {
 		if ( szFilter.isEmpty() || QString::fromStdString( node.GetKey() ).contains( szFilter, Qt::CaseInsensitive ) || QString::fromStdString( node.GetValue() ).contains( szFilter, Qt::CaseInsensitive ) )
 			return true;
-		return std::ranges::any_of( node.GetChildren(), [ & ]( const xv::kv1::CNode &child ) { return self( self, child ); } );
+		return std::ranges::any_of( node.GetChildren(), [ & ]( const vt::kv1::CNode &child ) { return self( self, child ); } );
 	};
 	for ( std::size_t n = 0; n < block.GetChildren().size(); n++ )
 	{
-		const xv::kv1::CNode &child = block.Child( n );
+		const vt::kv1::CNode &child = block.Child( n );
 		if ( ( !child.IsPair() && !child.IsBlock() ) || !matches( matches, child ) )
 			continue;
 		Path_t childPath = path;
@@ -567,9 +567,9 @@ void CSchemeEditor::AddItems( const Section_t &section, QTreeWidgetItem *pParent
 		{
 			// Which systems it is for, in its own column; greyed when this one isn't among them.
 			const int nColumn = section.m_pTree->columnCount() - 1;
-			pItem->setText( nColumn, QString::fromStdString( xv::hud::DescribeCondition( *condition ) ) );
+			pItem->setText( nColumn, QString::fromStdString( vt::hud::DescribeCondition( *condition ) ) );
 			pItem->setToolTip( nColumn, QString::fromUtf8( condition->data(), static_cast<qsizetype>( condition->size() ) ) );
-			if ( !xv::hud::ConditionHolds( *condition ) )
+			if ( !vt::hud::ConditionHolds( *condition ) )
 			{
 				for ( int n = 0; n <= nColumn; n++ )
 					pItem->setForeground( n, palette().placeholderText() );
@@ -578,7 +578,7 @@ void CSchemeEditor::AddItems( const Section_t &section, QTreeWidgetItem *pParent
 		if ( child.IsPair() )
 		{
 			pItem->setText( 1, QString::fromStdString( child.GetValue() ) );
-			const bool bFace = xv::kv1::EqualsIgnoreCase( child.GetKey(), "name" ) || xv::kv1::EqualsIgnoreCase( child.GetKey(), "font" );
+			const bool bFace = vt::kv1::EqualsIgnoreCase( child.GetKey(), "name" ) || vt::kv1::EqualsIgnoreCase( child.GetKey(), "font" );
 			if ( const auto color = bFace ? std::nullopt : m_Scheme.Resolve( child.GetValue() ) )
 				pItem->setIcon( 1, Swatch( *color ) );
 			continue;
@@ -630,7 +630,7 @@ void CSchemeEditor::UpdateButtons()
 	const QTreeWidget *pTree = GetCurrentTree();
 	const QTreeWidgetItem *pItem = pTree ? pTree->currentItem() : nullptr;
 	const Path_t path = PathOf( pItem );
-	const xv::kv1::CNode *pNode = NodeAt( path );
+	const vt::kv1::CNode *pNode = NodeAt( path );
 	const bool bOwn = pNode && path.size() >= 2;
 	const Section_t *pSection = GetCurrentSection();
 	m_pAdd->setEnabled( !GetAddTarget().empty() );
@@ -648,10 +648,10 @@ void CSchemeEditor::PickColor()
 {
 	const QTreeWidget *pTree = GetCurrentTree();
 	const Path_t path = PathOf( pTree ? pTree->currentItem() : nullptr );
-	const xv::kv1::CNode *pNode = NodeAt( path );
+	const vt::kv1::CNode *pNode = NodeAt( path );
 	if ( !pNode || !pNode->IsPair() )
 		return;
-	const xv::hud::Color_t now = m_Scheme.Resolve( pNode->GetValue() ).value_or( xv::hud::Color_t{} );
+	const vt::hud::Color_t now = m_Scheme.Resolve( pNode->GetValue() ).value_or( vt::hud::Color_t{} );
 	const QColor picked = QColorDialog::getColor( QColor( now.m_nR, now.m_nG, now.m_nB, now.m_nA ), this, tr( "Colour of %1" ).arg( QString::fromStdString( pNode->GetKey() ) ), QColorDialog::ShowAlphaChannel );
 	if ( picked.isValid() )
 		SetNodeValue( path, QStringLiteral( "%1 %2 %3 %4" ).arg( picked.red() ).arg( picked.green() ).arg( picked.blue() ).arg( picked.alpha() ) );
@@ -677,10 +677,10 @@ void CSchemeEditor::ShowMenu( QTreeWidget *pTree, const QPoint &at )
 //-----------------------------------------------------------------------------
 // Purpose: One undo step from the file as it is to document.
 //-----------------------------------------------------------------------------
-void CSchemeEditor::Edit( const xv::kv1::CDocument &document, const QString &szWhat )
+void CSchemeEditor::Edit( const vt::kv1::CDocument &document, const QString &szWhat )
 {
 	const std::string szBefore = GetText();
-	const std::string szAfter = xv::kv1::Write( document );
+	const std::string szAfter = vt::kv1::Write( document );
 	if ( szBefore != szAfter )
 		m_pUndo->push( new CSchemeTextCommand( *this, szBefore, szAfter, szWhat ) );
 }
@@ -690,8 +690,8 @@ void CSchemeEditor::Edit( const xv::kv1::CDocument &document, const QString &szW
 //-----------------------------------------------------------------------------
 void CSchemeEditor::ApplyText( const std::string &szText )
 {
-	m_Document = xv::kv1::Parse( szText ).m_Document;
-	m_Scheme = xv::hud::CScheme::FromDocument( m_Document );
+	m_Document = vt::kv1::Parse( szText ).m_Document;
+	m_Scheme = vt::hud::CScheme::FromDocument( m_Document );
 	Fill();
 	emit Changed();
 }
@@ -776,13 +776,13 @@ bool CSchemeEditor::WriteTo( const std::filesystem::path &file )
 //-----------------------------------------------------------------------------
 bool CSchemeEditor::IsSchemeFile( const std::filesystem::path &file, std::string_view szText )
 {
-	if ( !xv::kv1::EqualsIgnoreCase( xv::vfs::ToUtf8( file.extension() ), ".res" ) )
+	if ( !vt::kv1::EqualsIgnoreCase( vt::vfs::ToUtf8( file.extension() ), ".res" ) )
 		return false;
-	const xv::kv1::CDocument document = xv::kv1::Parse( szText ).m_Document;
-	for ( const xv::kv1::CNode &root : document.m_Roots )
+	const vt::kv1::CDocument document = vt::kv1::Parse( szText ).m_Document;
+	for ( const vt::kv1::CNode &root : document.m_Roots )
 	{
 		if ( root.IsBlock() )
-			return xv::kv1::EqualsIgnoreCase( root.GetKey(), "Scheme" );
+			return vt::kv1::EqualsIgnoreCase( root.GetKey(), "Scheme" );
 	}
 	return false;
 }

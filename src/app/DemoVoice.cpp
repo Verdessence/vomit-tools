@@ -78,7 +78,7 @@ CDemoVoice::CDemoVoice( CDemoViewer &viewer, QWidget *pParent )
 	  m_pContents( viewer.GetContentsShared() )
 {
 	setObjectName( QStringLiteral( "demoVoice" ) );
-	m_bDecodes = m_pContents && xv::demo::CVoiceDecoder( m_pContents->GetVoiceCodec() ).IsSupported();
+	m_bDecodes = m_pContents && vt::demo::CVoiceDecoder( m_pContents->GetVoiceCodec() ).IsSupported();
 
 	m_pTalker = new QComboBox;
 	m_pTalker->setObjectName( QStringLiteral( "demoVoiceTalker" ) );
@@ -171,7 +171,7 @@ void CDemoVoice::Fill()
 	m_pTalker->addItem( tr( "Everyone" ), 0 );
 	if ( !m_pContents )
 		return;
-	const std::vector<xv::demo::Speech_t> &speech = m_pContents->GetSpeech();
+	const std::vector<vt::demo::Speech_t> &speech = m_pContents->GetSpeech();
 	m_pList->setRowCount( static_cast<int>( speech.size() ) );
 	std::map<int, QString> talkers;
 	for ( std::size_t i = 0; i < speech.size(); i++ )
@@ -196,7 +196,7 @@ void CDemoVoice::Fill()
 //-----------------------------------------------------------------------------
 void CDemoVoice::UpdateRow( std::size_t nSpeech )
 {
-	const xv::demo::Speech_t &talk = m_pContents->GetSpeech()[ nSpeech ];
+	const vt::demo::Speech_t &talk = m_pContents->GetSpeech()[ nSpeech ];
 	const int nRow = static_cast<int>( nSpeech );
 	const double flInterval = m_pContents->GetTickInterval() > 0.0 ? m_pContents->GetTickInterval() : 0.015;
 	m_pList->item( nRow, COLUMN_TIME )->setText( m_Viewer.FormatTime( talk.m_nFrom ) );
@@ -215,7 +215,7 @@ void CDemoVoice::ApplyFilter()
 	if ( !m_pContents )
 		return;
 	const int nTalker = m_pTalker->currentData().toInt();
-	const std::vector<xv::demo::Speech_t> &speech = m_pContents->GetSpeech();
+	const std::vector<vt::demo::Speech_t> &speech = m_pContents->GetSpeech();
 	for ( int nRow = 0; nRow < m_pList->rowCount(); nRow++ )
 	{
 		const std::size_t nSpeech = SpeechOfRow( nRow );
@@ -240,7 +240,7 @@ void CDemoVoice::UpdateStatus()
 	}
 	const double flInterval = m_pContents->GetTickInterval() > 0.0 ? m_pContents->GetTickInterval() : 0.015;
 	double flSeconds = 0.0;
-	for ( const xv::demo::Speech_t &talk : m_pContents->GetSpeech() )
+	for ( const vt::demo::Speech_t &talk : m_pContents->GetSpeech() )
 		flSeconds += std::max( 1, talk.m_nTo - talk.m_nFrom ) * flInterval;
 	m_pStatus->setText( tr( "%L1 stretches of talking, %2 in all." ).arg( m_pContents->GetSpeech().size() ).arg( m_Viewer.FormatTime( static_cast<int>( flSeconds / flInterval ) ) ) );
 }
@@ -341,8 +341,8 @@ void CDemoVoice::ExportTalker()
 	const int nEntity = !picked.empty() ? m_pContents->GetSpeech()[ picked.front() ].m_nEntity : m_pTalker->currentData().toInt();
 	if ( nEntity == 0 )
 		return;
-	const xv::demo::Speech_t *pFirst = nullptr;
-	for ( const xv::demo::Speech_t &talk : m_pContents->GetSpeech() )
+	const vt::demo::Speech_t *pFirst = nullptr;
+	for ( const vt::demo::Speech_t &talk : m_pContents->GetSpeech() )
 	{
 		if ( talk.m_nEntity == nEntity )
 		{
@@ -369,10 +369,10 @@ int CDemoVoice::SaveClips( const QString &szFolder, const std::vector<std::size_
 		if ( nSpeech >= m_pContents->GetSpeech().size() )
 			continue;
 		int nRate = 0;
-		const std::vector<float> samples = xv::demo::DecodeSpeech( *m_pContents, m_pContents->GetSpeech()[ nSpeech ], &nRate );
+		const std::vector<float> samples = vt::demo::DecodeSpeech( *m_pContents, m_pContents->GetSpeech()[ nSpeech ], &nRate );
 		if ( samples.empty() || nRate <= 0 )
 			continue;
-		const std::vector<std::byte> wav = xv::audio::EncodeWav( samples, static_cast<std::uint32_t>( nRate ) );
+		const std::vector<std::byte> wav = vt::audio::EncodeWav( samples, static_cast<std::uint32_t>( nRate ) );
 		if ( WriteFile( QDir( szFolder ).filePath( ClipFileName( nSpeech ) ), QByteArray( reinterpret_cast<const char *>( wav.data() ), static_cast<qsizetype>( wav.size() ) ) ) )
 			nWritten++;
 	}
@@ -391,12 +391,12 @@ bool CDemoVoice::SaveTalker( int nEntity, const QString &szFile ) const
 	std::vector<float> all;
 	int nRate = 0;
 	int nLastTo = -1;
-	for ( const xv::demo::Speech_t &talk : m_pContents->GetSpeech() )
+	for ( const vt::demo::Speech_t &talk : m_pContents->GetSpeech() )
 	{
 		if ( talk.m_nEntity != nEntity )
 			continue;
 		int nClipRate = 0;
-		const std::vector<float> samples = xv::demo::DecodeSpeech( *m_pContents, talk, &nClipRate );
+		const std::vector<float> samples = vt::demo::DecodeSpeech( *m_pContents, talk, &nClipRate );
 		if ( samples.empty() || ( nRate > 0 && nClipRate != nRate ) )
 			continue;
 		nRate = nClipRate;
@@ -410,7 +410,7 @@ bool CDemoVoice::SaveTalker( int nEntity, const QString &szFile ) const
 	}
 	if ( all.empty() )
 		return false;
-	const std::vector<std::byte> wav = xv::audio::EncodeWav( all, static_cast<std::uint32_t>( nRate ) );
+	const std::vector<std::byte> wav = vt::audio::EncodeWav( all, static_cast<std::uint32_t>( nRate ) );
 	return WriteFile( szFile, QByteArray( reinterpret_cast<const char *>( wav.data() ), static_cast<qsizetype>( wav.size() ) ) );
 }
 
@@ -451,7 +451,7 @@ QString CDemoVoice::TalkerName( int nEntity, int nTick ) const
 //-----------------------------------------------------------------------------
 QString CDemoVoice::ClipFileName( std::size_t nSpeech ) const
 {
-	const xv::demo::Speech_t &talk = m_pContents->GetSpeech()[ nSpeech ];
+	const vt::demo::Speech_t &talk = m_pContents->GetSpeech()[ nSpeech ];
 	const double flInterval = m_pContents->GetTickInterval() > 0.0 ? m_pContents->GetTickInterval() : 0.015;
 	const int nSeconds = static_cast<int>( talk.m_nFrom * flInterval );
 	return QStringLiteral( "%1 %2m%3s %4.wav" ).arg( nSpeech, 4, 10, QLatin1Char( '0' ) ).arg( nSeconds / 60, 2, 10, QLatin1Char( '0' ) ).arg( nSeconds % 60, 2, 10, QLatin1Char( '0' ) ).arg( FileSafe( TalkerName( talk.m_nEntity, talk.m_nFrom ) ) );

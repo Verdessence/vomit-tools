@@ -43,12 +43,12 @@ public:
 	~CMapCompileDialog() override;
 
 	// The Normal tab's choices and the Expert tab's sequences, as the dialog has them.
-	[[nodiscard]] xv::map::NormalOptions_t GetNormalOptions() const;
-	[[nodiscard]] const std::vector<xv::map::CompileSequence_t> &GetSequences() const { return m_Sequences; }
+	[[nodiscard]] vt::map::NormalOptions_t GetNormalOptions() const;
+	[[nodiscard]] const std::vector<vt::map::CompileSequence_t> &GetSequences() const { return m_Sequences; }
 	[[nodiscard]] bool IsExpert() const;
 	// The commands the Go button would run, with the variables filled in.
-	[[nodiscard]] std::vector<xv::map::ResolvedCommand_t> GetCommands() const;
-	[[nodiscard]] xv::map::CompileVariables_t GetVariables() const;
+	[[nodiscard]] std::vector<vt::map::ResolvedCommand_t> GetCommands() const;
+	[[nodiscard]] vt::map::CompileVariables_t GetVariables() const;
 	// Saves the map and runs the commands; false when the map couldn't be saved or a tool is
 	// missing (the log says which).
 	bool Run();
@@ -70,15 +70,15 @@ private:
 	void MoveCommand( int nBy );
 	void AddSequence();
 	void RemoveSequence();
-	void Finished( bool bSuccess, const xv::map::CompileReport_t &report );
+	void Finished( bool bSuccess, const vt::map::CompileReport_t &report );
 	void ProblemPicked( int nRow );
-	[[nodiscard]] xv::map::CompileSequence_t *CurrentSequence();
-	[[nodiscard]] xv::map::CompileCommand_t *CurrentCommand();
+	[[nodiscard]] vt::map::CompileSequence_t *CurrentSequence();
+	[[nodiscard]] vt::map::CompileCommand_t *CurrentCommand();
 
 	CMapEditor &m_Editor;
 	CCompileRunner *m_pRunner = nullptr;
-	std::vector<xv::map::CompileSequence_t> m_Sequences;
-	xv::map::CompileReport_t m_Report;
+	std::vector<vt::map::CompileSequence_t> m_Sequences;
+	vt::map::CompileReport_t m_Report;
 	QElapsedTimer m_Clock;
 	// With the cordon on, this run compiles a sealed copy of the map, under its own name, in a
 	// folder of its own; what the compilers leave there comes back beside the map.

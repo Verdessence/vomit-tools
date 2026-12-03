@@ -13,7 +13,7 @@
 
 #include <rhi/qrhi.h>
 
-namespace sky = xv::sky;
+namespace sky = vt::sky;
 
 namespace
 {
@@ -120,7 +120,7 @@ void CSkyRenderer::Upload( const sky::CCube *pCube, QRhiResourceUpdateBatch *pUp
 	{
 		const std::size_t i = sky::IndexOf( nFace );
 		m_Faces[ i ].reset();
-		const xv::texture::CImage *pImage = pCube ? &pCube->Face( nFace ) : nullptr;
+		const vt::texture::CImage *pImage = pCube ? &pCube->Face( nFace ) : nullptr;
 		if ( pImage && !pImage->Empty() )
 		{
 			m_Faces[ i ].reset( m_pRhi->newTexture( QRhiTexture::RGBA8, { pImage->m_nWidth, pImage->m_nHeight } ) );

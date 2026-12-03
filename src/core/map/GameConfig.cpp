@@ -14,7 +14,7 @@
 #include "kv1/Kv1.h"
 #include "util/Numbers.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace fs = std::filesystem;
@@ -501,4 +501,4 @@ std::string WriteHammerSetup( std::string_view szExisting, const HammerSetup_t &
 	return kv1::Write( document );
 }
 
-} // namespace xv::map
+} // namespace vt::map

@@ -19,7 +19,7 @@
 #include "map/Geometry.h"
 #include "map/Map.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 class CScene;
@@ -52,4 +52,4 @@ struct PathLink_t
 };
 [[nodiscard]] std::vector<PathLink_t> DescribePathLinks( const CScene &scene );
 
-} // namespace xv::map
+} // namespace vt::map

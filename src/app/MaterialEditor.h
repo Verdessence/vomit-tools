@@ -37,7 +37,7 @@ class CMaterialEditor : public QWidget
 
 public:
 	// pfnRead finds the textures the material names; it may be empty.
-	CMaterialEditor( QString szGamePath, const QString &szText, xv::material::Reader_t pfnRead, QWidget *pParent = nullptr );
+	CMaterialEditor( QString szGamePath, const QString &szText, vt::material::Reader_t pfnRead, QWidget *pParent = nullptr );
 
 	[[nodiscard]] QString GetText() const;
 	[[nodiscard]] const QString &GetGamePath() const { return m_szGamePath; }
@@ -52,7 +52,7 @@ public:
 	// Where Save As starts for a new material (beside its texture).
 	[[nodiscard]] const std::filesystem::path &GetSuggestedPath() const { return m_SuggestedPath; }
 	void SetSuggestedPath( std::filesystem::path path ) { m_SuggestedPath = std::move( path ); }
-	void SetReader( xv::material::Reader_t pfnRead );
+	void SetReader( vt::material::Reader_t pfnRead );
 	// The game's surface properties, for $surfaceprop and its check.
 	void SetSurfaceProps( std::vector<Choice_t> surfaceProps );
 	// The textures under materials/ to offer while typing one, asked for when first needed.
@@ -89,7 +89,7 @@ private:
 	void ShowMode();
 
 	QString m_szGamePath;
-	xv::material::Reader_t m_pfnRead;
+	vt::material::Reader_t m_pfnRead;
 	std::vector<Choice_t> m_SurfaceProps;
 	std::filesystem::path m_DiskPath;
 	std::filesystem::path m_SuggestedPath;

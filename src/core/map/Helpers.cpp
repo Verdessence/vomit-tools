@@ -24,7 +24,7 @@
 #include "map/VmfValues.h"
 #include "util/Numbers.h"
 
-namespace xv::map
+namespace vt::map
 {
 namespace
 {
@@ -519,4 +519,4 @@ std::vector<PathLink_t> DescribePathLinks( const CScene &scene )
 	return links;
 }
 
-} // namespace xv::map
+} // namespace vt::map

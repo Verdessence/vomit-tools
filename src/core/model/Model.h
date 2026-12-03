@@ -20,7 +20,7 @@
 
 #include "util/Vec3.h"
 
-namespace xv::model
+namespace vt::model
 {
 
 // A rotation (with scale) and an offset, as Source stores bone and attachment transforms: three
@@ -126,4 +126,4 @@ struct Selection_t
 // other file. The caller keeps the first that exists.
 [[nodiscard]] std::vector<std::string> ModelPathsFor( std::string_view szPath );
 
-} // namespace xv::model
+} // namespace vt::model

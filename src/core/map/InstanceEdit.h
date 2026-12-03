@@ -9,7 +9,7 @@
 
 #include "map/Edit.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 // Atomic: unresolved nested instances report an error and leave the whole selection untouched.
@@ -18,4 +18,4 @@ namespace xv::map
 // Reread children after a source VMF is saved, retaining this map's edits and object identities.
 [[nodiscard]] std::shared_ptr<CScene> RefreshInstances( const CScene &scene );
 
-} // namespace xv::map
+} // namespace vt::map

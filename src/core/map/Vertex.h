@@ -18,7 +18,7 @@
 #include "map/Map.h"
 #include "map/Scene.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 // A solid's handles: each corner once, each edge once (by its corners), and each face's
@@ -51,4 +51,4 @@ struct VertexRef_t
 // The edit moving the handles by offset, solid by solid.
 [[nodiscard]] MapEdit_t MoveHandles( const CScene &scene, const std::vector<VertexRef_t> &handles, const Point_t &offset );
 
-} // namespace xv::map
+} // namespace vt::map

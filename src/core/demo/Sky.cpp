@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <string>
 
-namespace xv::demo
+namespace vt::demo
 {
 
 namespace
@@ -142,4 +142,4 @@ DemoSky_t SkyAt( const CContents &contents, int nTick, int nPlayer )
 	return sky;
 }
 
-} // namespace xv::demo
+} // namespace vt::demo

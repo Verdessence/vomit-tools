@@ -26,13 +26,13 @@ class QSlider;
 class QTimer;
 struct MapFrame_t;
 
-namespace xv::map
+namespace vt::map
 {
 class CScene;
 struct Entity_t;
-} // namespace xv::map
+} // namespace vt::map
 
-namespace xv::vfs
+namespace vt::vfs
 {
 class CFileSystem;
 }
@@ -43,7 +43,7 @@ class CMapModelProperties : public QWidget
 
 public:
 	explicit CMapModelProperties( CMapDocument &document, QWidget *pParent = nullptr );
-	void SetFiles( std::shared_ptr<const xv::vfs::CFileSystem> pFiles );
+	void SetFiles( std::shared_ptr<const vt::vfs::CFileSystem> pFiles );
 	[[nodiscard]] bool RefreshSelection();
 	void ApplyPreview( MapFrame_t &frame, const CMapResources &resources );
 
@@ -62,14 +62,14 @@ private:
 	void ChooseSequence();
 	void Advance();
 	void InvalidatePose();
-	void ApplyKey( std::string_view szKey, const QString &szUndo, const std::function<std::string( const xv::map::Entity_t & )> &pfnValue );
-	[[nodiscard]] const xv::model::CStudioFile *GetSequenceFile() const;
-	[[nodiscard]] bool HasDefaultAnimation( const xv::map::Entity_t &entity ) const;
+	void ApplyKey( std::string_view szKey, const QString &szUndo, const std::function<std::string( const vt::map::Entity_t & )> &pfnValue );
+	[[nodiscard]] const vt::model::CStudioFile *GetSequenceFile() const;
+	[[nodiscard]] bool HasDefaultAnimation( const vt::map::Entity_t &entity ) const;
 
 	CMapDocument &m_Document;
-	std::shared_ptr<const xv::vfs::CFileSystem> m_pFiles;
-	xv::model::Reader_t m_pfnRead;
-	std::vector<xv::model::CStudioFile> m_Studios;
+	std::shared_ptr<const vt::vfs::CFileSystem> m_pFiles;
+	vt::model::Reader_t m_pfnRead;
+	std::vector<vt::model::CStudioFile> m_Studios;
 	std::vector<std::uint32_t> m_Objects;
 	std::string m_szModel;
 	std::string m_szLoadedModel;
@@ -92,7 +92,7 @@ private:
 	double m_flCycle = 0.0;
 	double m_flDuration = 0.0;
 	std::optional<std::pair<int, int>> m_MaterialSelection;
-	std::weak_ptr<const xv::map::CScene> m_PosedScene;
-	std::shared_ptr<const xv::map::MeshParts_t> m_pBaseParts;
-	std::shared_ptr<const xv::map::MeshParts_t> m_pPreviewParts;
+	std::weak_ptr<const vt::map::CScene> m_PosedScene;
+	std::shared_ptr<const vt::map::MeshParts_t> m_pBaseParts;
+	std::shared_ptr<const vt::map::MeshParts_t> m_pPreviewParts;
 };

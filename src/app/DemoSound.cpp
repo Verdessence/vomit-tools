@@ -18,8 +18,8 @@
 #include "demo/Voice.h"
 #include "sound/SoundSchema.h"
 
-using namespace xv::demo;
-using xv::map::Point_t;
+using namespace vt::demo;
+using vt::map::Point_t;
 
 namespace
 {
@@ -89,12 +89,12 @@ CDemoSound::~CDemoSound() = default;
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CDemoSound::SetFiles( CHudEditor::ReadFile_t pfnRead, xv::audio::CEngine::Output_t nOutput )
+void CDemoSound::SetFiles( CHudEditor::ReadFile_t pfnRead, vt::audio::CEngine::Output_t nOutput )
 {
 	StopAll();
 	m_pfnRead = std::move( pfnRead );
 	m_nOutput = nOutput;
-	m_bDecodeOnThreads = nOutput == xv::audio::CEngine::Output_t::OUTPUT_DEVICE;
+	m_bDecodeOnThreads = nOutput == vt::audio::CEngine::Output_t::OUTPUT_DEVICE;
 	m_Speech.clear();
 	m_SpeechDecoding.clear();
 	m_Decoding.clear();
@@ -116,9 +116,9 @@ void CDemoSound::SetMap( const LogicMap_t *pMap )
 	m_SoundscapeSpots.clear();
 	if ( !pMap )
 		return;
-	for ( const xv::bsp::Entity_t &entity : pMap->m_Entities )
+	for ( const vt::bsp::Entity_t &entity : pMap->m_Entities )
 	{
-		if ( !xv::kv1::EqualsIgnoreCase( entity.Get( "classname" ), "env_soundscape" ) || entity.Get( "soundscape" ).empty() || entity.Get( "StartDisabled" ) == "1" )
+		if ( !vt::kv1::EqualsIgnoreCase( entity.Get( "classname" ), "env_soundscape" ) || entity.Get( "soundscape" ).empty() || entity.Get( "StartDisabled" ) == "1" )
 			continue;
 		double fl[ 3 ] = {};
 		if ( std::sscanf( std::string( entity.Get( "origin" ) ).c_str(), "%lf %lf %lf", &fl[ 0 ], &fl[ 1 ], &fl[ 2 ] ) != 3 )
@@ -203,7 +203,7 @@ bool CDemoSound::OpenEngine()
 	if ( !m_bEngineTried )
 	{
 		m_bEngineTried = true;
-		auto pEngine = std::make_unique<xv::audio::CEngine>( m_nOutput );
+		auto pEngine = std::make_unique<vt::audio::CEngine>( m_nOutput );
 		if ( pEngine->GetOk() )
 		{
 			pEngine->SetVolume( m_flVolume );
@@ -222,7 +222,7 @@ bool CDemoSound::OpenEngine()
 //          decodes on a worker thread (IsDecoding). The file is read here: the game's file
 //          system isn't for other threads.
 //-----------------------------------------------------------------------------
-std::shared_ptr<const xv::audio::CClip> CDemoSound::Clip( const std::string &szGamePath )
+std::shared_ptr<const vt::audio::CClip> CDemoSound::Clip( const std::string &szGamePath )
 {
 	if ( szGamePath.empty() || !m_pfnRead )
 		return nullptr;
@@ -238,10 +238,10 @@ std::shared_ptr<const xv::audio::CClip> CDemoSound::Clip( const std::string &szG
 	std::optional<std::vector<std::byte>> bytes = m_pfnRead( szGamePath );
 	if ( bytes && m_bDecodeOnThreads )
 	{
-		m_Decoding.emplace( szGamePath, std::async( std::launch::async, [ data = std::move( *bytes ) ] { return xv::audio::Decode( data ); } ) );
+		m_Decoding.emplace( szGamePath, std::async( std::launch::async, [ data = std::move( *bytes ) ] { return vt::audio::Decode( data ); } ) );
 		return nullptr;
 	}
-	std::shared_ptr<const xv::audio::CClip> pClip = bytes ? xv::audio::Decode( *bytes ) : nullptr;
+	std::shared_ptr<const vt::audio::CClip> pClip = bytes ? vt::audio::Decode( *bytes ) : nullptr;
 	m_Clips[ szGamePath ] = pClip;
 	if ( pClip )
 	{
@@ -265,7 +265,7 @@ void CDemoSound::TakeDecoded( double flTick, double flSpeed )
 			++it;
 			continue;
 		}
-		std::shared_ptr<const xv::audio::CClip> pClip = it->second.get();
+		std::shared_ptr<const vt::audio::CClip> pClip = it->second.get();
 		if ( pClip )
 		{
 			m_nClipBytes += pClip->m_Samples.size() * sizeof( float );
@@ -327,7 +327,7 @@ std::optional<Point_t> CDemoSound::EntityPlace( int nEntity, double flTick ) con
 	if ( nEntity <= 0 )
 		return std::nullopt;
 	if ( const auto player = m_Players.At( nEntity, flTick ) )
-		return xv::map::ToPoint( player->GetEye() );
+		return vt::map::ToPoint( player->GetEye() );
 	if ( m_pContents )
 	{
 		if ( const EntityLife_t *pLife = m_pContents->LifeAt( nEntity, static_cast<int>( flTick ) ) )
@@ -384,8 +384,8 @@ void CDemoSound::Start( const Sound_t &sound, double flTick, double flSpeed, dou
 	const std::string szName = LowerName( m_pContents->SoundName( sound ) );
 	if ( m_Muted.contains( szName ) )
 		return;
-	const std::string szPath = xv::sound::WaveGamePath( m_pContents->SoundName( sound ) );
-	const std::shared_ptr<const xv::audio::CClip> pClip = Clip( szPath );
+	const std::string szPath = vt::sound::WaveGamePath( m_pContents->SoundName( sound ) );
+	const std::shared_ptr<const vt::audio::CClip> pClip = Clip( szPath );
 	if ( !pClip )
 	{
 		if ( IsDecoding( szPath ) )
@@ -401,7 +401,7 @@ void CDemoSound::Start( const Sound_t &sound, double flTick, double flSpeed, dou
 			return;
 		flStartSeconds = flLoopFrom + std::fmod( flStartSeconds - flLoopFrom, flLength - flLoopFrom );
 	}
-	xv::audio::PlayParams_t params;
+	vt::audio::PlayParams_t params;
 	params.m_flVolume = 0.0f; // the mix sets it, from where it is
 	params.m_flPitch = static_cast<float>( sound.m_nPitch / 100.0 * flSpeed );
 	params.m_bLoop = pClip->m_LoopStart.has_value();
@@ -418,11 +418,11 @@ void CDemoSound::Start( const Sound_t &sound, double flTick, double flSpeed, dou
 	playing.m_szName = szName;
 	playing.m_nKind = KindOf( szName );
 	playing.m_SoundLevel = SoundLevel( sound.m_nSoundLevel );
-	const xv::CVec3 &at = sound.m_vecOrigin;
+	const vt::CVec3 &at = sound.m_vecOrigin;
 	const bool bPlace = !( at.m_flX == 0.0f && at.m_flY == 0.0f && at.m_flZ == 0.0f ) && std::abs( at.m_flX ) < PLACE_MOST && std::abs( at.m_flY ) < PLACE_MOST && std::abs( at.m_flZ ) < PLACE_MOST;
 	// A sound on a moving thing (a player's steps, a train) goes with it; a fixed one stays.
 	if ( bPlace && ( sound.m_nEntity <= 0 || !EntityPlace( sound.m_nEntity, flTick ) ) )
-		playing.m_Origin = xv::map::ToPoint( at );
+		playing.m_Origin = vt::map::ToPoint( at );
 	playing.m_bPositioned = playing.m_SoundLevel.has_value() && ( playing.m_Origin || sound.m_nEntity > 0 );
 	m_Playing.push_back( playing );
 	m_nStarted++;
@@ -432,7 +432,7 @@ void CDemoSound::Start( const Sound_t &sound, double flTick, double flSpeed, dou
 // Purpose: Each voice's loudness and pan from the camera, as the engine falls off; the
 //          finished ones let go.
 //-----------------------------------------------------------------------------
-void CDemoSound::Remix( double flTick, const xv::map::CViewCamera &camera, int nEar )
+void CDemoSound::Remix( double flTick, const vt::map::CViewCamera &camera, int nEar )
 {
 	const Point_t right = camera.GetRight();
 	const Point_t forward = camera.GetForward();
@@ -440,14 +440,14 @@ void CDemoSound::Remix( double flTick, const xv::map::CViewCamera &camera, int n
 	std::erase_if( m_Playing, [ & ]( const Playing_t &playing ) { return !m_pEngine->Playing( playing.m_nVoice ); } );
 	for ( const Playing_t &playing : m_Playing )
 	{
-		xv::sound::PositionMix_t mix;
+		vt::sound::PositionMix_t mix;
 		std::optional<Point_t> at = playing.m_Origin;
 		if ( !at && playing.m_nEntity != nEar )
 			at = EntityPlace( playing.m_nEntity, flTick );
 		if ( playing.m_bPositioned && at && playing.m_nEntity != nEar )
 		{
-			const Point_t away = xv::map::Subtract( *at, camera.m_Eye );
-			mix = xv::sound::MixAt( playing.m_SoundLevel, xv::map::Dot( away, right ), std::hypot( xv::map::Dot( away, forward ), xv::map::Dot( away, up ) ) );
+			const Point_t away = vt::map::Subtract( *at, camera.m_Eye );
+			mix = vt::sound::MixAt( playing.m_SoundLevel, vt::map::Dot( away, right ), std::hypot( vt::map::Dot( away, forward ), vt::map::Dot( away, up ) ) );
 		}
 		const DemoSoundKind_t nKind = playing.m_Speech ? DemoSoundKind_t::DEMO_SOUND_VOICE : playing.m_bSoundscape ? DemoSoundKind_t::DEMO_SOUND_AMBIENT
 																												   : playing.m_nKind;
@@ -499,13 +499,13 @@ void CDemoSound::ResumeLoops( double flTick, double flSpeed )
 	for ( const auto &[ key, pSound ] : latest )
 	{
 		// A sound heard before that plays once and is over by now isn't decoded again.
-		const std::string szPath = xv::sound::WaveGamePath( m_pContents->SoundName( *pSound ) );
+		const std::string szPath = vt::sound::WaveGamePath( m_pContents->SoundName( *pSound ) );
 		const double flSince = ( flTick - pSound->m_nTick ) * flInterval * pSound->m_nPitch / 100.0;
 		if ( const auto known = m_ClipSeconds.find( szPath ); known != m_ClipSeconds.end() && flSince >= known->second && !m_Clips.contains( szPath ) )
 			continue;
 		if ( flSince > RESUME_SECONDS && !m_Clips.contains( szPath ) )
 			continue;
-		const std::shared_ptr<const xv::audio::CClip> pClip = Clip( szPath );
+		const std::shared_ptr<const vt::audio::CClip> pClip = Clip( szPath );
 		const double flIn = ( flTick - pSound->m_nTick ) * flInterval * pSound->m_nPitch / 100.0;
 		if ( !pClip )
 		{
@@ -543,7 +543,7 @@ void CDemoSound::ResumeLoops( double flTick, double flSpeed )
 //-----------------------------------------------------------------------------
 // Purpose: A stretch of talking decoded, kept; null when the codec isn't decoded.
 //-----------------------------------------------------------------------------
-std::shared_ptr<const xv::audio::CClip> CDemoSound::SpeechClip( std::size_t nSpeech )
+std::shared_ptr<const vt::audio::CClip> CDemoSound::SpeechClip( std::size_t nSpeech )
 {
 	if ( const auto found = m_Speech.find( nSpeech ); found != m_Speech.end() )
 		return found->second;
@@ -558,7 +558,7 @@ std::shared_ptr<const xv::audio::CClip> CDemoSound::SpeechClip( std::size_t nSpe
 		m_SpeechDecoding.emplace( nSpeech, std::async( std::launch::async, [ pContents = m_pContents, speech ] { return SpeechToClip( *pContents, speech ); } ) );
 		return nullptr;
 	}
-	std::shared_ptr<const xv::audio::CClip> pClip = SpeechToClip( *m_pContents, speech );
+	std::shared_ptr<const vt::audio::CClip> pClip = SpeechToClip( *m_pContents, speech );
 	m_Speech[ nSpeech ] = pClip;
 	return pClip;
 }
@@ -566,13 +566,13 @@ std::shared_ptr<const xv::audio::CClip> CDemoSound::SpeechClip( std::size_t nSpe
 //-----------------------------------------------------------------------------
 // Purpose: The talking's samples as a clip; null when nothing decodes.
 //-----------------------------------------------------------------------------
-std::shared_ptr<const xv::audio::CClip> CDemoSound::SpeechToClip( const xv::demo::CContents &contents, const xv::demo::Speech_t &speech )
+std::shared_ptr<const vt::audio::CClip> CDemoSound::SpeechToClip( const vt::demo::CContents &contents, const vt::demo::Speech_t &speech )
 {
 	int nRate = 0;
 	std::vector<float> samples = DecodeSpeech( contents, speech, &nRate );
 	if ( samples.empty() || nRate <= 0 )
 		return nullptr;
-	auto pDecoded = std::make_shared<xv::audio::CClip>();
+	auto pDecoded = std::make_shared<vt::audio::CClip>();
 	pDecoded->m_Samples = std::move( samples );
 	pDecoded->m_nChannels = 1;
 	pDecoded->m_nSampleRate = static_cast<std::uint32_t>( nRate );
@@ -615,7 +615,7 @@ bool CDemoSound::PlaySpeech( std::size_t nSpeech )
 	if ( !CanPlaySpeech( nSpeech ) || !OpenEngine() )
 		return false;
 	StopSpeech();
-	const std::shared_ptr<const xv::audio::CClip> pClip = SpeechClip( nSpeech );
+	const std::shared_ptr<const vt::audio::CClip> pClip = SpeechClip( nSpeech );
 	if ( !pClip )
 		return false;
 	m_nAloneSpeech = nSpeech;
@@ -649,7 +649,7 @@ bool CDemoSound::IsPlayingSpeech() const
 void CDemoSound::StartSpeech( double flFrom, double flTo, double flSpeed, bool bResume )
 {
 	if ( !m_bVoiceDecoded )
-		m_bVoiceDecoded = xv::demo::CVoiceDecoder( m_pContents->GetVoiceCodec() ).IsSupported();
+		m_bVoiceDecoded = vt::demo::CVoiceDecoder( m_pContents->GetVoiceCodec() ).IsSupported();
 	if ( !*m_bVoiceDecoded )
 		return;
 	const double flInterval = m_pContents->GetTickInterval();
@@ -671,7 +671,7 @@ void CDemoSound::StartSpeech( double flFrom, double flTo, double flSpeed, bool b
 void CDemoSound::PlaySpeech( std::size_t nSpeech, double flTick, double flSpeed )
 {
 	const Speech_t &talk = m_pContents->GetSpeech()[ nSpeech ];
-	const std::shared_ptr<const xv::audio::CClip> pClip = SpeechClip( nSpeech );
+	const std::shared_ptr<const vt::audio::CClip> pClip = SpeechClip( nSpeech );
 	if ( !pClip )
 	{
 		if ( m_SpeechDecoding.contains( nSpeech ) )
@@ -681,7 +681,7 @@ void CDemoSound::PlaySpeech( std::size_t nSpeech, double flTick, double flSpeed 
 	const double flIn = std::max( 0.0, ( flTick - talk.m_nFrom ) * m_pContents->GetTickInterval() );
 	if ( flIn >= pClip->GetSeconds() )
 		return;
-	xv::audio::PlayParams_t params;
+	vt::audio::PlayParams_t params;
 	params.m_flVolume = 0.0f; // the mix sets it
 	params.m_flPitch = static_cast<float>( flSpeed );
 	params.m_flStartSeconds = flIn;
@@ -718,7 +718,7 @@ void CDemoSound::DecodeAhead( double flTick, double flSpeed )
 	{
 		if ( sound->IsStop() || sound->m_bSentence || m_Muted.contains( LowerName( m_pContents->SoundName( *sound ) ) ) )
 			continue;
-		(void)Clip( xv::sound::WaveGamePath( m_pContents->SoundName( *sound ) ) );
+		(void)Clip( vt::sound::WaveGamePath( m_pContents->SoundName( *sound ) ) );
 	}
 	if ( !m_bVoiceDecoded || !*m_bVoiceDecoded )
 		return;
@@ -734,7 +734,7 @@ void CDemoSound::DecodeAhead( double flTick, double flSpeed )
 // Purpose: The game's soundscape files (the manifest's, and the map's own), read once; a
 //          soundscape by name from them.
 //-----------------------------------------------------------------------------
-const xv::kv1::CNode *CDemoSound::FindSoundscape( std::string_view szName )
+const vt::kv1::CNode *CDemoSound::FindSoundscape( std::string_view szName )
 {
 	if ( !m_bSoundscapesRead && m_pfnRead )
 	{
@@ -744,14 +744,14 @@ const xv::kv1::CNode *CDemoSound::FindSoundscape( std::string_view szName )
 			files.push_back( "scripts/soundscapes_" + m_pContents->GetServerInfo()->m_szMap + ".txt" );
 		if ( const auto manifest = m_pfnRead( "scripts/soundscapes_manifest.txt" ) )
 		{
-			const xv::kv1::CDocument document = xv::kv1::Parse( std::string_view( reinterpret_cast<const char *>( manifest->data() ), manifest->size() ) ).m_Document;
-			for ( const xv::kv1::CNode &root : document.m_Roots )
+			const vt::kv1::CDocument document = vt::kv1::Parse( std::string_view( reinterpret_cast<const char *>( manifest->data() ), manifest->size() ) ).m_Document;
+			for ( const vt::kv1::CNode &root : document.m_Roots )
 			{
 				if ( !root.IsBlock() )
 					continue;
-				for ( const xv::kv1::CNode &child : root.GetChildren() )
+				for ( const vt::kv1::CNode &child : root.GetChildren() )
 				{
-					if ( child.IsPair() && xv::kv1::EqualsIgnoreCase( child.GetKey(), "file" ) )
+					if ( child.IsPair() && vt::kv1::EqualsIgnoreCase( child.GetKey(), "file" ) )
 						files.push_back( std::string( child.GetValue() ) );
 				}
 			}
@@ -759,14 +759,14 @@ const xv::kv1::CNode *CDemoSound::FindSoundscape( std::string_view szName )
 		for ( const std::string &szFile : files )
 		{
 			if ( const auto bytes = m_pfnRead( szFile ) )
-				m_SoundscapeFiles.push_back( xv::kv1::Parse( std::string_view( reinterpret_cast<const char *>( bytes->data() ), bytes->size() ) ).m_Document );
+				m_SoundscapeFiles.push_back( vt::kv1::Parse( std::string_view( reinterpret_cast<const char *>( bytes->data() ), bytes->size() ) ).m_Document );
 		}
 	}
-	for ( const xv::kv1::CDocument &document : m_SoundscapeFiles )
+	for ( const vt::kv1::CDocument &document : m_SoundscapeFiles )
 	{
-		for ( const xv::kv1::CNode &root : document.m_Roots )
+		for ( const vt::kv1::CNode &root : document.m_Roots )
 		{
-			if ( root.IsBlock() && xv::kv1::EqualsIgnoreCase( root.GetKey(), szName ) )
+			if ( root.IsBlock() && vt::kv1::EqualsIgnoreCase( root.GetKey(), szName ) )
 				return &root;
 		}
 	}
@@ -779,7 +779,7 @@ const xv::kv1::CNode *CDemoSound::FindSoundscape( std::string_view szName )
 //          does. Its loops and random sounds play everywhere, a positioned one from the
 //          env_soundscape's position target.
 //-----------------------------------------------------------------------------
-void CDemoSound::UpdateSoundscape( double flTick, const xv::map::CViewCamera &camera )
+void CDemoSound::UpdateSoundscape( double flTick, const vt::map::CViewCamera &camera )
 {
 	if ( !m_pMap )
 		return;
@@ -788,7 +788,7 @@ void CDemoSound::UpdateSoundscape( double flTick, const xv::map::CViewCamera &ca
 	const SoundscapeSpot_t *pBest = nullptr;
 	for ( const SoundscapeSpot_t &spot : m_SoundscapeSpots )
 	{
-		const double flAway = xv::map::Length( xv::map::Subtract( camera.m_Eye, spot.m_At ) );
+		const double flAway = vt::map::Length( vt::map::Subtract( camera.m_Eye, spot.m_At ) );
 		if ( ( spot.m_flRadius < 0.0 || flAway <= spot.m_flRadius ) && flAway < flBest )
 		{
 			flBest = flAway;
@@ -796,16 +796,16 @@ void CDemoSound::UpdateSoundscape( double flTick, const xv::map::CViewCamera &ca
 			pBest = &spot;
 		}
 	}
-	if ( !pBest || xv::kv1::EqualsIgnoreCase( szBest, m_szSoundscape ) )
+	if ( !pBest || vt::kv1::EqualsIgnoreCase( szBest, m_szSoundscape ) )
 	{
 		if ( m_Simulation && m_SoundscapeClock.isValid() )
 		{
 			const double flSeconds = m_SoundscapeClock.restart() / 1000.0;
-			for ( const xv::sound::PlayRequest_t &request : m_Simulation->Advance( flSeconds ) )
+			for ( const vt::sound::PlayRequest_t &request : m_Simulation->Advance( flSeconds ) )
 			{
 				if ( const auto pClip = Clip( request.m_szGamePath ) )
 				{
-					xv::audio::PlayParams_t params;
+					vt::audio::PlayParams_t params;
 					params.m_flVolume = static_cast<float>( request.m_flVolume );
 					params.m_flPitch = static_cast<float>( request.m_flPitch / 100.0 );
 					m_pEngine->Play( pClip, params );
@@ -823,13 +823,13 @@ void CDemoSound::UpdateSoundscape( double flTick, const xv::map::CViewCamera &ca
 	std::erase_if( m_Waiting, []( const Waiting_t &wait ) { return wait.m_Loop.has_value(); } );
 	m_szSoundscape = szBest;
 	m_Simulation.reset();
-	const xv::kv1::CNode *pNode = FindSoundscape( szBest );
+	const vt::kv1::CNode *pNode = FindSoundscape( szBest );
 	if ( !pNode )
 		return;
-	const xv::sound::SoundscapePlan_t plan = xv::sound::PlanSoundscape( *pNode, [ this ]( std::string_view szName ) { return FindSoundscape( szName ); } );
+	const vt::sound::SoundscapePlan_t plan = vt::sound::PlanSoundscape( *pNode, [ this ]( std::string_view szName ) { return FindSoundscape( szName ); } );
 	m_Simulation.emplace( plan.m_Rules, 1u );
 	m_SoundscapeClock.restart();
-	for ( const xv::sound::PlayRequest_t &request : m_Simulation->Start() )
+	for ( const vt::sound::PlayRequest_t &request : m_Simulation->Start() )
 	{
 		if ( const auto pClip = Clip( request.m_szGamePath ) )
 			StartSoundscapeLoop( request, pClip, 0.0 );
@@ -841,7 +841,7 @@ void CDemoSound::UpdateSoundscape( double flTick, const xv::map::CViewCamera &ca
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CDemoSound::StartSoundscapeLoop( const xv::sound::PlayRequest_t &request, std::shared_ptr<const xv::audio::CClip> pClip, double flStartSeconds )
+void CDemoSound::StartSoundscapeLoop( const vt::sound::PlayRequest_t &request, std::shared_ptr<const vt::audio::CClip> pClip, double flStartSeconds )
 {
 	const double flLength = pClip->GetSeconds();
 	if ( flStartSeconds >= flLength )
@@ -850,7 +850,7 @@ void CDemoSound::StartSoundscapeLoop( const xv::sound::PlayRequest_t &request, s
 			return;
 		flStartSeconds = std::fmod( flStartSeconds, flLength );
 	}
-	xv::audio::PlayParams_t params;
+	vt::audio::PlayParams_t params;
 	params.m_flVolume = static_cast<float>( request.m_flVolume );
 	params.m_flPitch = static_cast<float>( request.m_flPitch / 100.0 );
 	params.m_bLoop = request.m_bLoop;
@@ -869,7 +869,7 @@ void CDemoSound::StartSoundscapeLoop( const xv::sound::PlayRequest_t &request, s
 //          everything stops and the loops that would be going start again. Paused, or too
 //          fast or slow to hear: silence.
 //-----------------------------------------------------------------------------
-void CDemoSound::Update( double flTick, bool bPlaying, double flSpeed, const xv::map::CViewCamera &camera, int nEar )
+void CDemoSound::Update( double flTick, bool bPlaying, double flSpeed, const vt::map::CViewCamera &camera, int nEar )
 {
 	const bool bHeard = m_bOn && bPlaying && flSpeed >= SPEED_LEAST && flSpeed <= SPEED_MOST && m_pContents && m_pfnRead;
 	if ( !bHeard )

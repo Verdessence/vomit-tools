@@ -29,12 +29,12 @@ public:
 	// What to draw. The faces are uploaded again when the cube or its generation changes.
 	struct Frame_t
 	{
-		const xv::sky::CCube *m_pCube = nullptr;
+		const vt::sky::CCube *m_pCube = nullptr;
 		int m_nGeneration = 0;
-		xv::sky::Angles_t m_Angles;
+		vt::sky::Angles_t m_Angles;
 		float m_flFov = 90.0f;
 		bool m_bEdges = false;
-		std::optional<xv::sky::SkyTransforms_t> m_Moved; // the faces' transforms as their proxies have moved them; none: the cube's
+		std::optional<vt::sky::SkyTransforms_t> m_Moved; // the faces' transforms as their proxies have moved them; none: the cube's
 	};
 	using Source_t = std::function<Frame_t()>;
 
@@ -47,7 +47,7 @@ public:
 
 private:
 	// Uploads the cube's faces and binds them, each with the sampler its transform asks for.
-	void Upload( const xv::sky::CCube *pCube, QRhiResourceUpdateBatch *pUpdates );
+	void Upload( const vt::sky::CCube *pCube, QRhiResourceUpdateBatch *pUpdates );
 
 	Source_t m_pfnSource;
 	QRhi *m_pRhi = nullptr;
@@ -57,7 +57,7 @@ private:
 	std::unique_ptr<QRhiTexture> m_pBlack; // where a face has no image
 	std::unique_ptr<QRhiShaderResourceBindings> m_pBindings;
 	std::unique_ptr<QRhiGraphicsPipeline> m_pPipeline;
-	const xv::sky::CCube *m_pUploaded = nullptr;
+	const vt::sky::CCube *m_pUploaded = nullptr;
 	int m_nUploadedGeneration = -1;
 };
 

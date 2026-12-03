@@ -89,7 +89,7 @@ class CMaterialPreview : public QWidget
 	Q_OBJECT
 
 public:
-	explicit CMaterialPreview( const xv::vfs::CGameInfo &game, QWidget *pParent = nullptr );
+	explicit CMaterialPreview( const vt::vfs::CGameInfo &game, QWidget *pParent = nullptr );
 	~CMaterialPreview() override;
 
 	// A material by its name as the browser shows it ("BRICK/BRICKWALL001A"); empty for none.
@@ -105,7 +105,7 @@ private:
 	void Load();
 	void Render();
 
-	xv::vfs::CGameInfo m_Game;
+	vt::vfs::CGameInfo m_Game;
 	QString m_szWanted;
 	QString m_szShown;
 	std::shared_ptr<const Loaded_t> m_pLoaded;
@@ -135,16 +135,16 @@ public:
 	// used: the map's materials, for "Only used textures"; szCurrent: picked to start with.
 	// bSprites: for a sprite key, which starts on "Only sprites" (materials drawn with the
 	// Sprite or SpriteCard shader, and everything under sprites/), the rest a tick away.
-	CMaterialBrowser( const xv::vfs::CGameInfo &game, QStringList used, const QString &szCurrent, QWidget *pParent = nullptr, bool bSprites = false );
+	CMaterialBrowser( const vt::vfs::CGameInfo &game, QStringList used, const QString &szCurrent, QWidget *pParent = nullptr, bool bSprites = false );
 	~CMaterialBrowser() override;
 
 	// Runs the browser; the material picked (as Hammer writes it), if one was.
-	static std::optional<QString> Pick( QWidget *pParent, const xv::vfs::CGameInfo &game, const QStringList &used, const QString &szCurrent );
+	static std::optional<QString> Pick( QWidget *pParent, const vt::vfs::CGameInfo &game, const QStringList &used, const QString &szCurrent );
 	// The same for a sprite key: the value as sprite keys write it ("sprites/glow01.vmt").
 	// The same as a list of names with small pictures (for materials whose base texture says
 	// little, such as screen effects).
-	static std::optional<QString> PickFromList( QWidget *pParent, const xv::vfs::CGameInfo &game, const QStringList &used, const QString &szCurrent );
-	static std::optional<QString> PickSprite( QWidget *pParent, const xv::vfs::CGameInfo &game, const QStringList &used, const QString &szCurrent );
+	static std::optional<QString> PickFromList( QWidget *pParent, const vt::vfs::CGameInfo &game, const QStringList &used, const QString &szCurrent );
+	static std::optional<QString> PickSprite( QWidget *pParent, const vt::vfs::CGameInfo &game, const QStringList &used, const QString &szCurrent );
 	// The rows as a list, one name a line, instead of the grid (the size choice hidden).
 	void ShowAsList();
 	[[nodiscard]] QString GetPicked() const { return m_szPicked; }
@@ -164,7 +164,7 @@ private:
 	void ApplyFilter();
 	void PickCurrent();
 
-	xv::vfs::CGameInfo m_Game;
+	vt::vfs::CGameInfo m_Game;
 	QStringList m_Used;
 	QString m_szPicked;
 	CMaterialList *m_pList = nullptr;

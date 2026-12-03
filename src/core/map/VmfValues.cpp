@@ -12,7 +12,7 @@
 
 #include "util/Scan.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 //-----------------------------------------------------------------------------
@@ -211,4 +211,4 @@ std::string FormatColor( Color_t color )
 	return std::to_string( color.m_nR ) + ' ' + std::to_string( color.m_nG ) + ' ' + std::to_string( color.m_nB );
 }
 
-} // namespace xv::map
+} // namespace vt::map

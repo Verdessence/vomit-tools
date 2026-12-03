@@ -73,7 +73,7 @@ enum Role_t
 // Purpose: Where a file's data sits, for the Stored In column: the archive itself, or one of a
 //          VPK's numbered parts (pak01_003.vpk). A path the archive holds twice says so.
 //-----------------------------------------------------------------------------
-QString StoredIn( const xv::vfs::CPackage &package, const xv::vfs::PackageEntry_t &entry )
+QString StoredIn( const vt::vfs::CPackage &package, const vt::vfs::PackageEntry_t &entry )
 {
 	const QString szFile = ToQString( package.GetFile().filename() );
 	if ( entry.m_nArchive < 0 )
@@ -93,7 +93,7 @@ QString StoredIn( const xv::vfs::CPackage &package, const xv::vfs::PackageEntry_
 class CPackageModel : public QAbstractItemModel
 {
 public:
-	explicit CPackageModel( const xv::vfs::CPackage &package, QObject *pParent )
+	explicit CPackageModel( const vt::vfs::CPackage &package, QObject *pParent )
 		: QAbstractItemModel( pParent ),
 		  m_Package( package ),
 		  m_pRoot( std::make_unique<Node_t>() )
@@ -257,7 +257,7 @@ private:
 	{
 		QString m_szName;
 		QString m_szPath;
-		const xv::vfs::PackageEntry_t *m_pEntry = nullptr; // null for folders
+		const vt::vfs::PackageEntry_t *m_pEntry = nullptr; // null for folders
 		std::uint64_t m_nSize = 0;
 		Node_t *m_pParent = nullptr;
 		int m_nRow = 0;
@@ -269,7 +269,7 @@ private:
 		return index.isValid() ? static_cast<const Node_t *>( index.internalPointer() ) : m_pRoot.get();
 	}
 
-	const xv::vfs::CPackage &m_Package;
+	const vt::vfs::CPackage &m_Package;
 	std::unique_ptr<Node_t> m_pRoot;
 };
 
@@ -349,7 +349,7 @@ private:
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-CVpkEditor::CVpkEditor( std::unique_ptr<xv::vfs::CPackage> pPackage, CSoundPlayer *pPlayer, xv::material::Reader_t pfnGame, QWidget *pParent )
+CVpkEditor::CVpkEditor( std::unique_ptr<vt::vfs::CPackage> pPackage, CSoundPlayer *pPlayer, vt::material::Reader_t pfnGame, QWidget *pParent )
 	: QWidget( pParent ),
 	  m_pPackage( std::move( pPackage ) ),
 	  m_pPlayer( pPlayer )
@@ -443,7 +443,7 @@ CVpkEditor::CVpkEditor( std::unique_ptr<xv::vfs::CPackage> pPackage, CSoundPlaye
 	connect( m_pTree->selectionModel(), &QItemSelectionModel::currentChanged, this, [ this ]( const QModelIndex &current ) {
 		if ( current.isValid() && !current.data( ROLE_IS_FOLDER ).toBool() )
 		{
-			PreviewEntry( *reinterpret_cast<const xv::vfs::PackageEntry_t *>( current.siblingAtColumn( COLUMN_NAME ).data( ROLE_ENTRY ).value<quintptr>() ) );
+			PreviewEntry( *reinterpret_cast<const vt::vfs::PackageEntry_t *>( current.siblingAtColumn( COLUMN_NAME ).data( ROLE_ENTRY ).value<quintptr>() ) );
 		}
 	} );
 
@@ -466,7 +466,7 @@ CVpkEditor::CVpkEditor( std::unique_ptr<xv::vfs::CPackage> pPackage, CSoundPlaye
 	pFilesLayout->addWidget( pSplitter, 1 );
 	auto *pLayout = new QVBoxLayout( this );
 	pLayout->setContentsMargins( 0, 0, 0, 0 );
-	if ( const xv::bsp::CBsp *pBsp = m_pPackage->GetBsp() )
+	if ( const vt::bsp::CBsp *pBsp = m_pPackage->GetBsp() )
 	{
 		// A map: its packed files, then what else it holds.
 		auto *pTabs = new QTabWidget;
@@ -585,7 +585,7 @@ void CVpkEditor::ApplySearch()
 //-----------------------------------------------------------------------------
 void CVpkEditor::Preview( const QString &szPath )
 {
-	if ( const xv::vfs::PackageEntry_t *pEntry = m_pPackage->Find( szPath.toStdString() ) )
+	if ( const vt::vfs::PackageEntry_t *pEntry = m_pPackage->Find( szPath.toStdString() ) )
 	{
 		PreviewEntry( *pEntry );
 		return;
@@ -596,10 +596,10 @@ void CVpkEditor::Preview( const QString &szPath )
 //-----------------------------------------------------------------------------
 // Purpose: By entry rather than path, so each copy of a path packed twice shows its own data.
 //-----------------------------------------------------------------------------
-void CVpkEditor::PreviewEntry( const xv::vfs::PackageEntry_t &entry )
+void CVpkEditor::PreviewEntry( const vt::vfs::PackageEntry_t &entry )
 {
 	CWaitCursor wait( m_pLoading, tr( "Reading the packed file…" ) );
-	const xv::vfs::PackageEntry_t *it = &entry;
+	const vt::vfs::PackageEntry_t *it = &entry;
 	const auto bytes = m_pPackage->Read( entry );
 	if ( !bytes )
 	{
@@ -708,11 +708,11 @@ QStringList CVpkEditor::GetSelectedFiles() const
 			add( szPath );
 			continue;
 		}
-		const std::string szPrefix = xv::vfs::NormalizePath( szPath.toStdString() ) + '/';
+		const std::string szPrefix = vt::vfs::NormalizePath( szPath.toStdString() ) + '/';
 		for ( const auto &entry : m_pPackage->GetEntries() )
 		{
 			const QString szEntry = QString::fromStdString( entry.m_szPath );
-			if ( xv::vfs::NormalizePath( entry.m_szPath ).starts_with( szPrefix ) && m_pFilter->Matches( szEntry ) )
+			if ( vt::vfs::NormalizePath( entry.m_szPath ).starts_with( szPrefix ) && m_pFilter->Matches( szEntry ) )
 			{
 				add( szEntry );
 			}

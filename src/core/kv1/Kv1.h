@@ -15,7 +15,7 @@
 #include <string_view>
 #include <vector>
 
-namespace xv::kv1
+namespace vt::kv1
 {
 
 enum class TokenKind_t
@@ -160,4 +160,4 @@ struct CParseResult
 
 [[nodiscard]] bool EqualsIgnoreCase( std::string_view a, std::string_view b );
 
-} // namespace xv::kv1
+} // namespace vt::kv1

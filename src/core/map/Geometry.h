@@ -18,7 +18,7 @@
 
 #include "util/Vec3.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 using Point_t = std::array<double, 3>;
@@ -144,4 +144,4 @@ struct TextureAxis_t
 // along the axis, divided by the scale, plus the shift, over the texture's size in pixels).
 [[nodiscard]] std::array<double, 2> TextureCoord( Point_t p, const TextureAxis_t &u, const TextureAxis_t &v, int nWidth, int nHeight );
 
-} // namespace xv::map
+} // namespace vt::map

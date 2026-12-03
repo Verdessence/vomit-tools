@@ -16,7 +16,7 @@
 #include "CeltNames.h"
 #include <celt.h>
 
-namespace xv::demo
+namespace vt::demo
 {
 
 namespace
@@ -272,4 +272,4 @@ std::vector<float> DecodeSpeech( const CContents &contents, const Speech_t &spee
 	return samples;
 }
 
-} // namespace xv::demo
+} // namespace vt::demo

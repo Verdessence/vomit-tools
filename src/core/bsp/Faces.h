@@ -24,7 +24,7 @@
 #include "map/Mesh.h"
 #include "util/Vec3.h"
 
-namespace xv::bsp
+namespace vt::bsp
 {
 
 // One model of the map: its faces where the compiler left them (a brush entity's are around
@@ -163,4 +163,4 @@ struct CompiledOptions_t
 // lumps are missing or cut short.
 [[nodiscard]] std::optional<CompiledMap_t> ReadCompiledMap( std::span<const std::byte> file, const CompiledOptions_t &options = {}, std::string *pError = nullptr );
 
-} // namespace xv::bsp
+} // namespace vt::bsp

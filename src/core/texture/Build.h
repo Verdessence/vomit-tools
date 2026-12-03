@@ -16,7 +16,7 @@
 #include "texture/Image.h"
 #include "texture/Vtf.h"
 
-namespace xv::texture
+namespace vt::texture
 {
 
 // How the pictures are sized before they go in.
@@ -106,4 +106,4 @@ constexpr int SPRAY_MAX_SIZE = 4096;
 // frames, until it is under SPRAY_MAX_BYTES. Empty, with the reason, when it can't be.
 [[nodiscard]] std::vector<std::byte> BuildSpray( std::span<const SourceImage_t> sources, std::string *pError = nullptr );
 
-} // namespace xv::texture
+} // namespace vt::texture

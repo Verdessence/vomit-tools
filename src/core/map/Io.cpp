@@ -10,7 +10,7 @@
 
 #include "util/Numbers.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 //-----------------------------------------------------------------------------
@@ -71,4 +71,4 @@ Connection_t ParseConnection( std::string_view szOutput, std::string_view szValu
 	return connection;
 }
 
-} // namespace xv::map
+} // namespace vt::map

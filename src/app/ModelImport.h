@@ -6,4 +6,4 @@
 #include <QString>
 #include "model/Model.h"
 // glTF metres/right-handed Y-up become Source inches/Z-up. Unsupported encodings are refused.
-[[nodiscard]] xv::model::CModel ImportGltfMesh( const QString &szFile, const xv::model::CModel &target, int nRootBone = 0 );
+[[nodiscard]] vt::model::CModel ImportGltfMesh( const QString &szFile, const vt::model::CModel &target, int nRootBone = 0 );

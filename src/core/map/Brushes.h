@@ -14,7 +14,7 @@
 #include "map/Geometry.h"
 #include "map/Map.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 enum SolidProblem_t : std::uint32_t
@@ -63,4 +63,4 @@ struct BrushOptions_t
 // Every solid of the map, built on all cores; the result lines up with map.m_Solids.
 [[nodiscard]] std::vector<SolidGeometry_t> BuildSolids( const CMap &map, const BrushOptions_t &options = {} );
 
-} // namespace xv::map
+} // namespace vt::map

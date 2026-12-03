@@ -15,7 +15,7 @@
 #include "map/GameConfig.h"
 #include "map/Vmf.h"
 
-namespace xv::map
+namespace vt::map
 {
 namespace
 {
@@ -163,4 +163,4 @@ MapEdit_t PlacePrefab( const CScene &scene, const std::filesystem::path &file, P
 			objects.push_back( n );
 	return ObjectsFromText( scene, ObjectsToText( *prefab, objects ), Transform_t::Translation( at ), pAdded );
 }
-} // namespace xv::map
+} // namespace vt::map

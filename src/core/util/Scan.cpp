@@ -11,7 +11,7 @@
 
 #include "Numbers.h"
 
-namespace xv
+namespace vt
 {
 
 namespace
@@ -232,4 +232,4 @@ bool CScanner::IsAtEnd()
 	return m_nPos >= m_szText.size();
 }
 
-} // namespace xv
+} // namespace vt

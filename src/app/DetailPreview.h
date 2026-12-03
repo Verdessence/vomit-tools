@@ -41,11 +41,11 @@ public:
 	explicit CDetailPreview( QWidget *pParent = nullptr );
 
 	// What is drawn: the file, the type (its path) and the entry picked, which is tinted.
-	void SetScene( const xv::kv1::CDocument *pDocument, xv::detail::NodePath_t type, xv::detail::NodePath_t selected );
+	void SetScene( const vt::kv1::CDocument *pDocument, vt::detail::NodePath_t type, vt::detail::NodePath_t selected );
 	// The sprite sheet the sprites come from.
 	void SetSheet( const QImage &sheet );
 	// Reads the ground material, the models and their materials.
-	void SetReader( xv::material::Reader_t pfnRead );
+	void SetReader( vt::material::Reader_t pfnRead );
 	// The material the ground is drawn in ("nature/blendgrassdirt01"); empty for plain grey.
 	void SetGround( const QString &szMaterial );
 
@@ -68,23 +68,23 @@ private:
 	friend class CDetailView;
 	struct Model_t
 	{
-		std::optional<xv::model::CModel> m_Model;
-		std::vector<std::shared_ptr<xv::particles::Sprite_t>> m_Sprites;
+		std::optional<vt::model::CModel> m_Model;
+		std::vector<std::shared_ptr<vt::particles::Sprite_t>> m_Sprites;
 	};
 	void Redraw();
 	void Render();
 	const Model_t &ModelFor( const std::string &szPath );
-	[[nodiscard]] xv::CVec3 SwayOffset( const xv::CVec3 &vecOrigin, const std::vector<double> &sway ) const;
+	[[nodiscard]] vt::CVec3 SwayOffset( const vt::CVec3 &vecOrigin, const std::vector<double> &sway ) const;
 
-	const xv::kv1::CDocument *m_pDocument = nullptr;
-	xv::detail::NodePath_t m_Type;
-	xv::detail::NodePath_t m_Selected;
-	xv::material::Reader_t m_pfnRead;
-	xv::particles::Sprite_t m_Sheet;
-	std::optional<xv::particles::Sprite_t> m_Ground;
+	const vt::kv1::CDocument *m_pDocument = nullptr;
+	vt::detail::NodePath_t m_Type;
+	vt::detail::NodePath_t m_Selected;
+	vt::material::Reader_t m_pfnRead;
+	vt::particles::Sprite_t m_Sheet;
+	std::optional<vt::particles::Sprite_t> m_Ground;
 	QString m_szGround;
 	std::map<std::string, Model_t> m_Models;
-	xv::particles::CCamera m_Camera;
+	vt::particles::CCamera m_Camera;
 	QImage m_Image;
 	struct ModelTriangle_t
 	{

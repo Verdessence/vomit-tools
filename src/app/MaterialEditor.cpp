@@ -130,7 +130,7 @@ protected:
 			bool bNumbers = !szNumbers.trimmed().isEmpty();
 			for ( const QString &szPart : szNumbers.split( u' ', Qt::SkipEmptyParts ) )
 			{
-				bNumbers = bNumbers && xv::ParseNumber<double>( szPart.toStdString() ).has_value();
+				bNumbers = bNumbers && vt::ParseNumber<double>( szPart.toStdString() ).has_value();
 			}
 			setFormat( static_cast<int>( nStart ), static_cast<int>( nLength ), bNumbers ? m_Number : m_String );
 		}
@@ -151,7 +151,7 @@ private:
 //-----------------------------------------------------------------------------
 // Purpose: pfnRead finds the textures the material names; it may be empty.
 //-----------------------------------------------------------------------------
-CMaterialEditor::CMaterialEditor( QString szGamePath, const QString &szText, xv::material::Reader_t pfnRead, QWidget *pParent )
+CMaterialEditor::CMaterialEditor( QString szGamePath, const QString &szText, vt::material::Reader_t pfnRead, QWidget *pParent )
 	: QWidget( pParent ),
 	  m_szGamePath( std::move( szGamePath ) ),
 	  m_pfnRead( std::move( pfnRead ) )
@@ -201,12 +201,12 @@ CMaterialEditor::CMaterialEditor( QString szGamePath, const QString &szText, xv:
 	auto *pDetail = new QPushButton( tr( "Open detail type" ) );
 	pDetail->setObjectName( QStringLiteral( "openDetailType" ) );
 	const auto updateDetail = [ this, pDetail ] {
-		const auto material = xv::material::ParseMaterial( GetText().toStdString(), m_pfnRead );
+		const auto material = vt::material::ParseMaterial( GetText().toStdString(), m_pfnRead );
 		pDetail->setVisible( material && material->Has( "%detailtype" ) );
 	};
 	connect( m_pText, &QPlainTextEdit::textChanged, pDetail, updateDetail );
 	connect( pDetail, &QPushButton::clicked, this, [ this ] {
-		if ( const auto material = xv::material::ParseMaterial( GetText().toStdString(), m_pfnRead ) )
+		if ( const auto material = vt::material::ParseMaterial( GetText().toStdString(), m_pfnRead ) )
 		{
 			emit OpenDetailTypeRequested( QString::fromStdString( material->Value( "%detailtype" ) ) );
 		}
@@ -419,7 +419,7 @@ void CMaterialEditor::MarkUnsaved()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMaterialEditor::SetReader( xv::material::Reader_t pfnRead )
+void CMaterialEditor::SetReader( vt::material::Reader_t pfnRead )
 {
 	m_pfnRead = std::move( pfnRead );
 	UpdatePreview();
@@ -448,12 +448,12 @@ void CMaterialEditor::SetTextureNames( std::function<QStringList()> pfnNames )
 //-----------------------------------------------------------------------------
 void CMaterialEditor::CheckText()
 {
-	const auto parsed = xv::kv1::Parse( GetText().toStdString() );
+	const auto parsed = vt::kv1::Parse( GetText().toStdString() );
 	QList<QTextEdit::ExtraSelection> marks;
 	m_ProblemLines.clear();
 	QColor tint = palette().color( QPalette::Base );
 	tint = QColor::fromRgbF( static_cast<float>( tint.redF() * 0.7 + 0.3 * 0.86 ), static_cast<float>( tint.greenF() * 0.7 + 0.3 * 0.2 ), static_cast<float>( tint.blueF() * 0.7 + 0.3 * 0.2 ) );
-	for ( const xv::kv1::Diagnostic_t &diagnostic : parsed.m_Diagnostics )
+	for ( const vt::kv1::Diagnostic_t &diagnostic : parsed.m_Diagnostics )
 	{
 		const int nLine = static_cast<int>( diagnostic.m_nLine );
 		m_ProblemLines << nLine;
@@ -471,17 +471,17 @@ void CMaterialEditor::CheckText()
 //-----------------------------------------------------------------------------
 void CMaterialEditor::CheckMaterial()
 {
-	using Severity_t = xv::material::MaterialIssue_t::Severity_t;
-	xv::material::MaterialLintContext_t context;
+	using Severity_t = vt::material::MaterialIssue_t::Severity_t;
+	vt::material::MaterialLintContext_t context;
 	context.m_pfnRead = m_pfnRead;
 	for ( const Choice_t &surface : m_SurfaceProps )
 	{
 		context.m_SurfaceProps.push_back( surface.m_szValue.toLower().toStdString() );
 	}
-	const auto issues = xv::material::LintMaterial( GetText().toStdString(), MaterialParameters(), context );
+	const auto issues = vt::material::LintMaterial( GetText().toStdString(), MaterialParameters(), context );
 	m_pMessages->clear();
 	int nCounts[ 3 ] = {};
-	for ( const xv::material::MaterialIssue_t &issue : issues )
+	for ( const vt::material::MaterialIssue_t &issue : issues )
 	{
 		const QStyle::StandardPixmap nIcon = issue.m_nSeverity == Severity_t::SEVERITY_ERROR ? QStyle::SP_MessageBoxCritical
 			: issue.m_nSeverity == Severity_t::SEVERITY_WARNING                              ? QStyle::SP_MessageBoxWarning

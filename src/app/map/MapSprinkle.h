@@ -32,9 +32,9 @@ public:
 	// Reads the definitions for the game in gameDir (none without a game), keeping the type picked
 	// when it is still there.
 	void Load( const std::optional<std::filesystem::path> &gameDir );
-	[[nodiscard]] const xv::map::SprinkleType_t *GetType() const;
+	[[nodiscard]] const vt::map::SprinkleType_t *GetType() const;
 	// The settings as they are now; nSeed makes each stroke's rolls its own.
-	[[nodiscard]] xv::map::SprinkleOptions_t GetOptions( std::uint32_t nSeed ) const;
+	[[nodiscard]] vt::map::SprinkleOptions_t GetOptions( std::uint32_t nSeed ) const;
 	[[nodiscard]] double GetRadius() const;
 	void SetRadius( double flRadius );
 	// Each cell's chance, 0 to 1.
@@ -46,7 +46,7 @@ public:
 private:
 	void TypeChanged();
 
-	std::vector<xv::map::SprinkleType_t> m_Types;
+	std::vector<vt::map::SprinkleType_t> m_Types;
 	std::optional<std::filesystem::path> m_GameDir;
 	QComboBox *m_pType = nullptr;
 	QComboBox *m_pMode = nullptr;

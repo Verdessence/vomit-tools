@@ -38,9 +38,9 @@ public:
 	// options.m_nSize pixels across with its top-left at m_Corner, on m_Background.
 	struct Frame_t
 	{
-		const xv::material::CMaterial *m_pMaterial = nullptr;
-		const xv::material::CTextureSet *m_pTextures = nullptr;
-		xv::material::PreviewOptions_t m_Options;
+		const vt::material::CMaterial *m_pMaterial = nullptr;
+		const vt::material::CTextureSet *m_pTextures = nullptr;
+		vt::material::PreviewOptions_t m_Options;
 		QPoint m_Corner;
 		QColor m_Background{ 24, 24, 28 };
 	};
@@ -67,9 +67,9 @@ private:
 		std::unique_ptr<QRhiTexture> m_pTexture;
 		std::uint64_t m_nLastUsed = 0;
 	};
-	QRhiTexture *TextureFor( const xv::texture::CImage *pImage, QRhiResourceUpdateBatch *pUpdates );
-	QRhiTexture *LightFor( const xv::texture::CFloatImage *pLight, QRhiResourceUpdateBatch *pUpdates );
-	QRhiTexture *CubeFor( const xv::sky::CCube *pCube, QRhiResourceUpdateBatch *pUpdates );
+	QRhiTexture *TextureFor( const vt::texture::CImage *pImage, QRhiResourceUpdateBatch *pUpdates );
+	QRhiTexture *LightFor( const vt::texture::CFloatImage *pLight, QRhiResourceUpdateBatch *pUpdates );
+	QRhiTexture *CubeFor( const vt::sky::CCube *pCube, QRhiResourceUpdateBatch *pUpdates );
 	// Linear or point, clamped or repeating in s and t, as the texture's flags say.
 	QRhiSampler *SamplerFor( bool bClampS, bool bClampT, bool bPoint );
 	// Drops textures not used for a while (an animated texture's frames come and go).

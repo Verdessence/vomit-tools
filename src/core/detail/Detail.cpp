@@ -13,7 +13,7 @@
 #include "util/Numbers.h"
 #include "vfs/Vfs.h"
 
-namespace xv::detail
+namespace vt::detail
 {
 namespace
 {
@@ -402,4 +402,4 @@ std::vector<Issue_t> Lint( const kv1::CDocument &document, const CSchema &schema
 	return issues;
 }
 
-} // namespace xv::detail
+} // namespace vt::detail

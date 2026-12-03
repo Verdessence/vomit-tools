@@ -23,7 +23,7 @@
 #include "model/Phy.h"
 #include "util/Numbers.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -1240,4 +1240,4 @@ std::vector<std::pair<Point_t, Point_t>> CPhysicsScene::GetEdges( bool bMoving )
 	return edges;
 }
 
-} // namespace xv::map
+} // namespace vt::map

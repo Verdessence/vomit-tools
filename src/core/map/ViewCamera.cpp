@@ -10,7 +10,7 @@
 #include <cmath>
 #include <numbers>
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -300,4 +300,4 @@ bool CViewCamera::CanSee( const Box_t &box ) const
 	return true;
 }
 
-} // namespace xv::map
+} // namespace vt::map

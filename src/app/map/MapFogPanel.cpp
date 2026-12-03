@@ -27,9 +27,9 @@ namespace
 //-----------------------------------------------------------------------------
 // Purpose: A square of the fog's colour (and its second colour beside it when it blends).
 //-----------------------------------------------------------------------------
-QIcon Swatch( const xv::map::Fog_t &fog )
+QIcon Swatch( const vt::map::Fog_t &fog )
 {
-	const auto colour = []( const xv::CVec3 &vec ) { return QColor::fromRgbF( vec.m_flX, vec.m_flY, vec.m_flZ ); };
+	const auto colour = []( const vt::CVec3 &vec ) { return QColor::fromRgbF( vec.m_flX, vec.m_flY, vec.m_flZ ); };
 	QPixmap pixmap( 16, 16 );
 	pixmap.fill( colour( fog.m_vecColor ) );
 	if ( fog.m_bBlend )
@@ -86,12 +86,12 @@ CMapFogPanel::CMapFogPanel( CMapEditor &editor, QWidget *pParent )
 		m_Editor.SetFogController( m_pList->item( nRow )->data( Qt::UserRole ).toInt() );
 	} );
 	connect( m_pSelect, &QPushButton::clicked, this, [ this ] {
-		const xv::map::CScene *pScene = m_Editor.GetDocument().GetScene();
+		const vt::map::CScene *pScene = m_Editor.GetDocument().GetScene();
 		const QListWidgetItem *pItem = m_pList->currentItem();
 		const int nId = pItem ? pItem->data( Qt::UserRole ).toInt() : 0;
 		if ( !pScene || nId == 0 )
 			return;
-		for ( const xv::map::FogController_t &controller : xv::map::ReadFogControllers( pScene->m_Map ) )
+		for ( const vt::map::FogController_t &controller : vt::map::ReadFogControllers( pScene->m_Map ) )
 		{
 			if ( controller.m_nId == nId )
 				m_Editor.GetDocument().SetSelection( { pScene->EntityObject( controller.m_nEntity ) } );
@@ -111,13 +111,13 @@ void CMapFogPanel::Refresh()
 {
 	m_bFilling = true;
 	m_pList->clear();
-	const xv::map::CScene *pScene = m_Editor.GetDocument().GetScene();
-	const std::vector<xv::map::FogController_t> controllers = pScene ? xv::map::ReadFogControllers( pScene->m_Map ) : std::vector<xv::map::FogController_t>{};
+	const vt::map::CScene *pScene = m_Editor.GetDocument().GetScene();
+	const std::vector<vt::map::FogController_t> controllers = pScene ? vt::map::ReadFogControllers( pScene->m_Map ) : std::vector<vt::map::FogController_t>{};
 	auto *pStart = new QListWidgetItem( tr( "As the map starts" ), m_pList );
 	pStart->setData( Qt::UserRole, 0 );
 	pStart->setToolTip( tr( "The first env_fog_controller with fog on at the start" ) );
 	int nCurrent = 0;
-	for ( const xv::map::FogController_t &controller : controllers )
+	for ( const vt::map::FogController_t &controller : controllers )
 	{
 		const QString szName = controller.m_szName.empty() ? tr( "(unnamed, id %1)" ).arg( controller.m_nId ) : QString::fromStdString( controller.m_szName );
 		QString szText = tr( "%1: %2 to %3" ).arg( szName ).arg( std::lround( controller.m_Fog.m_flStart ) ).arg( std::lround( controller.m_Fog.m_flEnd ) );
@@ -136,7 +136,7 @@ void CMapFogPanel::Refresh()
 	int nShown = m_pList->item( nCurrent )->data( Qt::UserRole ).toInt();
 	if ( nShown == 0 )
 	{
-		const auto on = std::ranges::find_if( controllers, &xv::map::FogController_t::m_bEnabled );
+		const auto on = std::ranges::find_if( controllers, &vt::map::FogController_t::m_bEnabled );
 		nShown = on != controllers.end() ? on->m_nId : 0;
 	}
 	m_pFields->SetEntityId( nShown );

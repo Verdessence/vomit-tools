@@ -25,7 +25,7 @@
 #include "util/Parallel.h"
 #include "vfs/Vfs.h"
 
-namespace xv::sky
+namespace vt::sky
 {
 
 namespace
@@ -1365,4 +1365,4 @@ std::optional<CImage> CubeMapFace( const texture::CVtf &vtf, Face_t nFace, std::
 	return texture::Oriented( *image, stored.m_nQuarterTurns, true );
 }
 
-} // namespace xv::sky
+} // namespace vt::sky

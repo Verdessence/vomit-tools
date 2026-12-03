@@ -9,7 +9,7 @@
 #include <cmath>
 #include <map>
 #include <numeric>
-namespace xv::map
+namespace vt::map
 {
 namespace
 {
@@ -301,4 +301,4 @@ std::optional<Solid_t> MakePolygonPrism( const CMap &map, std::span<const Point_
 		return refuse( "The polygon would make an invalid brush." );
 	return solid;
 }
-} // namespace xv::map
+} // namespace vt::map

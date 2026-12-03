@@ -164,7 +164,7 @@ protected:
 public:
 	// A right-drag points the light (for a material): towards the spot over the picture, as on a
 	// ball facing out of the screen. Then the drag's end.
-	std::function<void( xv::CVec3 )> m_pfnLight;
+	std::function<void( vt::CVec3 )> m_pfnLight;
 	std::function<void()> m_pfnLightDone;
 
 private:
@@ -180,7 +180,7 @@ private:
 		const QPointF origin = QPointF( width() - tile.width() * nTiles, height() - tile.height() * nTiles ) / 2.0 + m_Offset;
 		const float x = std::clamp( static_cast<float>( ( at.x() - origin.x() ) / std::max( 1.0, tile.width() * nTiles ) ) * 2.0f - 1.0f, -1.0f, 1.0f );
 		const float y = std::clamp( 1.0f - static_cast<float>( ( at.y() - origin.y() ) / std::max( 1.0, tile.height() * nTiles ) ) * 2.0f, -1.0f, 1.0f );
-		m_pfnLight( xv::Normalized( { x, y, std::sqrt( std::max( 0.08f, 1.0f - x * x - y * y ) ) } ) );
+		m_pfnLight( vt::Normalized( { x, y, std::sqrt( std::max( 0.08f, 1.0f - x * x - y * y ) ) } ) );
 	}
 
 	QImage m_Image;

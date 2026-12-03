@@ -10,7 +10,7 @@
 #include <cstring>
 #include <string_view>
 
-namespace xv::sound
+namespace vt::sound
 {
 
 namespace
@@ -129,4 +129,4 @@ std::optional<CWavInfo> ReadWavInfo( std::span<const std::byte> data )
 	return info;
 }
 
-} // namespace xv::sound
+} // namespace vt::sound

@@ -461,7 +461,7 @@ std::optional<std::string> FromText( const std::string &szText, Value_t &value )
 	const QString szValue = QString::fromStdString( szText ).trimmed();
 	if constexpr ( std::is_same_v<Value_t, bool> )
 	{
-		const auto parsed = xv::conf::ParseBool( szText );
+		const auto parsed = vt::conf::ParseBool( szText );
 		if ( !parsed )
 		{
 			return "expected true or false, not \"" + szText + "\"";
@@ -514,7 +514,7 @@ std::optional<std::string> FromText( const std::string &szText, Value_t &value )
 	else if constexpr ( std::is_same_v<Value_t, QStringList> )
 	{
 		QStringList list;
-		for ( const std::string &szPart : xv::conf::SplitList( szText ) )
+		for ( const std::string &szPart : vt::conf::SplitList( szText ) )
 		{
 			list << QString::fromStdString( szPart );
 		}
@@ -540,7 +540,7 @@ std::optional<std::string> FromText( const std::string &szText, Value_t &value )
 //-----------------------------------------------------------------------------
 // Purpose: Where a problem is, as messages give it: the file's name and the line.
 //-----------------------------------------------------------------------------
-QString Where( const xv::conf::Location_t &where )
+QString Where( const vt::conf::Location_t &where )
 {
 	return QStringLiteral( "%1:%2" ).arg( QFileInfo( QString::fromStdString( where.m_File.string() ) ).fileName() ).arg( where.m_nLine );
 }
@@ -633,13 +633,13 @@ std::string NutValue( const Value_t &value )
 		std::string szText = "[";
 		for ( qsizetype i = 0; i < value.size(); i++ )
 		{
-			szText += ( i == 0 ? " " : ", " ) + xv::conf::Literal( value[ i ].toStdString() );
+			szText += ( i == 0 ? " " : ", " ) + vt::conf::Literal( value[ i ].toStdString() );
 		}
 		return szText + ( value.isEmpty() ? "]" : " ]" );
 	}
 	else
 	{
-		return xv::conf::Literal( ToText( value ) );
+		return vt::conf::Literal( ToText( value ) );
 	}
 }
 
@@ -698,7 +698,7 @@ std::string GenerateConfig( const GeneralPreferences_t &general, const MapPrefer
 		},
 		general, defaults );
 	const MapPreferences_t mapDefaults;
-	line( KEYS_PRESET_KEY, xv::conf::Literal( map.m_nKeyPreset == MapKeyPreset_t::MAP_KEY_PRESET_CUSTOM ? "hammer++" : KEY_PRESETS[ static_cast<std::size_t>( map.m_nKeyPreset ) ] ),
+	line( KEYS_PRESET_KEY, vt::conf::Literal( map.m_nKeyPreset == MapKeyPreset_t::MAP_KEY_PRESET_CUSTOM ? "hammer++" : KEY_PRESETS[ static_cast<std::size_t>( map.m_nKeyPreset ) ] ),
 		map.m_nKeyPreset == MapKeyPreset_t::MAP_KEY_PRESET_HAMMER_PLUS_PLUS || map.m_nKeyPreset == MapKeyPreset_t::MAP_KEY_PRESET_CUSTOM, "hammer++ | hammer | blender: the keys binds start from" );
 	ForEachMapPreference(
 		[ & ]( const char *pszLegacy, const auto &value, const auto &fallback ) {
@@ -768,10 +768,10 @@ QString ConfigPathNow()
 //-----------------------------------------------------------------------------
 double CPreferences::ReadStartupUiScale()
 {
-	xv::conf::CConfig config;
+	vt::conf::CConfig config;
 	config.Load( ConfigPathNow().toStdString() );
 	double flScale = 1.0;
-	if ( const xv::conf::Entry_t *pEntry = config.Find( "general:ui_scale" ) )
+	if ( const vt::conf::Entry_t *pEntry = config.Find( "general:ui_scale" ) )
 		static_cast<void>( FromText( pEntry->m_szValue, flScale ) );
 	return std::clamp( flScale, MIN_UI_SCALE, MAX_UI_SCALE );
 }
@@ -955,8 +955,8 @@ void CPreferences::ApplyConfig()
 	}
 	std::set<std::string> known{ KEYS_PRESET_KEY };
 	// Every line of a key is read in turn, so each bad one is reported and the last good one wins.
-	std::map<std::string, std::vector<const xv::conf::Entry_t *>> byKey;
-	for ( const xv::conf::Entry_t &entry : m_Config.Entries() )
+	std::map<std::string, std::vector<const vt::conf::Entry_t *>> byKey;
+	for ( const vt::conf::Entry_t &entry : m_Config.Entries() )
 	{
 		byKey[ entry.m_szKey ].push_back( &entry );
 	}
@@ -967,7 +967,7 @@ void CPreferences::ApplyConfig()
 		{
 			return;
 		}
-		for ( const xv::conf::Entry_t *pEntry : found->second )
+		for ( const vt::conf::Entry_t *pEntry : found->second )
 		{
 			if ( const auto szProblem = FromText( pEntry->m_szValue, value ) )
 			{
@@ -997,7 +997,7 @@ void CPreferences::ApplyConfig()
 
 	// The keys: a preset, and binds over it.
 	MapKeyPreset_t nBase = MapKeyPreset_t::MAP_KEY_PRESET_HAMMER_PLUS_PLUS;
-	if ( const xv::conf::Entry_t *pEntry = m_Config.Find( KEYS_PRESET_KEY ) )
+	if ( const vt::conf::Entry_t *pEntry = m_Config.Find( KEYS_PRESET_KEY ) )
 	{
 		if ( const auto preset = KeyPresetFromText( pEntry->m_szValue ) )
 		{
@@ -1015,7 +1015,7 @@ void CPreferences::ApplyConfig()
 	for ( const char *pszKeyword : { "unbind", "bind" } )
 	{
 		const bool bBind = std::string_view{ pszKeyword } == "bind";
-		for ( const xv::conf::Entry_t *pEntry : m_Config.Keyword( pszKeyword ) )
+		for ( const vt::conf::Entry_t *pEntry : m_Config.Keyword( pszKeyword ) )
 		{
 			const std::vector<std::string> &fields = pEntry->m_Fields;
 			if ( fields.size() != ( bBind ? 3u : 2u ) )
@@ -1085,7 +1085,7 @@ void CPreferences::ApplyConfig()
 
 	// File and tab rules.
 	std::vector<FileRule_t> rules;
-	for ( const xv::conf::Entry_t *pEntry : m_Config.Keyword( "rule" ) )
+	for ( const vt::conf::Entry_t *pEntry : m_Config.Keyword( "rule" ) )
 	{
 		const QString szEffect = pEntry->m_Fields.size() == 2 ? QString::fromStdString( pEntry->m_Fields[ 0 ] ).trimmed() : QString{};
 		const QString szGlob = pEntry->m_Fields.size() == 2 ? QString::fromStdString( pEntry->m_Fields[ 1 ] ).trimmed() : QString{};
@@ -1110,9 +1110,9 @@ void CPreferences::ApplyConfig()
 	}
 
 	// Anything else the file sets is a typo or a setting this version doesn't have.
-	for ( const xv::conf::Entry_t &entry : m_Config.Entries() )
+	for ( const vt::conf::Entry_t &entry : m_Config.Entries() )
 	{
-		if ( !xv::conf::IsKeyword( entry.m_szKey ) && !known.contains( entry.m_szKey ) )
+		if ( !vt::conf::IsKeyword( entry.m_szKey ) && !known.contains( entry.m_szKey ) )
 		{
 			problems << QStringLiteral( "%1: no setting \"%2\"" ).arg( Where( entry.m_Where ), QString::fromStdString( entry.m_szKey ) );
 		}

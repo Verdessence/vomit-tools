@@ -14,7 +14,7 @@
 #include <format>
 #include <sstream>
 
-namespace xv::texture
+namespace vt::texture
 {
 
 namespace
@@ -400,4 +400,4 @@ std::optional<PackedSheet_t> PackSheet( const CMks &mks, const std::map<std::str
 	return packed;
 }
 
-} // namespace xv::texture
+} // namespace vt::texture

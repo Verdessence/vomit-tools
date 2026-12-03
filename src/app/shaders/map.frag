@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The colour of a point on a face, step by step as xv::map::ShadeFragment (core/map/Shade.cpp)
+// The colour of a point on a face, step by step as vt::map::ShadeFragment (core/map/Shade.cpp)
 // works it out; keep the two in step.
 #version 440
 
@@ -88,7 +88,7 @@ const float MODE_LIGHTMAP_GRID = 4.0;
 const float MODE_LIGHTING = 5.0;
 
 // How near a plane of a grid level the point is, in pixels along the face, as
-// xv::map::AddGrid's line: a plane the face lies in (or nearly) draws no line on it.
+// vt::map::AddGrid's line: a plane the face lies in (or nearly) draws no line on it.
 float gridLine(float c, float spacing, float across, float pixel) {
 	if (across < 0.02) {
 		return 0.0;
@@ -97,7 +97,7 @@ float gridLine(float c, float spacing, float across, float pixel) {
 	return clamp(1.5 - d / pixel, 0.0, 1.0);
 }
 
-// The 3D grid's lines over a brush face, as xv::map::AddGrid lays them.
+// The 3D grid's lines over a brush face, as vt::map::AddGrid lays them.
 vec3 addGrid(vec3 color, vec3 n) {
 	vec3 dir = v_world - frame.eye.xyz - frame.eyeLow.xyz;
 	float pixel = length(dir) * frame.grid.y + frame.grid.z;
@@ -171,7 +171,7 @@ vec3 envColour(vec3 d) {
 	return textureLod(envAtlas, (cell + uv) / vec2(3.0, 2.0), 0.0).rgb;
 }
 
-// A texture at a texel position (in its full-size texels) as xv::map::SampleFiltered samples it:
+// A texture at a texel position (in its full-size texels) as vt::map::SampleFiltered samples it:
 // once at the gradient's mip level, or with anisotropy up to that many times along the pixel's
 // footprint at a finer level, averaged.
 vec4 sampleFiltered(sampler2D tex, vec2 texel, vec2 size, vec2 across, vec2 down, bool pointSample) {
@@ -200,7 +200,7 @@ vec4 sampleFiltered(sampler2D tex, vec2 texel, vec2 size, vec2 across, vec2 down
 	return sum / count;
 }
 
-// $detail where the base's (unmoved) coordinates are, as xv::map::SampleDetail.
+// $detail where the base's (unmoved) coordinates are, as vt::map::SampleDetail.
 vec4 sampleDetail(vec2 uv, vec2 across, vec2 down) {
 	vec2 full = max(material.size.xy, vec2(1.0));
 	vec2 size = max(material.detailOffset.zw, vec2(1.0));
@@ -212,7 +212,7 @@ vec4 sampleDetail(vec2 uv, vec2 across, vec2 down) {
 	return sampleFiltered(detailTexture, texel, size, detailAcross, detailDown, material.pointSampling.z > 0.5);
 }
 
-// $detailblendmode's combinations before light, as xv::map::CombineDetail.
+// $detailblendmode's combinations before light, as vt::map::CombineDetail.
 vec4 combineDetail(vec4 color, vec4 detail, int mode, float amount) {
 	if (mode == 0 || mode == 7) {
 		color.rgb *= vec3(1.0) + (2.0 * detail.rgb - vec3(1.0)) * amount;
@@ -232,7 +232,7 @@ vec4 combineDetail(vec4 color, vec4 detail, int mode, float amount) {
 	return color;
 }
 
-// What a Refract or Water face does to what is behind it, as xv::map::ShadeRefract: the tint
+// What a Refract or Water face does to what is behind it, as vt::map::ShadeRefract: the tint
 // (drawn as a multiply) or, in the reflection's pass, the reflection (added).
 vec4 shadeRefract(vec2 across, vec2 down, vec3 face) {
 	vec2 full = max(material.size.xy, vec2(1.0));
@@ -288,7 +288,7 @@ void main() {
 	vec3 n = normalize(v_normal);
 	bool textured = mode != MODE_FLAT && mode != MODE_WIREFRAME;
 	if (textured && v_tint.a < 1.0) {
-		// The entity's opacity as a screen door, as xv::map::IsScreenDoorPixel: a pixel in a
+		// The entity's opacity as a screen door, as vt::map::IsScreenDoorPixel: a pixel in a
 		// fixed 4x4 pattern drawn or not.
 		const int bayer[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
 		int level = (int(v_tint.a * 255.0 + 0.5) * 16 + 127) / 255;
@@ -307,7 +307,7 @@ void main() {
 		color = vec4(skyColour(v_world - frame.eye.xyz), 1.0);
 	} else if (textured) {
 		vec2 uv = v_texel / max(material.size.xy, vec2(1.0));
-		// The base texture's transform, in its texels (as xv::map::ShadeFragment's).
+		// The base texture's transform, in its texels (as vt::map::ShadeFragment's).
 		vec2 full = max(material.size.xy, vec2(1.0));
 		mat2 turn = mat2(material.uvTransform.x, material.uvTransform.z, material.uvTransform.y, material.uvTransform.w);
 		vec2 movedTexel = (turn * uv + material.uvOffset.xy) * full;
@@ -340,7 +340,7 @@ void main() {
 			color.rgb *= v_state.rgb;
 		}
 		if (material.extra.w > 0.5) {
-			// A particle's own colour and alpha, as xv::map::ShadeFragment's m_bVertexColor.
+			// A particle's own colour and alpha, as vt::map::ShadeFragment's m_bVertexColor.
 			color.rgb *= v_normal;
 			color.a *= v_blend;
 			if (material.extra.w > 1.5) {
@@ -351,7 +351,7 @@ void main() {
 			}
 		}
 		if (mode == MODE_LIGHTING && frame.fogRange.w > 0.5 && material.extra.z < 0.5) {
-			// mat_fullbright 2, as xv::map::ShadeFragment: a colourless monotone.
+			// mat_fullbright 2, as vt::map::ShadeFragment: a colourless monotone.
 			color.rgb = vec3(0.5);
 		}
 		glow = material.selfIllum.w > 0.5 ? color.a : 0.0;
@@ -362,7 +362,7 @@ void main() {
 			color.rgb *= ((square.x + square.y) & 1) != 0 ? frame.mode.z : 1.0;
 		}
 	}
-	// The kinds of xv::map::LightVertex_t: none, the atlas, the vertex's own, fullbright.
+	// The kinds of vt::map::LightVertex_t: none, the atlas, the vertex's own, fullbright.
 	float kind = v_light.w;
 	bool vertexLit = kind > 1.5 && kind < 2.5;
 	if (mode == MODE_LIGHTING && (material.extra.z < 0.5 || vertexLit) && !skyFace) {
@@ -376,7 +376,7 @@ void main() {
 			lit = true;
 		}
 		if (lit) {
-			// xv::map::LightFactor: Source's overbright of 2, in gamma 2.2; with HDR, linear times
+			// vt::map::LightFactor: Source's overbright of 2, in gamma 2.2; with HDR, linear times
 			// HDR_LIGHTMAP_SCALE (2).
 			if (frame.lighting.w > 1.5) {
 				color.rgb *= pow(max(light * frame.lighting.z * 2.0, vec3(0.0)), vec3(1.0 / 2.2));
@@ -395,7 +395,7 @@ void main() {
 		color.rgb += detail.rgb * material.detail.y;
 	}
 	if (textured && mode != MODE_LIGHTMAP_GRID && frame.fogRange.z > 0.5 && !skyFace) {
-		// env_fog_controller's fog, as xv::map::ShadeFragment adds it.
+		// env_fog_controller's fog, as vt::map::ShadeFragment adds it.
 		vec3 dir = v_world - frame.eye.xyz - frame.eyeLow.xyz;
 		float distance = frame.fogDirection.w > 0.5 ? length(dir) : dot(dir, frame.viewForward.xyz);
 		float amount = clamp((distance - frame.fogRange.x) / max(frame.fogRange.y - frame.fogRange.x, 1e-3), 0.0, 1.0) * frame.fogColor.w;
@@ -431,7 +431,7 @@ void main() {
 		color.rgb = mix(color.rgb, frame.selection.rgb, frame.mode.y);
 	}
 	// The HDR lighting preview's sky (its 2D sky and the 3D skybox) and unlit faces, marked for its
-	// auto exposure to leave out: xv::map::UNMEASURED_ALPHA.
+	// auto exposure to leave out: vt::map::UNMEASURED_ALPHA.
 	if (mode == MODE_LIGHTING && frame.lighting.w > 1.5 && material.options.y < 0.5 && (frame.pass.x > 0.5 || skyFace || kind > 2.5)) {
 		color.a = 254.0 / 255.0;
 	}

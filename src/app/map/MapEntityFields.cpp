@@ -102,7 +102,7 @@ CMapEntityFields::CMapEntityFields( CMapEditor &editor, std::vector<std::string>
 	m_pSelect->setObjectName( QStringLiteral( "mapEntityFieldsSelect" ) );
 	m_pSelect->setToolTip( tr( "Select the entity (its every key: Object Properties)" ) );
 	connect( m_pSelect, &QPushButton::clicked, this, [ this ] {
-		if ( const xv::map::CScene *pScene = m_Editor.GetDocument().GetScene(); pScene && m_nEntity )
+		if ( const vt::map::CScene *pScene = m_Editor.GetDocument().GetScene(); pScene && m_nEntity )
 			m_Editor.GetDocument().SetSelection( { pScene->EntityObject( *m_nEntity ) } );
 	} );
 	pHead->addWidget( m_pSelect );
@@ -147,14 +147,14 @@ void CMapEntityFields::SetEntityId( int nId )
 //-----------------------------------------------------------------------------
 std::optional<std::size_t> CMapEntityFields::FindEntity() const
 {
-	const xv::map::CScene *pScene = m_Editor.GetDocument().GetScene();
+	const vt::map::CScene *pScene = m_Editor.GetDocument().GetScene();
 	if ( !pScene )
 		return std::nullopt;
 	const auto &entities = std::as_const( pScene->m_Map.m_Entities );
 	std::optional<std::size_t> first;
 	for ( std::size_t e = 0; e < entities.size(); e++ )
 	{
-		const xv::map::Entity_t &entity = entities[ e ];
+		const vt::map::Entity_t &entity = entities[ e ];
 		if ( entity.m_bDeleted || std::ranges::none_of( m_Classes, [ & ]( const std::string &szClass ) { return SameText( entity.GetClassname(), szClass ); } ) )
 			continue;
 		if ( m_nId != 0 && entity.m_nId == m_nId )
@@ -171,7 +171,7 @@ std::optional<std::size_t> CMapEntityFields::FindEntity() const
 //-----------------------------------------------------------------------------
 std::optional<CMapEntityFields::Sender_t> CMapEntityFields::FindSender( const std::string &szInput ) const
 {
-	const xv::map::CScene *pScene = m_Editor.GetDocument().GetScene();
+	const vt::map::CScene *pScene = m_Editor.GetDocument().GetScene();
 	if ( !pScene || !m_nEntity )
 		return std::nullopt;
 	const auto &entities = std::as_const( pScene->m_Map.m_Entities );
@@ -181,13 +181,13 @@ std::optional<CMapEntityFields::Sender_t> CMapEntityFields::FindSender( const st
 	std::optional<Sender_t> any;
 	for ( std::size_t e = 0; e < entities.size(); e++ )
 	{
-		const xv::map::Entity_t &entity = entities[ e ];
+		const vt::map::Entity_t &entity = entities[ e ];
 		if ( entity.m_bDeleted )
 			continue;
 		for ( std::size_t c = 0; c < entity.m_Connections.size(); c++ )
 		{
-			const xv::map::Connection_t &connection = entity.m_Connections[ c ];
-			if ( !SameText( connection.m_szInput, szInput ) || !xv::map::TargetMatches( connection.m_szTarget, szName ) )
+			const vt::map::Connection_t &connection = entity.m_Connections[ c ];
+			if ( !SameText( connection.m_szInput, szInput ) || !vt::map::TargetMatches( connection.m_szTarget, szName ) )
 				continue;
 			if ( SameText( entity.GetClassname(), "logic_auto" ) && SameText( connection.m_szOutput, "OnMapSpawn" ) )
 				return Sender_t{ e, c };
@@ -203,13 +203,13 @@ std::optional<CMapEntityFields::Sender_t> CMapEntityFields::FindSender( const st
 //-----------------------------------------------------------------------------
 void CMapEntityFields::Build()
 {
-	const xv::map::CScene *pScene = m_Editor.GetDocument().GetScene();
-	const xv::map::FgdClass_t *pClass = pScene && pScene->m_pFgd ? pScene->m_pFgd->Find( m_Classes.front() ) : nullptr;
+	const vt::map::CScene *pScene = m_Editor.GetDocument().GetScene();
+	const vt::map::FgdClass_t *pClass = pScene && pScene->m_pFgd ? pScene->m_pFgd->Find( m_Classes.front() ) : nullptr;
 	while ( m_pFormLayout->rowCount() > 0 )
 		m_pFormLayout->removeRow( 0 );
 	for ( Field_t &field : m_Fields )
 	{
-		const xv::map::FgdKey_t *pKey = pClass && !field.m_Spec.m_szKey.empty() ? pClass->FindKey( field.m_Spec.m_szKey ) : nullptr;
+		const vt::map::FgdKey_t *pKey = pClass && !field.m_Spec.m_szKey.empty() ? pClass->FindKey( field.m_Spec.m_szKey ) : nullptr;
 		field.m_szType = pKey ? pKey->m_szType : std::string{};
 		QString szLabel = field.m_Spec.m_szLabel;
 		if ( szLabel.isEmpty() )
@@ -223,7 +223,7 @@ void CMapEntityFields::Build()
 		{
 			auto *pCombo = new QComboBox;
 			pCombo->setObjectName( szObject );
-			for ( const xv::map::FgdChoice_t &choice : pKey->m_Choices )
+			for ( const vt::map::FgdChoice_t &choice : pKey->m_Choices )
 				pCombo->addItem( Text( choice.m_szName.empty() ? choice.m_szValue : choice.m_szName ), Text( choice.m_szValue ) );
 			connect( pCombo, &QComboBox::activated, this, [ this, pCombo, szId ]( int nIndex ) { CommitKey( szId, pCombo->itemData( nIndex ).toString().toStdString() ); } );
 			field.m_pEditor = pCombo;
@@ -278,7 +278,7 @@ void CMapEntityFields::Build()
 //-----------------------------------------------------------------------------
 QString CMapEntityFields::ValueOf( const Field_t &field ) const
 {
-	const xv::map::CScene *pScene = m_Editor.GetDocument().GetScene();
+	const vt::map::CScene *pScene = m_Editor.GetDocument().GetScene();
 	if ( !pScene || !m_nEntity )
 		return {};
 	if ( !field.m_Spec.m_szKey.empty() )
@@ -293,10 +293,10 @@ QString CMapEntityFields::ValueOf( const Field_t &field ) const
 //-----------------------------------------------------------------------------
 void CMapEntityFields::Refresh()
 {
-	const xv::map::CScene *pScene = m_Editor.GetDocument().GetScene();
+	const vt::map::CScene *pScene = m_Editor.GetDocument().GetScene();
 	const std::optional<std::size_t> nBefore = m_nEntity;
 	m_nEntity = FindEntity();
-	const xv::map::FgdClass_t *pClass = pScene && pScene->m_pFgd ? pScene->m_pFgd->Find( m_Classes.front() ) : nullptr;
+	const vt::map::FgdClass_t *pClass = pScene && pScene->m_pFgd ? pScene->m_pFgd->Find( m_Classes.front() ) : nullptr;
 	// The game data comes with the map: the editors are made by its types once it is there.
 	const bool bTypesKnown = std::ranges::any_of( m_Fields, []( const Field_t &field ) { return !field.m_szType.empty(); } );
 	if ( !m_Fields.empty() && ( !m_Fields.front().m_pEditor || ( pClass && !bTypesKnown ) ) )
@@ -304,7 +304,7 @@ void CMapEntityFields::Refresh()
 	m_bFilling = true;
 	if ( m_nEntity )
 	{
-		const xv::map::Entity_t &entity = std::as_const( pScene->m_Map.m_Entities )[ *m_nEntity ];
+		const vt::map::Entity_t &entity = std::as_const( pScene->m_Map.m_Entities )[ *m_nEntity ];
 		const std::string_view szName = entity.GetValue( "targetname" );
 		m_pTitle->setText( szName.empty() ? Text( entity.GetClassname() ) : tr( "%1 “%2”" ).arg( Text( entity.GetClassname() ), Text( szName ) ) );
 	}
@@ -319,7 +319,7 @@ void CMapEntityFields::Refresh()
 	for ( const Field_t &field : m_Fields )
 	{
 		const QString szValue = ValueOf( field );
-		const xv::map::FgdKey_t *pKey = pClass && !field.m_Spec.m_szKey.empty() ? pClass->FindKey( field.m_Spec.m_szKey ) : nullptr;
+		const vt::map::FgdKey_t *pKey = pClass && !field.m_Spec.m_szKey.empty() ? pClass->FindKey( field.m_Spec.m_szKey ) : nullptr;
 		const QString szDefault = pKey ? Text( pKey->m_szDefault ) : QString{};
 		if ( auto *pCombo = qobject_cast<QComboBox *>( field.m_pEditor ) )
 		{
@@ -363,19 +363,19 @@ void CMapEntityFields::Refresh()
 //-----------------------------------------------------------------------------
 void CMapEntityFields::CommitKey( const std::string &szKey, const std::string &szValue )
 {
-	const xv::map::CScene *pScene = m_Editor.GetDocument().GetScene();
+	const vt::map::CScene *pScene = m_Editor.GetDocument().GetScene();
 	if ( !pScene || !m_nEntity )
 		return;
-	xv::map::Entity_t entity = std::as_const( pScene->m_Map.m_Entities )[ *m_nEntity ];
+	vt::map::Entity_t entity = std::as_const( pScene->m_Map.m_Entities )[ *m_nEntity ];
 	if ( entity.GetValue( szKey ) == szValue )
 		return;
 	if ( szValue.empty() )
-		xv::map::RemoveKey( entity, szKey );
+		vt::map::RemoveKey( entity, szKey );
 	else
-		xv::map::SetKeyValue( pScene->m_Map, entity, szKey, szValue );
+		vt::map::SetKeyValue( pScene->m_Map, entity, szKey, szValue );
 	const auto field = std::ranges::find_if( m_Fields, [ & ]( const Field_t &one ) { return one.m_Spec.m_szKey == szKey; } );
 	const QString szName = field != m_Fields.end() && field->m_pLabel ? field->m_pLabel->text() : Text( szKey );
-	xv::map::MapEdit_t edit;
+	vt::map::MapEdit_t edit;
 	edit.m_Entities.emplace_back( static_cast<std::uint32_t>( *m_nEntity ), std::move( entity ) );
 	m_Editor.GetDocument().Edit( std::move( edit ), tr( "%1: %2" ).arg( Text( m_Classes.front() ), szName ) );
 	emit Changed();
@@ -388,24 +388,24 @@ void CMapEntityFields::CommitKey( const std::string &szKey, const std::string &s
 //-----------------------------------------------------------------------------
 void CMapEntityFields::CommitInput( const std::string &szInput, const std::string &szParameter )
 {
-	const xv::map::CScene *pScene = m_Editor.GetDocument().GetScene();
+	const vt::map::CScene *pScene = m_Editor.GetDocument().GetScene();
 	if ( !pScene || !m_nEntity )
 		return;
-	const xv::map::CMap &map = pScene->m_Map;
+	const vt::map::CMap &map = pScene->m_Map;
 	const auto &entities = std::as_const( map.m_Entities );
 	const QString szUndo = tr( "%1: %2" ).arg( Text( m_Classes.front() ), Text( szInput ) );
 	if ( const std::optional<Sender_t> sender = FindSender( szInput ) )
 	{
-		xv::map::Entity_t owner = entities[ sender->m_nEntity ];
-		std::vector<xv::map::Connection_t> connections = owner.m_Connections;
+		vt::map::Entity_t owner = entities[ sender->m_nEntity ];
+		std::vector<vt::map::Connection_t> connections = owner.m_Connections;
 		if ( connections[ sender->m_nConnection ].m_szParameter == szParameter )
 			return;
 		if ( szParameter.empty() )
 			connections.erase( connections.begin() + static_cast<std::ptrdiff_t>( sender->m_nConnection ) );
 		else
 			connections[ sender->m_nConnection ].m_szParameter = szParameter;
-		xv::map::SetConnections( map, owner, std::move( connections ) );
-		xv::map::MapEdit_t edit;
+		vt::map::SetConnections( map, owner, std::move( connections ) );
+		vt::map::MapEdit_t edit;
 		edit.m_Entities.emplace_back( static_cast<std::uint32_t>( sender->m_nEntity ), std::move( owner ) );
 		m_Editor.GetDocument().Edit( std::move( edit ), szUndo );
 		emit Changed();
@@ -414,19 +414,19 @@ void CMapEntityFields::CommitInput( const std::string &szInput, const std::strin
 	if ( szParameter.empty() )
 		return;
 
-	xv::map::MapEdit_t edit;
+	vt::map::MapEdit_t edit;
 	// The output needs a name to send to.
 	std::string szName{ entities[ *m_nEntity ].GetValue( "targetname" ) };
 	if ( szName.empty() )
 	{
 		szName = m_Classes.front();
-		xv::map::Entity_t named = entities[ *m_nEntity ];
-		xv::map::SetKeyValue( map, named, "targetname", szName );
+		vt::map::Entity_t named = entities[ *m_nEntity ];
+		vt::map::SetKeyValue( map, named, "targetname", szName );
 		edit.m_Entities.emplace_back( static_cast<std::uint32_t>( *m_nEntity ), std::move( named ) );
 	}
 	// The map's own separator, as Hammer writes outputs.
 	char chSeparator = '\x1b';
-	for ( const xv::map::Entity_t &entity : entities )
+	for ( const vt::map::Entity_t &entity : entities )
 	{
 		if ( !entity.m_Connections.empty() )
 		{
@@ -434,33 +434,33 @@ void CMapEntityFields::CommitInput( const std::string &szInput, const std::strin
 			break;
 		}
 	}
-	xv::map::Connection_t connection;
+	vt::map::Connection_t connection;
 	connection.m_szOutput = "OnMapSpawn";
 	connection.m_szTarget = szName;
 	connection.m_szInput = szInput;
 	connection.m_szParameter = szParameter;
 	connection.m_chSeparator = chSeparator;
-	const auto logicAuto = std::ranges::find_if( entities, []( const xv::map::Entity_t &entity ) { return !entity.m_bDeleted && SameText( entity.GetClassname(), "logic_auto" ); } );
+	const auto logicAuto = std::ranges::find_if( entities, []( const vt::map::Entity_t &entity ) { return !entity.m_bDeleted && SameText( entity.GetClassname(), "logic_auto" ); } );
 	if ( logicAuto != entities.end() )
 	{
-		xv::map::Entity_t owner = *logicAuto;
-		std::vector<xv::map::Connection_t> connections = owner.m_Connections;
+		vt::map::Entity_t owner = *logicAuto;
+		std::vector<vt::map::Connection_t> connections = owner.m_Connections;
 		connections.push_back( connection );
-		xv::map::SetConnections( map, owner, std::move( connections ) );
+		vt::map::SetConnections( map, owner, std::move( connections ) );
 		edit.m_Entities.emplace_back( static_cast<std::uint32_t>( logicAuto - entities.begin() ), std::move( owner ) );
 		m_Editor.GetDocument().Edit( std::move( edit ), szUndo );
 		emit Changed();
 		return;
 	}
 	// No logic_auto: one made beside the entity, then the edits to existing entities joined to it.
-	xv::map::Point_t origin{};
+	vt::map::Point_t origin{};
 	const QStringList parts = Text( entities[ *m_nEntity ].GetValue( "origin" ) ).split( u' ', Qt::SkipEmptyParts );
 	for ( qsizetype i = 0; i < 3 && i < parts.size(); i++ )
 		origin[ static_cast<std::size_t>( i ) ] = parts[ i ].toDouble();
 	origin[ 0 ] += 16.0;
-	xv::map::Entity_t made = xv::map::MakePointEntity( map, pScene->m_pFgd.get(), "logic_auto", origin );
-	xv::map::SetConnections( map, made, { connection } );
-	xv::map::MapEdit_t added = xv::map::AddObjects( *pScene, {}, { std::move( made ) }, nullptr );
+	vt::map::Entity_t made = vt::map::MakePointEntity( map, pScene->m_pFgd.get(), "logic_auto", origin );
+	vt::map::SetConnections( map, made, { connection } );
+	vt::map::MapEdit_t added = vt::map::AddObjects( *pScene, {}, { std::move( made ) }, nullptr );
 	// Existing entities first: the new one's index is past the map's last.
 	added.m_Entities.insert( added.m_Entities.begin(), std::make_move_iterator( edit.m_Entities.begin() ), std::make_move_iterator( edit.m_Entities.end() ) );
 	m_Editor.GetDocument().Edit( std::move( added ), szUndo );
@@ -473,17 +473,17 @@ void CMapEntityFields::CommitInput( const std::string &szInput, const std::strin
 //-----------------------------------------------------------------------------
 void CMapEntityFields::AddEntity()
 {
-	const xv::map::CScene *pScene = m_Editor.GetDocument().GetScene();
+	const vt::map::CScene *pScene = m_Editor.GetDocument().GetScene();
 	if ( !pScene )
 		return;
-	xv::map::Point_t origin{};
-	if ( const std::optional<xv::map::CViewCamera> camera = m_Editor.GetCamera() )
+	vt::map::Point_t origin{};
+	if ( const std::optional<vt::map::CViewCamera> camera = m_Editor.GetCamera() )
 	{
 		for ( std::size_t i = 0; i < 3; i++ )
 			origin[ i ] = std::round( camera->m_Eye[ i ] );
 	}
 	std::vector<std::uint32_t> added;
-	xv::map::MapEdit_t edit = xv::map::AddObjects( *pScene, {}, { xv::map::MakePointEntity( pScene->m_Map, pScene->m_pFgd.get(), m_Classes.front(), origin ) }, &added );
+	vt::map::MapEdit_t edit = vt::map::AddObjects( *pScene, {}, { vt::map::MakePointEntity( pScene->m_Map, pScene->m_pFgd.get(), m_Classes.front(), origin ) }, &added );
 	m_nId = 0;
 	m_Editor.GetDocument().Edit( std::move( edit ), tr( "Add %1" ).arg( Text( m_Classes.front() ) ), std::move( added ) );
 	emit Changed();
@@ -496,9 +496,9 @@ void CMapEntityFields::AddEntity()
 void CMapEntityFields::PickColour( const Field_t &field )
 {
 	const bool bUnit = field.m_szType == "color1";
-	const xv::map::CScene *pScene = m_Editor.GetDocument().GetScene();
-	const xv::map::FgdClass_t *pClass = pScene && pScene->m_pFgd ? pScene->m_pFgd->Find( m_Classes.front() ) : nullptr;
-	const xv::map::FgdKey_t *pKey = pClass ? pClass->FindKey( field.m_Spec.m_szKey ) : nullptr;
+	const vt::map::CScene *pScene = m_Editor.GetDocument().GetScene();
+	const vt::map::FgdClass_t *pClass = pScene && pScene->m_pFgd ? pScene->m_pFgd->Find( m_Classes.front() ) : nullptr;
+	const vt::map::FgdKey_t *pKey = pClass ? pClass->FindKey( field.m_Spec.m_szKey ) : nullptr;
 	QString szValue = ValueOf( field );
 	if ( szValue.isEmpty() && pKey )
 		szValue = Text( pKey->m_szDefault );

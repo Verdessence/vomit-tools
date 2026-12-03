@@ -19,7 +19,7 @@ namespace
 //-----------------------------------------------------------------------------
 // Purpose: Expands the game's own bin hints without assuming gameinfo names a compiler directly.
 //-----------------------------------------------------------------------------
-QString Expand( QString szPath, const xv::vfs::CGameInfo &game )
+QString Expand( QString szPath, const vt::vfs::CGameInfo &game )
 {
 	szPath.replace( QStringLiteral( "|gameinfo_path|" ), QDir::fromNativeSeparators( ToQString( game.m_GameDir ) ) + u'/' );
 	szPath.replace( QStringLiteral( "|all_source_engine_paths|" ), QDir::fromNativeSeparators( ToQString( game.m_BaseDir ) ) + u'/' );
@@ -81,7 +81,7 @@ QString BspDirSetting()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-QString FindBspDir( const xv::vfs::CGameInfo &game, const QString &szOverride )
+QString FindBspDir( const vt::vfs::CGameInfo &game, const QString &szOverride )
 {
 	if ( !szOverride.trimmed().isEmpty() )
 		return QDir( szOverride.trimmed() ).absolutePath();
@@ -90,7 +90,7 @@ QString FindBspDir( const xv::vfs::CGameInfo &game, const QString &szOverride )
 //-----------------------------------------------------------------------------
 // Purpose: Prefers explicit configuration, then ++ replacements and stock tools near the game.
 //-----------------------------------------------------------------------------
-QString FindSourceTool( SourceTool_t nTool, const xv::vfs::CGameInfo &game, const QString &szOverride )
+QString FindSourceTool( SourceTool_t nTool, const vt::vfs::CGameInfo &game, const QString &szOverride )
 {
 	if ( !szOverride.trimmed().isEmpty() )
 		return QFileInfo( szOverride ).absoluteFilePath();
@@ -130,7 +130,7 @@ QString FindSourceTool( SourceTool_t nTool, const xv::vfs::CGameInfo &game, cons
 			if ( const auto path = QStandardPaths::findExecutable( szName ); !path.isEmpty() )
 				return path;
 	// What the game's Hammer configuration names, if it is really there.
-	const xv::map::HammerCompilePaths_t hints = xv::map::FindGameFgds( game.m_GameDir ).m_Compile;
+	const vt::map::HammerCompilePaths_t hints = vt::map::FindGameFgds( game.m_GameDir ).m_Compile;
 	const std::filesystem::path *pHint = nTool == SourceTool_t::SOURCE_TOOL_VBSP ? &hints.m_Bsp : nTool == SourceTool_t::SOURCE_TOOL_VVIS ? &hints.m_Vis
 		: nTool == SourceTool_t::SOURCE_TOOL_VRAD                                                                                         ? &hints.m_Light
 		: nTool == SourceTool_t::SOURCE_TOOL_GAME                                                                                         ? &hints.m_GameExe
@@ -142,7 +142,7 @@ QString FindSourceTool( SourceTool_t nTool, const xv::vfs::CGameInfo &game, cons
 //-----------------------------------------------------------------------------
 // Purpose: Writes a temporary gameinfo with absolute original mounts and a writable output mount.
 //-----------------------------------------------------------------------------
-bool WriteBuildGame( const xv::vfs::CGameInfo &game, const QString &szFolder, QString *pError )
+bool WriteBuildGame( const vt::vfs::CGameInfo &game, const QString &szFolder, QString *pError )
 {
 	QFile source( ToQString( game.m_File ) );
 	if ( !source.open( QIODevice::ReadOnly ) )
@@ -151,14 +151,14 @@ bool WriteBuildGame( const xv::vfs::CGameInfo &game, const QString &szFolder, QS
 			*pError = source.errorString();
 		return false;
 	}
-	auto parsed = xv::kv1::Parse( source.readAll().toStdString() );
+	auto parsed = vt::kv1::Parse( source.readAll().toStdString() );
 	if ( parsed.HasErrors() )
 	{
 		if ( pError )
 			*pError = QObject::tr( "The game's gameinfo.txt could not be parsed." );
 		return false;
 	}
-	xv::kv1::CNode *pPaths = nullptr;
+	vt::kv1::CNode *pPaths = nullptr;
 	for ( auto &root : parsed.m_Document.m_Roots )
 		if ( root.IsBlock() )
 			if ( auto *pFs = root.Find( "FileSystem" ) )
@@ -180,7 +180,7 @@ bool WriteBuildGame( const xv::vfs::CGameInfo &game, const QString &szFolder, QS
 				return false;
 			}
 	}
-	pPaths->InsertChild( 0, xv::kv1::CNode::MakePair( "game+mod", QDir::fromNativeSeparators( QFileInfo( szFolder ).absoluteFilePath() ).toStdString() ) );
+	pPaths->InsertChild( 0, vt::kv1::CNode::MakePair( "game+mod", QDir::fromNativeSeparators( QFileInfo( szFolder ).absoluteFilePath() ).toStdString() ) );
 	if ( !QDir().mkpath( szFolder ) )
 	{
 		if ( pError )
@@ -188,7 +188,7 @@ bool WriteBuildGame( const xv::vfs::CGameInfo &game, const QString &szFolder, QS
 		return false;
 	}
 	QSaveFile out( QDir( szFolder ).filePath( QStringLiteral( "gameinfo.txt" ) ) );
-	const auto text = xv::kv1::Write( parsed.m_Document );
+	const auto text = vt::kv1::Write( parsed.m_Document );
 	if ( !out.open( QIODevice::WriteOnly ) || out.write( text.data(), text.size() ) != static_cast<qint64>( text.size() ) || !out.commit() )
 	{
 		if ( pError )

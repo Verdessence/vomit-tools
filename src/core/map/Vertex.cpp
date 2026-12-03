@@ -14,7 +14,7 @@
 #include <map>
 #include <unordered_map>
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -209,4 +209,4 @@ MapEdit_t MoveHandles( const CScene &scene, const std::vector<VertexRef_t> &hand
 	return MoveParts( scene, parts, Transform_t::Translation( offset ), BrushConcave_t::BRUSH_CONCAVE_KEEP );
 }
 
-} // namespace xv::map
+} // namespace vt::map

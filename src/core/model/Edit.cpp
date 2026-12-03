@@ -13,7 +13,7 @@
 
 #include "Binary.h"
 
-namespace xv::model
+namespace vt::model
 {
 
 namespace
@@ -1018,4 +1018,4 @@ void SetPhysicsText( Bytes_t &phy, const std::string &szText )
 	phy.push_back( std::byte{ 0 } );
 }
 
-} // namespace xv::model
+} // namespace vt::model

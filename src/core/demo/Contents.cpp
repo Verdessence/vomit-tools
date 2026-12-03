@@ -14,7 +14,7 @@
 
 #include "Bits.h"
 
-namespace xv::demo
+namespace vt::demo
 {
 
 namespace
@@ -1926,4 +1926,4 @@ std::span<const std::byte> CContents::GetVoiceBytes( const VoicePacket_t &packet
 	return std::span( m_VoiceBytes ).subspan( packet.m_nFirst, packet.m_nBytes );
 }
 
-} // namespace xv::demo
+} // namespace vt::demo

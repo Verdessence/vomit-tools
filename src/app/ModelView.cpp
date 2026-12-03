@@ -12,7 +12,7 @@
 #include <QWheelEvent>
 #include <algorithm>
 #include <cmath>
-using namespace xv;
+using namespace vt;
 namespace
 {
 class CModelLabels : public QWidget

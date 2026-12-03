@@ -206,14 +206,14 @@ CMapFaceEdit::CMapFaceEdit( CMapEditor &editor, QWidget *pParent )
 	{
 		const char *m_pszName;
 		QString m_szText;
-		xv::map::Justify_t m_nHow;
+		vt::map::Justify_t m_nHow;
 	} buttons[] = {
-		{ "mapFaceJustifyL", tr( "L" ), xv::map::Justify_t::JUSTIFY_LEFT },
-		{ "mapFaceJustifyR", tr( "R" ), xv::map::Justify_t::JUSTIFY_RIGHT },
-		{ "mapFaceJustifyFit", tr( "Fit" ), xv::map::Justify_t::JUSTIFY_FIT },
-		{ "mapFaceJustifyT", tr( "T" ), xv::map::Justify_t::JUSTIFY_TOP },
-		{ "mapFaceJustifyB", tr( "B" ), xv::map::Justify_t::JUSTIFY_BOTTOM },
-		{ "mapFaceJustifyC", tr( "C" ), xv::map::Justify_t::JUSTIFY_CENTER },
+		{ "mapFaceJustifyL", tr( "L" ), vt::map::Justify_t::JUSTIFY_LEFT },
+		{ "mapFaceJustifyR", tr( "R" ), vt::map::Justify_t::JUSTIFY_RIGHT },
+		{ "mapFaceJustifyFit", tr( "Fit" ), vt::map::Justify_t::JUSTIFY_FIT },
+		{ "mapFaceJustifyT", tr( "T" ), vt::map::Justify_t::JUSTIFY_TOP },
+		{ "mapFaceJustifyB", tr( "B" ), vt::map::Justify_t::JUSTIFY_BOTTOM },
+		{ "mapFaceJustifyC", tr( "C" ), vt::map::Justify_t::JUSTIFY_CENTER },
 	};
 	for ( const auto &button : buttons )
 	{
@@ -291,24 +291,24 @@ CMapFaceEdit::CMapFaceEdit( CMapEditor &editor, QWidget *pParent )
 		connect( pSpin, &QDoubleSpinBox::valueChanged, this, [ this, pSpin, szName, pfnSet ]( double flValue ) {
 			if ( !m_bFilling && flValue > pSpin->minimum() )
 			{
-				FieldChanged( szName, [ pfnSet, flValue ]( xv::map::Side_t &side ) { pfnSet( side, flValue ); } );
+				FieldChanged( szName, [ pfnSet, flValue ]( vt::map::Side_t &side ) { pfnSet( side, flValue ); } );
 			}
 		} );
 	};
-	spin( m_pScaleX, tr( "Texture Scale" ), []( xv::map::Side_t &side, double fl ) { side.m_UAxis.m_flScale = fl; } );
-	spin( m_pScaleY, tr( "Texture Scale" ), []( xv::map::Side_t &side, double fl ) { side.m_VAxis.m_flScale = fl; } );
-	spin( m_pShiftX, tr( "Texture Shift" ), []( xv::map::Side_t &side, double fl ) { side.m_UAxis.m_flShift = fl; } );
-	spin( m_pShiftY, tr( "Texture Shift" ), []( xv::map::Side_t &side, double fl ) { side.m_VAxis.m_flShift = fl; } );
+	spin( m_pScaleX, tr( "Texture Scale" ), []( vt::map::Side_t &side, double fl ) { side.m_UAxis.m_flScale = fl; } );
+	spin( m_pScaleY, tr( "Texture Scale" ), []( vt::map::Side_t &side, double fl ) { side.m_VAxis.m_flScale = fl; } );
+	spin( m_pShiftX, tr( "Texture Shift" ), []( vt::map::Side_t &side, double fl ) { side.m_UAxis.m_flShift = fl; } );
+	spin( m_pShiftY, tr( "Texture Shift" ), []( vt::map::Side_t &side, double fl ) { side.m_VAxis.m_flShift = fl; } );
 	connect( m_pRotation, &QDoubleSpinBox::valueChanged, this, [ this ]( double flValue ) {
 		if ( !m_bFilling && flValue > m_pRotation->minimum() )
 		{
-			m_Editor.EditSelectedFaces( tr( "Texture Rotation" ), [ flValue ]( xv::map::Side_t &side, const xv::map::Point_t &normal, const std::vector<xv::map::Point_t> & ) { xv::map::SetRotation( side, normal, flValue ); } );
+			m_Editor.EditSelectedFaces( tr( "Texture Rotation" ), [ flValue ]( vt::map::Side_t &side, const vt::map::Point_t &normal, const std::vector<vt::map::Point_t> & ) { vt::map::SetRotation( side, normal, flValue ); } );
 		}
 	} );
 	connect( m_pLightmap, &QSpinBox::valueChanged, this, [ this ]( int nValue ) {
 		if ( !m_bFilling && nValue > 0 )
 		{
-			FieldChanged( tr( "Lightmap Scale" ), [ nValue ]( xv::map::Side_t &side ) { side.m_nLightmapScale = nValue; } );
+			FieldChanged( tr( "Lightmap Scale" ), [ nValue ]( vt::map::Side_t &side ) { side.m_nLightmapScale = nValue; } );
 		}
 	} );
 	connect( m_pAlignWorld, &QRadioButton::clicked, this, [ this ] { Align( true ); } );
@@ -401,7 +401,7 @@ void CMapFaceEdit::ToggleSmoothingGroup( int nGroup )
 		if ( face.m_nSolid < pScene->m_Map.m_Solids.size() && face.m_nSide < pScene->m_Map.m_Solids[ face.m_nSolid ].m_Sides.size() )
 			bAll &= ( pScene->m_Map.m_Solids[ face.m_nSolid ].m_Sides[ face.m_nSide ].m_nSmoothingGroups & nBit ) != 0;
 	}
-	FieldChanged( tr( "Smoothing Group %1" ).arg( nGroup + 1 ), [ nBit, bAll ]( xv::map::Side_t &side ) {
+	FieldChanged( tr( "Smoothing Group %1" ).arg( nGroup + 1 ), [ nBit, bAll ]( vt::map::Side_t &side ) {
 		if ( bAll )
 			side.m_nSmoothingGroups &= ~nBit;
 		else
@@ -467,9 +467,9 @@ void CMapFaceEdit::BuildDisplacementTab( QWidget *pPage )
 	auto *pPaint = new QGridLayout( pPaintBox );
 	m_pEffect = new QComboBox;
 	m_pEffect->setObjectName( QStringLiteral( "mapDispEffect" ) );
-	m_pEffect->addItem( tr( "Raise/Lower" ), static_cast<int>( xv::map::PaintEffect_t::PAINT_EFFECT_RAISE_LOWER ) );
-	m_pEffect->addItem( tr( "Raise To" ), static_cast<int>( xv::map::PaintEffect_t::PAINT_EFFECT_RAISE_TO ) );
-	m_pEffect->addItem( tr( "Smooth" ), static_cast<int>( xv::map::PaintEffect_t::PAINT_EFFECT_SMOOTH ) );
+	m_pEffect->addItem( tr( "Raise/Lower" ), static_cast<int>( vt::map::PaintEffect_t::PAINT_EFFECT_RAISE_LOWER ) );
+	m_pEffect->addItem( tr( "Raise To" ), static_cast<int>( vt::map::PaintEffect_t::PAINT_EFFECT_RAISE_TO ) );
+	m_pEffect->addItem( tr( "Smooth" ), static_cast<int>( vt::map::PaintEffect_t::PAINT_EFFECT_SMOOTH ) );
 	m_pAxis = new QComboBox;
 	m_pAxis->setObjectName( QStringLiteral( "mapDispAxis" ) );
 	m_pAxis->addItem( tr( "Face Normal" ), -1 );
@@ -698,7 +698,7 @@ void CMapFaceEdit::BuildDisplacementTab( QWidget *pPage )
 	pApply->setObjectName( QStringLiteral( "mapDispApply" ) );
 	pApply->setToolTip( tr( "The power, elevation, scale and collision onto the selected displacements (another power resamples the surface)" ) );
 	connect( pApply, &QPushButton::clicked, this, [ this ] {
-		const int nFlags = ( m_pNoPhysics->isChecked() ? xv::map::DISP_FLAG_NO_PHYSICS : 0 ) | ( m_pNoHull->isChecked() ? xv::map::DISP_FLAG_NO_HULL : 0 ) | ( m_pNoRay->isChecked() ? xv::map::DISP_FLAG_NO_RAY : 0 );
+		const int nFlags = ( m_pNoPhysics->isChecked() ? vt::map::DISP_FLAG_NO_PHYSICS : 0 ) | ( m_pNoHull->isChecked() ? vt::map::DISP_FLAG_NO_HULL : 0 ) | ( m_pNoRay->isChecked() ? vt::map::DISP_FLAG_NO_RAY : 0 );
 		m_Editor.SetDisplacementAttributes( GetDispPower(), m_pElevation->value(), m_pScale->value(), nFlags );
 		m_pScale->setValue( 1.0 );
 	} );
@@ -758,12 +758,12 @@ void CMapFaceEdit::SetDispPaintMode( DispPaintMode_t nMode )
 //-----------------------------------------------------------------------------
 // Purpose: The axis is a world axis here, or zero for the face's normal (the view fills it in).
 //-----------------------------------------------------------------------------
-xv::map::DispBrush_t CMapFaceEdit::GetBrush() const
+vt::map::DispBrush_t CMapFaceEdit::GetBrush() const
 {
-	xv::map::DispBrush_t brush;
+	vt::map::DispBrush_t brush;
 	brush.m_flRadius = m_pRadius->value();
 	brush.m_flAmount = GetDispPaintMode() == DispPaintMode_t::DISP_PAINT_ALPHA ? m_pAlphaValue->value() : m_pAmount->value();
-	brush.m_nEffect = static_cast<xv::map::PaintEffect_t>( m_pEffect->currentData().toInt() );
+	brush.m_nEffect = static_cast<vt::map::PaintEffect_t>( m_pEffect->currentData().toInt() );
 	brush.m_bSoftEdge = m_pSoftEdge->isChecked();
 	brush.m_bSpatial = m_pSpatial->isChecked();
 	brush.m_nVertexRadius = m_pVertexRadius->value();
@@ -784,7 +784,7 @@ xv::map::DispBrush_t CMapFaceEdit::GetBrush() const
 	}
 	if ( GetDispPaintMode() == DispPaintMode_t::DISP_PAINT_SCULPT )
 	{
-		brush.m_Axis = m_PaintNormal.value_or( xv::map::Point_t{} );
+		brush.m_Axis = m_PaintNormal.value_or( vt::map::Point_t{} );
 	}
 	return brush;
 }
@@ -792,9 +792,9 @@ xv::map::DispBrush_t CMapFaceEdit::GetBrush() const
 //-----------------------------------------------------------------------------
 // Purpose: The Sculpt panel's documented offsets, bounds and cross-section.
 //-----------------------------------------------------------------------------
-xv::map::SculptBrush_t CMapFaceEdit::GetSculptBrush() const
+vt::map::SculptBrush_t CMapFaceEdit::GetSculptBrush() const
 {
-	xv::map::SculptBrush_t sculpt;
+	vt::map::SculptBrush_t sculpt;
 	sculpt.m_bCarve = m_pSculptKind->currentIndex() == 1;
 	sculpt.m_bAttenuated = m_pSculptBounds->currentIndex() == 0;
 	sculpt.m_bAdaptive = m_pSculptOffset->currentIndex() == 1;
@@ -843,7 +843,7 @@ bool CMapFaceEdit::IsBrushAlongFaceNormal() const
 //-----------------------------------------------------------------------------
 // Purpose: Alt+right-click's face: Face Normal then means its normal for every displacement.
 //-----------------------------------------------------------------------------
-void CMapFaceEdit::SetPaintNormal( const xv::map::Point_t &normal )
+void CMapFaceEdit::SetPaintNormal( const vt::map::Point_t &normal )
 {
 	m_PaintNormal = normal;
 	m_pAxis->setCurrentIndex( m_pAxis->findData( -1 ) );
@@ -967,8 +967,8 @@ void CMapFaceEdit::ShowMaterial( const QString &szName )
 //-----------------------------------------------------------------------------
 void CMapFaceEdit::Refresh()
 {
-	const xv::map::CScene *pScene = m_Editor.GetDocument().GetScene();
-	const std::vector<xv::map::FaceRef_t> &faces = m_Editor.GetSelectedFaces();
+	const vt::map::CScene *pScene = m_Editor.GetDocument().GetScene();
+	const std::vector<vt::map::FaceRef_t> &faces = m_Editor.GetSelectedFaces();
 	m_bFilling = true;
 	std::optional<QString> szMaterial;
 	std::optional<double> flScaleX, flScaleY, flShiftX, flShiftY, flRotation;
@@ -985,13 +985,13 @@ void CMapFaceEdit::Refresh()
 			value.reset();
 		}
 	};
-	for ( const xv::map::FaceRef_t &face : faces )
+	for ( const vt::map::FaceRef_t &face : faces )
 	{
 		if ( !pScene || face.m_nSolid >= pScene->m_Map.m_Solids.size() || face.m_nSide >= pScene->m_Map.m_Solids[ face.m_nSolid ].m_Sides.size() )
 		{
 			continue;
 		}
-		const xv::map::Side_t &side = pScene->m_Map.m_Solids[ face.m_nSolid ].m_Sides[ face.m_nSide ];
+		const vt::map::Side_t &side = pScene->m_Map.m_Solids[ face.m_nSolid ].m_Sides[ face.m_nSide ];
 		common( szMaterial, QString::fromUtf8( side.m_szMaterial.data(), static_cast<qsizetype>( side.m_szMaterial.size() ) ).toUpper() );
 		common( flScaleX, side.m_UAxis.m_flScale );
 		common( flScaleY, side.m_VAxis.m_flScale );
@@ -999,8 +999,8 @@ void CMapFaceEdit::Refresh()
 		common( flShiftY, side.m_VAxis.m_flShift );
 		common( flRotation, side.m_flRotation );
 		common( nLightmap, side.m_nLightmapScale );
-		const xv::map::FaceGeometry_t *pFace = pScene->m_Solids[ face.m_nSolid ].FindFace( face.m_nSide );
-		common( bWorld, pFace && xv::map::IsWorldAligned( side, pFace->m_Plane.m_Normal ) );
+		const vt::map::FaceGeometry_t *pFace = pScene->m_Solids[ face.m_nSolid ].FindFace( face.m_nSide );
+		common( bWorld, pFace && vt::map::IsWorldAligned( side, pFace->m_Plane.m_Normal ) );
 		bFirst = false;
 	}
 	ShowMaterial( faces.empty() ? m_Editor.GetCurrentMaterial() : szMaterial.value_or( QString{} ) );
@@ -1017,17 +1017,17 @@ void CMapFaceEdit::Refresh()
 	std::optional<int> nPower, nFlags;
 	std::optional<double> flElevation;
 	bFirst = true;
-	for ( const xv::map::FaceRef_t &face : pScene ? xv::map::DisplacementFaces( *pScene, faces ) : std::vector<xv::map::FaceRef_t>{} )
+	for ( const vt::map::FaceRef_t &face : pScene ? vt::map::DisplacementFaces( *pScene, faces ) : std::vector<vt::map::FaceRef_t>{} )
 	{
-		const xv::map::DispInfo_t &disp = *pScene->m_Map.m_Solids[ face.m_nSolid ].m_Sides[ face.m_nSide ].m_pDisp;
+		const vt::map::DispInfo_t &disp = *pScene->m_Map.m_Solids[ face.m_nSolid ].m_Sides[ face.m_nSide ].m_pDisp;
 		common( nPower, disp.m_nPower );
 		common( flElevation, disp.m_flElevation );
 		common( nFlags, disp.m_nFlags );
 		bFirst = false;
 	}
-	m_pNoPhysics->setChecked( nFlags && ( *nFlags & xv::map::DISP_FLAG_NO_PHYSICS ) );
-	m_pNoHull->setChecked( nFlags && ( *nFlags & xv::map::DISP_FLAG_NO_HULL ) );
-	m_pNoRay->setChecked( nFlags && ( *nFlags & xv::map::DISP_FLAG_NO_RAY ) );
+	m_pNoPhysics->setChecked( nFlags && ( *nFlags & vt::map::DISP_FLAG_NO_PHYSICS ) );
+	m_pNoHull->setChecked( nFlags && ( *nFlags & vt::map::DISP_FLAG_NO_HULL ) );
+	m_pNoRay->setChecked( nFlags && ( *nFlags & vt::map::DISP_FLAG_NO_RAY ) );
 	if ( nPower )
 	{
 		m_pPower->setValue( *nPower );
@@ -1043,7 +1043,7 @@ void CMapFaceEdit::Refresh()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapFaceEdit::LiftFrom( const xv::map::Side_t &side )
+void CMapFaceEdit::LiftFrom( const vt::map::Side_t &side )
 {
 	m_bFilling = true;
 	m_pScaleX->setValue( side.m_UAxis.m_flScale );
@@ -1060,7 +1060,7 @@ void CMapFaceEdit::LiftFrom( const xv::map::Side_t &side )
 //-----------------------------------------------------------------------------
 // Purpose: The sheet's values (those it has) onto a side.
 //-----------------------------------------------------------------------------
-void CMapFaceEdit::ApplyValuesTo( xv::map::Side_t &side ) const
+void CMapFaceEdit::ApplyValuesTo( vt::map::Side_t &side ) const
 {
 	auto has = []( const QDoubleSpinBox *pSpin ) { return pSpin->value() > pSpin->minimum(); };
 	if ( has( m_pScaleX ) )
@@ -1088,32 +1088,32 @@ void CMapFaceEdit::ApplyValuesTo( xv::map::Side_t &side ) const
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapFaceEdit::FieldChanged( const QString &szName, const std::function<void( xv::map::Side_t & )> &pfnSet )
+void CMapFaceEdit::FieldChanged( const QString &szName, const std::function<void( vt::map::Side_t & )> &pfnSet )
 {
-	m_Editor.EditSelectedFaces( szName, [ pfnSet ]( xv::map::Side_t &side, const xv::map::Point_t &, const std::vector<xv::map::Point_t> & ) { pfnSet( side ); } );
+	m_Editor.EditSelectedFaces( szName, [ pfnSet ]( vt::map::Side_t &side, const vt::map::Point_t &, const std::vector<vt::map::Point_t> & ) { pfnSet( side ); } );
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: Treated as one, the faces share one extent (a texture fitted across them all);
 //          else each is justified on its own.
 //-----------------------------------------------------------------------------
-void CMapFaceEdit::Justify( xv::map::Justify_t nHow )
+void CMapFaceEdit::Justify( vt::map::Justify_t nHow )
 {
 	const bool bAsOne = m_pTreatAsOne->isChecked();
-	const xv::map::CScene *pScene = m_Editor.GetDocument().GetScene();
-	std::optional<xv::map::TexelExtent_t> shared;
+	const vt::map::CScene *pScene = m_Editor.GetDocument().GetScene();
+	std::optional<vt::map::TexelExtent_t> shared;
 	if ( bAsOne && pScene )
 	{
 		// The first face's axes measure them all.
-		for ( const xv::map::FaceRef_t &face : m_Editor.GetSelectedFaces() )
+		for ( const vt::map::FaceRef_t &face : m_Editor.GetSelectedFaces() )
 		{
-			const xv::map::FaceGeometry_t *pFace = face.m_nSolid < pScene->m_Solids.size() ? pScene->m_Solids[ face.m_nSolid ].FindFace( face.m_nSide ) : nullptr;
+			const vt::map::FaceGeometry_t *pFace = face.m_nSolid < pScene->m_Solids.size() ? pScene->m_Solids[ face.m_nSolid ].FindFace( face.m_nSide ) : nullptr;
 			if ( !pFace )
 			{
 				continue;
 			}
-			const xv::map::Side_t &side = pScene->m_Map.m_Solids[ face.m_nSolid ].m_Sides[ face.m_nSide ];
-			const xv::map::TexelExtent_t extent = xv::map::ExtentOf( shared ? pScene->m_Map.m_Solids[ m_Editor.GetSelectedFaces().front().m_nSolid ].m_Sides[ m_Editor.GetSelectedFaces().front().m_nSide ] : side, pFace->m_Points );
+			const vt::map::Side_t &side = pScene->m_Map.m_Solids[ face.m_nSolid ].m_Sides[ face.m_nSide ];
+			const vt::map::TexelExtent_t extent = vt::map::ExtentOf( shared ? pScene->m_Map.m_Solids[ m_Editor.GetSelectedFaces().front().m_nSolid ].m_Sides[ m_Editor.GetSelectedFaces().front().m_nSide ] : side, pFace->m_Points );
 			if ( !shared )
 			{
 				shared = extent;
@@ -1125,9 +1125,9 @@ void CMapFaceEdit::Justify( xv::map::Justify_t nHow )
 			shared->m_flMaxV = std::max( shared->m_flMaxV, extent.m_flMaxV );
 		}
 	}
-	m_Editor.EditSelectedFaces( tr( "Justify" ), [ this, nHow, shared ]( xv::map::Side_t &side, const xv::map::Point_t &, const std::vector<xv::map::Point_t> &points ) {
+	m_Editor.EditSelectedFaces( tr( "Justify" ), [ this, nHow, shared ]( vt::map::Side_t &side, const vt::map::Point_t &, const std::vector<vt::map::Point_t> &points ) {
 		const std::array<int, 2> size = m_Editor.GetMaterialSize( side.m_nMaterial );
-		xv::map::Justify( side, nHow, shared.value_or( xv::map::ExtentOf( side, points ) ), size[ 0 ], size[ 1 ] );
+		vt::map::Justify( side, nHow, shared.value_or( vt::map::ExtentOf( side, points ) ), size[ 0 ], size[ 1 ] );
 	} );
 }
 
@@ -1136,5 +1136,5 @@ void CMapFaceEdit::Justify( xv::map::Justify_t nHow )
 //-----------------------------------------------------------------------------
 void CMapFaceEdit::Align( bool bWorld )
 {
-	m_Editor.EditSelectedFaces( bWorld ? tr( "Align to World" ) : tr( "Align to Face" ), [ bWorld ]( xv::map::Side_t &side, const xv::map::Point_t &normal, const std::vector<xv::map::Point_t> & ) { xv::map::SetAlignment( side, normal, bWorld ); } );
+	m_Editor.EditSelectedFaces( bWorld ? tr( "Align to World" ) : tr( "Align to Face" ), [ bWorld ]( vt::map::Side_t &side, const vt::map::Point_t &normal, const std::vector<vt::map::Point_t> & ) { vt::map::SetAlignment( side, normal, bWorld ); } );
 }

@@ -20,7 +20,7 @@
 #include "map/Geometry.h"
 #include "map/Mesh.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 class CScene;
@@ -71,4 +71,4 @@ struct OverlayMaterial_t
 // c3 (1, 0) and the edges between are straight: the inverse of bilinear interpolation.
 [[nodiscard]] std::array<double, 2> InverseBilinear( std::array<double, 2> p, const std::array<std::array<double, 2>, 4> &corners );
 
-} // namespace xv::map
+} // namespace vt::map

@@ -14,7 +14,7 @@
 #include "kv1/Kv1.h"
 #include "material/Material.h"
 
-namespace xv::detail
+namespace vt::detail
 {
 using NodePath_t = std::vector<std::size_t>;
 struct Entry_t
@@ -78,4 +78,4 @@ struct LintContext_t
 bool Set( kv1::CDocument &document, const NodePath_t &path, std::string_view szKey, std::string_view szValue );
 [[nodiscard]] std::vector<Issue_t> Lint( const kv1::CDocument &document, const CSchema &schema, const LintContext_t &context = {} );
 [[nodiscard]] std::map<std::string, std::vector<std::string>> ScanMaterials( const std::vector<std::string> &files, const material::Reader_t &pfnRead );
-} // namespace xv::detail
+} // namespace vt::detail

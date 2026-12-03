@@ -23,25 +23,25 @@ class CTexturePropertiesDialog : public QDialog
 	Q_OBJECT
 
 public:
-	CTexturePropertiesDialog( const xv::texture::CVtf &vtf, QWidget *pParent = nullptr );
+	CTexturePropertiesDialog( const vt::texture::CVtf &vtf, QWidget *pParent = nullptr );
 
-	[[nodiscard]] xv::texture::VtfHeaderEdit_t GetEdit() const;
+	[[nodiscard]] vt::texture::VtfHeaderEdit_t GetEdit() const;
 
 	// For tests.
 	[[nodiscard]] QComboBox *GetVersionBox() const { return m_pVersion; }
 
 private:
 	void FillResources();
-	void SetResource( xv::texture::VtfExtraResource_t resource );
+	void SetResource( vt::texture::VtfExtraResource_t resource );
 	void EditResource( std::array<std::uint8_t, 3> tag );
 
-	const xv::texture::CVtf &m_Vtf;
-	xv::texture::VtfHeaderEdit_t m_Initial;
+	const vt::texture::CVtf &m_Vtf;
+	vt::texture::VtfHeaderEdit_t m_Initial;
 	QComboBox *m_pVersion = nullptr;
 	QSpinBox *m_pFirstFrame = nullptr;
 	QDoubleSpinBox *m_pBumpScale = nullptr;
 	QDoubleSpinBox *m_pReflectivity[ 3 ] = {};
 	QComboBox *m_pLowRes = nullptr;
 	QListWidget *m_pResources = nullptr;
-	std::vector<xv::texture::VtfExtraResource_t> m_Resources; // as edited
+	std::vector<vt::texture::VtfExtraResource_t> m_Resources; // as edited
 };

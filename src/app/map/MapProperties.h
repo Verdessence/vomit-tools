@@ -70,7 +70,7 @@ public:
 	void FocusKeys();
 	void SetFacePickKey( const QString &szKey );
 	void BrowseInstanceFile();
-	[[nodiscard]] const xv::map::PropertySheet_t &GetSheet() const { return m_Sheet; }
+	[[nodiscard]] const vt::map::PropertySheet_t &GetSheet() const { return m_Sheet; }
 	[[nodiscard]] QTreeWidget *GetKeys() const { return m_pKeys; }
 	[[nodiscard]] QTreeWidget *GetOutputs() const { return m_pOutputs; }
 	[[nodiscard]] CMapModelProperties &GetModelProperties() const { return *m_pModel; }
@@ -119,20 +119,20 @@ protected:
 
 private:
 	void ShowHelp();
-	[[nodiscard]] bool IsSoundKey( const xv::map::PropertyRow_t &row ) const;
+	[[nodiscard]] bool IsSoundKey( const vt::map::PropertyRow_t &row ) const;
 	void PreviewSound( const QString &szName );
 	void Mark( const QTreeWidget *pList );
 	void FlagChanged( QTreeWidgetItem *pItem );
 	// An edit of the selected entities, made after the list that asked for it is done with
 	// its editor; szName is its name in Edit > Undo.
-	void Apply( const QString &szName, std::function<xv::map::MapEdit_t( const xv::map::CScene & )> pfnEdit );
+	void Apply( const QString &szName, std::function<vt::map::MapEdit_t( const vt::map::CScene & )> pfnEdit );
 	// The outputs of one selected entity as the list has them now.
-	[[nodiscard]] std::vector<xv::map::Connection_t> OutputsOf( std::uint32_t nObject ) const;
-	[[nodiscard]] xv::map::MapEdit_t EditShown( const xv::map::CScene &scene, const std::vector<std::uint32_t> &selection, const std::function<void( xv::map::Entity_t & )> &pfnEdit ) const;
+	[[nodiscard]] std::vector<vt::map::Connection_t> OutputsOf( std::uint32_t nObject ) const;
+	[[nodiscard]] vt::map::MapEdit_t EditShown( const vt::map::CScene &scene, const std::vector<std::uint32_t> &selection, const std::function<void( vt::map::Entity_t & )> &pfnEdit ) const;
 	[[nodiscard]] bool TargetExists( const std::string &szTarget ) const;
 
 	CMapDocument &m_Document;
-	xv::map::PropertySheet_t m_Sheet;
+	vt::map::PropertySheet_t m_Sheet;
 	bool m_bFilling = false; // Refresh is putting rows in: their signals aren't edits
 	bool m_bWorld = false;
 	QLineEdit *m_pClass = nullptr;

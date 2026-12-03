@@ -18,7 +18,7 @@
 
 #include "stb_dxt.h"
 
-namespace xv::texture
+namespace vt::texture
 {
 
 namespace
@@ -2207,4 +2207,4 @@ std::vector<std::byte> RewriteVtf( const CVtf &vtf, const VtfHeaderEdit_t &edit 
 	return Assemble( layout, lowRes, imageData, edit.m_Resources );
 }
 
-} // namespace xv::texture
+} // namespace vt::texture

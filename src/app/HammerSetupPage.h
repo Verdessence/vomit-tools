@@ -50,14 +50,14 @@ public:
 	// Whether the fields differ from the entry they were last filled with or saved as.
 	[[nodiscard]] bool IsModified() const;
 	[[nodiscard]] std::filesystem::path GetConfigFile() const;
-	[[nodiscard]] xv::map::HammerSetup_t GetSetup() const;
+	[[nodiscard]] vt::map::HammerSetup_t GetSetup() const;
 
 private:
 	void Fill();
-	void FillFields( const xv::map::HammerSetup_t &setup );
+	void FillFields( const vt::map::HammerSetup_t &setup );
 	void FillEntityChoices();
-	void UpdatePreferences( const xv::map::HammerSetup_t &setup ) const;
-	[[nodiscard]] xv::map::HammerKind_t GetKind() const;
+	void UpdatePreferences( const vt::map::HammerSetup_t &setup ) const;
+	[[nodiscard]] vt::map::HammerKind_t GetKind() const;
 
 	std::filesystem::path m_GameDir;
 	QString m_szGameName;

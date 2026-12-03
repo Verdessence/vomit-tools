@@ -37,7 +37,7 @@ CTextureDocument::CTextureDocument( QString szGamePath, std::vector<std::byte> b
 	  m_szGamePath( std::move( szGamePath ) ),
 	  m_pUndo( new QUndoStack( this ) )
 {
-	if ( auto vtf = xv::texture::ReadVtf( bytes ) )
+	if ( auto vtf = vt::texture::ReadVtf( bytes ) )
 	{
 		m_Vtf = std::move( *vtf );
 		m_bValid = true;
@@ -88,7 +88,7 @@ void CTextureDocument::MarkUnsaved()
 //-----------------------------------------------------------------------------
 bool CTextureDocument::Replace( std::vector<std::byte> bytes, const QString &szDescription )
 {
-	if ( !xv::texture::ReadVtf( bytes ) )
+	if ( !vt::texture::ReadVtf( bytes ) )
 	{
 		return false;
 	}
@@ -101,7 +101,7 @@ bool CTextureDocument::Replace( std::vector<std::byte> bytes, const QString &szD
 //-----------------------------------------------------------------------------
 void CTextureDocument::Set( const std::vector<std::byte> &bytes )
 {
-	if ( auto vtf = xv::texture::ReadVtf( bytes ) )
+	if ( auto vtf = vt::texture::ReadVtf( bytes ) )
 	{
 		m_Vtf = std::move( *vtf );
 		m_bValid = true;

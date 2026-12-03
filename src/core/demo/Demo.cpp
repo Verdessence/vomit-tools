@@ -15,7 +15,7 @@
 
 namespace fs = std::filesystem;
 
-namespace xv::demo
+namespace vt::demo
 {
 
 namespace
@@ -409,4 +409,4 @@ std::span<const std::byte> CDemo::FrameBlock( const Frame_t &frame, std::span<co
 	return file.subspan( nAt, static_cast<std::size_t>( nLength ) );
 }
 
-} // namespace xv::demo
+} // namespace vt::demo

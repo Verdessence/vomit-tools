@@ -37,7 +37,7 @@ class CEntityView : public QWidget
 public:
 	// bsp must outlive the view. map is the .bsp's file, for finding its Stripper configs; empty
 	// for a config edited without its map (bsp then holds no entities).
-	CEntityView( const xv::bsp::CBsp &bsp, const std::filesystem::path &map, QWidget *pParent = nullptr );
+	CEntityView( const vt::bsp::CBsp &bsp, const std::filesystem::path &map, QWidget *pParent = nullptr );
 	~CEntityView() override;
 
 	// The Stripper configs to preview, in the order they run (found beside the map at first).
@@ -45,7 +45,7 @@ public:
 	[[nodiscard]] const std::vector<std::filesystem::path> &GetStripperConfigs() const { return m_Configs; }
 	void SetStripperShown( bool bShown );
 	// What the list holds: the map's entities, or with Stripper on, what the configs make of them.
-	[[nodiscard]] const std::vector<xv::bsp::StrippedEntity_t> &GetShown() const { return m_Shown; }
+	[[nodiscard]] const std::vector<vt::bsp::StrippedEntity_t> &GetShown() const { return m_Shown; }
 
 	// The config being edited: the map's own (addons/stripper/maps/<map>.cfg, made on saving), or
 	// one picked with Config…. Edits show in the list as they're typed.
@@ -84,10 +84,10 @@ private:
 	[[nodiscard]] CodeCompletion_t CompleteConfig( const QTextCursor &cursor );
 	[[nodiscard]] QString DescribeConfig( const QTextCursor &cursor );
 
-	const xv::bsp::CBsp &m_Bsp;
+	const vt::bsp::CBsp &m_Bsp;
 	std::vector<std::filesystem::path> m_Configs;
-	std::vector<xv::bsp::StripperConfig_t> m_Parsed;
-	std::vector<xv::bsp::StrippedEntity_t> m_Shown;
+	std::vector<vt::bsp::StripperConfig_t> m_Parsed;
+	std::vector<vt::bsp::StrippedEntity_t> m_Shown;
 	QCheckBox *m_pStripper = nullptr;
 	QLabel *m_pConfigs = nullptr;
 	QLabel *m_pSummary = nullptr;
@@ -116,5 +116,5 @@ class CLumpView : public QWidget
 	Q_OBJECT
 
 public:
-	explicit CLumpView( const xv::bsp::CBsp &bsp, QWidget *pParent = nullptr );
+	explicit CLumpView( const vt::bsp::CBsp &bsp, QWidget *pParent = nullptr );
 };

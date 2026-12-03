@@ -19,7 +19,7 @@
 #include "map/Edit.h"
 #include "map/Scene.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -444,4 +444,4 @@ MapEdit_t DeleteVisgroup( const CScene &scene, int nId )
 	return edit;
 }
 
-} // namespace xv::map
+} // namespace vt::map

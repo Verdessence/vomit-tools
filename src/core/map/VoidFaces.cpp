@@ -16,7 +16,7 @@
 #include "map/Faces.h"
 #include "map/VmfValues.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -452,4 +452,4 @@ MapEdit_t NodrawFaces( const CScene &scene, const std::vector<FaceRef_t> &faces 
 	return ReplaceTextures( scene, faces, how, {}, nullptr );
 }
 
-} // namespace xv::map
+} // namespace vt::map

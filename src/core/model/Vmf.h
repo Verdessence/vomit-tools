@@ -5,7 +5,7 @@
 #pragma once
 #include "Export.h"
 #include "Phy.h"
-namespace xv::model
+namespace vt::model
 {
 struct VmfOptions_t
 {
@@ -42,4 +42,4 @@ struct VmfOptions_t
 // No texture tracing or invented thickness. nullopt means the mesh is not such a cutout.
 [[nodiscard]] std::optional<std::vector<Convex_t>> ExtractCutoutHulls( const CModel &model, const VmfOptions_t &options = {}, std::string *pError = nullptr );
 [[nodiscard]] bool CanUseStaticReference( const CStudioFile &studio );
-} // namespace xv::model
+} // namespace vt::model

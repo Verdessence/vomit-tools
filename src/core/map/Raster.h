@@ -22,7 +22,7 @@
 #include "map/ViewCamera.h"
 #include "texture/Image.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 // Per object: drawn at all, and selected.
@@ -139,4 +139,4 @@ struct RasterOptions_t
 // Draws into out, sized to the camera's image.
 void RenderView( const RasterScene_t &scene, const CViewCamera &camera, const RasterOptions_t &options, texture::CImage &out );
 
-} // namespace xv::map
+} // namespace vt::map

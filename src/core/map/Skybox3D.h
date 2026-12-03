@@ -16,7 +16,7 @@
 #include "map/Geometry.h"
 #include "map/ViewCamera.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 class CScene;
@@ -37,4 +37,4 @@ struct Skybox3D_t
 // scaled down, looking the same way.
 [[nodiscard]] CViewCamera SkyboxCamera( const CViewCamera &camera, const Skybox3D_t &sky );
 
-} // namespace xv::map
+} // namespace vt::map

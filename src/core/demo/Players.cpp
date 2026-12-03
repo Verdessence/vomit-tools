@@ -11,7 +11,7 @@
 #include <cmath>
 #include <cstring>
 
-namespace xv::demo
+namespace vt::demo
 {
 
 namespace
@@ -535,4 +535,4 @@ std::optional<PlayerState_t> CPlayers::At( int nEntity, double flTick ) const
 	return pTrack ? StateOf( *pTrack, flTick ) : std::nullopt;
 }
 
-} // namespace xv::demo
+} // namespace vt::demo

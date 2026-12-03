@@ -139,7 +139,7 @@ CParticleBrowser::CParticleBrowser( const CMapParticles &particles, const QStrin
 	pLayout->addLayout( pTop );
 
 	m_pModel = new QStandardItemModel( this );
-	const std::shared_ptr<const xv::vfs::CFileSystem> pFileSystem = particles.GetFileSystem();
+	const std::shared_ptr<const vt::vfs::CFileSystem> pFileSystem = particles.GetFileSystem();
 	for ( const std::string &szName : particles.GetSystemNames() )
 	{
 		auto *pItem = new QStandardItem( QString::fromStdString( szName ) );
@@ -198,7 +198,7 @@ CParticleBrowser::CParticleBrowser( const CMapParticles &particles, const QStrin
 	// The pictures are drawn by a preview of their own, so the one playing keeps playing.
 	m_pPainter = new CParticlePreview( this );
 	m_pPainter->hide();
-	const xv::particles::FileReader_t read = [ pFileSystem ]( std::string_view szPath ) { return pFileSystem ? pFileSystem->Read( szPath ) : std::nullopt; };
+	const vt::particles::FileReader_t read = [ pFileSystem ]( std::string_view szPath ) { return pFileSystem ? pFileSystem->Read( szPath ) : std::nullopt; };
 	m_pPreview->SetReader( read );
 	m_pPainter->SetReader( read );
 

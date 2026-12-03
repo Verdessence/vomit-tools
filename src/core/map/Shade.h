@@ -19,7 +19,7 @@
 #include "texture/Vtf.h"
 #include "util/Vec3.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 enum class RasterMode_t
@@ -245,4 +245,4 @@ struct RefractColor_t
 // no built cubemaps), a grey without one. map.frag does the same steps.
 [[nodiscard]] RefractColor_t ShadeRefract( const ShadeMaterial_t &material, const ShadeInput_t &input, const ShadeOptions_t &options );
 
-} // namespace xv::map
+} // namespace vt::map

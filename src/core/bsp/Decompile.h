@@ -19,7 +19,7 @@
 #include <string_view>
 #include <vector>
 
-namespace xv::bsp
+namespace vt::bsp
 {
 
 struct DecompileReport_t
@@ -42,4 +42,4 @@ struct DecompileReport_t
 
 [[nodiscard]] std::optional<std::string> DecompileToVmf( std::span<const std::byte> file, DecompileReport_t *pReport = nullptr, std::string *pError = nullptr );
 
-} // namespace xv::bsp
+} // namespace vt::bsp

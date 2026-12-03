@@ -14,7 +14,7 @@
 #include <span>
 #include <string>
 
-namespace xv::demo
+namespace vt::demo
 {
 
 class CBitReader
@@ -201,4 +201,4 @@ private:
 	bool m_bOverflow = false;
 };
 
-} // namespace xv::demo
+} // namespace vt::demo

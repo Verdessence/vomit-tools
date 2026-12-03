@@ -19,7 +19,7 @@
 #include <cstdlib>
 #include <cstring>
 
-namespace xv::texture
+namespace vt::texture
 {
 
 namespace
@@ -101,4 +101,4 @@ std::optional<CFloatImage> LoadExr( std::span<const std::byte> data, std::string
 	return image;
 }
 
-} // namespace xv::texture
+} // namespace vt::texture

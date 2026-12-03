@@ -18,7 +18,7 @@
 
 #include "vfs/Vfs.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -218,4 +218,4 @@ MaterialInfo_t ReadMaterialInfo( std::string_view szMaterial, const material::Re
 	return DescribeMaterial( *material );
 }
 
-} // namespace xv::map
+} // namespace vt::map

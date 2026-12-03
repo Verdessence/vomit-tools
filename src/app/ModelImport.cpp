@@ -94,9 +94,9 @@ QMatrix4x4 NodeMatrix( const QJsonObject &node )
 //-----------------------------------------------------------------------------
 // Purpose: Reads triangle primitives, maps skin joints by name and retains at most three weights.
 //-----------------------------------------------------------------------------
-xv::model::CModel ImportGltfMesh( const QString &szFile, const xv::model::CModel &target, int nRootBone )
+vt::model::CModel ImportGltfMesh( const QString &szFile, const vt::model::CModel &target, int nRootBone )
 {
-	using namespace xv;
+	using namespace vt;
 	auto bytes = Read( szFile );
 	QByteArray binary;
 	if ( bytes.startsWith( "glTF" ) )

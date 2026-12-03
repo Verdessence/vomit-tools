@@ -12,7 +12,7 @@
 #include "../kv1/Kv1.h"
 #include "SoundLint.h"
 
-namespace xv::sound
+namespace vt::sound
 {
 
 namespace
@@ -217,4 +217,4 @@ bool AllowsBlock( const BlockDef_t &block, std::string_view szKey )
 	return std::ranges::any_of( block.m_Blocks, [ szKey ]( std::string_view b ) { return kv1::EqualsIgnoreCase( b, szKey ); } );
 }
 
-} // namespace xv::sound
+} // namespace vt::sound

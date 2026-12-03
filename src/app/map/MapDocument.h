@@ -32,7 +32,7 @@ class QUndoStack;
 
 // gameinfo.txt's InstancePath, under the game's folder, when it has one: where func_instances'
 // files are looked for after the map's own folder.
-[[nodiscard]] std::optional<std::filesystem::path> GameInstancePath( const xv::vfs::CGameInfo &game );
+[[nodiscard]] std::optional<std::filesystem::path> GameInstancePath( const vt::vfs::CGameInfo &game );
 
 // Selection picks whole groups, whole entities with their solids, or single solids (Hammer's
 // selection modes).
@@ -53,7 +53,7 @@ public:
 		QString m_szName;                         // the file's name, for messages
 		std::vector<char> m_Text;                 // the VMF
 		std::filesystem::path m_DiskPath;         // empty for a game file
-		std::optional<xv::vfs::CGameInfo> m_Game; // what materials, models and FGDs come from
+		std::optional<vt::vfs::CGameInfo> m_Game; // what materials, models and FGDs come from
 		std::vector<std::filesystem::path> m_Fgds; // empty: the ones the game's Hammer config names
 		bool m_bRecovered = false;                // the text is an autosave: modified until saved
 	};
@@ -69,28 +69,28 @@ public:
 	// A map shown as compiled (a .bsp): edits, and their previews, aren't taken.
 	void SetReadOnly( bool bReadOnly ) { m_bReadOnly = bReadOnly; }
 	[[nodiscard]] bool IsReadOnly() const { return m_bReadOnly; }
-	[[nodiscard]] const xv::map::CScene *GetScene() const { return m_pScene.get(); }
-	[[nodiscard]] std::shared_ptr<const xv::map::CScene> GetSharedScene() const { return m_pScene; }
+	[[nodiscard]] const vt::map::CScene *GetScene() const { return m_pScene.get(); }
+	[[nodiscard]] std::shared_ptr<const vt::map::CScene> GetSharedScene() const { return m_pScene; }
 	// Every path_track's and path_corner's link to its next corner in the scene shown, worked
 	// out once per scene for the views that draw them all.
-	[[nodiscard]] const std::vector<xv::map::PathLink_t> &GetPathLinks() const;
+	[[nodiscard]] const std::vector<vt::map::PathLink_t> &GetPathLinks() const;
 	// An entity's FGD helpers (by its index), kept until the scene changes: the views draw the
 	// selection's on every frame, and finding what they point at searches the whole map.
-	[[nodiscard]] const xv::map::EntityHelpers_t &GetHelpers( std::uint32_t nEntity ) const;
-	[[nodiscard]] const std::optional<xv::vfs::CGameInfo> &GetGame() const { return m_Game; }
+	[[nodiscard]] const vt::map::EntityHelpers_t &GetHelpers( std::uint32_t nEntity ) const;
+	[[nodiscard]] const std::optional<vt::vfs::CGameInfo> &GetGame() const { return m_Game; }
 	// How many maps have finished loading: an edit makes a new scene, but the same map.
 	[[nodiscard]] int GetLoadCount() const { return m_nLoads; }
 	[[nodiscard]] QString GetFgdSource() const { return m_szFgdSource; }
 	// What new objects get, from the game's Hammer configuration.
-	[[nodiscard]] const xv::map::HammerDefaults_t &GetDefaults() const { return m_Defaults; }
+	[[nodiscard]] const vt::map::HammerDefaults_t &GetDefaults() const { return m_Defaults; }
 	// Another game, or the same one mounted again (for the next load; resources follow it).
-	void SetGame( std::optional<xv::vfs::CGameInfo> game ) { m_Game = std::move( game ); }
+	void SetGame( std::optional<vt::vfs::CGameInfo> game ) { m_Game = std::move( game ); }
 
 	// Edits go through the undo stack: szName names them in Edit > Undo. The selection becomes
 	// selectAfter (or stays, when it is null), and goes back with an undo.
-	void Edit( xv::map::MapEdit_t edit, const QString &szName, std::optional<std::vector<std::uint32_t>> selectAfter = std::nullopt );
+	void Edit( vt::map::MapEdit_t edit, const QString &szName, std::optional<std::vector<std::uint32_t>> selectAfter = std::nullopt );
 	// Rebuild the last modeling command against its original snapshot, retaining one undo step.
-	bool ReplaceLastEdit( xv::map::MapEdit_t edit, const QString &szName, std::shared_ptr<const xv::map::CScene> pBase, const std::vector<std::uint32_t> &selectionBefore );
+	bool ReplaceLastEdit( vt::map::MapEdit_t edit, const QString &szName, std::shared_ptr<const vt::map::CScene> pBase, const std::vector<std::uint32_t> &selectionBefore );
 	void SetLastEditSelection( std::vector<std::uint32_t> objects );
 	[[nodiscard]] QUndoStack *GetUndoStack() const { return m_pUndo; }
 	[[nodiscard]] bool IsModified() const;
@@ -101,19 +101,19 @@ public:
 	bool Save( const std::filesystem::path &path, QString *pError );
 	void RefreshInstancesUsing( const std::filesystem::path &path );
 	// An edit's scene, now (the undo stack's commands call it).
-	void ApplyEditNow( const xv::map::MapEdit_t &edit, bool bDisplacements = false, std::shared_ptr<const xv::map::CScene> pPrepared = {} );
+	void ApplyEditNow( const vt::map::MapEdit_t &edit, bool bDisplacements = false, std::shared_ptr<const vt::map::CScene> pPrepared = {} );
 	void BeginDisplacementPreview( std::vector<std::uint32_t> objects );
-	void CommitCameraPreview( xv::map::MapEdit_t edit, const QString &szName );
-	void CommitDisplacementPreview( xv::map::MapEdit_t edit, const QString &szName );
+	void CommitCameraPreview( vt::map::MapEdit_t edit, const QString &szName );
+	void CommitDisplacementPreview( vt::map::MapEdit_t edit, const QString &szName );
 	[[nodiscard]] const std::vector<std::uint32_t> &GetPreviewObjects() const { return m_PreviewObjects; }
 	[[nodiscard]] std::uint64_t GetPreviewState() const { return m_nPreviewState; }
 	// While a drag goes on: edit shown on the scene as it was when the drag began, outside the undo
 	// stack. EndPreview puts that scene back (before the drag's edit goes through Edit, or when
 	// it is cancelled).
-	void Preview( const xv::map::MapEdit_t &edit, bool bDisplacements = false );
-	[[nodiscard]] const xv::map::CScene *GetEntityPreviewBase() const { return m_bEntityPreview ? m_pPreviewBase.get() : nullptr; }
-	[[nodiscard]] const xv::map::CScene *GetGeometryPreviewBase() const { return m_bEntityPreview || m_pDisplacementBase ? m_pPreviewBase.get() : nullptr; }
-	[[nodiscard]] const xv::map::CScene *GetDisplacementPreviewBase() const { return m_pDisplacementBase ? m_pPreviewBase.get() : nullptr; }
+	void Preview( const vt::map::MapEdit_t &edit, bool bDisplacements = false );
+	[[nodiscard]] const vt::map::CScene *GetEntityPreviewBase() const { return m_bEntityPreview ? m_pPreviewBase.get() : nullptr; }
+	[[nodiscard]] const vt::map::CScene *GetGeometryPreviewBase() const { return m_bEntityPreview || m_pDisplacementBase ? m_pPreviewBase.get() : nullptr; }
+	[[nodiscard]] const vt::map::CScene *GetDisplacementPreviewBase() const { return m_pDisplacementBase ? m_pPreviewBase.get() : nullptr; }
 	[[nodiscard]] double GetPreviewTime() const { return m_flPreviewMs; }
 	[[nodiscard]] double GetPreviewNotifyTime() const { return m_flPreviewNotifyMs; }
 	void MeasureEditListener( const QString &szName, const std::function<void()> &pfnListen );
@@ -122,11 +122,11 @@ public:
 	[[nodiscard]] bool IsPreviewing() const { return m_pPreviewBase != nullptr; }
 
 	// A leak's line (the .lin a compile left), drawn in every view until unloaded.
-	[[nodiscard]] const std::optional<std::vector<xv::map::Point_t>> &GetPointfile() const { return m_Pointfile; }
-	void SetPointfile( std::optional<std::vector<xv::map::Point_t>> points );
-	[[nodiscard]] const std::vector<xv::map::Portal_t> &GetPortals() const { return m_Portals; }
+	[[nodiscard]] const std::optional<std::vector<vt::map::Point_t>> &GetPointfile() const { return m_Pointfile; }
+	void SetPointfile( std::optional<std::vector<vt::map::Point_t>> points );
+	[[nodiscard]] const std::vector<vt::map::Portal_t> &GetPortals() const { return m_Portals; }
 	[[nodiscard]] std::optional<std::size_t> GetSelectedPortal() const { return m_SelectedPortal; }
-	void SetPortals( std::vector<xv::map::Portal_t> portals );
+	void SetPortals( std::vector<vt::map::Portal_t> portals );
 	void SelectPortal( std::size_t nPortal );
 
 	// Visibility, per object: hidden by its visgroups (or Hammer's own flags in the file), by
@@ -159,8 +159,8 @@ public:
 	// What clicking nObject selects in the current mode: itself, its entity with its solids, or
 	// its whole group.
 	[[nodiscard]] std::vector<std::uint32_t> Expand( std::uint32_t nObject ) const;
-	[[nodiscard]] xv::map::Box_t GetSelectionBounds() const;
-	[[nodiscard]] xv::map::Box_t GetObjectBounds( std::uint32_t nObject ) const;
+	[[nodiscard]] vt::map::Box_t GetSelectionBounds() const;
+	[[nodiscard]] vt::map::Box_t GetObjectBounds( std::uint32_t nObject ) const;
 
 signals:
 	void Saved( const QString &szPath );
@@ -180,18 +180,18 @@ signals:
 
 private:
 	void Run( Source_t source, int nGeneration );
-	void Finish( std::shared_ptr<xv::map::CScene> pScene, QString szFgdSource, xv::map::HammerDefaults_t defaults );
+	void Finish( std::shared_ptr<vt::map::CScene> pScene, QString szFgdSource, vt::map::HammerDefaults_t defaults );
 	void Changed( bool bVisibility );
 	// m_CordonHidden from the scene's cordons, after every scene change.
 	void UpdateCordonHidden();
 
-	std::shared_ptr<const xv::map::CScene> m_pScene;
+	std::shared_ptr<const vt::map::CScene> m_pScene;
 	// GetPathLinks' answer and the scene it is for (weak, so a new scene at the old one's
 	// address isn't taken for it).
-	mutable std::weak_ptr<const xv::map::CScene> m_pPathLinkScene;
-	mutable std::vector<xv::map::PathLink_t> m_PathLinks;
-	mutable std::weak_ptr<const xv::map::CScene> m_pHelperScene; // GetHelpers' scene, as above
-	mutable std::unordered_map<std::uint32_t, xv::map::EntityHelpers_t> m_Helpers;
+	mutable std::weak_ptr<const vt::map::CScene> m_pPathLinkScene;
+	mutable std::vector<vt::map::PathLink_t> m_PathLinks;
+	mutable std::weak_ptr<const vt::map::CScene> m_pHelperScene; // GetHelpers' scene, as above
+	mutable std::unordered_map<std::uint32_t, vt::map::EntityHelpers_t> m_Helpers;
 	QUndoStack *m_pUndo = nullptr;
 	QStringList m_EditListenerCosts;
 	double m_flPreviewMs = 0.0;
@@ -200,15 +200,15 @@ private:
 	bool m_bEntityPreview = false;
 	bool m_bEntityPreviewDisabled = false;
 	std::uint64_t m_nPreviewState = 0;
-	std::shared_ptr<const xv::map::CScene> m_pDisplacementBase;
+	std::shared_ptr<const vt::map::CScene> m_pDisplacementBase;
 	bool m_bCamerasPreview = false;
-	std::shared_ptr<const xv::map::CScene> m_pPreviewBase; // the scene before the drag
-	std::optional<xv::vfs::CGameInfo> m_Game;
+	std::shared_ptr<const vt::map::CScene> m_pPreviewBase; // the scene before the drag
+	std::optional<vt::vfs::CGameInfo> m_Game;
 	bool m_bRecovered = false;
 	bool m_bReadOnly = false;
 	bool m_bLoadingRecovered = false; // the load under way is of an autosave
 	QString m_szFgdSource;
-	xv::map::HammerDefaults_t m_Defaults;
+	vt::map::HammerDefaults_t m_Defaults;
 
 	std::thread m_Worker;
 	std::atomic<bool> m_bStop{ false };
@@ -220,8 +220,8 @@ private:
 	std::vector<std::uint8_t> m_QuickHidden;
 	std::vector<std::uint8_t> m_CordonHidden; // outside the active cordon
 	std::vector<std::uint32_t> m_Selection;
-	std::optional<std::vector<xv::map::Point_t>> m_Pointfile;
-	std::vector<xv::map::Portal_t> m_Portals;
+	std::optional<std::vector<vt::map::Point_t>> m_Pointfile;
+	std::vector<vt::map::Portal_t> m_Portals;
 	std::optional<std::size_t> m_SelectedPortal;
 	MapSelectMode_t m_nSelectMode = MapSelectMode_t::MAP_SELECT_MODE_GROUPS;
 	std::uint64_t m_nStateGeneration = 0;

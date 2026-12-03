@@ -12,7 +12,7 @@
 #include <mutex>
 #include <set>
 #include <stdexcept>
-namespace xv::model
+namespace vt::model
 {
 //-----------------------------------------------------------------------------
 // Purpose: Prepares render triangles and selects a closed-mesh or surface voxel solver.
@@ -166,4 +166,4 @@ std::vector<Convex_t> DecomposeModel( const CModel &model, const VmfOptions_t &o
 	}
 	return convexes;
 }
-} // namespace xv::model
+} // namespace vt::model

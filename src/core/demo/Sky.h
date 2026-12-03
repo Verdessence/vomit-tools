@@ -17,7 +17,7 @@
 #include "map/Lighting.h"
 #include "util/Vec3.h"
 
-namespace xv::demo
+namespace vt::demo
 {
 
 struct DemoSkyCamera_t
@@ -39,4 +39,4 @@ struct DemoSky_t
 // without them, takes the first player's that has them, then the first fog controller.
 [[nodiscard]] DemoSky_t SkyAt( const CContents &contents, int nTick, int nPlayer );
 
-} // namespace xv::demo
+} // namespace vt::demo

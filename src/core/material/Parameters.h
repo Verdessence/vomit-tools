@@ -17,7 +17,7 @@
 
 #include "material/Material.h"
 
-namespace xv::material
+namespace vt::material
 {
 
 enum class ParameterKind_t
@@ -106,4 +106,4 @@ struct MaterialLintContext_t
 // Everything worth saying about a material's text, in the order of its lines.
 [[nodiscard]] std::vector<MaterialIssue_t> LintMaterial( std::string_view szText, const CParameterTable &table, const MaterialLintContext_t &context );
 
-} // namespace xv::material
+} // namespace vt::material

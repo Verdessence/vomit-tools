@@ -16,7 +16,7 @@
 #include "map/Displacement.h"
 #include "map/Primitives.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -609,4 +609,4 @@ const Spline_t *FindSpline( const CMap &map, int nId )
 	return found == map.m_Splines.end() ? nullptr : &*found;
 }
 
-} // namespace xv::map
+} // namespace vt::map

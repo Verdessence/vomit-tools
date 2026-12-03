@@ -15,7 +15,7 @@
 #include "map/Vertex.h"
 #include "util/Parallel.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -1280,4 +1280,4 @@ MapEdit_t MoveCorners( const CScene &scene, std::span<const BrushCornerMove_t> m
 	return edit;
 }
 
-} // namespace xv::map
+} // namespace vt::map

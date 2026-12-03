@@ -20,7 +20,7 @@
 #include "bsp/Decompile.h"
 #include "map/Displacement.h"
 
-namespace xv::bsp
+namespace vt::bsp
 {
 
 namespace
@@ -1149,4 +1149,4 @@ std::optional<map::Point_t> CSurfaceLight::Hit( map::Point_t from, map::Point_t 
 	return bFound ? std::optional{ map::Add( from, map::Scale( direction, flBest ) ) } : std::nullopt;
 }
 
-} // namespace xv::bsp
+} // namespace vt::bsp

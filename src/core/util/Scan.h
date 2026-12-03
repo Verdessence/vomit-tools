@@ -11,7 +11,7 @@
 #include <optional>
 #include <string_view>
 
-namespace xv
+namespace vt
 {
 
 // Parses the whole of text as a double, accepting what ParseNumber<double> accepts and giving
@@ -46,4 +46,4 @@ private:
 	std::size_t m_nPos = 0;
 };
 
-} // namespace xv
+} // namespace vt

@@ -13,7 +13,7 @@
 
 #include "map/Raster.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 struct TraceHit_t
@@ -32,4 +32,4 @@ struct TraceHit_t
 // (passing through what TraceScene passes through): stops at the first hit.
 [[nodiscard]] bool TraceBlocked( const RasterScene_t &scene, bool bToolTextures, bool bNodraw, Point_t from, Point_t dir, double flMax, std::span<const CMapMesh *const> occluders, std::uint32_t nSkip );
 
-} // namespace xv::map
+} // namespace vt::map

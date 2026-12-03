@@ -42,15 +42,15 @@ public:
 	// szName: the game path or file name shown; disk: the file on disk, empty for a game file.
 	CSchemeEditor( const QString &szName, const std::string &szText, const std::filesystem::path &disk, bool bFromGame, QWidget *pParent = nullptr );
 
-	[[nodiscard]] const xv::kv1::CDocument &GetDocument() const { return m_Document; }
+	[[nodiscard]] const vt::kv1::CDocument &GetDocument() const { return m_Document; }
 	[[nodiscard]] std::string GetText() const;
-	[[nodiscard]] xv::hud::CScheme GetScheme() const { return xv::hud::CScheme::FromDocument( m_Document ); }
+	[[nodiscard]] vt::hud::CScheme GetScheme() const { return vt::hud::CScheme::FromDocument( m_Document ); }
 	// What it was opened as: the path on disk, or the game's.
 	[[nodiscard]] const QString &GetName() const { return m_szName; }
 	[[nodiscard]] bool IsModified() const;
 
 	// The node at a path; null when there is none.
-	[[nodiscard]] const xv::kv1::CNode *NodeAt( const Path_t &path ) const;
+	[[nodiscard]] const vt::kv1::CNode *NodeAt( const Path_t &path ) const;
 	// The path of a block of the Scheme block ("Colors", "Fonts"...), the first that applies;
 	// empty when the file has none.
 	[[nodiscard]] Path_t FindSection( std::string_view szSection ) const;
@@ -96,7 +96,7 @@ private:
 		std::string m_szBlock;
 		QTreeWidget *m_pTree = nullptr;
 	};
-	[[nodiscard]] xv::kv1::CNode *NodeAt( xv::kv1::CDocument &document, const Path_t &path ) const;
+	[[nodiscard]] vt::kv1::CNode *NodeAt( vt::kv1::CDocument &document, const Path_t &path ) const;
 	[[nodiscard]] static Path_t PathOf( const QTreeWidgetItem *pItem );
 	[[nodiscard]] QTreeWidget *GetCurrentTree() const;
 	[[nodiscard]] const Section_t *GetCurrentSection() const;
@@ -105,19 +105,19 @@ private:
 	[[nodiscard]] Path_t GetAddTarget() const;
 	void Fill();
 	void FillTree( const Section_t &section );
-	void AddItems( const Section_t &section, QTreeWidgetItem *pParent, const xv::kv1::CNode &block, const Path_t &path, int nDepth );
+	void AddItems( const Section_t &section, QTreeWidgetItem *pParent, const vt::kv1::CNode &block, const Path_t &path, int nDepth );
 	void ItemChanged( QTreeWidgetItem *pItem, int nColumn );
 	void UpdateButtons();
 	void PickColor();
 	void ShowMenu( QTreeWidget *pTree, const QPoint &at );
-	void Edit( const xv::kv1::CDocument &document, const QString &szWhat );
+	void Edit( const vt::kv1::CDocument &document, const QString &szWhat );
 	bool WriteTo( const std::filesystem::path &file );
 
 	QString m_szName;
 	std::filesystem::path m_Disk;
 	bool m_bFromGame = false;
-	xv::kv1::CDocument m_Document;
-	xv::hud::CScheme m_Scheme;
+	vt::kv1::CDocument m_Document;
+	vt::hud::CScheme m_Scheme;
 	int m_nScreenTall = 1080;
 	bool m_bFilling = false;
 	std::vector<Section_t> m_Sections;

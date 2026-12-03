@@ -17,7 +17,7 @@
 
 namespace fs = std::filesystem;
 
-namespace xv::bsp
+namespace vt::bsp
 {
 
 namespace
@@ -332,9 +332,9 @@ std::optional<CBsp> CBsp::Build( std::span<const std::byte> header, std::uint64_
 	return bsp;
 }
 
-} // namespace xv::bsp
+} // namespace vt::bsp
 
-namespace xv::bsp
+namespace vt::bsp
 {
 
 //-----------------------------------------------------------------------------
@@ -359,4 +359,4 @@ std::optional<std::array<std::uint8_t, 16>> MapHash( std::span<const std::byte> 
 	return hash;
 }
 
-} // namespace xv::bsp
+} // namespace vt::bsp

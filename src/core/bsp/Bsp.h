@@ -19,7 +19,7 @@
 #include <utility>
 #include <vector>
 
-namespace xv::bsp
+namespace vt::bsp
 {
 
 constexpr int LUMP_COUNT = 64;
@@ -90,4 +90,4 @@ private:
 // The entity lump's text as entities. Unterminated text gives what was read up to there.
 [[nodiscard]] std::vector<Entity_t> ParseEntities( std::string_view szText );
 
-} // namespace xv::bsp
+} // namespace vt::bsp

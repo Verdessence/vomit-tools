@@ -21,7 +21,7 @@
 #include "map/Map.h"
 #include "map/Scene.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 // The texture axes Hammer gives a face aligned to the world: the two world axes of the plane the
@@ -88,4 +88,4 @@ struct ReplaceTextures_t
 // Every face of the objects (a brush entity's solids with it).
 [[nodiscard]] std::vector<FaceRef_t> FacesOf( const CScene &scene, const std::vector<std::uint32_t> &objects );
 
-} // namespace xv::map
+} // namespace vt::map

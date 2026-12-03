@@ -66,10 +66,10 @@ public:
 
 	[[nodiscard]] MapViewType_t GetType() const override { return m_nType; }
 	// Hammer++'s pivot, where this view shows it: with the selection tool.
-	[[nodiscard]] std::optional<xv::map::Point_t> GetShownPivot() const;
+	[[nodiscard]] std::optional<vt::map::Point_t> GetShownPivot() const;
 	void SetType( MapViewType_t nType ) override;
 	bool Run( MapAction_t nAction ) override;
-	void CenterOn( const xv::map::Box_t &box ) override;
+	void CenterOn( const vt::map::Box_t &box ) override;
 
 	// The scene changed (loaded, or another one): projects it again; after edits (ObjectsChanged
 	// says which objects), only those.
@@ -89,7 +89,7 @@ public:
 	// Which of x, y and z the view's horizontal (0) and vertical (1) axes are.
 	[[nodiscard]] int GetAxisIndex( int nIndex ) const { return GetAxis( nIndex ); }
 	// The view's two axes of a map point (x/y, y/z or x/z).
-	[[nodiscard]] QPointF Flatten( const xv::map::Point_t &p ) const;
+	[[nodiscard]] QPointF Flatten( const vt::map::Point_t &p ) const;
 	// What a click at a widget point would pick: the nearest object whose edge or centre
 	// handle is under it; nullopt for none.
 	[[nodiscard]] std::optional<std::uint32_t> HitAt( QPointF at ) const;
@@ -157,32 +157,32 @@ private:
 	void PressCamera( QPointF at, Qt::KeyboardModifiers modifiers );
 	void DragCamera( QPointF at, Qt::KeyboardModifiers modifiers );
 	void EndCameraDrag( bool bCommit );
-	std::shared_ptr<const xv::map::CScene> m_pCameraDragBase;
-	std::vector<xv::map::Camera_t> m_CameraDragList;
-	xv::map::MapEdit_t m_CameraEdit;
+	std::shared_ptr<const vt::map::CScene> m_pCameraDragBase;
+	std::vector<vt::map::Camera_t> m_CameraDragList;
+	vt::map::MapEdit_t m_CameraEdit;
 	QPointF m_CameraPressMap;
 	int m_nCameraDrag = -1;
 	bool m_bCameraTarget = false;
 	bool m_bCameraNew = false;
 	[[nodiscard]] QColor ColorOf( const MapFlatObject_t &object ) const;
-	void PlaceSolid( const xv::map::CScene &scene, std::uint32_t nSolid, const xv::map::CMapMesh &mesh, xv::map::MeshRange_t range );
-	void PlaceSolid( const xv::map::CScene &scene, std::uint32_t nSolid );
-	void PlaceEntity( const xv::map::CScene &scene, std::size_t nEntity );
+	void PlaceSolid( const vt::map::CScene &scene, std::uint32_t nSolid, const vt::map::CMapMesh &mesh, vt::map::MeshRange_t range );
+	void PlaceSolid( const vt::map::CScene &scene, std::uint32_t nSolid );
+	void PlaceEntity( const vt::map::CScene &scene, std::size_t nEntity );
 	void Place( MapFlatObject_t object );
-	void Patch( const xv::map::CScene &scene );
+	void Patch( const vt::map::CScene &scene );
 	void UpdateScrollBars();
-	[[nodiscard]] xv::map::Point_t DragOffset( QPointF at, Qt::KeyboardModifiers modifiers ) const;
+	[[nodiscard]] vt::map::Point_t DragOffset( QPointF at, Qt::KeyboardModifiers modifiers ) const;
 	// A map coordinate on the grid, unless snapping is off or Alt is held.
 	[[nodiscard]] double Snap( double flValue, Qt::KeyboardModifiers modifiers ) const;
 	// A box as this view shows it, in the widget's pixels.
-	[[nodiscard]] QRectF RectOf( const xv::map::Box_t &box ) const;
+	[[nodiscard]] QRectF RectOf( const vt::map::Box_t &box ) const;
 	// The clipping tool: a press starts a line (or takes one of its ends; Ctrl takes the whole).
 	void PressClip( QPointF at, Qt::KeyboardModifiers modifiers );
 	void DragClip( QPointF at, Qt::KeyboardModifiers modifiers );
 	// The vertex tool: the handle under a point, a press picking or starting to drag one (Ctrl
 	// adds and removes), the drag previewing the move, the release making it (or picking the
 	// handles a box was dragged round).
-	[[nodiscard]] std::optional<xv::map::VertexRef_t> VertexHandleAt( QPointF at ) const;
+	[[nodiscard]] std::optional<vt::map::VertexRef_t> VertexHandleAt( QPointF at ) const;
 	void PressVertex( QPointF at, Qt::KeyboardModifiers modifiers );
 	void DragVertex( QPointF at, Qt::KeyboardModifiers modifiers );
 	void ReleaseVertex( QPointF at, Qt::KeyboardModifiers modifiers );
@@ -193,7 +193,7 @@ private:
 	// The selection tool's handles: what pulling the one held to at does to the selection, in
 	// the edit mode it was taken in (resize, rotate or shear), snapped to the grid or to the
 	// rotation step (Alt: neither).
-	[[nodiscard]] xv::map::Transform_t HandleTransform( QPointF at, Qt::KeyboardModifiers modifiers ) const;
+	[[nodiscard]] vt::map::Transform_t HandleTransform( QPointF at, Qt::KeyboardModifiers modifiers ) const;
 	void PreviewHandle( QPointF at, Qt::KeyboardModifiers modifiers );
 	// The cursor for what a press at at would do.
 	void UpdateCursor( QPointF at );
@@ -228,7 +228,7 @@ private:
 	void AddLayerExtras( std::uint32_t nObject, std::vector<std::pair<QRectF, bool>> &out ) const;
 	int m_nPartLayers = 0; // of the layer's redraws, those of only a part
 	std::size_t m_nStaleSegments = 0;            // segments no object uses any more
-	std::shared_ptr<const xv::map::CMapMesh> m_pProps; // the props the objects were built with
+	std::shared_ptr<const vt::map::CMapMesh> m_pProps; // the props the objects were built with
 	std::shared_ptr<const std::vector<std::array<std::uint8_t, 3>>> m_pLineColors; // each object's, for this paint
 
 	QScrollBar *m_pHorizontal = nullptr;
@@ -248,8 +248,8 @@ private:
 	std::optional<QPoint> m_HandleDrag;
 	MapEditMode_t m_nHandleMode = MapEditMode_t::MAP_EDIT_MODE_RESIZE;
 	QPointF m_HandleFrom;
-	xv::map::Box_t m_DragBounds;
-	xv::map::Point_t m_DragPivot{}; // what a turn by the handles is about
+	vt::map::Box_t m_DragBounds;
+	vt::map::Point_t m_DragPivot{}; // what a turn by the handles is about
 	bool m_bPivotDrag = false;      // the pivot itself being dragged
 	// A selected entity's sphere() radius: a handle on its circle sets the key it is read from.
 	struct RadiusHandle_t
@@ -264,7 +264,7 @@ private:
 	// The key's value for the mouse at at: its distance from the centre, in whole units.
 	[[nodiscard]] std::string RadiusAt( QPointF at ) const;
 	std::optional<RadiusHandle_t> m_RadiusDrag;
-	std::shared_ptr<const xv::map::CScene> m_pMoveScene;
+	std::shared_ptr<const vt::map::CScene> m_pMoveScene;
 	std::vector<std::uint32_t> m_MoveSelection;
 	// The block tool's drag: what it does, where it began (map units) and the box then.
 	enum class BoxDrag_t
@@ -277,15 +277,15 @@ private:
 	BoxDrag_t m_nBoxDrag = BoxDrag_t::BOX_DRAG_NONE;
 	bool m_bBoxDragMoved = false; // a new box starts once the mouse has moved a little
 	QPointF m_BoxDragFrom;
-	xv::map::Box_t m_BoxDragStart;
+	vt::map::Box_t m_BoxDragStart;
 	QPoint m_BoxHandle; // -1, 0 or 1 across and down the widget: which side or corner it pulls
 	int m_nClipDrag = -1;   // the clipping tool: which end is dragged (0, 1), or 2 for the whole line
 	// The vertex tool: a handle being dragged from where (map units), or a box being dragged round
 	// handles from where.
 	bool m_bVertexDrag = false;
 	QPointF m_VertexDragFrom;
-	xv::map::Point_t m_VertexAnchor{}; // the handle pressed, which lands on the grid
-	[[nodiscard]] xv::map::Point_t VertexOffset( QPointF at, Qt::KeyboardModifiers modifiers ) const;
+	vt::map::Point_t m_VertexAnchor{}; // the handle pressed, which lands on the grid
+	[[nodiscard]] vt::map::Point_t VertexOffset( QPointF at, Qt::KeyboardModifiers modifiers ) const;
 	std::optional<QPointF> m_VertexBoxFrom;
 	QPointF m_ClipDragFrom;
 	QPoint m_PressAt;
@@ -323,7 +323,7 @@ private:
 		const void *m_pMesh = nullptr;
 		std::uint64_t m_nMaterials = 0; // the props' materials' revision, as the layer's
 		const void *m_pSprites = nullptr;
-		std::vector<xv::map::RasterMaterial_t> m_SpriteMaterials;
+		std::vector<vt::map::RasterMaterial_t> m_SpriteMaterials;
 		std::shared_ptr<const std::vector<std::array<std::uint8_t, 3>>> m_pColors; // made again by each edit: the same when they say the same
 		QPointF m_Center;
 		double m_flZoom = 0.0;

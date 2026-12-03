@@ -23,7 +23,7 @@ class CParticleSearch : public QDialog
 	Q_OBJECT
 
 public:
-	using Source_t = std::function<std::vector<xv::particles::SystemSummary_t>()>;
+	using Source_t = std::function<std::vector<vt::particles::SystemSummary_t>()>;
 
 	// source is asked again each time the dialog is shown, so it stays current.
 	explicit CParticleSearch( Source_t pfnSource, QWidget *pParent = nullptr );
@@ -42,7 +42,7 @@ private:
 	void update();
 
 	Source_t m_pfnSource;
-	std::vector<xv::particles::SystemSummary_t> m_Systems;
+	std::vector<vt::particles::SystemSummary_t> m_Systems;
 	QLineEdit *m_pQuery = nullptr;
 	QTreeWidget *m_pResults = nullptr;
 	QLabel *m_pSummary = nullptr;

@@ -283,7 +283,7 @@ int CMapView2D::GetAxis( int nIndex ) const
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-QPointF CMapView2D::Flatten( const xv::map::Point_t &p ) const
+QPointF CMapView2D::Flatten( const vt::map::Point_t &p ) const
 {
 	return { p[ static_cast<std::size_t>( GetAxis( 0 ) ) ], p[ static_cast<std::size_t>( GetAxis( 1 ) ) ] };
 }
@@ -310,8 +310,8 @@ void CMapView2D::SetType( MapViewType_t nType )
 //-----------------------------------------------------------------------------
 void CMapView2D::Rebuild()
 {
-	const xv::map::CScene *pScene = GetDocument().GetScene();
-	std::shared_ptr<const xv::map::CMapMesh> pProps = m_Editor.GetResources().GetProps();
+	const vt::map::CScene *pScene = GetDocument().GetScene();
+	std::shared_ptr<const vt::map::CMapMesh> pProps = m_Editor.GetResources().GetProps();
 	if ( pScene == m_pBuiltFor && pProps == m_pProps )
 	{
 		return;
@@ -362,7 +362,7 @@ void CMapView2D::Rebuild()
 		return;
 	}
 	m_ObjectIndex.assign( pScene->GetObjectCount(), NO_OBJECT );
-	const xv::map::CMapMesh &mesh = pScene->GetMesh();
+	const vt::map::CMapMesh &mesh = pScene->GetMesh();
 	for ( std::uint32_t i = 0; i < pScene->m_Solids.size(); i++ )
 	{
 		// Edited solids' lines come from the edit mesh.
@@ -371,7 +371,7 @@ void CMapView2D::Rebuild()
 			PlaceSolid( *pScene, i );
 			continue;
 		}
-		const xv::map::MeshRange_t range = i < mesh.m_SolidLines.size() ? mesh.m_SolidLines[ i ] : xv::map::MeshRange_t{};
+		const vt::map::MeshRange_t range = i < mesh.m_SolidLines.size() ? mesh.m_SolidLines[ i ] : vt::map::MeshRange_t{};
 		PlaceSolid( *pScene, i, mesh, range );
 	}
 	for ( std::size_t e = 0; e < pScene->m_Entities.size(); e++ )
@@ -382,7 +382,7 @@ void CMapView2D::Rebuild()
 	const auto a1 = static_cast<std::size_t>( GetAxis( 1 ) );
 	// Props and instances: each one's edges lie together in its mesh, and its box becomes the
 	// box around them.
-	auto lines = [ & ]( const xv::map::CMapMesh &mesh, bool bInstances ) {
+	auto lines = [ & ]( const vt::map::CMapMesh &mesh, bool bInstances ) {
 		for ( std::uint32_t k = 0; k + 1 < mesh.m_Lines.size(); )
 		{
 			const std::uint32_t nObject = mesh.m_Vertices[ mesh.m_Lines[ k ] ].m_nObject;
@@ -392,7 +392,7 @@ void CMapView2D::Rebuild()
 			{
 				for ( const std::uint32_t nVertex : { mesh.m_Lines[ k ], mesh.m_Lines[ k + 1 ] } )
 				{
-					const xv::CVec3 &p = mesh.m_Vertices[ nVertex ].m_vecPosition;
+					const vt::CVec3 &p = mesh.m_Vertices[ nVertex ].m_vecPosition;
 					const std::array<double, 3> at{ p.m_flX, p.m_flY, p.m_flZ };
 					x0 = std::min( x0, at[ a0 ] );
 					x1 = std::max( x1, at[ a0 ] );
@@ -429,9 +429,9 @@ void CMapView2D::Rebuild()
 //          land on each other, or on a point, are kept once. It takes the place it had among
 //          the objects, or a new one.
 //-----------------------------------------------------------------------------
-void CMapView2D::PlaceSolid( const xv::map::CScene &scene, std::uint32_t nSolid, const xv::map::CMapMesh &mesh, xv::map::MeshRange_t range )
+void CMapView2D::PlaceSolid( const vt::map::CScene &scene, std::uint32_t nSolid, const vt::map::CMapMesh &mesh, vt::map::MeshRange_t range )
 {
-	const xv::map::SolidGeometry_t &geometry = scene.m_Solids[ nSolid ];
+	const vt::map::SolidGeometry_t &geometry = scene.m_Solids[ nSolid ];
 	const std::uint32_t nObject = scene.SolidObject( nSolid );
 	if ( geometry.m_Faces.empty() || scene.m_Map.m_Solids[ nSolid ].m_bDeleted )
 	{
@@ -447,8 +447,8 @@ void CMapView2D::PlaceSolid( const xv::map::CScene &scene, std::uint32_t nSolid,
 	std::vector<std::array<std::int64_t, 4>> keys;
 	for ( std::uint32_t k = 0; k < range.m_nCount; k++ )
 	{
-		const xv::CVec3 &a = mesh.m_Vertices[ mesh.m_Lines[ ( range.m_nFirst + k ) * 2 ] ].m_vecPosition;
-		const xv::CVec3 &b = mesh.m_Vertices[ mesh.m_Lines[ ( range.m_nFirst + k ) * 2 + 1 ] ].m_vecPosition;
+		const vt::CVec3 &a = mesh.m_Vertices[ mesh.m_Lines[ ( range.m_nFirst + k ) * 2 ] ].m_vecPosition;
+		const vt::CVec3 &b = mesh.m_Vertices[ mesh.m_Lines[ ( range.m_nFirst + k ) * 2 + 1 ] ].m_vecPosition;
 		const std::array<float, 3> pa{ a.m_flX, a.m_flY, a.m_flZ };
 		const std::array<float, 3> pb{ b.m_flX, b.m_flY, b.m_flZ };
 		// Sixteenths of a unit are as close as two edges need to be to count as one.
@@ -476,24 +476,24 @@ void CMapView2D::PlaceSolid( const xv::map::CScene &scene, std::uint32_t nSolid,
 //-----------------------------------------------------------------------------
 // Purpose: An edited solid: its lines in the edit mesh.
 //-----------------------------------------------------------------------------
-void CMapView2D::PlaceSolid( const xv::map::CScene &scene, std::uint32_t nSolid )
+void CMapView2D::PlaceSolid( const vt::map::CScene &scene, std::uint32_t nSolid )
 {
 	if ( !scene.IsEditedSolid( nSolid ) )
 	{
-		const xv::map::CMapMesh &mesh = scene.GetMesh();
-		PlaceSolid( scene, nSolid, mesh, nSolid < mesh.m_SolidLines.size() ? mesh.m_SolidLines[ nSolid ] : xv::map::MeshRange_t{} );
+		const vt::map::CMapMesh &mesh = scene.GetMesh();
+		PlaceSolid( scene, nSolid, mesh, nSolid < mesh.m_SolidLines.size() ? mesh.m_SolidLines[ nSolid ] : vt::map::MeshRange_t{} );
 		return;
 	}
-	const xv::map::CMapMesh &edits = scene.GetSolidMesh( nSolid );
+	const vt::map::CMapMesh &edits = scene.GetSolidMesh( nSolid );
 	const auto it = std::ranges::lower_bound( edits.m_SolidIndices, nSolid );
-	const xv::map::MeshRange_t range = it != edits.m_SolidIndices.end() && *it == nSolid ? edits.m_SolidLines[ static_cast<std::size_t>( it - edits.m_SolidIndices.begin() ) ] : xv::map::MeshRange_t{};
+	const vt::map::MeshRange_t range = it != edits.m_SolidIndices.end() && *it == nSolid ? edits.m_SolidLines[ static_cast<std::size_t>( it - edits.m_SolidIndices.begin() ) ] : vt::map::MeshRange_t{};
 	PlaceSolid( scene, nSolid, edits, range );
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: A point entity's box (brush entities show as their solids).
 //-----------------------------------------------------------------------------
-void CMapView2D::PlaceEntity( const xv::map::CScene &scene, std::size_t nEntity )
+void CMapView2D::PlaceEntity( const vt::map::CScene &scene, std::size_t nEntity )
 {
 	if ( !scene.m_Entities[ nEntity ].m_bPoint || scene.m_Map.m_Entities[ nEntity ].m_bDeleted )
 	{
@@ -501,7 +501,7 @@ void CMapView2D::PlaceEntity( const xv::map::CScene &scene, std::size_t nEntity 
 	}
 	const auto a0 = static_cast<std::size_t>( GetAxis( 0 ) );
 	const auto a1 = static_cast<std::size_t>( GetAxis( 1 ) );
-	const xv::map::Box_t box = scene.GetEntityBox( nEntity );
+	const vt::map::Box_t box = scene.GetEntityBox( nEntity );
 	MapFlatObject_t object;
 	object.m_nObject = scene.EntityObject( nEntity );
 	object.m_bPointEntity = true;
@@ -538,7 +538,7 @@ void CMapView2D::Place( MapFlatObject_t object )
 //-----------------------------------------------------------------------------
 // Purpose: The objects edits changed since the view last drew, placed again.
 //-----------------------------------------------------------------------------
-void CMapView2D::Patch( const xv::map::CScene &scene )
+void CMapView2D::Patch( const vt::map::CScene &scene )
 {
 	m_pBuiltFor = &scene;
 	std::ranges::sort( m_PendingObjects );
@@ -594,14 +594,14 @@ void CMapView2D::Patch( const xv::map::CScene &scene )
 QRectF CMapView2D::LooksOf( const MapFlatObject_t &object ) const
 {
 	QRectF looks = object.m_Bounds.normalized();
-	const xv::map::CScene *pScene = GetDocument().GetScene();
+	const vt::map::CScene *pScene = GetDocument().GetScene();
 	if ( !object.m_bPointEntity || !pScene || object.m_nObject >= pScene->GetObjectCount() || pScene->IsSolidObject( object.m_nObject ) )
 	{
 		return looks;
 	}
 	const std::size_t nEntity = pScene->GetIndex( object.m_nObject );
 	// By hand: a rect of no size (a point) is null, and united() leaves those out.
-	const auto add = [ & ]( const xv::map::Point_t &p ) {
+	const auto add = [ & ]( const vt::map::Point_t &p ) {
 		const QPointF at = Flatten( p );
 		looks.setLeft( std::min( looks.left(), at.x() ) );
 		looks.setRight( std::max( looks.right(), at.x() ) );
@@ -610,7 +610,7 @@ QRectF CMapView2D::LooksOf( const MapFlatObject_t &object ) const
 	};
 	if ( nEntity < pScene->m_Entities.size() )
 	{
-		const xv::map::EntityVisual_t &visual = pScene->m_Entities[ nEntity ];
+		const vt::map::EntityVisual_t &visual = pScene->m_Entities[ nEntity ];
 		for ( const double flRadius : visual.m_Spheres )
 		{
 			if ( flRadius > 0.0 )
@@ -619,7 +619,7 @@ QRectF CMapView2D::LooksOf( const MapFlatObject_t &object ) const
 				looks = looks.united( QRectF{ centre.x() - flRadius, centre.y() - flRadius, 2.0 * flRadius, 2.0 * flRadius } );
 			}
 		}
-		for ( const xv::map::HelperLine_t &helper : GetDocument().GetHelpers( nEntity ).m_Lines )
+		for ( const vt::map::HelperLine_t &helper : GetDocument().GetHelpers( nEntity ).m_Lines )
 		{
 			add( helper.m_From );
 			add( helper.m_To );
@@ -628,7 +628,7 @@ QRectF CMapView2D::LooksOf( const MapFlatObject_t &object ) const
 	// A sprite's picture (shown while it is selected), as big as its texture makes it.
 	if ( const auto &pSprites = m_Editor.GetRenderData().GetSprites() )
 	{
-		for ( const xv::map::SpritePlacement_t &sprite : *pSprites )
+		for ( const vt::map::SpritePlacement_t &sprite : *pSprites )
 		{
 			if ( sprite.m_nObject == object.m_nObject )
 			{
@@ -638,13 +638,13 @@ QRectF CMapView2D::LooksOf( const MapFlatObject_t &object ) const
 			}
 		}
 	}
-	for ( const xv::map::PathLink_t &link : GetDocument().GetPathLinks() )
+	for ( const vt::map::PathLink_t &link : GetDocument().GetPathLinks() )
 	{
 		if ( link.m_nFrom != nEntity && link.m_nTo != nEntity )
 		{
 			continue;
 		}
-		for ( const xv::map::HelperLine_t &line : link.m_Lines )
+		for ( const vt::map::HelperLine_t &line : link.m_Lines )
 		{
 			add( line.m_From );
 			add( line.m_To );
@@ -673,7 +673,7 @@ void CMapView2D::AddLayerExtras( std::uint32_t nObject, std::vector<std::pair<QR
 std::optional<QRegion> CMapView2D::ChangedPart( bool bPreviewFlipped )
 {
 	const CMapDocument &document = GetDocument();
-	const xv::map::CScene *pScene = document.GetScene();
+	const vt::map::CScene *pScene = document.GetScene();
 	if ( m_bLayerWhole || !pScene || m_LayerShown.size() > pScene->GetObjectCount() )
 	{
 		return std::nullopt;
@@ -759,7 +759,7 @@ void CMapView2D::ObjectsChanged( const std::vector<std::uint32_t> &objects )
 //-----------------------------------------------------------------------------
 void CMapView2D::Fit()
 {
-	const xv::map::CScene *pScene = GetDocument().GetScene();
+	const vt::map::CScene *pScene = GetDocument().GetScene();
 	if ( !pScene || pScene->m_Bounds.IsEmpty() || width() < 16 || height() < 16 )
 	{
 		SetCenter( {} );
@@ -811,7 +811,7 @@ void CMapView2D::SetCenter( QPointF center )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapView2D::CenterOn( const xv::map::Box_t &box )
+void CMapView2D::CenterOn( const vt::map::Box_t &box )
 {
 	if ( !box.IsEmpty() )
 	{
@@ -948,7 +948,7 @@ void CMapView2D::PaintGrid( QPainter &painter, const QRectF &all ) const
 //-----------------------------------------------------------------------------
 double CMapView2D::GetWorldLimit() const
 {
-	const xv::map::CScene *pScene = GetDocument().GetScene();
+	const vt::map::CScene *pScene = GetDocument().GetScene();
 	return pScene ? pScene->m_flWorldLimit : mapstyle::WORLD_LIMIT;
 }
 
@@ -969,7 +969,7 @@ bool CMapView2D::IsTexturedModel( const MapFlatObject_t &object, const QRectF &b
 void CMapView2D::PaintModels( QPainter &painter ) const
 {
 	const CMapDocument &document = GetDocument();
-	const xv::map::CScene *pScene = document.GetScene();
+	const vt::map::CScene *pScene = document.GetScene();
 	if ( !pScene )
 	{
 		return;
@@ -994,21 +994,21 @@ void CMapView2D::PaintModels( QPainter &painter ) const
 		const QRectF box = QRectF{ ToWidget( object.m_Bounds.topLeft() ), ToWidget( object.m_Bounds.bottomRight() ) }.normalized();
 		if ( IsTexturedModel( object, box ) )
 		{
-			flags[ object.m_nObject ] = xv::map::RASTER_OBJECT_SHOWN;
+			flags[ object.m_nObject ] = vt::map::RASTER_OBJECT_SHOWN;
 			bAny = true;
 		}
 	}
 	// Selected sprites show their picture, as in the 3D views, facing this view.
 	const auto &pSprites = m_Editor.GetRenderData().GetSprites();
-	std::vector<xv::map::SpritePlacement_t> selected;
+	std::vector<vt::map::SpritePlacement_t> selected;
 	if ( pSprites && !document.GetSelection().empty() )
 	{
-		for ( const xv::map::SpritePlacement_t &sprite : *pSprites )
+		for ( const vt::map::SpritePlacement_t &sprite : *pSprites )
 		{
 			if ( sprite.m_nObject < flags.size() && document.IsSelected( sprite.m_nObject ) && document.IsShown( sprite.m_nObject ) && !( document.GetGeometryPreviewBase() && std::ranges::binary_search( document.GetPreviewObjects(), sprite.m_nObject ) ) )
 			{
 				selected.push_back( sprite );
-				flags[ sprite.m_nObject ] = xv::map::RASTER_OBJECT_SHOWN;
+				flags[ sprite.m_nObject ] = vt::map::RASTER_OBJECT_SHOWN;
 				bAny = true;
 			}
 		}
@@ -1036,25 +1036,25 @@ void CMapView2D::PaintModels( QPainter &painter ) const
 		painter.drawImage( QPointF{ 0, 0 }, m_ModelsPicture );
 		return;
 	}
-	xv::map::Point_t centre{};
+	vt::map::Point_t centre{};
 	centre[ static_cast<std::size_t>( GetAxis( 0 ) ) ] = m_Center.x();
 	centre[ static_cast<std::size_t>( GetAxis( 1 ) ) ] = m_Center.y();
-	const xv::map::Point_t forward = m_nType == MapViewType_t::MAP_VIEW_TYPE_FRONT ? xv::map::Point_t{ -1, 0, 0 } : m_nType == MapViewType_t::MAP_VIEW_TYPE_SIDE ? xv::map::Point_t{ 0, 1, 0 }
-																																								 : xv::map::Point_t{ 0, 0, -1 };
-	xv::map::CViewCamera camera;
+	const vt::map::Point_t forward = m_nType == MapViewType_t::MAP_VIEW_TYPE_FRONT ? vt::map::Point_t{ -1, 0, 0 } : m_nType == MapViewType_t::MAP_VIEW_TYPE_SIDE ? vt::map::Point_t{ 0, 1, 0 }
+																																								 : vt::map::Point_t{ 0, 0, -1 };
+	vt::map::CViewCamera camera;
 	camera.m_nWidth = std::max( 1, static_cast<int>( std::lround( width() * flRatio ) ) );
 	camera.m_nHeight = std::max( 1, static_cast<int>( std::lround( height() * flRatio ) ) );
 	camera.LookAlongAxis( centre, forward, m_flZoom * flRatio, GetWorldLimit() * 2.0 );
-	xv::map::RasterScene_t scene;
+	vt::map::RasterScene_t scene;
 	if ( bModels )
 	{
 		scene.m_Meshes.push_back( frame.m_pPropMesh.get() );
 	}
-	xv::map::Point_t right{};
-	xv::map::Point_t up{};
+	vt::map::Point_t right{};
+	vt::map::Point_t up{};
 	right[ static_cast<std::size_t>( GetAxis( 0 ) ) ] = 1.0;
 	up[ static_cast<std::size_t>( GetAxis( 1 ) ) ] = 1.0;
-	const xv::map::CMapMesh sprites = xv::map::BuildSpriteMesh( selected, right, up );
+	const vt::map::CMapMesh sprites = vt::map::BuildSpriteMesh( selected, right, up );
 	if ( !selected.empty() )
 	{
 		scene.m_Meshes.push_back( &sprites );
@@ -1065,12 +1065,12 @@ void CMapView2D::PaintModels( QPainter &painter ) const
 	{
 		scene.m_ObjectColors = *frame.m_pFlatColors;
 	}
-	xv::map::RasterOptions_t options;
-	options.m_Shade.m_nMode = xv::map::RasterMode_t::RASTER_MODE_TEXTURED;
+	vt::map::RasterOptions_t options;
+	options.m_Shade.m_nMode = vt::map::RasterMode_t::RASTER_MODE_TEXTURED;
 	options.m_bTransparent = true;
 	options.m_bSelectionEdges = false;
-	xv::texture::CImage image;
-	xv::map::RenderView( scene, camera, options, image );
+	vt::texture::CImage image;
+	vt::map::RenderView( scene, camera, options, image );
 	QImage picture = QImage( image.m_Pixels.data(), image.m_nWidth, image.m_nHeight, image.m_nWidth * 4, QImage::Format_RGBA8888 ).copy();
 	picture.setDevicePixelRatio( flRatio );
 	painter.drawImage( QPointF{ 0, 0 }, picture );
@@ -1085,7 +1085,7 @@ void CMapView2D::PaintModels( QPainter &painter ) const
 void CMapView2D::PaintObjects( QPainter &painter, const QRectF &visible, bool bPreviewOnly, bool bEverySelected, std::optional<QRectF> names ) const
 {
 	const CMapDocument &document = GetDocument();
-	const xv::map::CScene *pScene = document.GetScene();
+	const vt::map::CScene *pScene = document.GetScene();
 	if ( !pScene )
 	{
 		return;
@@ -1098,7 +1098,7 @@ void CMapView2D::PaintObjects( QPainter &painter, const QRectF &visible, bool bP
 		{
 			const auto &mesh = *frame.m_pEntityPreviewMesh;
 			for ( std::size_t i = 0; i + 1 < mesh.m_Lines.size(); i += 2 )
-				painter.drawLine( ToWidget( Flatten( xv::map::ToPoint( mesh.m_Vertices[ mesh.m_Lines[ i ] ].m_vecPosition ) ) ), ToWidget( Flatten( xv::map::ToPoint( mesh.m_Vertices[ mesh.m_Lines[ i + 1 ] ].m_vecPosition ) ) ) );
+				painter.drawLine( ToWidget( Flatten( vt::map::ToPoint( mesh.m_Vertices[ mesh.m_Lines[ i ] ].m_vecPosition ) ) ), ToWidget( Flatten( vt::map::ToPoint( mesh.m_Vertices[ mesh.m_Lines[ i + 1 ] ].m_vecPosition ) ) ) );
 		}
 		// The brushes being moved, turned or sheared, as they are now (that mesh has the
 		// entities alone), and the selected entities' helpers (a radius being dragged).
@@ -1109,7 +1109,7 @@ void CMapView2D::PaintObjects( QPainter &painter, const QRectF &visible, bool bP
 			if ( pScene->IsSolidObject( nObject ) )
 			{
 				painter.setPen( QPen{ Look().m_Colors.m_Selection, 1.0 } );
-				for ( const xv::map::FaceGeometry_t &face : pScene->m_Solids[ pScene->GetIndex( nObject ) ].m_Faces )
+				for ( const vt::map::FaceGeometry_t &face : pScene->m_Solids[ pScene->GetIndex( nObject ) ].m_Faces )
 					for ( std::size_t n = 0; n < face.m_Points.size(); n++ )
 						painter.drawLine( ToWidget( Flatten( face.m_Points[ n ] ) ), ToWidget( Flatten( face.m_Points[ ( n + 1 ) % face.m_Points.size() ] ) ) );
 			}
@@ -1156,12 +1156,12 @@ void CMapView2D::PaintObjects( QPainter &painter, const QRectF &visible, bool bP
 		// An instance shows what it holds, at every size: in the func_instance's colour, or the
 		// preferences' own.
 		Batch_t &contents = !bSelected && look.m_bInstanceColor2D && object.m_nInstanceLineCount > 0 ? batchFor( look.m_Colors.m_Instance2D ) : batch;
-		const xv::map::CMapMesh &instances = pScene->GetInstanceMesh();
+		const vt::map::CMapMesh &instances = pScene->GetInstanceMesh();
 		for ( std::uint32_t k = 0; k < object.m_nInstanceLineCount; k++ )
 		{
 			const std::uint32_t nLine = ( object.m_nFirstInstanceLine + k ) * 2;
-			const xv::CVec3 &a = instances.m_Vertices[ instances.m_Lines[ nLine ] ].m_vecPosition;
-			const xv::CVec3 &b = instances.m_Vertices[ instances.m_Lines[ nLine + 1 ] ].m_vecPosition;
+			const vt::CVec3 &a = instances.m_Vertices[ instances.m_Lines[ nLine ] ].m_vecPosition;
+			const vt::CVec3 &b = instances.m_Vertices[ instances.m_Lines[ nLine + 1 ] ].m_vecPosition;
 			contents.m_Lines.emplace_back( ToWidget( Flatten( { a.m_flX, a.m_flY, a.m_flZ } ) ), ToWidget( Flatten( { b.m_flX, b.m_flY, b.m_flZ } ) ) );
 		}
 		// A prop big enough on screen shows its model (Shift+M): its edges, as Hammer draws props,
@@ -1171,12 +1171,12 @@ void CMapView2D::PaintObjects( QPainter &painter, const QRectF &visible, bool bP
 		const bool bBoxed = bTextured;
 		if ( bModel && !bTextured && !bBoxed )
 		{
-			const xv::map::CMapMesh &props = *m_pProps;
+			const vt::map::CMapMesh &props = *m_pProps;
 			for ( std::uint32_t k = 0; k < object.m_nModelLineCount; k++ )
 			{
 				const std::uint32_t nLine = ( object.m_nFirstModelLine + k ) * 2;
-				const xv::CVec3 &a = props.m_Vertices[ props.m_Lines[ nLine ] ].m_vecPosition;
-				const xv::CVec3 &b = props.m_Vertices[ props.m_Lines[ nLine + 1 ] ].m_vecPosition;
+				const vt::CVec3 &a = props.m_Vertices[ props.m_Lines[ nLine ] ].m_vecPosition;
+				const vt::CVec3 &b = props.m_Vertices[ props.m_Lines[ nLine + 1 ] ].m_vecPosition;
 				batch.m_Lines.emplace_back( ToWidget( Flatten( { a.m_flX, a.m_flY, a.m_flZ } ) ), ToWidget( Flatten( { b.m_flX, b.m_flY, b.m_flZ } ) ) );
 			}
 		}
@@ -1278,11 +1278,11 @@ void CMapView2D::PaintObjects( QPainter &painter, const QRectF &visible, bool bP
 	// Paths' lines to their next corner, selected or not.
 	if ( settings.m_bHelpers )
 	{
-		for ( const xv::map::PathLink_t &link : document.GetPathLinks() )
+		for ( const vt::map::PathLink_t &link : document.GetPathLinks() )
 		{
 			if ( !document.IsShown( pScene->EntityObject( link.m_nFrom ) ) || !document.IsShown( pScene->EntityObject( link.m_nTo ) ) )
 				continue;
-			for ( const xv::map::HelperLine_t &line : link.m_Lines )
+			for ( const vt::map::HelperLine_t &line : link.m_Lines )
 			{
 				painter.setPen( QPen{ QColor{ line.m_Color.m_nR, line.m_Color.m_nG, line.m_Color.m_nB }, 0 } );
 				painter.drawLine( ToWidget( Flatten( line.m_From ) ), ToWidget( Flatten( line.m_To ) ) );
@@ -1310,7 +1310,7 @@ void CMapView2D::PaintObjects( QPainter &painter, const QRectF &visible, bool bP
 				continue;
 			}
 			const std::size_t nEntity = pScene->GetIndex( object.m_nObject );
-			const xv::map::Entity_t &entity = pScene->m_Map.m_Entities[ nEntity ];
+			const vt::map::Entity_t &entity = pScene->m_Map.m_Entities[ nEntity ];
 			const std::string_view szName = entity.GetValue( "targetname" ).empty() ? entity.GetClassname() : entity.GetValue( "targetname" );
 			const QRectF box = QRectF{ ToWidget( object.m_Bounds.topLeft() ), ToWidget( object.m_Bounds.bottomRight() ) }.normalized();
 			painter.setPen( ColorOf( object ) );
@@ -1325,10 +1325,10 @@ void CMapView2D::PaintObjects( QPainter &painter, const QRectF &visible, bool bP
 //-----------------------------------------------------------------------------
 void CMapView2D::PaintEntityHelpers( QPainter &painter, std::uint32_t nObject ) const
 {
-	const xv::map::CScene *pScene = GetDocument().GetScene();
+	const vt::map::CScene *pScene = GetDocument().GetScene();
 	if ( !pScene || !m_Editor.GetSettings().m_bHelpers || !m_pLineColors || nObject >= m_pLineColors->size() || pScene->IsSolidObject( nObject ) )
 		return;
-	const xv::map::EntityVisual_t &visual = pScene->m_Entities[ pScene->GetIndex( nObject ) ];
+	const vt::map::EntityVisual_t &visual = pScene->m_Entities[ pScene->GetIndex( nObject ) ];
 	painter.setPen( QPen{ ToColor( ( *m_pLineColors )[ nObject ] ), 0 } );
 	const QPointF centre = ToWidget( Flatten( visual.m_Origin ) );
 	for ( const double flRadius : visual.m_Spheres )
@@ -1342,7 +1342,7 @@ void CMapView2D::PaintEntityHelpers( QPainter &painter, std::uint32_t nObject ) 
 		if ( handle.m_nObject == nObject )
 			painter.fillRect( QRectF{ handle.m_At.x() - flHalf, handle.m_At.y() - flHalf, flHalf * 2.0, flHalf * 2.0 }, painter.pen().color() );
 	}
-	for ( const xv::map::HelperLine_t &helper : GetDocument().GetHelpers( pScene->GetIndex( nObject ) ).m_Lines )
+	for ( const vt::map::HelperLine_t &helper : GetDocument().GetHelpers( pScene->GetIndex( nObject ) ).m_Lines )
 	{
 		painter.setPen( QPen{ QColor{ helper.m_Color.m_nR, helper.m_Color.m_nG, helper.m_Color.m_nB }, 0 } );
 		painter.drawLine( ToWidget( Flatten( helper.m_From ) ), ToWidget( Flatten( helper.m_To ) ) );
@@ -1366,14 +1366,14 @@ void CMapView2D::PaintSelection( QPainter &painter ) const
 	};
 	if ( !document.GetSelection().empty() )
 	{
-		const xv::map::Box_t bounds = document.GetSelectionBounds();
+		const vt::map::Box_t bounds = document.GetSelectionBounds();
 		if ( !bounds.IsEmpty() )
 		{
 			const QRectF box = RectOf( bounds );
 			painter.fillRect( box, Look().m_Colors.m_SelectionFill );
 			dotted( box );
 			PaintHandles( painter, box, m_Editor.GetEditMode() );
-			if ( const std::optional<xv::map::Point_t> pivot = GetShownPivot() )
+			if ( const std::optional<vt::map::Point_t> pivot = GetShownPivot() )
 			{
 				// A ring with a dot in it, a little bigger than the handles.
 				const QPointF at = ToWidget( Flatten( *pivot ) );
@@ -1411,7 +1411,7 @@ void CMapView2D::PaintSelection( QPainter &painter ) const
 //-----------------------------------------------------------------------------
 CMapView::PortalProjection_t CMapView2D::PortalProjection() const
 {
-	return [ this ]( const xv::map::Point_t &a, const xv::map::Point_t &b ) -> std::optional<QLineF> {
+	return [ this ]( const vt::map::Point_t &a, const vt::map::Point_t &b ) -> std::optional<QLineF> {
 		return QLineF( ToWidget( Flatten( a ) ), ToWidget( Flatten( b ) ) );
 	};
 }
@@ -1424,11 +1424,11 @@ void CMapView2D::PaintTools( QPainter &painter ) const
 {
 	m_Editor.GetBrushEdit().Paint( *const_cast<CMapView2D *>( this ), painter );
 	const QColor &color = Look().m_Colors.m_ToolBlock;
-	if ( const std::optional<std::vector<xv::map::Point_t>> &pointfile = GetDocument().GetPointfile(); pointfile && pointfile->size() >= 2 )
+	if ( const std::optional<std::vector<vt::map::Point_t>> &pointfile = GetDocument().GetPointfile(); pointfile && pointfile->size() >= 2 )
 	{
 		// The leak's line, from where vbsp started out to the entity, as Hammer draws it.
 		QPolygonF line;
-		for ( const xv::map::Point_t &p : *pointfile )
+		for ( const vt::map::Point_t &p : *pointfile )
 		{
 			line << ToWidget( Flatten( p ) );
 		}
@@ -1440,7 +1440,7 @@ void CMapView2D::PaintTools( QPainter &painter ) const
 		PaintVertexHandles( painter );
 	}
 	const bool bCordonTool = m_Editor.GetTool() == MapTool_t::MAP_TOOL_CORDON;
-	if ( const std::optional<xv::map::Box_t> &newBox = m_Editor.GetNewBox() )
+	if ( const std::optional<vt::map::Box_t> &newBox = m_Editor.GetNewBox() )
 	{
 		const QColor &boxColor = bCordonTool ? Look().m_Colors.m_Cordon : color;
 		const QRectF box = RectOf( *newBox );
@@ -1454,8 +1454,8 @@ void CMapView2D::PaintTools( QPainter &painter ) const
 	{
 		// A box standing on a turned plane: its edges as they lie, to look at. The 3D views
 		// size it; a drag here begins a box along the axes instead.
-		const xv::map::Box_t &turned = *m_Editor.GetBlockBox();
-		auto corner = [ & ]( int n ) { return ToWidget( Flatten( plane->ToWorld( xv::map::Point_t{ ( n & 1 ) ? turned.m_Maxs[ 0 ] : turned.m_Mins[ 0 ], ( n & 2 ) ? turned.m_Maxs[ 1 ] : turned.m_Mins[ 1 ], ( n & 4 ) ? turned.m_Maxs[ 2 ] : turned.m_Mins[ 2 ] } ) ) ); };
+		const vt::map::Box_t &turned = *m_Editor.GetBlockBox();
+		auto corner = [ & ]( int n ) { return ToWidget( Flatten( plane->ToWorld( vt::map::Point_t{ ( n & 1 ) ? turned.m_Maxs[ 0 ] : turned.m_Mins[ 0 ], ( n & 2 ) ? turned.m_Maxs[ 1 ] : turned.m_Mins[ 1 ], ( n & 4 ) ? turned.m_Maxs[ 2 ] : turned.m_Mins[ 2 ] } ) ) ); };
 		painter.setPen( QPen{ color, 0.0 } );
 		for ( int n = 0; n < 8; n++ )
 			for ( const int nBit : { 1, 2, 4 } )
@@ -1467,7 +1467,7 @@ void CMapView2D::PaintTools( QPainter &painter ) const
 		// Hammer's thick red line round the cordon while it is on.
 		painter.setPen( QPen{ Look().m_Colors.m_Cordon, 2.0 } );
 		painter.setBrush( Qt::NoBrush );
-		for ( const xv::map::Box_t &box : xv::map::ActiveCordonBoxes( GetDocument().GetScene()->m_Map ) )
+		for ( const vt::map::Box_t &box : vt::map::ActiveCordonBoxes( GetDocument().GetScene()->m_Map ) )
 		{
 			painter.drawRect( RectOf( box ) );
 		}
@@ -1476,7 +1476,7 @@ void CMapView2D::PaintTools( QPainter &painter ) const
 	{
 		// What the cut keeps, outlined in white over everything; the line itself with its ends
 		// as handles in the view it was drawn in.
-		if ( const std::shared_ptr<const xv::map::CScene> pPreview = m_Editor.GetClipPreview() )
+		if ( const std::shared_ptr<const vt::map::CScene> pPreview = m_Editor.GetClipPreview() )
 		{
 			painter.setPen( QPen{ color, 2.0 } );
 			for ( const std::uint32_t nObject : pPreview->m_Changed )
@@ -1485,7 +1485,7 @@ void CMapView2D::PaintTools( QPainter &painter ) const
 				{
 					continue;
 				}
-				for ( const xv::map::FaceGeometry_t &face : pPreview->m_Solids[ pPreview->GetIndex( nObject ) ].m_Faces )
+				for ( const vt::map::FaceGeometry_t &face : pPreview->m_Solids[ pPreview->GetIndex( nObject ) ].m_Faces )
 				{
 					for ( std::size_t i = 0; i < face.m_Points.size(); i++ )
 					{
@@ -1507,7 +1507,7 @@ void CMapView2D::PaintTools( QPainter &painter ) const
 			painter.drawRect( QRectF{ to.x() - h / 2, to.y() - h / 2, h, h } );
 		}
 	}
-	if ( const std::optional<xv::map::Point_t> &marker = m_Editor.GetEntityMarker() )
+	if ( const std::optional<vt::map::Point_t> &marker = m_Editor.GetEntityMarker() )
 	{
 		const QPointF at = ToWidget( Flatten( *marker ) );
 		const QColor &markerColor = Look().m_Colors.m_EntityMarker;
@@ -1527,7 +1527,7 @@ void CMapView2D::PaintTools( QPainter &painter ) const
 //-----------------------------------------------------------------------------
 void CMapView2D::PaintCamera( QPainter &painter ) const
 {
-	const std::optional<xv::map::CViewCamera> camera = m_Editor.GetCamera();
+	const std::optional<vt::map::CViewCamera> camera = m_Editor.GetCamera();
 	if ( !camera )
 	{
 		return;
@@ -1536,18 +1536,18 @@ void CMapView2D::PaintCamera( QPainter &painter ) const
 	const double flLength = look.m_nCameraPixels / std::max( m_flZoom, 1e-9 );
 	const double flHalfWidth = flLength * std::tan( std::clamp( camera->m_flFov, 1.0, 179.0 ) * std::numbers::pi / 360.0 );
 	const double flHalfHeight = flHalfWidth * std::max( camera->m_nHeight, 1 ) / std::max( camera->m_nWidth, 1 );
-	const xv::map::Point_t forward = camera->GetForward();
-	const xv::map::Point_t right = camera->GetRight();
-	const xv::map::Point_t up = camera->GetUp();
+	const vt::map::Point_t forward = camera->GetForward();
+	const vt::map::Point_t right = camera->GetRight();
+	const vt::map::Point_t up = camera->GetUp();
 	// A point on the rectangle's plane, so far right and up of its middle.
 	auto at = [ & ]( double flRight, double flUp ) {
-		const xv::map::Point_t p = xv::map::Add( xv::map::Add( xv::map::Add( camera->m_Eye, xv::map::Scale( forward, flLength ) ), xv::map::Scale( right, flRight ) ), xv::map::Scale( up, flUp ) );
+		const vt::map::Point_t p = vt::map::Add( vt::map::Add( vt::map::Add( camera->m_Eye, vt::map::Scale( forward, flLength ) ), vt::map::Scale( right, flRight ) ), vt::map::Scale( up, flUp ) );
 		return ToWidget( Flatten( p ) );
 	};
 	const QPointF eye = ToWidget( Flatten( camera->m_Eye ) );
 	const std::array<QPointF, 4> corners{ at( -flHalfWidth, flHalfHeight ), at( flHalfWidth, flHalfHeight ), at( flHalfWidth, -flHalfHeight ), at( -flHalfWidth, -flHalfHeight ) };
 	// An orthographic camera is a box: its rectangle as big at the eye as ahead.
-	const auto back = [ & ]( double flRight, double flUp ) { return ToWidget( Flatten( xv::map::Add( xv::map::Add( camera->m_Eye, xv::map::Scale( right, flRight ) ), xv::map::Scale( up, flUp ) ) ) ); };
+	const auto back = [ & ]( double flRight, double flUp ) { return ToWidget( Flatten( vt::map::Add( vt::map::Add( camera->m_Eye, vt::map::Scale( right, flRight ) ), vt::map::Scale( up, flUp ) ) ) ); };
 	const std::array<QPointF, 4> from = camera->IsOrthographic() ? std::array<QPointF, 4>{ back( -flHalfWidth, flHalfHeight ), back( flHalfWidth, flHalfHeight ), back( flHalfWidth, -flHalfHeight ), back( -flHalfWidth, -flHalfHeight ) } : std::array<QPointF, 4>{ eye, eye, eye, eye };
 	painter.setRenderHint( QPainter::Antialiasing, true );
 	painter.setPen( QPen{ look.m_Colors.m_Camera, 0 } );
@@ -1606,7 +1606,7 @@ void CMapView2D::PressCamera( QPointF at, Qt::KeyboardModifiers modifiers )
 	m_nCameraDrag = -1;
 	if ( m_bCameraNew )
 	{
-		xv::map::Point_t eye{};
+		vt::map::Point_t eye{};
 		const int nHidden = 3 - GetAxis( 0 ) - GetAxis( 1 );
 		if ( const auto camera = m_Editor.GetCamera() )
 			eye[ nHidden ] = camera->m_Eye[ nHidden ];
@@ -1649,7 +1649,7 @@ void CMapView2D::DragCamera( QPointF at, Qt::KeyboardModifiers modifiers )
 	auto &camera = cameras[ m_nCameraDrag ];
 	const auto where = ToMap( at );
 	const auto delta = where - m_CameraPressMap;
-	auto move = [ & ]( xv::map::Point_t &p ) {
+	auto move = [ & ]( vt::map::Point_t &p ) {
 		p[ GetAxis( 0 ) ] = Snap( p[ GetAxis( 0 ) ] + delta.x(), modifiers );
 		p[ GetAxis( 1 ) ] = Snap( p[ GetAxis( 1 ) ] + delta.y(), modifiers );
 	};
@@ -1665,7 +1665,7 @@ void CMapView2D::DragCamera( QPointF at, Qt::KeyboardModifiers modifiers )
 		if ( modifiers.testFlag( Qt::ControlModifier ) || m_bCameraTarget )
 			move( camera.m_Look );
 	}
-	if ( xv::map::Length( xv::map::Subtract( camera.m_Look, camera.m_Position ) ) < 1e-6 )
+	if ( vt::map::Length( vt::map::Subtract( camera.m_Look, camera.m_Position ) ) < 1e-6 )
 		camera.m_Look[ GetAxis( 0 ) ] += 64;
 	m_CameraEdit.m_Cameras = std::pair{ std::move( cameras ), m_nCameraDrag };
 	GetDocument().Preview( m_CameraEdit );
@@ -1792,15 +1792,15 @@ void CMapView2D::PaintLayer()
 			m_PreviewSeen.clear();
 		}
 		m_LayerExtras.clear();
-		if ( const xv::map::CScene *pScene = document.GetScene(); pScene && m_Editor.GetSettings().m_bHelpers )
+		if ( const vt::map::CScene *pScene = document.GetScene(); pScene && m_Editor.GetSettings().m_bHelpers )
 		{
-			for ( const xv::map::PathLink_t &link : document.GetPathLinks() )
+			for ( const vt::map::PathLink_t &link : document.GetPathLinks() )
 			{
 				QRectF extent;
 				bool bFirst = true;
-				for ( const xv::map::HelperLine_t &line : link.m_Lines )
+				for ( const vt::map::HelperLine_t &line : link.m_Lines )
 				{
-					for ( const xv::map::Point_t &p : { line.m_From, line.m_To } )
+					for ( const vt::map::Point_t &p : { line.m_From, line.m_To } )
 					{
 						const QPointF at = Flatten( p );
 						extent = bFirst ? QRectF{ at, QSizeF{ 0, 0 } } : extent;
@@ -1898,7 +1898,7 @@ void CMapView2D::paintEvent( QPaintEvent * )
 				{
 					QPolygonF polygon;
 					const auto &side = pScene->m_Map.m_Solids[ ref.m_nSolid ].m_Sides[ ref.m_nSide ];
-					const auto displacement = side.m_pDisp ? xv::map::BuildDisplacement( *side.m_pDisp, *pFace ) : std::nullopt;
+					const auto displacement = side.m_pDisp ? vt::map::BuildDisplacement( *side.m_pDisp, *pFace ) : std::nullopt;
 					if ( displacement )
 					{
 						const int n = displacement->m_nSize;
@@ -2094,7 +2094,7 @@ void CMapView2D::mousePressEvent( QMouseEvent *pEvent )
 		m_BoxFrom = ToMap( at );
 		// On one of the selection's handles, a drag resizes, turns or shears it; inside its box, a
 		// drag moves it (Hammer's selection tool).
-		const xv::map::Box_t bounds = GetDocument().GetSelectionBounds();
+		const vt::map::Box_t bounds = GetDocument().GetSelectionBounds();
 		if ( nTool == MapTool_t::MAP_TOOL_SELECT )
 		{
 			if ( std::optional<RadiusHandle_t> handle = RadiusHandleAt( at ) )
@@ -2110,7 +2110,7 @@ void CMapView2D::mousePressEvent( QMouseEvent *pEvent )
 		{
 			// In rotate mode the pivot comes first: it sits inside the selection, where a click
 			// would change modes (in the other modes it only shows).
-			if ( const std::optional<xv::map::Point_t> pivot = m_Editor.GetEditMode() == MapEditMode_t::MAP_EDIT_MODE_ROTATE ? GetShownPivot() : std::nullopt )
+			if ( const std::optional<vt::map::Point_t> pivot = m_Editor.GetEditMode() == MapEditMode_t::MAP_EDIT_MODE_ROTATE ? GetShownPivot() : std::nullopt )
 			{
 				const QPointF p = ToWidget( Flatten( *pivot ) );
 				const double flReach = Look().m_nHandleSize / 2.0 + 3.0 + Look().m_nHandleReach;
@@ -2162,7 +2162,7 @@ double CMapView2D::Snap( double flValue, Qt::KeyboardModifiers modifiers ) const
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-QRectF CMapView2D::RectOf( const xv::map::Box_t &box ) const
+QRectF CMapView2D::RectOf( const vt::map::Box_t &box ) const
 {
 	return QRectF{ ToWidget( Flatten( box.m_Mins ) ), ToWidget( Flatten( box.m_Maxs ) ) }.normalized();
 }
@@ -2215,7 +2215,7 @@ void CMapView2D::DragClip( QPointF at, Qt::KeyboardModifiers modifiers )
 	if ( m_nClipDrag == 2 )
 	{
 		const QPointF delta{ Snap( map.x() - m_ClipDragFrom.x(), modifiers ), Snap( map.y() - m_ClipDragFrom.y(), modifiers ) };
-		for ( xv::map::Point_t *pEnd : { &line->m_From, &line->m_To } )
+		for ( vt::map::Point_t *pEnd : { &line->m_From, &line->m_To } )
 		{
 			( *pEnd )[ n0 ] += delta.x();
 			( *pEnd )[ n1 ] += delta.y();
@@ -2224,7 +2224,7 @@ void CMapView2D::DragClip( QPointF at, Qt::KeyboardModifiers modifiers )
 	}
 	else
 	{
-		xv::map::Point_t &end = m_nClipDrag == 0 ? line->m_From : line->m_To;
+		vt::map::Point_t &end = m_nClipDrag == 0 ? line->m_From : line->m_To;
 		end[ n0 ] = Snap( map.x(), modifiers );
 		end[ n1 ] = Snap( map.y(), modifiers );
 	}
@@ -2241,7 +2241,7 @@ void CMapView2D::PressBlock( QPointF at )
 	m_nBoxDrag = BoxDrag_t::BOX_DRAG_NEW;
 	m_bBoxDragMoved = false;
 	m_BoxDragFrom = ToMap( at );
-	if ( const std::optional<xv::map::Box_t> &box = m_Editor.GetNewBox() )
+	if ( const std::optional<vt::map::Box_t> &box = m_Editor.GetNewBox() )
 	{
 		m_BoxDragStart = *box;
 		const QRectF rect = RectOf( *box );
@@ -2268,7 +2268,7 @@ void CMapView2D::PressBlock( QPointF at )
 void CMapView2D::PaintVertexHandles( QPainter &painter ) const
 {
 	const MapVertexMode_t nMode = m_Editor.GetVertexMode();
-	const std::vector<xv::map::VertexRef_t> &picked = m_Editor.GetVertexHandles();
+	const std::vector<vt::map::VertexRef_t> &picked = m_Editor.GetVertexHandles();
 	const double flHalf = Look().m_nHandleSize / 2.0;
 	painter.setPen( QPen{ Qt::black, 0 } );
 	for ( const auto &[ nObject, handles ] : m_Editor.GetSelectedVertices() )
@@ -2277,7 +2277,7 @@ void CMapView2D::PaintVertexHandles( QPainter &painter ) const
 		{
 			for ( std::uint32_t i = 0; i < handles.m_Edges.size(); i++ )
 			{
-				const bool bPicked = std::ranges::find( picked, xv::map::VertexRef_t{ nObject, true, i } ) != picked.end();
+				const bool bPicked = std::ranges::find( picked, vt::map::VertexRef_t{ nObject, true, i } ) != picked.end();
 				painter.setBrush( bPicked ? Look().m_Colors.m_Selection : Look().m_Colors.m_CenterHandle );
 				const QPointF at = ToWidget( Flatten( handles.EdgeMiddle( i ) ) );
 				painter.drawRect( QRectF{ at.x() - flHalf, at.y() - flHalf, flHalf * 2, flHalf * 2 } );
@@ -2287,7 +2287,7 @@ void CMapView2D::PaintVertexHandles( QPainter &painter ) const
 		{
 			for ( std::uint32_t i = 0; i < handles.m_Vertices.size(); i++ )
 			{
-				const bool bPicked = std::ranges::find( picked, xv::map::VertexRef_t{ nObject, false, i } ) != picked.end();
+				const bool bPicked = std::ranges::find( picked, vt::map::VertexRef_t{ nObject, false, i } ) != picked.end();
 				painter.setBrush( bPicked ? Look().m_Colors.m_Selection : Look().m_Colors.m_Vertex );
 				const QPointF at = ToWidget( Flatten( handles.m_Vertices[ i ] ) );
 				painter.drawRect( QRectF{ at.x() - flHalf, at.y() - flHalf, flHalf * 2, flHalf * 2 } );
@@ -2305,11 +2305,11 @@ void CMapView2D::PaintVertexHandles( QPainter &painter ) const
 //-----------------------------------------------------------------------------
 // Purpose: Corners are tried before edges, so a corner on an edge's middle (a tiny face) wins.
 //-----------------------------------------------------------------------------
-std::optional<xv::map::VertexRef_t> CMapView2D::VertexHandleAt( QPointF at ) const
+std::optional<vt::map::VertexRef_t> CMapView2D::VertexHandleAt( QPointF at ) const
 {
 	const MapVertexMode_t nMode = m_Editor.GetVertexMode();
 	const double flReach = Look().m_nHandleSize / 2.0 + Look().m_nHandleReach;
-	auto near = [ & ]( const xv::map::Point_t &p ) {
+	auto near = [ & ]( const vt::map::Point_t &p ) {
 		const QPointF d = ToWidget( Flatten( p ) ) - at;
 		return std::abs( d.x() ) <= flReach && std::abs( d.y() ) <= flReach;
 	};
@@ -2322,7 +2322,7 @@ std::optional<xv::map::VertexRef_t> CMapView2D::VertexHandleAt( QPointF at ) con
 			{
 				if ( near( handles.m_Vertices[ i ] ) )
 				{
-					return xv::map::VertexRef_t{ nObject, false, i };
+					return vt::map::VertexRef_t{ nObject, false, i };
 				}
 			}
 		}
@@ -2335,7 +2335,7 @@ std::optional<xv::map::VertexRef_t> CMapView2D::VertexHandleAt( QPointF at ) con
 			{
 				if ( near( handles.EdgeMiddle( i ) ) )
 				{
-					return xv::map::VertexRef_t{ nObject, true, i };
+					return vt::map::VertexRef_t{ nObject, true, i };
 				}
 			}
 		}
@@ -2352,9 +2352,9 @@ std::optional<xv::map::VertexRef_t> CMapView2D::VertexHandleAt( QPointF at ) con
 void CMapView2D::PressVertex( QPointF at, Qt::KeyboardModifiers modifiers )
 {
 	m_PressAt = at.toPoint();
-	if ( const std::optional<xv::map::VertexRef_t> handle = VertexHandleAt( at ) )
+	if ( const std::optional<vt::map::VertexRef_t> handle = VertexHandleAt( at ) )
 	{
-		const std::vector<xv::map::VertexRef_t> &picked = m_Editor.GetVertexHandles();
+		const std::vector<vt::map::VertexRef_t> &picked = m_Editor.GetVertexHandles();
 		const bool bPicked = std::ranges::find( picked, *handle ) != picked.end();
 		if ( modifiers.testFlag( Qt::ControlModifier ) )
 		{
@@ -2382,12 +2382,12 @@ void CMapView2D::PressVertex( QPointF at, Qt::KeyboardModifiers modifiers )
 // Purpose: How far the drag has gone along the view's axes, so that the handle pressed lands on
 //          the grid (Alt: anywhere).
 //-----------------------------------------------------------------------------
-xv::map::Point_t CMapView2D::VertexOffset( QPointF at, Qt::KeyboardModifiers modifiers ) const
+vt::map::Point_t CMapView2D::VertexOffset( QPointF at, Qt::KeyboardModifiers modifiers ) const
 {
 	const QPointF delta = ToMap( at ) - m_VertexDragFrom;
 	const auto a0 = static_cast<std::size_t>( GetAxis( 0 ) );
 	const auto a1 = static_cast<std::size_t>( GetAxis( 1 ) );
-	xv::map::Point_t offset{};
+	vt::map::Point_t offset{};
 	offset[ a0 ] = Snap( m_VertexAnchor[ a0 ] + delta.x(), modifiers ) - m_VertexAnchor[ a0 ];
 	offset[ a1 ] = Snap( m_VertexAnchor[ a1 ] + delta.y(), modifiers ) - m_VertexAnchor[ a1 ];
 	return offset;
@@ -2416,7 +2416,7 @@ void CMapView2D::DragVertex( QPointF at, Qt::KeyboardModifiers modifiers )
 		}
 		m_pMoveScene = document.GetSharedScene();
 	}
-	document.Preview( xv::map::MoveHandles( *m_pMoveScene, m_Editor.GetVertexHandles(), VertexOffset( at, modifiers ) ) );
+	document.Preview( vt::map::MoveHandles( *m_pMoveScene, m_Editor.GetVertexHandles(), VertexOffset( at, modifiers ) ) );
 }
 
 //-----------------------------------------------------------------------------
@@ -2428,7 +2428,7 @@ void CMapView2D::ReleaseVertex( QPointF at, Qt::KeyboardModifiers modifiers )
 	{
 		const QRectF box = QRectF{ ToWidget( *m_VertexBoxFrom ), at }.normalized();
 		m_VertexBoxFrom.reset();
-		std::vector<xv::map::VertexRef_t> picked = modifiers.testFlag( Qt::ControlModifier ) ? m_Editor.GetVertexHandles() : std::vector<xv::map::VertexRef_t>{};
+		std::vector<vt::map::VertexRef_t> picked = modifiers.testFlag( Qt::ControlModifier ) ? m_Editor.GetVertexHandles() : std::vector<vt::map::VertexRef_t>{};
 		const MapVertexMode_t nMode = m_Editor.GetVertexMode();
 		bool bAny = false;
 		for ( const auto &[ nObject, handles ] : m_Editor.GetSelectedVertices() )
@@ -2469,7 +2469,7 @@ void CMapView2D::ReleaseVertex( QPointF at, Qt::KeyboardModifiers modifiers )
 	m_bVertexDrag = false;
 	if ( m_pMoveScene )
 	{
-		const xv::map::Point_t offset = VertexOffset( at, modifiers );
+		const vt::map::Point_t offset = VertexOffset( at, modifiers );
 		GetDocument().EndPreview();
 		m_pMoveScene.reset();
 		m_Editor.MoveVertexHandles( offset );
@@ -2490,13 +2490,13 @@ void CMapView2D::DragBlock( QPointF at, Qt::KeyboardModifiers modifiers )
 	const std::size_t a2 = 3 - a0 - a1;
 	if ( m_Editor.GetTool() == MapTool_t::MAP_TOOL_ENTITY )
 	{
-		xv::map::Point_t marker = m_Editor.GetEntityMarker().value_or( xv::map::Point_t{} );
+		vt::map::Point_t marker = m_Editor.GetEntityMarker().value_or( vt::map::Point_t{} );
 		marker[ a0 ] = Snap( map.x(), modifiers );
 		marker[ a1 ] = Snap( map.y(), modifiers );
 		m_Editor.SetEntityMarker( marker );
 		return;
 	}
-	xv::map::Box_t box = m_BoxDragStart;
+	vt::map::Box_t box = m_BoxDragStart;
 	switch ( m_nBoxDrag )
 	{
 		case BoxDrag_t::BOX_DRAG_NONE:
@@ -2559,10 +2559,10 @@ void CMapView2D::DragBlock( QPointF at, Qt::KeyboardModifiers modifiers )
 //          has swept round it, in steps (Preferences). Shearing slides the side held along
 //          itself, a grid step at a time, the opposite side staying.
 //-----------------------------------------------------------------------------
-xv::map::Transform_t CMapView2D::HandleTransform( QPointF at, Qt::KeyboardModifiers modifiers ) const
+vt::map::Transform_t CMapView2D::HandleTransform( QPointF at, Qt::KeyboardModifiers modifiers ) const
 {
-	using xv::map::Point_t;
-	using xv::map::Transform_t;
+	using vt::map::Point_t;
+	using vt::map::Transform_t;
 	const QPoint h = m_HandleDrag.value_or( QPoint{} );
 	const QPointF map = ToMap( at );
 	const int a0 = GetAxis( 0 );
@@ -2570,7 +2570,7 @@ xv::map::Transform_t CMapView2D::HandleTransform( QPointF at, Qt::KeyboardModifi
 	const int a2 = 3 - a0 - a1;
 	const auto n0 = static_cast<std::size_t>( a0 );
 	const auto n1 = static_cast<std::size_t>( a1 );
-	const xv::map::Box_t &bounds = m_DragBounds;
+	const vt::map::Box_t &bounds = m_DragBounds;
 	switch ( m_nHandleMode )
 	{
 		case MapEditMode_t::MAP_EDIT_MODE_RESIZE:
@@ -2653,9 +2653,9 @@ void CMapView2D::PreviewHandle( QPointF at, Qt::KeyboardModifiers modifiers )
 		m_pMoveScene = document.GetSharedScene();
 		m_MoveSelection = document.GetSelection();
 	}
-	const xv::map::Transform_t transform = HandleTransform( at, modifiers );
+	const vt::map::Transform_t transform = HandleTransform( at, modifiers );
 	const MapViewSettings_t &settings = m_Editor.GetSettings();
-	document.Preview( xv::map::TransformObjects( *m_pMoveScene, m_MoveSelection, transform, settings.m_bTextureLock, settings.m_bScaleLock ) );
+	document.Preview( vt::map::TransformObjects( *m_pMoveScene, m_MoveSelection, transform, settings.m_bTextureLock, settings.m_bScaleLock ) );
 	if ( m_nHandleMode == MapEditMode_t::MAP_EDIT_MODE_ROTATE )
 	{
 		const double flSign = ( GetAxis( 0 ) + 1 ) % 3 == GetAxis( 1 ) ? 1.0 : -1.0;
@@ -2672,7 +2672,7 @@ void CMapView2D::PreviewHandle( QPointF at, Qt::KeyboardModifiers modifiers )
 // Purpose: How far a drag that began at m_MoveFrom moves the selection: snapped so the selection's
 //          lowest corner lands on the grid (Alt moves freely), along the view's two axes.
 //-----------------------------------------------------------------------------
-xv::map::Point_t CMapView2D::DragOffset( QPointF at, Qt::KeyboardModifiers modifiers ) const
+vt::map::Point_t CMapView2D::DragOffset( QPointF at, Qt::KeyboardModifiers modifiers ) const
 {
 	QPointF delta = ToMap( at ) - *m_MoveFrom;
 	const MapViewSettings_t &settings = m_Editor.GetSettings();
@@ -2682,7 +2682,7 @@ xv::map::Point_t CMapView2D::DragOffset( QPointF at, Qt::KeyboardModifiers modif
 		const QPointF corner = m_MoveCorner + delta;
 		delta = QPointF{ std::round( corner.x() / flGrid ) * flGrid, std::round( corner.y() / flGrid ) * flGrid } - m_MoveCorner;
 	}
-	xv::map::Point_t offset{};
+	vt::map::Point_t offset{};
 	offset[ static_cast<std::size_t>( GetAxis( 0 ) ) ] = delta.x();
 	offset[ static_cast<std::size_t>( GetAxis( 1 ) ) ] = delta.y();
 	return offset;
@@ -2699,10 +2699,10 @@ void CMapView2D::PreviewMove( QPointF at, Qt::KeyboardModifiers modifiers )
 		m_pMoveScene = document.GetSharedScene();
 		m_MoveSelection = document.GetSelection();
 	}
-	xv::map::Transform_t move;
+	vt::map::Transform_t move;
 	move.m_Offset = DragOffset( at, modifiers );
 	const bool bLock = m_Editor.GetSettings().m_bTextureLock;
-	document.Preview( modifiers.testFlag( Qt::ShiftModifier ) ? xv::map::CopyObjects( *m_pMoveScene, m_MoveSelection, move, bLock, nullptr ) : xv::map::TransformObjects( *m_pMoveScene, m_MoveSelection, move, bLock ) );
+	document.Preview( modifiers.testFlag( Qt::ShiftModifier ) ? vt::map::CopyObjects( *m_pMoveScene, m_MoveSelection, move, bLock, nullptr ) : vt::map::TransformObjects( *m_pMoveScene, m_MoveSelection, move, bLock ) );
 }
 
 //-----------------------------------------------------------------------------
@@ -2725,7 +2725,7 @@ void CMapView2D::CancelMove()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-std::optional<xv::map::Point_t> CMapView2D::GetShownPivot() const
+std::optional<vt::map::Point_t> CMapView2D::GetShownPivot() const
 {
 	return m_Editor.GetTool() == MapTool_t::MAP_TOOL_SELECT ? m_Editor.GetPivot() : std::nullopt;
 }
@@ -2736,14 +2736,14 @@ std::optional<xv::map::Point_t> CMapView2D::GetShownPivot() const
 std::vector<CMapView2D::RadiusHandle_t> CMapView2D::GetRadiusHandles() const
 {
 	std::vector<RadiusHandle_t> handles;
-	const xv::map::CScene *pScene = GetDocument().GetScene();
+	const vt::map::CScene *pScene = GetDocument().GetScene();
 	if ( !pScene || !m_Editor.GetSettings().m_bHelpers )
 		return handles;
 	for ( const std::uint32_t nObject : GetDocument().GetSelection() )
 	{
 		if ( pScene->IsSolidObject( nObject ) || pScene->IsDeleted( nObject ) )
 			continue;
-		const xv::map::EntityVisual_t &visual = pScene->m_Entities[ pScene->GetIndex( nObject ) ];
+		const vt::map::EntityVisual_t &visual = pScene->m_Entities[ pScene->GetIndex( nObject ) ];
 		const QPointF centre = Flatten( visual.m_Origin );
 		for ( std::size_t n = 0; n < visual.m_Spheres.size() && n < visual.m_SphereKeys.size(); n++ )
 			handles.push_back( { nObject, std::string{ visual.m_SphereKeys[ n ] }, centre, ToWidget( centre + QPointF{ visual.m_Spheres[ n ], 0.0 } ) } );
@@ -2787,7 +2787,7 @@ void CMapView2D::UpdateCursor( QPointF at )
 		return;
 	}
 	Qt::CursorShape nShape = Qt::ArrowCursor;
-	const xv::map::Box_t bounds = GetDocument().GetSelectionBounds();
+	const vt::map::Box_t bounds = GetDocument().GetSelectionBounds();
 	if ( m_Editor.GetTool() == MapTool_t::MAP_TOOL_SELECT && RadiusHandleAt( at ) )
 	{
 		setCursor( Qt::SizeHorCursor );
@@ -2796,7 +2796,7 @@ void CMapView2D::UpdateCursor( QPointF at )
 	if ( m_Editor.GetTool() == MapTool_t::MAP_TOOL_SELECT && !bounds.IsEmpty() )
 	{
 		const MapEditMode_t nMode = m_Editor.GetEditMode();
-		if ( const std::optional<xv::map::Point_t> pivot = nMode == MapEditMode_t::MAP_EDIT_MODE_ROTATE ? GetShownPivot() : std::nullopt )
+		if ( const std::optional<vt::map::Point_t> pivot = nMode == MapEditMode_t::MAP_EDIT_MODE_ROTATE ? GetShownPivot() : std::nullopt )
 		{
 			const QPointF p = ToWidget( Flatten( *pivot ) );
 			const double flReach = Look().m_nHandleSize / 2.0 + 3.0 + Look().m_nHandleReach;
@@ -2879,15 +2879,15 @@ void CMapView2D::mouseMoveEvent( QMouseEvent *pEvent )
 	if ( m_RadiusDrag && m_pMoveScene && ( pEvent->buttons() & Qt::LeftButton ) )
 	{
 		const std::string szValue = RadiusAt( pEvent->position() );
-		const xv::map::CScene &base = *m_pMoveScene;
-		GetDocument().Preview( xv::map::EditEntities( base, { m_RadiusDrag->m_nObject }, [ & ]( xv::map::Entity_t &entity ) { xv::map::SetKeyValue( base.m_Map, entity, m_RadiusDrag->m_szKey, szValue ); } ) );
+		const vt::map::CScene &base = *m_pMoveScene;
+		GetDocument().Preview( vt::map::EditEntities( base, { m_RadiusDrag->m_nObject }, [ & ]( vt::map::Entity_t &entity ) { vt::map::SetKeyValue( base.m_Map, entity, m_RadiusDrag->m_szKey, szValue ); } ) );
 		m_Editor.ShowCursor( QStringLiteral( "%1 %2" ).arg( QString::fromStdString( m_RadiusDrag->m_szKey ), QString::fromStdString( szValue ) ) );
 		return;
 	}
 	if ( m_bPivotDrag && ( pEvent->buttons() & Qt::LeftButton ) )
 	{
 		// On the grid (Alt: free); the axis this view doesn't show keeps its place.
-		if ( std::optional<xv::map::Point_t> pivot = m_Editor.GetPivot() )
+		if ( std::optional<vt::map::Point_t> pivot = m_Editor.GetPivot() )
 		{
 			const QPointF map = ToMap( pEvent->position() );
 			( *pivot )[ static_cast<std::size_t>( GetAxis( 0 ) ) ] = Snap( map.x(), pEvent->modifiers() );
@@ -2966,9 +2966,9 @@ void CMapView2D::mouseReleaseEvent( QMouseEvent *pEvent )
 		m_RadiusDrag.reset();
 		CancelMove();
 		CMapDocument &document = GetDocument();
-		if ( const xv::map::CScene *pScene = document.GetScene() )
+		if ( const vt::map::CScene *pScene = document.GetScene() )
 		{
-			xv::map::MapEdit_t edit = xv::map::EditEntities( *pScene, { handle.m_nObject }, [ & ]( xv::map::Entity_t &entity ) { xv::map::SetKeyValue( pScene->m_Map, entity, handle.m_szKey, szValue ); } );
+			vt::map::MapEdit_t edit = vt::map::EditEntities( *pScene, { handle.m_nObject }, [ & ]( vt::map::Entity_t &entity ) { vt::map::SetKeyValue( pScene->m_Map, entity, handle.m_szKey, szValue ); } );
 			document.Edit( std::move( edit ), tr( "Change %1" ).arg( QString::fromStdString( handle.m_szKey ) ) );
 		}
 		m_PressAt = {};
@@ -2978,7 +2978,7 @@ void CMapView2D::mouseReleaseEvent( QMouseEvent *pEvent )
 	if ( pEvent->button() == Qt::LeftButton && m_HandleDrag )
 	{
 		// The handle's pull, as one step to undo.
-		const xv::map::Transform_t transform = HandleTransform( pEvent->position(), pEvent->modifiers() );
+		const vt::map::Transform_t transform = HandleTransform( pEvent->position(), pEvent->modifiers() );
 		const QString szName = m_nHandleMode == MapEditMode_t::MAP_EDIT_MODE_RESIZE ? tr( "Resize" ) : m_nHandleMode == MapEditMode_t::MAP_EDIT_MODE_ROTATE ? tr( "Rotate" )
 																																							: tr( "Shear" );
 		CancelMove();
@@ -2994,9 +2994,9 @@ void CMapView2D::mouseReleaseEvent( QMouseEvent *pEvent )
 	if ( m_pMoveScene )
 	{
 		// The drag's move, as one step to undo; Shift held as it ends makes it a copy.
-		const xv::map::Point_t offset = DragOffset( pEvent->position(), pEvent->modifiers() );
+		const vt::map::Point_t offset = DragOffset( pEvent->position(), pEvent->modifiers() );
 		CancelMove();
-		if ( offset != xv::map::Point_t{} )
+		if ( offset != vt::map::Point_t{} )
 		{
 			m_Editor.MoveSelection( offset, pEvent->modifiers().testFlag( Qt::ShiftModifier ) );
 		}
@@ -3129,7 +3129,7 @@ bool CMapView2D::Run( MapAction_t nAction )
 	// The arrows nudge the selection a grid step along the view's axes (with Shift, a copy).
 	auto nudge = [ this ]( int nRight, int nUp, bool bClone ) {
 		const auto flGrid = static_cast<double>( m_Editor.GetSettings().m_nGridSize );
-		xv::map::Point_t offset{};
+		vt::map::Point_t offset{};
 		offset[ static_cast<std::size_t>( GetAxis( 0 ) ) ] = nRight * flGrid;
 		offset[ static_cast<std::size_t>( GetAxis( 1 ) ) ] = nUp * flGrid;
 		m_Editor.MoveSelection( offset, bClone );

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The world grid's lines on its plane, as xv::map::WorldGridAt lays them: each level's lines a
+// The world grid's lines on its plane, as vt::map::WorldGridAt lays them: each level's lines a
 // pixel and a half wide, fading out as they come closer than eight pixels apart. The colour is
 // weighted by its alpha (the pipeline blends it so).
 #version 440

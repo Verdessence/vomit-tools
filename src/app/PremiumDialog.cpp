@@ -28,17 +28,17 @@ constexpr auto COMPLETED_KEY = "premiumCompleted";
 // The window's text, from data/premium.txt.
 struct PremiumText_t
 {
-	xv::kv1::CParseResult m_Parsed;
+	vt::kv1::CParseResult m_Parsed;
 
 	[[nodiscard]] QString Get( std::string_view szKey, const QString &szFallback = {} ) const
 	{
-		const xv::kv1::CNode *pRoot = m_Parsed.m_Document.Find( "premium" );
-		const xv::kv1::CNode *pNode = pRoot ? pRoot->Find( szKey ) : nullptr;
+		const vt::kv1::CNode *pRoot = m_Parsed.m_Document.Find( "premium" );
+		const vt::kv1::CNode *pNode = pRoot ? pRoot->Find( szKey ) : nullptr;
 		return pNode && pNode->IsPair() ? QString::fromStdString( pNode->GetValue() ).replace( QStringLiteral( "\\n" ), QStringLiteral( "\n" ) ) : szFallback;
 	}
-	[[nodiscard]] const xv::kv1::CNode *Features() const
+	[[nodiscard]] const vt::kv1::CNode *Features() const
 	{
-		const xv::kv1::CNode *pRoot = m_Parsed.m_Document.Find( "premium" );
+		const vt::kv1::CNode *pRoot = m_Parsed.m_Document.Find( "premium" );
 		return pRoot ? pRoot->Find( "features" ) : nullptr;
 	}
 };
@@ -49,7 +49,7 @@ struct PremiumText_t
 PremiumText_t ReadText()
 {
 	QFile file{ QStringLiteral( ":/data/premium.txt" ) };
-	return { xv::kv1::Parse( file.open( QIODevice::ReadOnly ) ? file.readAll().toStdString() : std::string{} ) };
+	return { vt::kv1::Parse( file.open( QIODevice::ReadOnly ) ? file.readAll().toStdString() : std::string{} ) };
 }
 
 //-----------------------------------------------------------------------------
@@ -111,9 +111,9 @@ CPremiumDialog::CPremiumDialog( QWidget *pParent )
 	pTable->addWidget( heading( text.Get( "free", tr( "Free" ) ) ), 0, 1 );
 	pTable->addWidget( heading( text.Get( "premium", tr( "Premium" ) ) ), 0, 2 );
 	int nRow = 1;
-	if ( const xv::kv1::CNode *pFeatures = text.Features() )
+	if ( const vt::kv1::CNode *pFeatures = text.Features() )
 	{
-		for ( const xv::kv1::CNode &feature : pFeatures->GetChildren() )
+		for ( const vt::kv1::CNode &feature : pFeatures->GetChildren() )
 		{
 			if ( !feature.IsPair() )
 			{

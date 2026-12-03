@@ -27,7 +27,7 @@
 // DmeParticleSystemDefinition elements. Each system has properties (max_particles, material,
 // radius...), six ordered lists of DmeParticleOperator elements (one per category, each operator
 // named by its functionName) and DmeParticleChild links to the systems it spawns.
-namespace xv::particles
+namespace vt::particles
 {
 
 inline constexpr std::string_view SYSTEM_TYPE = "DmeParticleSystemDefinition";
@@ -282,4 +282,4 @@ bool RemoveFromManifest( kv1::CDocument &manifest, std::string_view szPath );
 // Puts the '!' on path's listing or takes it off. Returns false if it isn't listed.
 bool SetPrecached( kv1::CDocument &manifest, std::string_view szPath, bool bPrecache );
 
-} // namespace xv::particles
+} // namespace vt::particles

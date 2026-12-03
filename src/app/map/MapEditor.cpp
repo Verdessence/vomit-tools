@@ -196,7 +196,7 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 		}
 	} );
 	// Reading textures and models frees as much as it keeps.
-	connect( m_pResources, &CMapResources::Finished, this, [] { QTimer::singleShot( 0, QCoreApplication::instance(), [] { xv::ReleaseFreedMemory(); } ); } );
+	connect( m_pResources, &CMapResources::Finished, this, [] { QTimer::singleShot( 0, QCoreApplication::instance(), [] { vt::ReleaseFreedMemory(); } ); } );
 	TakePreferences();
 	m_nGizmoChosen = m_nGizmoMode = CPreferences::Instance().GetMapPreferences().m_bGizmoAll ? MapGizmoMode_t::MAP_GIZMO_MODE_ALL : MapGizmoMode_t::MAP_GIZMO_MODE_TRANSLATE;
 	connect( &CPreferences::Instance(), &CPreferences::MapPreferencesChanged, this, &CMapEditor::PreferencesChanged );
@@ -260,8 +260,8 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 	m_pSidePanel->setChildrenCollapsible( false );
 	m_pFilter = new CMapFilterControl( *m_pDocument );
 	// A new cordon starts round the selection, else where the last block was.
-	m_pFilter->SetNewBoxSource( [ this ]() -> std::optional<xv::map::Box_t> {
-		const xv::map::Box_t bounds = m_pDocument->GetSelectionBounds();
+	m_pFilter->SetNewBoxSource( [ this ]() -> std::optional<vt::map::Box_t> {
+		const vt::map::Box_t bounds = m_pDocument->GetSelectionBounds();
 		return bounds.IsEmpty() ? m_LastBox : bounds;
 	} );
 	connect( m_pFilter, &CMapFilterControl::CordonEditing, this, [ this ] {
@@ -353,7 +353,7 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 		pSheet->SetPicker( [ this ]( const std::string &szType, const QString &szCurrent ) -> std::optional<QString> {
 			if ( szType == "particlesystem" )
 				return CParticleBrowser::Pick( this, *m_pParticles, szCurrent );
-			const std::optional<xv::vfs::CGameInfo> &game = m_pDocument->GetGame();
+			const std::optional<vt::vfs::CGameInfo> &game = m_pDocument->GetGame();
 			if ( !game )
 				return std::nullopt;
 			if ( szType == "studio" )
@@ -783,7 +783,7 @@ CMapEditor::~CMapEditor()
 	m_pActiveView = nullptr;
 	// Once the map itself is gone (with the tab's children, after this), the memory it took goes
 	// back to the system rather than staying with the process.
-	QTimer::singleShot( 0, QCoreApplication::instance(), [] { xv::ReleaseFreedMemory(); } );
+	QTimer::singleShot( 0, QCoreApplication::instance(), [] { vt::ReleaseFreedMemory(); } );
 }
 
 //-----------------------------------------------------------------------------
@@ -853,11 +853,11 @@ QWidget *CMapEditor::BuildNewObjects()
 	// Hammer's Objects box: the block tool's shape, and its Faces box for the round ones.
 	m_pPrimitive = new QComboBox;
 	m_pPrimitive->setObjectName( QStringLiteral( "mapNewPrimitive" ) );
-	m_pPrimitive->addItem( tr( "block" ), static_cast<int>( xv::map::Primitive_t::PRIMITIVE_BLOCK ) );
-	m_pPrimitive->addItem( tr( "wedge" ), static_cast<int>( xv::map::Primitive_t::PRIMITIVE_WEDGE ) );
-	m_pPrimitive->addItem( tr( "cylinder" ), static_cast<int>( xv::map::Primitive_t::PRIMITIVE_CYLINDER ) );
-	m_pPrimitive->addItem( tr( "spike" ), static_cast<int>( xv::map::Primitive_t::PRIMITIVE_SPIKE ) );
-	m_pPrimitive->addItem( tr( "sphere" ), static_cast<int>( xv::map::Primitive_t::PRIMITIVE_SPHERE ) );
+	m_pPrimitive->addItem( tr( "block" ), static_cast<int>( vt::map::Primitive_t::PRIMITIVE_BLOCK ) );
+	m_pPrimitive->addItem( tr( "wedge" ), static_cast<int>( vt::map::Primitive_t::PRIMITIVE_WEDGE ) );
+	m_pPrimitive->addItem( tr( "cylinder" ), static_cast<int>( vt::map::Primitive_t::PRIMITIVE_CYLINDER ) );
+	m_pPrimitive->addItem( tr( "spike" ), static_cast<int>( vt::map::Primitive_t::PRIMITIVE_SPIKE ) );
+	m_pPrimitive->addItem( tr( "sphere" ), static_cast<int>( vt::map::Primitive_t::PRIMITIVE_SPHERE ) );
 	m_pPrimitive->setToolTip( tr( "The shape the block tool makes in its box" ) );
 	m_pSides = new QSpinBox;
 	m_pSides->setObjectName( QStringLiteral( "mapNewSides" ) );
@@ -865,8 +865,8 @@ QWidget *CMapEditor::BuildNewObjects()
 	m_pSides->setValue( 8 );
 	m_pSides->setToolTip( tr( "How many sides a cylinder or spike gets, and how many slices a sphere" ) );
 	auto enableSides = [ this ]() {
-		const auto nKind = static_cast<xv::map::Primitive_t>( m_pPrimitive->currentData().toInt() );
-		m_pSides->setEnabled( nKind != xv::map::Primitive_t::PRIMITIVE_BLOCK && nKind != xv::map::Primitive_t::PRIMITIVE_WEDGE );
+		const auto nKind = static_cast<vt::map::Primitive_t>( m_pPrimitive->currentData().toInt() );
+		m_pSides->setEnabled( nKind != vt::map::Primitive_t::PRIMITIVE_BLOCK && nKind != vt::map::Primitive_t::PRIMITIVE_WEDGE );
 	};
 	connect( m_pPrimitive, &QComboBox::currentIndexChanged, this, enableSides );
 	enableSides();
@@ -981,7 +981,7 @@ void CMapEditor::HighlightSides( const QString &szKey, const QString &szValue )
 //-----------------------------------------------------------------------------
 void CMapEditor::FillNewObjects()
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	if ( !pScene )
 	{
 		return;
@@ -1036,10 +1036,10 @@ void CMapEditor::FillNewObjects()
 //-----------------------------------------------------------------------------
 void CMapEditor::ShowBuildingGenerator()
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	if ( !pScene )
 		return;
-	xv::map::Box_t box{ { 0, 0, 0 }, { 256, 256, 128 } };
+	vt::map::Box_t box{ { 0, 0, 0 }, { 256, 256, 128 } };
 	if ( GetNewBox() && !GetNewBox()->IsEmpty() )
 		box = *GetNewBox();
 	else if ( m_ParkedBox && !m_ParkedBoxPlane && !m_ParkedBox->IsEmpty() )
@@ -1056,31 +1056,31 @@ void CMapEditor::ShowBuildingGenerator()
 //-----------------------------------------------------------------------------
 void CMapEditor::CreateBuilding()
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	if ( !pScene )
 		return;
-	const xv::map::HammerDefaults_t &defaults = m_pDocument->GetDefaults();
+	const vt::map::HammerDefaults_t &defaults = m_pDocument->GetDefaults();
 	const std::string szMaterial = GetCurrentMaterial().trimmed().toUpper().toStdString();
-	xv::map::FaceDefaults_t faces;
+	vt::map::FaceDefaults_t faces;
 	if ( !szMaterial.empty() )
 		faces.m_szMaterial = szMaterial;
 	faces.m_flTextureScale = defaults.m_flTextureScale;
 	faces.m_nLightmapScale = defaults.m_nLightmapScale;
 	std::string szError;
-	std::vector<xv::map::Solid_t> solids = xv::map::GenerateBuilding( pScene->m_Map, m_pBuilding->GetKind(), m_pBuilding->GetBox(), m_pBuilding->GetParams(), faces, &szError );
+	std::vector<vt::map::Solid_t> solids = vt::map::GenerateBuilding( pScene->m_Map, m_pBuilding->GetKind(), m_pBuilding->GetBox(), m_pBuilding->GetParams(), faces, &szError );
 	if ( solids.empty() )
 	{
 		emit StatusMessage( QString::fromStdString( szError ) );
 		return;
 	}
 	std::vector<std::uint32_t> added;
-	xv::map::MapEdit_t edit = xv::map::AddObjects( *pScene, std::move( solids ), {}, &added );
+	vt::map::MapEdit_t edit = vt::map::AddObjects( *pScene, std::move( solids ), {}, &added );
 	QUndoStack *pUndo = m_pDocument->GetUndoStack();
 	pUndo->beginMacro( tr( "Building Generator" ) );
 	m_pDocument->Edit( std::move( edit ), tr( "Building Generator" ), added );
 	if ( added.size() > 1 )
 	{
-		xv::map::MapEdit_t group = xv::map::GroupObjects( *m_pDocument->GetScene(), added, nullptr );
+		vt::map::MapEdit_t group = vt::map::GroupObjects( *m_pDocument->GetScene(), added, nullptr );
 		if ( !group.IsEmpty() )
 			m_pDocument->Edit( std::move( group ), tr( "Group" ), added );
 	}
@@ -1106,7 +1106,7 @@ void CMapEditor::FillPrefabs()
 {
 	const auto szWas = m_pPrefabLibrary->currentText();
 	const QSignalBlocker blocker( m_pPrefabLibrary );
-	m_PrefabLibraries = m_pDocument->GetGame() ? xv::map::FindPrefabs( xv::map::PrefabFolders( m_pDocument->GetGame()->m_GameDir ) ) : std::vector<xv::map::PrefabLibrary_t>{};
+	m_PrefabLibraries = m_pDocument->GetGame() ? vt::map::FindPrefabs( vt::map::PrefabFolders( m_pDocument->GetGame()->m_GameDir ) ) : std::vector<vt::map::PrefabLibrary_t>{};
 	m_pPrefabLibrary->clear();
 	for ( const auto &library : m_PrefabLibraries )
 		m_pPrefabLibrary->addItem( QString::fromStdString( library.m_szName ) );
@@ -1231,7 +1231,7 @@ void CMapEditor::BuildToolBars()
 		pMenu->addSeparator();
 		pMenu->addAction( tr( "Height…" ), this, [ this ] { RunAction( MapAction_t::MAP_ACTION_WORLD_GRID_HEIGHT, m_pActiveView ); } );
 		pMenu->addAction( tr( "Under the Selection" ), this, [ this ] {
-			if ( const xv::map::Box_t bounds = m_pDocument->GetSelectionBounds(); !bounds.IsEmpty() )
+			if ( const vt::map::Box_t bounds = m_pDocument->GetSelectionBounds(); !bounds.IsEmpty() )
 				SetWorldGrid( true, bounds.m_Mins[ 2 ] );
 		} );
 		pMenu->addAction( tr( "Level at Height 0" ), this, [ this ] {
@@ -1318,7 +1318,7 @@ void CMapEditor::SetCompiled( std::unique_ptr<CMapCompiled> pCompiled )
 //-----------------------------------------------------------------------------
 void CMapEditor::Loaded()
 {
-	const xv::map::CScene &scene = *m_pDocument->GetScene();
+	const vt::map::CScene &scene = *m_pDocument->GetScene();
 	if ( m_pCompiled )
 	{
 		m_pCompiled->Build( scene );
@@ -1378,9 +1378,9 @@ void CMapEditor::Loaded()
 	UpdateGameStatus();
 	FillNewObjects();
 	std::size_t nErrors = 0;
-	for ( const xv::map::Diagnostic_t &diagnostic : scene.m_Map.m_Diagnostics )
+	for ( const vt::map::Diagnostic_t &diagnostic : scene.m_Map.m_Diagnostics )
 	{
-		nErrors += diagnostic.m_nSeverity == xv::map::Diagnostic_t::Severity_t::SEVERITY_ERROR ? 1 : 0;
+		nErrors += diagnostic.m_nSeverity == vt::map::Diagnostic_t::Severity_t::SEVERITY_ERROR ? 1 : 0;
 	}
 	emit StatusMessage( tr( "%1: %2 solids, %3 entities%4" ).arg( GetTabTitle() ).arg( scene.m_Map.m_Solids.size() ).arg( scene.m_Map.m_Entities.size() ).arg( nErrors ? tr( ", %n problem(s) reading it", nullptr, static_cast<int>( nErrors ) ) : QString{} ) );
 	UpdateStatus();
@@ -1429,7 +1429,7 @@ void CMapEditor::SetTool( MapTool_t nTool )
 	{
 		// A brush picked before opening Face Edit supplies its faces, as in Hammer. Otherwise
 		// its selection tint would promise painting permission the face selection didn't hold.
-		SetSelectedFaces( xv::map::FacesOf( *m_pDocument->GetScene(), m_pDocument->GetSelection() ), true );
+		SetSelectedFaces( vt::map::FacesOf( *m_pDocument->GetScene(), m_pDocument->GetSelection() ), true );
 	}
 	if ( bTexture )
 	{
@@ -1629,7 +1629,7 @@ void CMapEditor::ShowZoom( double flZoom )
 void CMapEditor::UpdateStatus()
 {
 	m_pStatusGrid->setText( tr( "Snap: %1 Grid: %2" ).arg( m_Settings.m_bSnapToGrid ? tr( "On" ) : tr( "Off" ) ).arg( m_Settings.m_nGridSize ) );
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	const std::vector<std::uint32_t> &selection = m_pDocument->GetSelection();
 	if ( !pScene || selection.empty() )
 	{
@@ -1654,7 +1654,7 @@ void CMapEditor::UpdateStatus()
 	}
 	if ( !bWorld && entities.size() == 1 )
 	{
-		const xv::map::Entity_t &entity = pScene->m_Map.m_Entities[ static_cast<std::size_t>( entities.front() ) ];
+		const vt::map::Entity_t &entity = pScene->m_Map.m_Entities[ static_cast<std::size_t>( entities.front() ) ];
 		const std::string_view szClass = entity.GetClassname();
 		const std::string_view szName = entity.GetValue( "targetname" );
 		QString szText = QString::fromUtf8( szClass.data(), static_cast<qsizetype>( szClass.size() ) );
@@ -1673,10 +1673,10 @@ void CMapEditor::UpdateStatus()
 		m_pStatusSelection->setText( tr( "%n object(s) selected", nullptr, static_cast<int>( selection.size() ) ) );
 	}
 	m_pStatusSelection->setToolTip( m_pStatusSelection->text() );
-	const xv::map::Box_t bounds = m_pDocument->GetSelectionBounds();
+	const vt::map::Box_t bounds = m_pDocument->GetSelectionBounds();
 	if ( !bounds.IsEmpty() )
 	{
-		const xv::map::Point_t size = bounds.GetSize();
+		const vt::map::Point_t size = bounds.GetSize();
 		m_pStatusSize->setText( QStringLiteral( "%1w %2l %3h" ).arg( std::lround( size[ 0 ] ) ).arg( std::lround( size[ 1 ] ) ).arg( std::lround( size[ 2 ] ) ) );
 	}
 }
@@ -1832,7 +1832,7 @@ bool CMapEditor::Autosave()
 	{
 		AdoptAutosave( MapAutosavePath( {}, false, NewMapAutosaveKey() ) );
 	}
-	const std::string szText = xv::map::WriteVmf( m_pDocument->GetScene()->m_Map );
+	const std::string szText = vt::map::WriteVmf( m_pDocument->GetScene()->m_Map );
 	QString szError;
 	if ( !WriteMapAutosave( GetAutosavePath(), szText, &szError ) )
 	{
@@ -1960,7 +1960,7 @@ void CMapEditor::ImportStripperConfig()
 	std::filesystem::path start;
 	if ( !m_szPath.isEmpty() && !m_bFromGame )
 	{
-		start = xv::bsp::StripperMapConfigPath( m_szPath.toStdString() ).parent_path();
+		start = vt::bsp::StripperMapConfigPath( m_szPath.toStdString() ).parent_path();
 	}
 	if ( ( start.empty() || !std::filesystem::is_directory( start ) ) && m_pDocument->GetGame() )
 	{
@@ -1991,7 +1991,7 @@ bool CMapEditor::ImportStripperFiles( QStringList files, QString *pMessage )
 		if ( pMessage )
 			*pMessage = szText;
 	};
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	if ( !pScene || files.isEmpty() )
 	{
 		say( tr( "Nothing to import." ) );
@@ -1999,7 +1999,7 @@ bool CMapEditor::ImportStripperFiles( QStringList files, QString *pMessage )
 	}
 	// Stripper reads the global filters before the map's own.
 	std::ranges::stable_partition( files, []( const QString &szFile ) { return QFileInfo{ szFile }.fileName().compare( QStringLiteral( "global_filters.cfg" ), Qt::CaseInsensitive ) == 0; } );
-	std::vector<xv::bsp::StripperConfig_t> configs;
+	std::vector<vt::bsp::StripperConfig_t> configs;
 	QStringList names;
 	QStringList problems;
 	for ( const QString &szFile : files )
@@ -2012,12 +2012,12 @@ bool CMapEditor::ImportStripperFiles( QStringList files, QString *pMessage )
 		}
 		const QByteArray bytes = file.readAll();
 		const QString szName = QFileInfo{ szFile }.fileName();
-		configs.push_back( xv::bsp::ParseStripper( std::string_view{ bytes.constData(), static_cast<std::size_t>( bytes.size() ) }, szName.toStdString() ) );
+		configs.push_back( vt::bsp::ParseStripper( std::string_view{ bytes.constData(), static_cast<std::size_t>( bytes.size() ) }, szName.toStdString() ) );
 		for ( const std::string &szProblem : configs.back().m_Problems )
 			problems << QString::fromStdString( szProblem );
 		names << szName;
 	}
-	const xv::map::StripperImport_t import = xv::map::ImportStripper( *pScene, configs, names.join( QStringLiteral( ", " ) ).toStdString() );
+	const vt::map::StripperImport_t import = vt::map::ImportStripper( *pScene, configs, names.join( QStringLiteral( ", " ) ).toStdString() );
 	if ( import.m_Edit.IsEmpty() )
 	{
 		say( tr( "%1 changes nothing in this map." ).arg( names.join( QStringLiteral( ", " ) ) ) + ( problems.isEmpty() ? QString{} : QLatin1Char( '\n' ) + problems.join( QLatin1Char( '\n' ) ) ) );
@@ -2033,7 +2033,7 @@ bool CMapEditor::ImportStripperFiles( QStringList files, QString *pMessage )
 //-----------------------------------------------------------------------------
 void CMapEditor::GoToBrush()
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	if ( !pScene )
 	{
 		return;
@@ -2054,14 +2054,14 @@ void CMapEditor::SetClipLine( std::optional<ClipLine_t> line )
 {
 	m_ClipLine = line;
 	m_pClipPreview.reset();
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
-	if ( const std::optional<xv::map::Plane_t> plane = GetClipPlane(); plane && pScene && !m_pDocument->GetSelection().empty() )
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
+	if ( const std::optional<vt::map::Plane_t> plane = GetClipPlane(); plane && pScene && !m_pDocument->GetSelection().empty() )
 	{
 		// What the cut would leave, for the views to outline in white.
-		const xv::map::MapEdit_t edit = xv::map::ClipObjects( *pScene, m_pDocument->GetSelection(), *plane, m_nClipMode, nullptr );
+		const vt::map::MapEdit_t edit = vt::map::ClipObjects( *pScene, m_pDocument->GetSelection(), *plane, m_nClipMode, nullptr );
 		if ( !edit.IsEmpty() )
 		{
-			m_pClipPreview = xv::map::ApplyEdit( *pScene, edit );
+			m_pClipPreview = vt::map::ApplyEdit( *pScene, edit );
 		}
 	}
 	RepaintTools();
@@ -2070,11 +2070,11 @@ void CMapEditor::SetClipLine( std::optional<ClipLine_t> line )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapEditor::SetClipMode( xv::map::ClipKeep_t nMode )
+void CMapEditor::SetClipMode( vt::map::ClipKeep_t nMode )
 {
 	m_nClipMode = nMode;
 	SetClipLine( m_ClipLine );
-	emit StatusMessage( nMode == xv::map::ClipKeep_t::CLIP_KEEP_FRONT ? tr( "Clip: keeping the front" ) : nMode == xv::map::ClipKeep_t::CLIP_KEEP_BACK ? tr( "Clip: keeping the back" )
+	emit StatusMessage( nMode == vt::map::ClipKeep_t::CLIP_KEEP_FRONT ? tr( "Clip: keeping the front" ) : nMode == vt::map::ClipKeep_t::CLIP_KEEP_BACK ? tr( "Clip: keeping the back" )
 																																					   : tr( "Clip: keeping both (split)" ) );
 }
 
@@ -2084,33 +2084,33 @@ void CMapEditor::SetClipMode( xv::map::ClipKeep_t nMode )
 //          front is to the left of a line drawn left to right... from the line's start toward
 //          its end, the front lies to the left.
 //-----------------------------------------------------------------------------
-std::optional<xv::map::Plane_t> CMapEditor::GetClipPlane() const
+std::optional<vt::map::Plane_t> CMapEditor::GetClipPlane() const
 {
 	if ( !m_ClipLine )
 	{
 		return std::nullopt;
 	}
-	xv::map::Point_t axis{};
+	vt::map::Point_t axis{};
 	if ( m_ClipLine->m_bThreePoints )
 	{
 		if ( !m_ClipLine->m_Third )
 			return std::nullopt;
-		axis = xv::map::Subtract( *m_ClipLine->m_Third, m_ClipLine->m_From );
+		axis = vt::map::Subtract( *m_ClipLine->m_Third, m_ClipLine->m_From );
 	}
 	else if ( m_ClipLine->m_NormalAxis )
 		axis = *m_ClipLine->m_NormalAxis;
 	else
 		axis[ static_cast<std::size_t>( std::clamp( m_ClipLine->m_nAxis, 0, 2 ) ) ] = 1.0;
-	const xv::map::Point_t along = xv::map::Subtract( m_ClipLine->m_To, m_ClipLine->m_From );
-	if ( xv::map::Length( along ) < 1e-6 )
+	const vt::map::Point_t along = vt::map::Subtract( m_ClipLine->m_To, m_ClipLine->m_From );
+	if ( vt::map::Length( along ) < 1e-6 )
 	{
 		return std::nullopt;
 	}
-	const auto cross = xv::map::Cross( axis, along );
-	if ( xv::map::Length( cross ) < 1e-6 )
+	const auto cross = vt::map::Cross( axis, along );
+	if ( vt::map::Length( cross ) < 1e-6 )
 		return std::nullopt;
-	const xv::map::Point_t normal = xv::map::Normalized( cross );
-	return xv::map::Plane_t{ normal, xv::map::Dot( normal, m_ClipLine->m_From ) };
+	const vt::map::Point_t normal = vt::map::Normalized( cross );
+	return vt::map::Plane_t{ normal, vt::map::Dot( normal, m_ClipLine->m_From ) };
 }
 
 //-----------------------------------------------------------------------------
@@ -2118,15 +2118,15 @@ std::optional<xv::map::Plane_t> CMapEditor::GetClipPlane() const
 //-----------------------------------------------------------------------------
 void CMapEditor::ApplyClip()
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
-	const std::optional<xv::map::Plane_t> plane = GetClipPlane();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
+	const std::optional<vt::map::Plane_t> plane = GetClipPlane();
 	if ( !pScene || !plane || m_pDocument->GetSelection().empty() )
 	{
 		return;
 	}
 	std::vector<std::uint32_t> after = m_pDocument->GetSelection();
 	std::vector<std::uint32_t> added;
-	xv::map::MapEdit_t edit = xv::map::ClipObjects( *pScene, m_pDocument->GetSelection(), *plane, m_nClipMode, &added );
+	vt::map::MapEdit_t edit = vt::map::ClipObjects( *pScene, m_pDocument->GetSelection(), *plane, m_nClipMode, &added );
 	if ( edit.IsEmpty() )
 	{
 		emit StatusMessage( tr( "The clip line misses the selection" ) );
@@ -2134,7 +2134,7 @@ void CMapEditor::ApplyClip()
 	}
 	after.insert( after.end(), added.begin(), added.end() );
 	SetClipLine( std::nullopt );
-	m_pDocument->Edit( std::move( edit ), m_nClipMode == xv::map::ClipKeep_t::CLIP_KEEP_BOTH ? tr( "Split" ) : tr( "Clip" ), std::move( after ) );
+	m_pDocument->Edit( std::move( edit ), m_nClipMode == vt::map::ClipKeep_t::CLIP_KEEP_BOTH ? tr( "Split" ) : tr( "Clip" ), std::move( after ) );
 }
 
 //-----------------------------------------------------------------------------
@@ -2142,19 +2142,19 @@ void CMapEditor::ApplyClip()
 //-----------------------------------------------------------------------------
 void CMapEditor::Carve()
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	if ( !pScene || m_pDocument->GetSelection().empty() )
 	{
 		return;
 	}
 	const MapPreferences_t &preferences = CPreferences::Instance().GetMapPreferences();
-	xv::map::CarveOptions_t options;
-	options.m_nStyle = preferences.m_nCarve == MapCarve_t::MAP_CARVE_BOX_FIRST ? xv::map::CarveStyle_t::CARVE_STYLE_BOX_FIRST : preferences.m_nCarve == MapCarve_t::MAP_CARVE_HAMMER ? xv::map::CarveStyle_t::CARVE_STYLE_HAMMER
-		: preferences.m_nCarve == MapCarve_t::MAP_CARVE_FAN                                                                                                                          ? xv::map::CarveStyle_t::CARVE_STYLE_FAN
-																																													 : xv::map::CarveStyle_t::CARVE_STYLE_AUTO;
+	vt::map::CarveOptions_t options;
+	options.m_nStyle = preferences.m_nCarve == MapCarve_t::MAP_CARVE_BOX_FIRST ? vt::map::CarveStyle_t::CARVE_STYLE_BOX_FIRST : preferences.m_nCarve == MapCarve_t::MAP_CARVE_HAMMER ? vt::map::CarveStyle_t::CARVE_STYLE_HAMMER
+		: preferences.m_nCarve == MapCarve_t::MAP_CARVE_FAN                                                                                                                          ? vt::map::CarveStyle_t::CARVE_STYLE_FAN
+																																													 : vt::map::CarveStyle_t::CARVE_STYLE_AUTO;
 	options.m_bGroup = preferences.m_bGroupCarve;
 	std::vector<std::uint32_t> added;
-	xv::map::MapEdit_t edit = xv::map::CarveObjects( *pScene, m_pDocument->GetSelection(), &added, options );
+	vt::map::MapEdit_t edit = vt::map::CarveObjects( *pScene, m_pDocument->GetSelection(), &added, options );
 	if ( edit.IsEmpty() )
 	{
 		emit StatusMessage( tr( "The selection overlaps nothing to carve" ) );
@@ -2185,14 +2185,14 @@ void CMapEditor::MakeHollow()
 //-----------------------------------------------------------------------------
 void CMapEditor::MakeHollow( double flWallWidth )
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	if ( !pScene || m_pDocument->GetSelection().empty() )
 	{
 		return;
 	}
 	std::vector<std::uint32_t> after = m_pDocument->GetSelection();
 	std::vector<std::uint32_t> added;
-	xv::map::MapEdit_t edit = xv::map::HollowObjects( *pScene, m_pDocument->GetSelection(), flWallWidth, &added );
+	vt::map::MapEdit_t edit = vt::map::HollowObjects( *pScene, m_pDocument->GetSelection(), flWallWidth, &added );
 	if ( edit.IsEmpty() )
 	{
 		return;
@@ -2207,16 +2207,16 @@ void CMapEditor::MakeHollow( double flWallWidth )
 //-----------------------------------------------------------------------------
 void CMapEditor::TieToEntity()
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	const std::vector<std::uint32_t> &selection = m_pDocument->GetSelection();
 	if ( !pScene || selection.empty() )
 	{
 		return;
 	}
 	QStringList classes;
-	for ( const auto &[ szLower, fgdClass ] : pScene->m_pFgd ? pScene->m_pFgd->GetClasses() : std::map<std::string, xv::map::FgdClass_t>{} )
+	for ( const auto &[ szLower, fgdClass ] : pScene->m_pFgd ? pScene->m_pFgd->GetClasses() : std::map<std::string, vt::map::FgdClass_t>{} )
 	{
-		if ( fgdClass.m_nKind == xv::map::FgdClassKind_t::FGD_CLASS_KIND_SOLID )
+		if ( fgdClass.m_nKind == vt::map::FgdClassKind_t::FGD_CLASS_KIND_SOLID )
 		{
 			classes << QString::fromStdString( fgdClass.m_szName );
 		}
@@ -2237,14 +2237,14 @@ void CMapEditor::TieToEntity()
 //-----------------------------------------------------------------------------
 void CMapEditor::TieToEntity( const QString &szClass )
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	const std::vector<std::uint32_t> &selection = m_pDocument->GetSelection();
 	if ( !pScene || selection.empty() )
 	{
 		return;
 	}
 	std::vector<std::uint32_t> added;
-	xv::map::MapEdit_t edit = xv::map::TieToEntity( *pScene, selection, szClass.toStdString(), &added );
+	vt::map::MapEdit_t edit = vt::map::TieToEntity( *pScene, selection, szClass.toStdString(), &added );
 	if ( edit.IsEmpty() )
 	{
 		emit StatusMessage( tr( "Select brushes to tie to an entity" ) );
@@ -2258,12 +2258,12 @@ void CMapEditor::TieToEntity( const QString &szClass )
 //-----------------------------------------------------------------------------
 void CMapEditor::MoveToWorld()
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	if ( !pScene || m_pDocument->GetSelection().empty() )
 	{
 		return;
 	}
-	xv::map::MapEdit_t edit = xv::map::MoveToWorld( *pScene, m_pDocument->GetSelection() );
+	vt::map::MapEdit_t edit = vt::map::MoveToWorld( *pScene, m_pDocument->GetSelection() );
 	std::vector<std::uint32_t> keep;
 	for ( const auto &[ nSolid, solid ] : edit.m_Solids )
 	{
@@ -2280,12 +2280,12 @@ void CMapEditor::MoveToWorld()
 //-----------------------------------------------------------------------------
 void CMapEditor::GroupSelection( bool bGroup )
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	if ( !pScene || m_pDocument->GetSelection().empty() )
 	{
 		return;
 	}
-	xv::map::MapEdit_t edit = bGroup ? xv::map::GroupObjects( *pScene, m_pDocument->GetSelection(), nullptr ) : xv::map::UngroupObjects( *pScene, m_pDocument->GetSelection() );
+	vt::map::MapEdit_t edit = bGroup ? vt::map::GroupObjects( *pScene, m_pDocument->GetSelection(), nullptr ) : vt::map::UngroupObjects( *pScene, m_pDocument->GetSelection() );
 	if ( !edit.IsEmpty() )
 	{
 		m_pDocument->Edit( std::move( edit ), bGroup ? tr( "Group" ) : tr( "Ungroup" ), m_pDocument->GetSelection() );
@@ -2297,7 +2297,7 @@ void CMapEditor::GroupSelection( bool bGroup )
 //-----------------------------------------------------------------------------
 bool CMapEditor::GoToObjectId( int nId )
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	for ( std::uint32_t n = 0; pScene && n < pScene->GetObjectCount(); n++ )
 	{
 		if ( pScene->GetObjectId( n ) == nId && !pScene->IsDeleted( n ) )
@@ -2315,11 +2315,11 @@ bool CMapEditor::GoToObjectId( int nId )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapEditor::CenterViewsOn( const xv::map::Point_t &point )
+void CMapEditor::CenterViewsOn( const vt::map::Point_t &point )
 {
-	xv::map::Box_t box;
-	box.Add( xv::map::Subtract( point, { 64, 64, 64 } ) );
-	box.Add( xv::map::Add( point, { 64, 64, 64 } ) );
+	vt::map::Box_t box;
+	box.Add( vt::map::Subtract( point, { 64, 64, 64 } ) );
+	box.Add( vt::map::Add( point, { 64, 64, 64 } ) );
 	for ( CMapView *pView : GetViews() )
 	{
 		pView->CenterOn( box );
@@ -2363,7 +2363,7 @@ void CMapEditor::LoadPointfile()
 		emit StatusMessage( tr( "Could not read %1" ).arg( QDir::fromNativeSeparators( szFile ) ) );
 		return;
 	}
-	const std::vector<xv::map::Point_t> points = xv::map::ReadPointfile( file.readAll().toStdString() );
+	const std::vector<vt::map::Point_t> points = vt::map::ReadPointfile( file.readAll().toStdString() );
 	if ( points.size() < 2 )
 	{
 		emit StatusMessage( tr( "%1 holds no line" ).arg( QDir::fromNativeSeparators( szFile ) ) );
@@ -2404,7 +2404,7 @@ bool CMapEditor::LoadPortalFile( const QString &szFile )
 		emit StatusMessage( tr( "Could not read %1" ).arg( QDir::fromNativeSeparators( szFile ) ) );
 		return false;
 	}
-	auto portals = xv::map::ReadPortalFile( file.readAll().toStdString() );
+	auto portals = vt::map::ReadPortalFile( file.readAll().toStdString() );
 	if ( portals.empty() )
 	{
 		emit StatusMessage( tr( "No portals found in %1" ).arg( QDir::fromNativeSeparators( szFile ) ) );
@@ -2431,7 +2431,7 @@ void CMapEditor::UnloadPortalFile()
 //-----------------------------------------------------------------------------
 void CMapEditor::GoToLeak()
 {
-	const std::optional<std::vector<xv::map::Point_t>> &points = m_pDocument->GetPointfile();
+	const std::optional<std::vector<vt::map::Point_t>> &points = m_pDocument->GetPointfile();
 	if ( !points || points->empty() )
 	{
 		emit StatusMessage( tr( "No pointfile is loaded: compile the map, or Map > Load Pointfile" ) );
@@ -2445,9 +2445,9 @@ void CMapEditor::GoToLeak()
 //          A right click on something not selected selects it (with its group) first, as a
 //          left click would; on nothing, the selection stays.
 //-----------------------------------------------------------------------------
-void CMapEditor::ShowObjectMenu( CMapView *pView, QPoint globalAt, std::optional<std::uint32_t> nObject, std::optional<xv::map::FaceRef_t> face )
+void CMapEditor::ShowObjectMenu( CMapView *pView, QPoint globalAt, std::optional<std::uint32_t> nObject, std::optional<vt::map::FaceRef_t> face )
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	if ( !pScene )
 		return;
 	if ( nObject && !std::ranges::binary_search( m_pDocument->GetSelection(), *nObject ) )
@@ -2520,7 +2520,7 @@ void CMapEditor::ShowObjectMenu( CMapView *pView, QPoint globalAt, std::optional
 	{
 		menu.addSeparator();
 		const QString szMaterial = QString::fromUtf8( pScene->m_Map.m_Solids[ face->m_nSolid ].m_Sides[ face->m_nSide ].m_szMaterial );
-		const xv::map::FaceRef_t at = *face;
+		const vt::map::FaceRef_t at = *face;
 		menu.addAction( tr( "Apply Current Texture to Face" ), this, [ this, at ] { ApplyToFace( at, false ); } );
 		menu.addAction( tr( "Use %1" ).arg( szMaterial ), this, [ this, szMaterial ] { SetCurrentMaterial( szMaterial ); } )->setObjectName( QStringLiteral( "mapPickMaterial" ) );
 	}
@@ -2539,7 +2539,7 @@ void CMapEditor::ShowObjectMenu( CMapView *pView, QPoint globalAt, std::optional
 //-----------------------------------------------------------------------------
 QStringList CMapEditor::KeyNames( const std::string &szType )
 {
-	const std::shared_ptr<const xv::vfs::CFileSystem> pFileSystem = m_pParticles->GetFileSystem();
+	const std::shared_ptr<const vt::vfs::CFileSystem> pFileSystem = m_pParticles->GetFileSystem();
 	if ( pFileSystem.get() != m_pKeyNamesFor )
 	{
 		m_KeyNames.clear();
@@ -2574,7 +2574,7 @@ QStringList CMapEditor::KeyNames( const std::string &szType )
 //-----------------------------------------------------------------------------
 // Purpose: Index mounted soundscripts once for both preview and the sound picker.
 //-----------------------------------------------------------------------------
-void CMapEditor::LoadPropertySounds( std::shared_ptr<const xv::vfs::CFileSystem> pFiles )
+void CMapEditor::LoadPropertySounds( std::shared_ptr<const vt::vfs::CFileSystem> pFiles )
 {
 	if ( pFiles == m_pSoundFiles )
 		return;
@@ -2586,15 +2586,15 @@ void CMapEditor::LoadPropertySounds( std::shared_ptr<const xv::vfs::CFileSystem>
 		return;
 	const auto readScript = [ this ]( const std::string &szPath ) {
 		if ( const auto text = m_pSoundFiles->ReadText( szPath ) )
-			for ( auto &node : xv::kv1::Parse( *text ).m_Document.m_Roots )
+			for ( auto &node : vt::kv1::Parse( *text ).m_Document.m_Roots )
 				if ( node.IsBlock() )
 				{
-					const std::string szName = xv::vfs::NormalizePath( node.GetKey() );
+					const std::string szName = vt::vfs::NormalizePath( node.GetKey() );
 					m_SoundScripts.insert_or_assign( szName, std::move( node ) );
 				}
 	};
 	if ( const auto manifest = m_pSoundFiles->ReadText( "scripts/game_sounds_manifest.txt" ) )
-		for ( const auto &root : xv::kv1::Parse( *manifest ).m_Document.m_Roots )
+		for ( const auto &root : vt::kv1::Parse( *manifest ).m_Document.m_Roots )
 			if ( root.IsBlock() )
 				for ( const auto &file : root.GetChildren() )
 					if ( file.IsPair() )
@@ -2615,13 +2615,13 @@ void CMapEditor::PlayPropertySound( const QString &szSound, std::optional<double
 		emit StatusMessage( tr( "Open the map's game to preview its sounds." ) );
 		return;
 	}
-	xv::sound::PlayRequest_t request;
+	vt::sound::PlayRequest_t request;
 	request.m_szWave = szSound.trimmed().toStdString();
-	const std::string szKey = xv::vfs::NormalizePath( request.m_szWave );
+	const std::string szKey = vt::vfs::NormalizePath( request.m_szWave );
 	if ( const auto found = m_SoundScripts.find( szKey ); found != m_SoundScripts.end() )
 	{
 		std::mt19937 random( std::random_device{}() );
-		auto play = xv::sound::PlayBlock( xv::sound::FileKind_t::FILE_KIND_SOUNDSCRIPT, found->second, nullptr, random );
+		auto play = vt::sound::PlayBlock( vt::sound::FileKind_t::FILE_KIND_SOUNDSCRIPT, found->second, nullptr, random );
 		if ( !play )
 		{
 			emit StatusMessage( tr( "%1 has no wave to play." ).arg( szSound ) );
@@ -2633,7 +2633,7 @@ void CMapEditor::PlayPropertySound( const QString &szSound, std::optional<double
 	{
 		if ( szKey.starts_with( "sound/" ) )
 			request.m_szWave = szKey.substr( 6 );
-		request.m_szGamePath = xv::sound::WaveGamePath( request.m_szWave );
+		request.m_szGamePath = vt::sound::WaveGamePath( request.m_szWave );
 	}
 	if ( pitch && std::isfinite( *pitch ) && *pitch > 0.0 )
 		request.m_flPitch = std::clamp( *pitch, 1.0, 255.0 );
@@ -2669,16 +2669,16 @@ void CMapEditor::StopPropertySound()
 //-----------------------------------------------------------------------------
 void CMapEditor::SelectClass( const QString &szClass )
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	if ( !pScene )
 		return;
 	const std::string szWanted = szClass.toStdString();
 	std::vector<std::uint32_t> objects;
 	for ( std::size_t e = 0; e < pScene->m_Map.m_Entities.size(); e++ )
 	{
-		const xv::map::Entity_t &entity = pScene->m_Map.m_Entities[ e ];
+		const vt::map::Entity_t &entity = pScene->m_Map.m_Entities[ e ];
 		const std::uint32_t nObject = pScene->EntityObject( e );
-		if ( !entity.m_bDeleted && m_pDocument->IsShown( nObject ) && xv::kv1::EqualsIgnoreCase( entity.GetClassname(), szWanted ) )
+		if ( !entity.m_bDeleted && m_pDocument->IsShown( nObject ) && vt::kv1::EqualsIgnoreCase( entity.GetClassname(), szWanted ) )
 			objects.push_back( nObject );
 	}
 	std::ranges::sort( objects );
@@ -2767,7 +2767,7 @@ bool CMapEditor::RunAction( MapAction_t nAction, CMapView *pFrom )
 		case MapAction_t::MAP_ACTION_CENTER_2D:
 		case MapAction_t::MAP_ACTION_CENTER_3D:
 		{
-			const xv::map::Box_t bounds = m_pDocument->GetSelectionBounds();
+			const vt::map::Box_t bounds = m_pDocument->GetSelectionBounds();
 			for ( CMapView *pView : GetViews() )
 			{
 				if ( Is2DView( pView->GetType() ) == ( nAction == MapAction_t::MAP_ACTION_CENTER_2D ) )
@@ -2875,17 +2875,17 @@ bool CMapEditor::RunAction( MapAction_t nAction, CMapView *pFrom )
 			}
 			if ( !selection.empty() && m_pDocument->GetScene() )
 			{
-				m_pDocument->Edit( xv::map::DeleteObjects( *m_pDocument->GetScene(), selection ), tr( "Delete" ), std::vector<std::uint32_t>{} );
+				m_pDocument->Edit( vt::map::DeleteObjects( *m_pDocument->GetScene(), selection ), tr( "Delete" ), std::vector<std::uint32_t>{} );
 			}
 			return true;
 		case MapAction_t::MAP_ACTION_COPY:
 		case MapAction_t::MAP_ACTION_CUT:
 			if ( !selection.empty() && m_pDocument->GetScene() )
 			{
-				QGuiApplication::clipboard()->setText( QString::fromStdString( xv::map::ObjectsToText( *m_pDocument->GetScene(), selection ) ) );
+				QGuiApplication::clipboard()->setText( QString::fromStdString( vt::map::ObjectsToText( *m_pDocument->GetScene(), selection ) ) );
 				if ( nAction == MapAction_t::MAP_ACTION_CUT )
 				{
-					m_pDocument->Edit( xv::map::DeleteObjects( *m_pDocument->GetScene(), selection ), tr( "Cut" ), std::vector<std::uint32_t>{} );
+					m_pDocument->Edit( vt::map::DeleteObjects( *m_pDocument->GetScene(), selection ), tr( "Cut" ), std::vector<std::uint32_t>{} );
 				}
 			}
 			return true;
@@ -3018,8 +3018,8 @@ bool CMapEditor::RunAction( MapAction_t nAction, CMapView *pFrom )
 			// Shift+X again goes round Hammer's modes: keep the front, the back, both.
 			if ( m_nTool == MapTool_t::MAP_TOOL_CLIP )
 			{
-				SetClipMode( m_nClipMode == xv::map::ClipKeep_t::CLIP_KEEP_FRONT ? xv::map::ClipKeep_t::CLIP_KEEP_BACK : m_nClipMode == xv::map::ClipKeep_t::CLIP_KEEP_BACK ? xv::map::ClipKeep_t::CLIP_KEEP_BOTH
-																																											: xv::map::ClipKeep_t::CLIP_KEEP_FRONT );
+				SetClipMode( m_nClipMode == vt::map::ClipKeep_t::CLIP_KEEP_FRONT ? vt::map::ClipKeep_t::CLIP_KEEP_BACK : m_nClipMode == vt::map::ClipKeep_t::CLIP_KEEP_BACK ? vt::map::ClipKeep_t::CLIP_KEEP_BOTH
+																																											: vt::map::ClipKeep_t::CLIP_KEEP_FRONT );
 			}
 			else
 			{
@@ -3108,20 +3108,20 @@ bool CMapEditor::RunAction( MapAction_t nAction, CMapView *pFrom )
 //-----------------------------------------------------------------------------
 // Purpose: The selection moved (or copied, the copies selected) by offset, with the texture lock.
 //-----------------------------------------------------------------------------
-void CMapEditor::MoveSelection( xv::map::Point_t offset, bool bClone )
+void CMapEditor::MoveSelection( vt::map::Point_t offset, bool bClone )
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	const std::vector<std::uint32_t> &selection = m_pDocument->GetSelection();
 	if ( !pScene || selection.empty() )
 	{
 		return;
 	}
-	xv::map::Transform_t move;
+	vt::map::Transform_t move;
 	move.m_Offset = offset;
 	if ( bClone )
 	{
 		std::vector<std::uint32_t> added;
-		xv::map::MapEdit_t edit = xv::map::CopyObjects( *pScene, selection, move, m_Settings.m_bTextureLock, &added );
+		vt::map::MapEdit_t edit = vt::map::CopyObjects( *pScene, selection, move, m_Settings.m_bTextureLock, &added );
 		m_pDocument->Edit( std::move( edit ), tr( "Clone" ), std::move( added ) );
 		return;
 	}
@@ -3131,21 +3131,21 @@ void CMapEditor::MoveSelection( xv::map::Point_t offset, bool bClone )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapEditor::TransformSelection( const xv::map::Transform_t &transform, const QString &szName )
+void CMapEditor::TransformSelection( const vt::map::Transform_t &transform, const QString &szName )
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	const std::vector<std::uint32_t> &selection = m_pDocument->GetSelection();
 	if ( !pScene || selection.empty() || transform.IsIdentity() )
 	{
 		return;
 	}
-	m_pDocument->Edit( xv::map::TransformObjects( *pScene, selection, transform, m_Settings.m_bTextureLock, m_Settings.m_bScaleLock ), szName, selection );
+	m_pDocument->Edit( vt::map::TransformObjects( *pScene, selection, transform, m_Settings.m_bTextureLock, m_Settings.m_bScaleLock ), szName, selection );
 }
 
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-std::optional<xv::map::Point_t> CMapEditor::GetPivot() const
+std::optional<vt::map::Point_t> CMapEditor::GetPivot() const
 {
 	const std::vector<std::uint32_t> &selection = m_pDocument->GetSelection();
 	if ( !m_Settings.m_bPivot || selection.empty() )
@@ -3156,14 +3156,14 @@ std::optional<xv::map::Point_t> CMapEditor::GetPivot() const
 	{
 		return m_Pivot;
 	}
-	const xv::map::Box_t bounds = m_pDocument->GetSelectionBounds();
+	const vt::map::Box_t bounds = m_pDocument->GetSelectionBounds();
 	return bounds.IsEmpty() ? std::nullopt : std::optional{ bounds.GetCenter() };
 }
 
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapEditor::SetPivot( const xv::map::Point_t &at )
+void CMapEditor::SetPivot( const vt::map::Point_t &at )
 {
 	m_Pivot = at;
 	m_PivotSelection = m_pDocument->GetSelection();
@@ -3232,7 +3232,7 @@ void CMapEditor::SetVertexMode( MapVertexMode_t nMode )
 {
 	m_nVertexMode = nMode;
 	// Handles of the kind no longer shown go.
-	std::erase_if( m_VertexHandles, [ nMode ]( const xv::map::VertexRef_t &h ) { return ( nMode == MapVertexMode_t::MAP_VERTEX_MODE_VERTICES && h.m_bEdge ) || ( nMode == MapVertexMode_t::MAP_VERTEX_MODE_EDGES && !h.m_bEdge ); } );
+	std::erase_if( m_VertexHandles, [ nMode ]( const vt::map::VertexRef_t &h ) { return ( nMode == MapVertexMode_t::MAP_VERTEX_MODE_VERTICES && h.m_bEdge ) || ( nMode == MapVertexMode_t::MAP_VERTEX_MODE_EDGES && !h.m_bEdge ); } );
 	m_pBrushEdit->SyncLegacyParts();
 	emit StatusMessage( nMode == MapVertexMode_t::MAP_VERTEX_MODE_BOTH ? tr( "Vertex tool: vertices and edges" ) : nMode == MapVertexMode_t::MAP_VERTEX_MODE_VERTICES ? tr( "Vertex tool: vertices only" )
 																																									  : tr( "Vertex tool: edges only" ) );
@@ -3242,7 +3242,7 @@ void CMapEditor::SetVertexMode( MapVertexMode_t nMode )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapEditor::SetVertexHandles( std::vector<xv::map::VertexRef_t> handles )
+void CMapEditor::SetVertexHandles( std::vector<vt::map::VertexRef_t> handles )
 {
 	std::ranges::sort( handles );
 	handles.erase( std::ranges::unique( handles ).begin(), handles.end() );
@@ -3254,9 +3254,9 @@ void CMapEditor::SetVertexHandles( std::vector<xv::map::VertexRef_t> handles )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapEditor::ToggleVertexHandle( const xv::map::VertexRef_t &handle )
+void CMapEditor::ToggleVertexHandle( const vt::map::VertexRef_t &handle )
 {
-	std::vector<xv::map::VertexRef_t> handles = m_VertexHandles;
+	std::vector<vt::map::VertexRef_t> handles = m_VertexHandles;
 	if ( const auto it = std::ranges::find( handles, handle ); it != handles.end() )
 	{
 		handles.erase( it );
@@ -3272,34 +3272,34 @@ void CMapEditor::ToggleVertexHandle( const xv::map::VertexRef_t &handle )
 // Purpose: The handles keep their numbers through the move (a corner stays the same corner), so
 //          they stay picked.
 //-----------------------------------------------------------------------------
-void CMapEditor::MoveVertexHandles( const xv::map::Point_t &offset )
+void CMapEditor::MoveVertexHandles( const vt::map::Point_t &offset )
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
-	if ( !pScene || m_VertexHandles.empty() || offset == xv::map::Point_t{} )
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
+	if ( !pScene || m_VertexHandles.empty() || offset == vt::map::Point_t{} )
 	{
 		return;
 	}
 	m_pBrushEdit->SyncLegacyParts();
-	m_pBrushEdit->Transform( xv::map::Transform_t::Translation( offset ) );
+	m_pBrushEdit->Transform( vt::map::Transform_t::Translation( offset ) );
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: Every solid the selection holds (a brush entity's with it), with its handles.
 //-----------------------------------------------------------------------------
-std::vector<std::pair<std::uint32_t, xv::map::SolidVertices_t>> CMapEditor::GetSelectedVertices() const
+std::vector<std::pair<std::uint32_t, vt::map::SolidVertices_t>> CMapEditor::GetSelectedVertices() const
 {
-	std::vector<std::pair<std::uint32_t, xv::map::SolidVertices_t>> out;
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	std::vector<std::pair<std::uint32_t, vt::map::SolidVertices_t>> out;
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	if ( !pScene )
 	{
 		return out;
 	}
-	const xv::map::ObjectSet_t set = xv::map::ObjectsOf( *pScene, m_pDocument->GetSelection() );
+	const vt::map::ObjectSet_t set = vt::map::ObjectsOf( *pScene, m_pDocument->GetSelection() );
 	for ( const std::uint32_t nSolid : set.m_Solids )
 	{
 		if ( nSolid < pScene->m_Solids.size() )
 		{
-			out.emplace_back( pScene->SolidObject( nSolid ), xv::map::VerticesOf( pScene->m_Solids[ nSolid ] ) );
+			out.emplace_back( pScene->SolidObject( nSolid ), vt::map::VerticesOf( pScene->m_Solids[ nSolid ] ) );
 		}
 	}
 	return out;
@@ -3308,14 +3308,14 @@ std::vector<std::pair<std::uint32_t, xv::map::SolidVertices_t>> CMapEditor::GetS
 //-----------------------------------------------------------------------------
 // Purpose: The picked cordon's picked box (its first when the pick is past its last).
 //-----------------------------------------------------------------------------
-std::optional<xv::map::Box_t> CMapEditor::GetCordonBox() const
+std::optional<vt::map::Box_t> CMapEditor::GetCordonBox() const
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	if ( !pScene || m_nCordonPick >= pScene->m_Map.m_Cordons.size() )
 	{
 		return std::nullopt;
 	}
-	const std::vector<xv::map::Box_t> &boxes = pScene->m_Map.m_Cordons[ m_nCordonPick ].m_Boxes;
+	const std::vector<vt::map::Box_t> &boxes = pScene->m_Map.m_Cordons[ m_nCordonPick ].m_Boxes;
 	const std::size_t nBox = m_nCordonBoxPick < boxes.size() ? m_nCordonBoxPick : 0;
 	return nBox < boxes.size() && !boxes[ nBox ].IsEmpty() ? std::optional{ boxes[ nBox ] } : std::nullopt;
 }
@@ -3323,19 +3323,19 @@ std::optional<xv::map::Box_t> CMapEditor::GetCordonBox() const
 //-----------------------------------------------------------------------------
 // Purpose: With no cordon yet, the box makes Hammer's one, "cordon", switched on.
 //-----------------------------------------------------------------------------
-std::vector<xv::map::Cordon_t> CMapEditor::CordonsWithBox( const xv::map::Box_t &box ) const
+std::vector<vt::map::Cordon_t> CMapEditor::CordonsWithBox( const vt::map::Box_t &box ) const
 {
-	std::vector<xv::map::Cordon_t> cordons = m_pDocument->GetScene()->m_Map.m_Cordons;
+	std::vector<vt::map::Cordon_t> cordons = m_pDocument->GetScene()->m_Map.m_Cordons;
 	if ( m_nCordonPick >= cordons.size() )
 	{
-		xv::map::Cordon_t cordon;
+		vt::map::Cordon_t cordon;
 		cordon.m_szName = "cordon";
 		cordon.m_bActive = true;
 		cordon.m_Boxes.push_back( box );
 		cordons.push_back( cordon );
 		return cordons;
 	}
-	std::vector<xv::map::Box_t> &boxes = cordons[ m_nCordonPick ].m_Boxes;
+	std::vector<vt::map::Box_t> &boxes = cordons[ m_nCordonPick ].m_Boxes;
 	if ( m_nCordonBoxPick < boxes.size() )
 	{
 		boxes[ m_nCordonBoxPick ] = box;
@@ -3356,8 +3356,8 @@ std::vector<xv::map::Cordon_t> CMapEditor::CordonsWithBox( const xv::map::Box_t 
 //-----------------------------------------------------------------------------
 bool CMapEditor::IsCordonActive() const
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
-	return pScene && pScene->m_Map.m_bCordonsActive && !xv::map::ActiveCordonBoxes( pScene->m_Map ).empty();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
+	return pScene && pScene->m_Map.m_bCordonsActive && !vt::map::ActiveCordonBoxes( pScene->m_Map ).empty();
 }
 
 //-----------------------------------------------------------------------------
@@ -3365,12 +3365,12 @@ bool CMapEditor::IsCordonActive() const
 //-----------------------------------------------------------------------------
 void CMapEditor::CommitCordon()
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	if ( !pScene || !m_NewBox || m_NewBox == GetCordonBox() )
 	{
 		return;
 	}
-	m_pDocument->Edit( xv::map::SetCordons( *pScene, CordonsWithBox( *m_NewBox ), pScene->m_Map.m_bCordonsActive ), tr( "Edit Cordon" ) );
+	m_pDocument->Edit( vt::map::SetCordons( *pScene, CordonsWithBox( *m_NewBox ), pScene->m_Map.m_bCordonsActive ), tr( "Edit Cordon" ) );
 }
 
 //-----------------------------------------------------------------------------
@@ -3378,26 +3378,26 @@ void CMapEditor::CommitCordon()
 //-----------------------------------------------------------------------------
 void CMapEditor::ToggleCordon()
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	if ( !pScene )
 	{
 		return;
 	}
-	const std::optional<xv::map::Box_t> box = m_nTool == MapTool_t::MAP_TOOL_CORDON && m_NewBox ? m_NewBox : GetCordonBox();
+	const std::optional<vt::map::Box_t> box = m_nTool == MapTool_t::MAP_TOOL_CORDON && m_NewBox ? m_NewBox : GetCordonBox();
 	if ( !box )
 	{
 		emit StatusMessage( tr( "Draw the cordon's box first (Edit Cordon Bounds)" ) );
 		return;
 	}
 	const bool bOn = !pScene->m_Map.m_bCordonsActive;
-	m_pDocument->Edit( xv::map::SetCordons( *pScene, CordonsWithBox( *box ), bOn ), bOn ? tr( "Cordon On" ) : tr( "Cordon Off" ) );
+	m_pDocument->Edit( vt::map::SetCordons( *pScene, CordonsWithBox( *box ), bOn ), bOn ? tr( "Cordon On" ) : tr( "Cordon Off" ) );
 	emit StatusMessage( bOn ? tr( "Cordon on: only what is inside it is shown and compiled" ) : tr( "Cordon off" ) );
 }
 
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapEditor::SetNewBox( std::optional<xv::map::Box_t> box, std::optional<MapGridPlane_t> plane )
+void CMapEditor::SetNewBox( std::optional<vt::map::Box_t> box, std::optional<MapGridPlane_t> plane )
 {
 	if ( !box )
 	{
@@ -3423,7 +3423,7 @@ std::pair<double, double> CMapEditor::GetNewBoxDepth( int nAxis ) const
 	{
 		return { m_NewBox->m_Mins[ a ], m_NewBox->m_Maxs[ a ] };
 	}
-	const xv::map::Box_t bounds = m_pDocument->GetSelectionBounds();
+	const vt::map::Box_t bounds = m_pDocument->GetSelectionBounds();
 	if ( !bounds.IsEmpty() && bounds.m_Maxs[ a ] > bounds.m_Mins[ a ] )
 	{
 		return { bounds.m_Mins[ a ], bounds.m_Maxs[ a ] };
@@ -3437,12 +3437,12 @@ std::pair<double, double> CMapEditor::GetNewBoxDepth( int nAxis ) const
 //-----------------------------------------------------------------------------
 void CMapEditor::CreateBlock()
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	if ( !pScene || !m_NewBox )
 	{
 		return;
 	}
-	const xv::map::Box_t box = *m_NewBox;
+	const vt::map::Box_t box = *m_NewBox;
 	const std::optional<MapGridPlane_t> plane = m_NewBoxPlane;
 	for ( std::size_t a = 0; a < 3; a++ )
 	{
@@ -3452,10 +3452,10 @@ void CMapEditor::CreateBlock()
 			return;
 		}
 	}
-	const xv::map::HammerDefaults_t &defaults = m_pDocument->GetDefaults();
+	const vt::map::HammerDefaults_t &defaults = m_pDocument->GetDefaults();
 	// Hammer writes material names in capitals.
 	const std::string szMaterial = GetCurrentMaterial().trimmed().toUpper().toStdString();
-	xv::map::FaceDefaults_t faces;
+	vt::map::FaceDefaults_t faces;
 	if ( !szMaterial.empty() )
 	{
 		faces.m_szMaterial = szMaterial;
@@ -3465,20 +3465,20 @@ void CMapEditor::CreateBlock()
 	QRandomGenerator *pRandom = QRandomGenerator::global();
 	faces.m_Color = { 0, static_cast<std::uint8_t>( pRandom->bounded( 100, 256 ) ), static_cast<std::uint8_t>( pRandom->bounded( 100, 256 ) ) };
 	std::vector<std::uint32_t> added;
-	const auto nKind = static_cast<xv::map::Primitive_t>( m_pPrimitive->currentData().toInt() );
-	xv::map::Solid_t solid = xv::map::MakePrimitive( pScene->m_Map, nKind, box, faces, m_pSides->value() );
+	const auto nKind = static_cast<vt::map::Primitive_t>( m_pPrimitive->currentData().toInt() );
+	vt::map::Solid_t solid = vt::map::MakePrimitive( pScene->m_Map, nKind, box, faces, m_pSides->value() );
 	if ( plane )
 	{
 		// Made along the world's axes, then stood on the plane: its textures turn with it, so
 		// they lie on its faces as they would on a block not turned.
-		xv::map::Transform_t placement;
+		vt::map::Transform_t placement;
 		for ( std::size_t nRow = 0; nRow < 3; nRow++ )
 			for ( std::size_t nAxis = 0; nAxis < 3; nAxis++ )
 				placement.m_Rotation[ nRow * 3 + nAxis ] = plane->m_Axes[ nAxis ][ nRow ];
 		placement.m_Offset = plane->m_Origin;
-		solid = xv::map::TransformSolid( solid, placement, true );
+		solid = vt::map::TransformSolid( solid, placement, true );
 	}
-	xv::map::MapEdit_t edit = xv::map::AddObjects( *pScene, { std::move( solid ) }, {}, &added );
+	vt::map::MapEdit_t edit = vt::map::AddObjects( *pScene, { std::move( solid ) }, {}, &added );
 	if ( !plane )
 	{
 		m_LastBox = box;
@@ -3490,7 +3490,7 @@ void CMapEditor::CreateBlock()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapEditor::SetEntityMarker( std::optional<xv::map::Point_t> at )
+void CMapEditor::SetEntityMarker( std::optional<vt::map::Point_t> at )
 {
 	if ( at == m_EntityMarker )
 	{
@@ -3503,7 +3503,7 @@ void CMapEditor::SetEntityMarker( std::optional<xv::map::Point_t> at )
 //-----------------------------------------------------------------------------
 // Purpose: Camera changes are editor metadata and never rebuild or invalidate brush geometry.
 //-----------------------------------------------------------------------------
-void CMapEditor::SetCameras( std::vector<xv::map::Camera_t> cameras, int nActive, const QString &szName )
+void CMapEditor::SetCameras( std::vector<vt::map::Camera_t> cameras, int nActive, const QString &szName )
 {
 	for ( auto *pView : GetViews() )
 		if ( auto *p2D = qobject_cast<CMapView2D *>( pView ) )
@@ -3514,7 +3514,7 @@ void CMapEditor::SetCameras( std::vector<xv::map::Camera_t> cameras, int nActive
 	nActive = std::clamp( nActive, -1, static_cast<int>( cameras.size() ) - 1 );
 	if ( cameras == pScene->m_Map.m_Cameras && nActive == pScene->m_Map.m_nActiveCamera )
 		return;
-	xv::map::MapEdit_t edit;
+	vt::map::MapEdit_t edit;
 	edit.m_Cameras = std::pair{ std::move( cameras ), nActive };
 	m_pDocument->Edit( std::move( edit ), szName );
 }
@@ -3584,7 +3584,7 @@ void CMapEditor::SyncMapCameras()
 bool CMapEditor::SavePrefab( const QString &szPath, QString *pError ) const
 {
 	const auto *pScene = m_pDocument->GetScene();
-	const auto szText = pScene ? xv::map::SelectionToPrefab( *pScene, m_pDocument->GetSelection() ) : std::string{};
+	const auto szText = pScene ? vt::map::SelectionToPrefab( *pScene, m_pDocument->GetSelection() ) : std::string{};
 	if ( szText.empty() )
 	{
 		if ( pError )
@@ -3636,7 +3636,7 @@ void CMapEditor::CreatePrefab()
 //-----------------------------------------------------------------------------
 // Purpose: The Entity tool inserts a chosen prefab at the marker or traced surface, at full size.
 //-----------------------------------------------------------------------------
-void CMapEditor::PlacePrefab( const xv::map::Point_t &at )
+void CMapEditor::PlacePrefab( const vt::map::Point_t &at )
 {
 	const auto *pScene = m_pDocument->GetScene();
 	const auto szFile = m_pPrefabObjects->currentData().toString();
@@ -3647,7 +3647,7 @@ void CMapEditor::PlacePrefab( const xv::map::Point_t &at )
 	}
 	std::vector<std::uint32_t> added;
 	std::string szError;
-	auto edit = xv::map::PlacePrefab( *pScene, std::filesystem::path{ szFile.toStdString() }, at, &added, &szError );
+	auto edit = vt::map::PlacePrefab( *pScene, std::filesystem::path{ szFile.toStdString() }, at, &added, &szError );
 	if ( !szError.empty() )
 	{
 		emit StatusMessage( QString::fromStdString( szError ) );
@@ -3671,7 +3671,7 @@ void CMapEditor::EditInstance()
 		const auto &entity = pScene->m_Map.m_Entities[ pScene->GetIndex( nObject ) ];
 		if ( entity.GetClassname() != "func_instance" )
 			continue;
-		if ( const auto path = xv::map::FindInstanceFile( entity.GetValue( "file" ), pScene->m_InstanceOptions ) )
+		if ( const auto path = vt::map::FindInstanceFile( entity.GetValue( "file" ), pScene->m_InstanceOptions ) )
 			emit OpenInstanceRequested( QString::fromStdString( path->string() ) );
 		else
 			emit StatusMessage( tr( "The instance map could not be found" ) );
@@ -3698,7 +3698,7 @@ void CMapEditor::CollapseInstances( bool bAll )
 	}
 	std::vector<std::uint32_t> added;
 	std::string szError;
-	auto edit = xv::map::CollapseInstances( *pScene, objects, &added, &szError );
+	auto edit = vt::map::CollapseInstances( *pScene, objects, &added, &szError );
 	if ( !szError.empty() )
 	{
 		emit StatusMessage( QString::fromStdString( szError ) );
@@ -3710,7 +3710,7 @@ void CMapEditor::CollapseInstances( bool bAll )
 //-----------------------------------------------------------------------------
 // Purpose: Place one overlay on its first face; the handles and Properties add the rest.
 //-----------------------------------------------------------------------------
-void CMapEditor::PlaceOverlay( const xv::map::Point_t &origin, const xv::map::Point_t &normal, xv::map::FaceRef_t face )
+void CMapEditor::PlaceOverlay( const vt::map::Point_t &origin, const vt::map::Point_t &normal, vt::map::FaceRef_t face )
 {
 	const auto *pScene = m_pDocument->GetScene();
 	if ( !pScene || face.m_nSolid >= pScene->m_Map.m_Solids.size() )
@@ -3719,24 +3719,24 @@ void CMapEditor::PlaceOverlay( const xv::map::Point_t &origin, const xv::map::Po
 	if ( face.m_nSide >= solid.m_Sides.size() )
 		return;
 	std::vector<std::uint32_t> added;
-	auto overlay = xv::map::MakeOverlay( pScene->m_Map, origin, normal, solid.m_Sides[ face.m_nSide ].m_nId, GetCurrentMaterial().toStdString(), { 64, 64 }, m_pOverlayKind->currentData().toBool() );
-	auto edit = xv::map::AddObjects( *pScene, {}, { std::move( overlay ) }, &added );
+	auto overlay = vt::map::MakeOverlay( pScene->m_Map, origin, normal, solid.m_Sides[ face.m_nSide ].m_nId, GetCurrentMaterial().toStdString(), { 64, 64 }, m_pOverlayKind->currentData().toBool() );
+	auto edit = vt::map::AddObjects( *pScene, {}, { std::move( overlay ) }, &added );
 	m_pDocument->Edit( std::move( edit ), tr( "Create Overlay" ), std::move( added ) );
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: The face picker changes assignments while keeping the overlay itself selected.
 //-----------------------------------------------------------------------------
-void CMapEditor::AssignOverlayFace( xv::map::FaceRef_t face, const QString &szKey, bool bToggle, bool bReplace )
+void CMapEditor::AssignOverlayFace( vt::map::FaceRef_t face, const QString &szKey, bool bToggle, bool bReplace )
 {
 	const auto *pScene = m_pDocument->GetScene();
 	if ( !pScene || face.m_nSolid >= pScene->m_Map.m_Solids.size() || face.m_nSide >= pScene->m_Map.m_Solids[ face.m_nSolid ].m_Sides.size() )
 		return;
 	const int nSide = pScene->m_Map.m_Solids[ face.m_nSolid ].m_Sides[ face.m_nSide ].m_nId;
 	const std::string szSides = szKey.toStdString();
-	auto edit = xv::map::EditEntities( *pScene, m_pDocument->GetSelection(), [ & ]( xv::map::Entity_t &entity ) {
+	auto edit = vt::map::EditEntities( *pScene, m_pDocument->GetSelection(), [ & ]( vt::map::Entity_t &entity ) {
 		if ( entity.GetClassname() == "info_overlay" || entity.GetClassname() == "info_overlay_transition" )
-			xv::map::AssignOverlayFace( pScene->m_Map, entity, szSides, nSide, bToggle, bReplace );
+			vt::map::AssignOverlayFace( pScene->m_Map, entity, szSides, nSide, bToggle, bReplace );
 	} );
 	m_pDocument->Edit( std::move( edit ), tr( "Assign Overlay Face" ) );
 }
@@ -3758,27 +3758,27 @@ void CMapEditor::SetFacePickKey( const QString &szKey )
 //-----------------------------------------------------------------------------
 // Purpose: Stamp the current material exactly on the picked floor, wall or ceiling.
 //-----------------------------------------------------------------------------
-void CMapEditor::PlaceDecal( const xv::map::Point_t &origin )
+void CMapEditor::PlaceDecal( const vt::map::Point_t &origin )
 {
 	const auto *pScene = m_pDocument->GetScene();
 	if ( !pScene )
 		return;
 	std::vector<std::uint32_t> added;
-	auto edit = xv::map::AddObjects( *pScene, {}, { xv::map::MakeDecal( pScene->m_Map, origin, GetCurrentMaterial().toStdString() ) }, &added );
+	auto edit = vt::map::AddObjects( *pScene, {}, { vt::map::MakeDecal( pScene->m_Map, origin, GetCurrentMaterial().toStdString() ) }, &added );
 	m_pDocument->Edit( std::move( edit ), tr( "Create Decal" ), std::move( added ) );
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: Only point classes: a brush entity is made from brushes (Tie to Entity).
 //-----------------------------------------------------------------------------
-void CMapEditor::PlaceEntity( const xv::map::Point_t &origin )
+void CMapEditor::PlaceEntity( const vt::map::Point_t &origin )
 {
 	if ( m_pObjectCategory->currentIndex() == 1 )
 	{
 		PlacePrefab( origin );
 		return;
 	}
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	const std::string szClass = GetEntityClass().trimmed().toStdString();
 	if ( !pScene )
 	{
@@ -3789,14 +3789,14 @@ void CMapEditor::PlaceEntity( const xv::map::Point_t &origin )
 		emit StatusMessage( tr( "Pick a class for the entity tool to place" ) );
 		return;
 	}
-	const xv::map::FgdClass_t *pClass = pScene->m_pFgd ? pScene->m_pFgd->Find( szClass ) : nullptr;
+	const vt::map::FgdClass_t *pClass = pScene->m_pFgd ? pScene->m_pFgd->Find( szClass ) : nullptr;
 	if ( pClass && !pClass->IsPointClass() )
 	{
 		emit StatusMessage( tr( "%1 is a brush entity: make its brushes, then tie them to it" ).arg( QString::fromStdString( pClass->m_szName ) ) );
 		return;
 	}
 	std::vector<std::uint32_t> added;
-	xv::map::MapEdit_t edit = xv::map::AddObjects( *pScene, {}, { xv::map::MakePointEntity( pScene->m_Map, pScene->m_pFgd.get(), szClass, origin ) }, &added );
+	vt::map::MapEdit_t edit = vt::map::AddObjects( *pScene, {}, { vt::map::MakePointEntity( pScene->m_Map, pScene->m_pFgd.get(), szClass, origin ) }, &added );
 	m_pDocument->Edit( std::move( edit ), tr( "Create Entity" ), std::move( added ) );
 	m_pRecent->AddClass( QString::fromStdString( szClass ) );
 }
@@ -3807,7 +3807,7 @@ void CMapEditor::PlaceEntity( const xv::map::Point_t &origin )
 //-----------------------------------------------------------------------------
 void CMapEditor::ApplyModel( const QString &szModel )
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	std::vector<std::uint32_t> entities;
 	for ( const std::uint32_t nObject : m_pDocument->GetSelection() )
 	{
@@ -3821,7 +3821,7 @@ void CMapEditor::ApplyModel( const QString &szModel )
 		return;
 	}
 	const std::string szValue = szModel.toStdString();
-	m_pDocument->Edit( xv::map::EditEntities( *pScene, entities, [ & ]( xv::map::Entity_t &entity ) { xv::map::SetKeyValue( pScene->m_Map, entity, "model", szValue ); } ), tr( "Change model" ) );
+	m_pDocument->Edit( vt::map::EditEntities( *pScene, entities, [ & ]( vt::map::Entity_t &entity ) { vt::map::SetKeyValue( pScene->m_Map, entity, "model", szValue ); } ), tr( "Change model" ) );
 	m_pRecent->AddModel( szModel );
 }
 
@@ -3830,29 +3830,29 @@ void CMapEditor::ApplyModel( const QString &szModel )
 //          so the box rests on the surface; on a floor, wall or ceiling the grid places it along
 //          the surface.
 //-----------------------------------------------------------------------------
-void CMapEditor::PlaceEntityOn( const xv::map::Point_t &point, const xv::map::Point_t &normal )
+void CMapEditor::PlaceEntityOn( const vt::map::Point_t &point, const vt::map::Point_t &normal )
 {
 	if ( m_pObjectCategory->currentIndex() == 1 )
 	{
 		PlacePrefab( point );
 		return;
 	}
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	if ( !pScene )
 	{
 		return;
 	}
 	const std::string szClass = GetEntityClass().trimmed().toStdString();
-	xv::map::Entity_t probe;
+	vt::map::Entity_t probe;
 	probe.m_Keys.push_back( { "classname", szClass, {} } );
-	const xv::map::Box_t box = xv::map::DescribeEntity( probe, pScene->m_pFgd.get() ).m_Box;
+	const vt::map::Box_t box = vt::map::DescribeEntity( probe, pScene->m_pFgd.get() ).m_Box;
 	double flBehind = std::numeric_limits<double>::max();
 	for ( int nCorner = 0; nCorner < 8; nCorner++ )
 	{
-		const xv::map::Point_t corner{ ( nCorner & 1 ) ? box.m_Maxs[ 0 ] : box.m_Mins[ 0 ], ( nCorner & 2 ) ? box.m_Maxs[ 1 ] : box.m_Mins[ 1 ], ( nCorner & 4 ) ? box.m_Maxs[ 2 ] : box.m_Mins[ 2 ] };
-		flBehind = std::min( flBehind, xv::map::Dot( corner, normal ) );
+		const vt::map::Point_t corner{ ( nCorner & 1 ) ? box.m_Maxs[ 0 ] : box.m_Mins[ 0 ], ( nCorner & 2 ) ? box.m_Maxs[ 1 ] : box.m_Mins[ 1 ], ( nCorner & 4 ) ? box.m_Maxs[ 2 ] : box.m_Mins[ 2 ] };
+		flBehind = std::min( flBehind, vt::map::Dot( corner, normal ) );
 	}
-	xv::map::Point_t origin = xv::map::Subtract( point, xv::map::Scale( normal, flBehind ) );
+	vt::map::Point_t origin = vt::map::Subtract( point, vt::map::Scale( normal, flBehind ) );
 	std::size_t nFacing = 0;
 	for ( std::size_t a = 1; a < 3; a++ )
 	{
@@ -3923,7 +3923,7 @@ void CMapEditor::SetCurrentMaterial( const QString &szMaterial )
 //-----------------------------------------------------------------------------
 void CMapEditor::BrowseMaterial()
 {
-	const std::optional<xv::vfs::CGameInfo> &game = m_pDocument->GetGame();
+	const std::optional<vt::vfs::CGameInfo> &game = m_pDocument->GetGame();
 	if ( !game )
 	{
 		emit StatusMessage( tr( "Open a game to browse its textures" ) );
@@ -3943,7 +3943,7 @@ void CMapEditor::BrowseMaterial()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapEditor::SetSelectedFaces( std::vector<xv::map::FaceRef_t> faces, bool bLiftFirst )
+void CMapEditor::SetSelectedFaces( std::vector<vt::map::FaceRef_t> faces, bool bLiftFirst )
 {
 	std::ranges::sort( faces );
 	faces.erase( std::ranges::unique( faces ).begin(), faces.end() );
@@ -3962,9 +3962,9 @@ void CMapEditor::SetSelectedFaces( std::vector<xv::map::FaceRef_t> faces, bool b
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapEditor::ToggleFace( const xv::map::FaceRef_t &face )
+void CMapEditor::ToggleFace( const vt::map::FaceRef_t &face )
 {
-	std::vector<xv::map::FaceRef_t> faces = m_SelectedFaces;
+	std::vector<vt::map::FaceRef_t> faces = m_SelectedFaces;
 	if ( const auto it = std::ranges::find( faces, face ); it != faces.end() )
 	{
 		faces.erase( it );
@@ -3979,16 +3979,16 @@ void CMapEditor::ToggleFace( const xv::map::FaceRef_t &face )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapEditor::EditSelectedFaces( const QString &szName, const std::function<void( xv::map::Side_t &, const xv::map::Point_t &, const std::vector<xv::map::Point_t> & )> &pfnEdit )
+void CMapEditor::EditSelectedFaces( const QString &szName, const std::function<void( vt::map::Side_t &, const vt::map::Point_t &, const std::vector<vt::map::Point_t> & )> &pfnEdit )
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	if ( !pScene || m_SelectedFaces.empty() )
 	{
 		return;
 	}
-	xv::map::MapEdit_t edit = xv::map::EditFaces( *pScene, m_SelectedFaces, [ & ]( xv::map::Side_t &side, const std::vector<xv::map::Point_t> &points ) {
-		const std::optional<xv::map::Plane_t> plane = xv::map::PlaneFromPoints( side.m_Plane );
-		pfnEdit( side, plane ? plane->m_Normal : xv::map::Point_t{ 0, 0, 1 }, points );
+	vt::map::MapEdit_t edit = vt::map::EditFaces( *pScene, m_SelectedFaces, [ & ]( vt::map::Side_t &side, const std::vector<vt::map::Point_t> &points ) {
+		const std::optional<vt::map::Plane_t> plane = vt::map::PlaneFromPoints( side.m_Plane );
+		pfnEdit( side, plane ? plane->m_Normal : vt::map::Point_t{ 0, 0, 1 }, points );
 	} );
 	if ( !edit.IsEmpty() )
 	{
@@ -3999,29 +3999,29 @@ void CMapEditor::EditSelectedFaces( const QString &szName, const std::function<v
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-std::vector<xv::map::FaceRef_t> CMapEditor::GetFaceTargets() const
+std::vector<vt::map::FaceRef_t> CMapEditor::GetFaceTargets() const
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	if ( !pScene )
 	{
 		return {};
 	}
-	return !m_SelectedFaces.empty() ? m_SelectedFaces : xv::map::FacesOf( *pScene, m_pDocument->GetSelection() );
+	return !m_SelectedFaces.empty() ? m_SelectedFaces : vt::map::FacesOf( *pScene, m_pDocument->GetSelection() );
 }
 
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapEditor::EditDisplacementFaces( const QString &szName, const std::function<bool( std::vector<xv::map::DispFace_t> & )> &pfnEdit, const QString &szNothing )
+void CMapEditor::EditDisplacementFaces( const QString &szName, const std::function<bool( std::vector<vt::map::DispFace_t> & )> &pfnEdit, const QString &szNothing )
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
-	const std::vector<xv::map::FaceRef_t> faces = GetFaceTargets();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
+	const std::vector<vt::map::FaceRef_t> faces = GetFaceTargets();
 	if ( !pScene || faces.empty() )
 	{
 		emit StatusMessage( tr( "Select faces (or objects) first" ) );
 		return;
 	}
-	xv::map::MapEdit_t edit = xv::map::EditDisplacements( *pScene, faces, pfnEdit );
+	vt::map::MapEdit_t edit = vt::map::EditDisplacements( *pScene, faces, pfnEdit );
 	if ( edit.IsEmpty() )
 	{
 		emit StatusMessage( szNothing );
@@ -4036,17 +4036,17 @@ void CMapEditor::EditDisplacementFaces( const QString &szName, const std::functi
 //-----------------------------------------------------------------------------
 void CMapEditor::CreateDisplacements( int nPower )
 {
-	EditDisplacementFaces( tr( "Create Displacement" ), [ nPower ]( std::vector<xv::map::DispFace_t> &refs ) {
+	EditDisplacementFaces( tr( "Create Displacement" ), [ nPower ]( std::vector<vt::map::DispFace_t> &refs ) {
 		bool bMade = false;
-		for ( xv::map::DispFace_t &ref : refs )
+		for ( vt::map::DispFace_t &ref : refs )
 		{
 			if ( ref.m_pDisp || !ref.m_pFace )
 			{
 				continue;
 			}
-			if ( std::optional<xv::map::DispInfo_t> disp = xv::map::MakeDisplacement( *ref.m_pFace, nPower ) )
+			if ( std::optional<vt::map::DispInfo_t> disp = vt::map::MakeDisplacement( *ref.m_pFace, nPower ) )
 			{
-				ref.m_pSide->m_pDisp = std::make_unique<xv::map::DispInfo_t>( std::move( *disp ) );
+				ref.m_pSide->m_pDisp = std::make_unique<vt::map::DispInfo_t>( std::move( *disp ) );
 				bMade = true;
 			}
 		}
@@ -4058,9 +4058,9 @@ void CMapEditor::CreateDisplacements( int nPower )
 //-----------------------------------------------------------------------------
 void CMapEditor::DestroyDisplacements()
 {
-	EditDisplacementFaces( tr( "Destroy Displacement" ), []( std::vector<xv::map::DispFace_t> &refs ) {
+	EditDisplacementFaces( tr( "Destroy Displacement" ), []( std::vector<vt::map::DispFace_t> &refs ) {
 		bool bGone = false;
-		for ( xv::map::DispFace_t &ref : refs )
+		for ( vt::map::DispFace_t &ref : refs )
 		{
 			if ( ref.m_pDisp )
 			{
@@ -4076,7 +4076,7 @@ void CMapEditor::DestroyDisplacements()
 //-----------------------------------------------------------------------------
 void CMapEditor::SewDisplacements()
 {
-	EditDisplacementFaces( tr( "Sew" ), []( std::vector<xv::map::DispFace_t> &refs ) { return xv::map::SewDisplacements( refs ); }, tr( "Nothing to sew: no selected displacement's edge meets another selected face's" ) );
+	EditDisplacementFaces( tr( "Sew" ), []( std::vector<vt::map::DispFace_t> &refs ) { return vt::map::SewDisplacements( refs ); }, tr( "Nothing to sew: no selected displacement's edge meets another selected face's" ) );
 }
 
 //-----------------------------------------------------------------------------
@@ -4084,7 +4084,7 @@ void CMapEditor::SewDisplacements()
 //-----------------------------------------------------------------------------
 void CMapEditor::SubdivideDisplacements()
 {
-	EditDisplacementFaces( tr( "Subdivide" ), []( std::vector<xv::map::DispFace_t> &refs ) { return xv::map::SubdivideDisplacements( refs ); }, tr( "Nothing to subdivide among the selected faces" ) );
+	EditDisplacementFaces( tr( "Subdivide" ), []( std::vector<vt::map::DispFace_t> &refs ) { return vt::map::SubdivideDisplacements( refs ); }, tr( "Nothing to subdivide among the selected faces" ) );
 }
 
 //-----------------------------------------------------------------------------
@@ -4093,14 +4093,14 @@ void CMapEditor::SubdivideDisplacements()
 void CMapEditor::NoiseDisplacements( double flMin, double flMax )
 {
 	const std::uint32_t nSeed = QRandomGenerator::global()->generate();
-	EditDisplacementFaces( tr( "Noise" ), [ = ]( std::vector<xv::map::DispFace_t> &refs ) {
+	EditDisplacementFaces( tr( "Noise" ), [ = ]( std::vector<vt::map::DispFace_t> &refs ) {
 		bool bAny = false;
 		std::uint32_t n = 0;
-		for ( xv::map::DispFace_t &ref : refs )
+		for ( vt::map::DispFace_t &ref : refs )
 		{
 			if ( ref.m_pDisp && ref.m_pFace )
 			{
-				xv::map::AddNoise( *ref.m_pDisp, flMin, flMax, ref.m_pFace->m_Plane.m_Normal, nSeed + n++ );
+				vt::map::AddNoise( *ref.m_pDisp, flMin, flMax, ref.m_pFace->m_Plane.m_Normal, nSeed + n++ );
 				bAny = true;
 			}
 		}
@@ -4112,13 +4112,13 @@ void CMapEditor::NoiseDisplacements( double flMin, double flMax )
 //-----------------------------------------------------------------------------
 void CMapEditor::InvertDisplacementAlpha()
 {
-	EditDisplacementFaces( tr( "Invert Alpha" ), []( std::vector<xv::map::DispFace_t> &refs ) {
+	EditDisplacementFaces( tr( "Invert Alpha" ), []( std::vector<vt::map::DispFace_t> &refs ) {
 		bool bAny = false;
-		for ( xv::map::DispFace_t &ref : refs )
+		for ( vt::map::DispFace_t &ref : refs )
 		{
 			if ( ref.m_pDisp )
 			{
-				xv::map::InvertAlpha( *ref.m_pDisp );
+				vt::map::InvertAlpha( *ref.m_pDisp );
 				bAny = true;
 			}
 		}
@@ -4130,19 +4130,19 @@ void CMapEditor::InvertDisplacementAlpha()
 //-----------------------------------------------------------------------------
 void CMapEditor::SetDisplacementAttributes( int nPower, double flElevation, double flScale, std::optional<int> nFlags )
 {
-	EditDisplacementFaces( tr( "Displacement Attributes" ), [ = ]( std::vector<xv::map::DispFace_t> &refs ) {
+	EditDisplacementFaces( tr( "Displacement Attributes" ), [ = ]( std::vector<vt::map::DispFace_t> &refs ) {
 		bool bAny = false;
-		for ( xv::map::DispFace_t &ref : refs )
+		for ( vt::map::DispFace_t &ref : refs )
 		{
 			if ( !ref.m_pDisp || ( ref.m_pDisp->m_nPower == nPower && ref.m_pDisp->m_flElevation == flElevation && flScale == 1.0 && ( !nFlags || ref.m_pDisp->m_nFlags == *nFlags ) ) )
 			{
 				continue;
 			}
-			xv::map::SetDisplacementPower( *ref.m_pDisp, nPower );
+			vt::map::SetDisplacementPower( *ref.m_pDisp, nPower );
 			ref.m_pDisp->m_flElevation = flElevation;
 			if ( flScale != 1.0 )
 			{
-				xv::map::ScaleDisplacement( *ref.m_pDisp, flScale );
+				vt::map::ScaleDisplacement( *ref.m_pDisp, flScale );
 			}
 			if ( nFlags )
 			{
@@ -4156,18 +4156,18 @@ void CMapEditor::SetDisplacementAttributes( int nPower, double flElevation, doub
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-std::vector<xv::map::FaceRef_t> CMapEditor::GetPaintFaces( const std::optional<xv::map::FaceRef_t> & ) const
+std::vector<vt::map::FaceRef_t> CMapEditor::GetPaintFaces( const std::optional<vt::map::FaceRef_t> & ) const
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	if ( !pScene )
 	{
 		return {};
 	}
 	if ( m_pFaceEdit->IsSelectedOnly() )
 	{
-		return xv::map::DisplacementFaces( *pScene, m_SelectedFaces );
+		return vt::map::DisplacementFaces( *pScene, m_SelectedFaces );
 	}
-	std::vector<xv::map::FaceRef_t> faces;
+	std::vector<vt::map::FaceRef_t> faces;
 	for ( std::uint32_t nSolid = 0; nSolid < pScene->m_Map.m_Solids.size(); ++nSolid )
 	{
 		if ( !m_pDocument->IsShown( pScene->SolidObject( nSolid ) ) || pScene->m_Map.m_Solids[ nSolid ].m_bDeleted )
@@ -4189,15 +4189,15 @@ std::vector<xv::map::FaceRef_t> CMapEditor::GetPaintFaces( const std::optional<x
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapEditor::CommitDisplacements( const xv::map::CScene &scene, const std::vector<std::pair<xv::map::FaceRef_t, xv::map::DispInfo_t>> &painted, const QString &szName )
+void CMapEditor::CommitDisplacements( const vt::map::CScene &scene, const std::vector<std::pair<vt::map::FaceRef_t, vt::map::DispInfo_t>> &painted, const QString &szName )
 {
-	std::vector<xv::map::FaceRef_t> faces;
+	std::vector<vt::map::FaceRef_t> faces;
 	for ( const auto &[ face, disp ] : painted )
 	{
 		faces.push_back( face );
 	}
-	xv::map::MapEdit_t edit = xv::map::EditDisplacements( scene, faces, [ & ]( std::vector<xv::map::DispFace_t> &refs ) {
-		for ( xv::map::DispFace_t &ref : refs )
+	vt::map::MapEdit_t edit = vt::map::EditDisplacements( scene, faces, [ & ]( std::vector<vt::map::DispFace_t> &refs ) {
+		for ( vt::map::DispFace_t &ref : refs )
 		{
 			for ( const auto &[ face, disp ] : painted )
 			{
@@ -4210,7 +4210,7 @@ void CMapEditor::CommitDisplacements( const xv::map::CScene &scene, const std::v
 		// Hammer's Autosew: the painted displacements sewn after the stroke.
 		if ( m_pFaceEdit->IsAutosew() && ( szName == tr( "Paint Geometry" ) || szName == tr( "Sculpt" ) ) )
 		{
-			xv::map::SewDisplacements( refs );
+			vt::map::SewDisplacements( refs );
 		}
 		return true;
 	} );
@@ -4232,15 +4232,15 @@ void CMapEditor::CommitDisplacements( const xv::map::CScene &scene, const std::v
 //-----------------------------------------------------------------------------
 void CMapEditor::ApplyCurrentTexture( bool bValues )
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	const std::string szMaterial = GetCurrentMaterial().trimmed().toUpper().toStdString();
 	if ( !pScene || szMaterial.empty() )
 	{
 		return;
 	}
-	const std::vector<xv::map::FaceRef_t> faces = !m_SelectedFaces.empty() ? m_SelectedFaces : xv::map::FacesOf( *pScene, m_pDocument->GetSelection() );
-	xv::map::MapEdit_t edit = xv::map::EditFaces( *pScene, faces, [ & ]( xv::map::Side_t &side, const std::vector<xv::map::Point_t> & ) {
-		xv::map::SetMaterial( pScene->m_Map, side, szMaterial );
+	const std::vector<vt::map::FaceRef_t> faces = !m_SelectedFaces.empty() ? m_SelectedFaces : vt::map::FacesOf( *pScene, m_pDocument->GetSelection() );
+	vt::map::MapEdit_t edit = vt::map::EditFaces( *pScene, faces, [ & ]( vt::map::Side_t &side, const std::vector<vt::map::Point_t> & ) {
+		vt::map::SetMaterial( pScene->m_Map, side, szMaterial );
 		if ( bValues )
 		{
 			m_pFaceEdit->ApplyValuesTo( side );
@@ -4256,9 +4256,9 @@ void CMapEditor::ApplyCurrentTexture( bool bValues )
 // Purpose: Hammer's modes: Ctrl adds or removes the face, Shift takes the whole brush
 //          (Ctrl+Shift adds it); Lift puts the face's texture and values in the sheet.
 //-----------------------------------------------------------------------------
-void CMapEditor::ClickFace( const xv::map::FaceRef_t &face, Qt::KeyboardModifiers modifiers )
+void CMapEditor::ClickFace( const vt::map::FaceRef_t &face, Qt::KeyboardModifiers modifiers )
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	if ( !pScene || face.m_nSolid >= pScene->m_Map.m_Solids.size() )
 	{
 		return;
@@ -4277,15 +4277,15 @@ void CMapEditor::ClickFace( const xv::map::FaceRef_t &face, Qt::KeyboardModifier
 	{
 		return;
 	}
-	std::vector<xv::map::FaceRef_t> picked{ face };
+	std::vector<vt::map::FaceRef_t> picked{ face };
 	if ( modifiers.testFlag( Qt::ShiftModifier ) )
 	{
-		picked = xv::map::FacesOf( *pScene, { pScene->SolidObject( face.m_nSolid ) } );
+		picked = vt::map::FacesOf( *pScene, { pScene->SolidObject( face.m_nSolid ) } );
 	}
 	if ( modifiers.testFlag( Qt::ControlModifier ) )
 	{
-		std::vector<xv::map::FaceRef_t> faces = m_SelectedFaces;
-		for ( const xv::map::FaceRef_t &one : picked )
+		std::vector<vt::map::FaceRef_t> faces = m_SelectedFaces;
+		for ( const vt::map::FaceRef_t &one : picked )
 		{
 			if ( const auto it = std::ranges::find( faces, one ); it != faces.end() && picked.size() == 1 )
 			{
@@ -4305,16 +4305,16 @@ void CMapEditor::ClickFace( const xv::map::FaceRef_t &face, Qt::KeyboardModifier
 //-----------------------------------------------------------------------------
 // Purpose: The right button's apply: the current texture onto the face under it.
 //-----------------------------------------------------------------------------
-void CMapEditor::ApplyToFace( const xv::map::FaceRef_t &face, bool bValues )
+void CMapEditor::ApplyToFace( const vt::map::FaceRef_t &face, bool bValues )
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	const std::string szMaterial = GetCurrentMaterial().trimmed().toUpper().toStdString();
 	if ( !pScene || szMaterial.empty() )
 	{
 		return;
 	}
-	xv::map::MapEdit_t edit = xv::map::EditFaces( *pScene, { face }, [ & ]( xv::map::Side_t &side, const std::vector<xv::map::Point_t> & ) {
-		xv::map::SetMaterial( pScene->m_Map, side, szMaterial );
+	vt::map::MapEdit_t edit = vt::map::EditFaces( *pScene, { face }, [ & ]( vt::map::Side_t &side, const std::vector<vt::map::Point_t> & ) {
+		vt::map::SetMaterial( pScene->m_Map, side, szMaterial );
 		if ( bValues )
 		{
 			m_pFaceEdit->ApplyValuesTo( side );
@@ -4334,7 +4334,7 @@ std::array<int, 2> CMapEditor::GetMaterialSize( std::uint32_t nMaterial ) const
 	const MapFrame_t frame = m_pRenderData->GetShared();
 	if ( frame.m_pMaterials && nMaterial < frame.m_pMaterials->size() )
 	{
-		const xv::map::ShadeMaterial_t &shade = ( *frame.m_pMaterials )[ nMaterial ].m_Shade;
+		const vt::map::ShadeMaterial_t &shade = ( *frame.m_pMaterials )[ nMaterial ].m_Shade;
 		const int nWidth = shade.m_pBase ? shade.m_pBase->m_nWidth : shade.m_nWidth;
 		const int nHeight = shade.m_pBase ? shade.m_pBase->m_nHeight : shade.m_nHeight;
 		if ( nWidth > 0 && nHeight > 0 )
@@ -4376,20 +4376,20 @@ void CMapEditor::ShowTransformDialog()
 //-----------------------------------------------------------------------------
 void CMapEditor::ApplyTransformValues( const TransformValues_t &values )
 {
-	const xv::map::Box_t bounds = m_pDocument->GetSelectionBounds();
+	const vt::map::Box_t bounds = m_pDocument->GetSelectionBounds();
 	if ( bounds.IsEmpty() )
 	{
 		return;
 	}
 	// Hammer++'s "Use pivot": turns and scales about the pivot rather than the centre.
-	const std::optional<xv::map::Point_t> pivot = values.m_bUsePivot ? GetPivot() : std::nullopt;
-	const xv::map::Point_t centre = pivot.value_or( bounds.GetCenter() );
+	const std::optional<vt::map::Point_t> pivot = values.m_bUsePivot ? GetPivot() : std::nullopt;
+	const vt::map::Point_t centre = pivot.value_or( bounds.GetCenter() );
 	const std::array<double, 3> &v = values.m_Values;
 	switch ( values.m_nMode )
 	{
 		case TransformMode_t::TRANSFORM_MODE_ROTATE:
 		{
-			xv::map::Transform_t turn = xv::map::Transform_t::Rotation( centre, 2, v[ 2 ] ) * xv::map::Transform_t::Rotation( centre, 1, v[ 1 ] ) * xv::map::Transform_t::Rotation( centre, 0, v[ 0 ] );
+			vt::map::Transform_t turn = vt::map::Transform_t::Rotation( centre, 2, v[ 2 ] ) * vt::map::Transform_t::Rotation( centre, 1, v[ 1 ] ) * vt::map::Transform_t::Rotation( centre, 0, v[ 0 ] );
 			turn.m_Pivot = centre;
 			TransformSelection( turn, tr( "Rotate" ) );
 			break;
@@ -4397,7 +4397,7 @@ void CMapEditor::ApplyTransformValues( const TransformValues_t &values )
 		case TransformMode_t::TRANSFORM_MODE_SCALE:
 			if ( v[ 0 ] != 0.0 && v[ 1 ] != 0.0 && v[ 2 ] != 0.0 )
 			{
-				TransformSelection( xv::map::Transform_t::Scaling( centre, { v[ 0 ], v[ 1 ], v[ 2 ] } ), tr( "Scale" ) );
+				TransformSelection( vt::map::Transform_t::Scaling( centre, { v[ 0 ], v[ 1 ], v[ 2 ] } ), tr( "Scale" ) );
 			}
 			else
 			{
@@ -4405,7 +4405,7 @@ void CMapEditor::ApplyTransformValues( const TransformValues_t &values )
 			}
 			break;
 		case TransformMode_t::TRANSFORM_MODE_MOVE:
-			TransformSelection( xv::map::Transform_t::Translation( { v[ 0 ], v[ 1 ], v[ 2 ] } ), tr( "Move" ) );
+			TransformSelection( vt::map::Transform_t::Translation( { v[ 0 ], v[ 1 ], v[ 2 ] } ), tr( "Move" ) );
 			break;
 	}
 }
@@ -4415,14 +4415,14 @@ void CMapEditor::ApplyTransformValues( const TransformValues_t &values )
 //-----------------------------------------------------------------------------
 void CMapEditor::FlipSelection( std::size_t nAxis )
 {
-	const xv::map::Box_t bounds = m_pDocument->GetSelectionBounds();
+	const vt::map::Box_t bounds = m_pDocument->GetSelectionBounds();
 	if ( bounds.IsEmpty() || nAxis > 2 )
 	{
 		return;
 	}
-	xv::map::Point_t factors{ 1, 1, 1 };
+	vt::map::Point_t factors{ 1, 1, 1 };
 	factors[ nAxis ] = -1;
-	TransformSelection( xv::map::Transform_t::Scaling( bounds.GetCenter(), factors ), nAxis == 2 ? tr( "Flip Vertical" ) : tr( "Flip Horizontal" ) );
+	TransformSelection( vt::map::Transform_t::Scaling( bounds.GetCenter(), factors ), nAxis == 2 ? tr( "Flip Vertical" ) : tr( "Flip Horizontal" ) );
 }
 
 //-----------------------------------------------------------------------------
@@ -4435,19 +4435,19 @@ void CMapEditor::ShowPasteSpecialDialog()
 		emit StatusMessage( tr( "Nothing on the clipboard to paste into a map" ) );
 		return;
 	}
-	static xv::map::PasteSpecial_t s_Last;
+	static vt::map::PasteSpecial_t s_Last;
 	static bool s_bLastAtView = false;
 	CMapPasteSpecialDialog dialog( this );
 	dialog.SetValues( s_Last, s_bLastAtView );
 	// Only a pivot dragged somewhere: one at the selection's centre isn't the pasted copies'.
-	const std::optional<xv::map::Point_t> pivot = m_Settings.m_bPivot && m_Pivot && m_PivotSelection == m_pDocument->GetSelection() ? m_Pivot : std::nullopt;
+	const std::optional<vt::map::Point_t> pivot = m_Settings.m_bPivot && m_Pivot && m_PivotSelection == m_pDocument->GetSelection() ? m_Pivot : std::nullopt;
 	dialog.SetPivotAvailable( pivot.has_value() );
 	if ( dialog.exec() == QDialog::Accepted )
 	{
 		s_Last = dialog.GetValues();
 		s_bLastAtView = dialog.IsStartAtView();
 		// The pivot is where it is now, so it isn't kept with the other answers.
-		xv::map::PasteSpecial_t how = s_Last;
+		vt::map::PasteSpecial_t how = s_Last;
 		how.m_Pivot = dialog.IsUsingPivot() ? pivot : std::nullopt;
 		PasteSpecial( how, s_bLastAtView );
 	}
@@ -4456,9 +4456,9 @@ void CMapEditor::ShowPasteSpecialDialog()
 //-----------------------------------------------------------------------------
 // Purpose: Starting at the view's centre keeps the objects' own place along the view's depth axis.
 //-----------------------------------------------------------------------------
-void CMapEditor::PasteSpecial( xv::map::PasteSpecial_t how, bool bStartAtView )
+void CMapEditor::PasteSpecial( vt::map::PasteSpecial_t how, bool bStartAtView )
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	const std::string szText = QGuiApplication::clipboard()->text().toStdString();
 	if ( !pScene || szText.empty() )
 	{
@@ -4466,8 +4466,8 @@ void CMapEditor::PasteSpecial( xv::map::PasteSpecial_t how, bool bStartAtView )
 	}
 	if ( bStartAtView )
 	{
-		const xv::map::Box_t bounds = xv::map::BoundsOfText( szText );
-		xv::map::Point_t start = bounds.IsEmpty() ? xv::map::Point_t{} : bounds.GetCenter();
+		const vt::map::Box_t bounds = vt::map::BoundsOfText( szText );
+		vt::map::Point_t start = bounds.IsEmpty() ? vt::map::Point_t{} : bounds.GetCenter();
 		if ( const auto *p2D = qobject_cast<CMapView2D *>( m_pActiveView ) )
 		{
 			start[ static_cast<std::size_t>( p2D->GetAxisIndex( 0 ) ) ] = p2D->GetCenter().x();
@@ -4476,7 +4476,7 @@ void CMapEditor::PasteSpecial( xv::map::PasteSpecial_t how, bool bStartAtView )
 		how.m_Start = start;
 	}
 	std::vector<std::uint32_t> added;
-	xv::map::MapEdit_t edit = xv::map::PasteSpecial( *pScene, szText, how, &added );
+	vt::map::MapEdit_t edit = vt::map::PasteSpecial( *pScene, szText, how, &added );
 	if ( edit.IsEmpty() )
 	{
 		emit StatusMessage( tr( "Nothing on the clipboard to paste into a map" ) );
@@ -4490,14 +4490,14 @@ void CMapEditor::PasteSpecial( xv::map::PasteSpecial_t how, bool bStartAtView )
 //-----------------------------------------------------------------------------
 void CMapEditor::ShowReplaceTextures( bool bCurrentAsNew )
 {
-	static xv::map::ReplaceTextures_t s_Last;
+	static vt::map::ReplaceTextures_t s_Last;
 	static bool s_bMarkOnly = false, s_bSelectedOnly = false, s_bHiddenToo = false;
 	CMapReplaceTexturesDialog dialog( *this );
 	if ( s_Last.m_szFind.empty() && !m_SelectedFaces.empty() && m_pDocument->GetScene() )
 	{
 		// Starts from the face under the texture tool, as Hammer's does from the current texture.
-		const xv::map::CScene &scene = *m_pDocument->GetScene();
-		const xv::map::FaceRef_t &face = m_SelectedFaces.front();
+		const vt::map::CScene &scene = *m_pDocument->GetScene();
+		const vt::map::FaceRef_t &face = m_SelectedFaces.front();
 		if ( face.m_nSolid < scene.m_Map.m_Solids.size() && face.m_nSide < scene.m_Map.m_Solids[ face.m_nSolid ].m_Sides.size() )
 		{
 			s_Last.m_szFind = std::string{ scene.m_Map.m_Solids[ face.m_nSolid ].m_Sides[ face.m_nSide ].m_szMaterial };
@@ -4522,9 +4522,9 @@ void CMapEditor::ShowReplaceTextures( bool bCurrentAsNew )
 // Purpose: Sizes for rescaling come from the materials the map has loaded, else from the game's
 //          files (the VMT's base texture's VTF header).
 //-----------------------------------------------------------------------------
-std::size_t CMapEditor::ReplaceTextures( const xv::map::ReplaceTextures_t &how, bool bMarkOnly, bool bSelectedOnly, bool bHiddenToo )
+std::size_t CMapEditor::ReplaceTextures( const vt::map::ReplaceTextures_t &how, bool bMarkOnly, bool bSelectedOnly, bool bHiddenToo )
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	if ( !pScene || how.m_szFind.empty() )
 	{
 		return 0;
@@ -4548,8 +4548,8 @@ std::size_t CMapEditor::ReplaceTextures( const xv::map::ReplaceTextures_t &how, 
 			}
 		}
 	}
-	const bool bPartial = how.m_nHow != xv::map::ReplaceHow_t::REPLACE_EXACT;
-	std::vector<xv::map::FaceRef_t> faces = xv::map::FindFaces( *pScene, objects, how.m_szFind, bPartial );
+	const bool bPartial = how.m_nHow != vt::map::ReplaceHow_t::REPLACE_EXACT;
+	std::vector<vt::map::FaceRef_t> faces = vt::map::FindFaces( *pScene, objects, how.m_szFind, bPartial );
 	if ( bMarkOnly )
 	{
 		SetSelectedFaces( faces );
@@ -4559,7 +4559,7 @@ std::size_t CMapEditor::ReplaceTextures( const xv::map::ReplaceTextures_t &how, 
 		}
 		return faces.size();
 	}
-	std::optional<xv::vfs::CFileSystem> files;
+	std::optional<vt::vfs::CFileSystem> files;
 	if ( how.m_bRescale && m_pDocument->GetGame() )
 	{
 		files.emplace();
@@ -4568,20 +4568,20 @@ std::size_t CMapEditor::ReplaceTextures( const xv::map::ReplaceTextures_t &how, 
 	auto size = [ & ]( std::string_view szName ) -> std::array<int, 2> {
 		for ( std::size_t i = 0; i < pScene->m_Materials.size(); i++ )
 		{
-			if ( xv::kv1::EqualsIgnoreCase( pScene->m_Materials[ i ], szName ) )
+			if ( vt::kv1::EqualsIgnoreCase( pScene->m_Materials[ i ], szName ) )
 			{
 				return GetMaterialSize( static_cast<std::uint32_t>( i ) );
 			}
 		}
 		if ( files )
 		{
-			const xv::material::Reader_t read = [ & ]( std::string_view szPath ) { return files->Read( szPath ); };
-			const xv::map::MaterialInfo_t info = xv::map::ReadMaterialInfo( szName, read );
+			const vt::material::Reader_t read = [ & ]( std::string_view szPath ) { return files->Read( szPath ); };
+			const vt::map::MaterialInfo_t info = vt::map::ReadMaterialInfo( szName, read );
 			if ( info.m_bFound && !info.m_szTexture.empty() )
 			{
 				if ( const auto data = files->Read( "materials/" + info.m_szTexture + ".vtf" ) )
 				{
-					if ( const std::optional<xv::texture::CVtf> vtf = xv::texture::ReadVtf( *data ) )
+					if ( const std::optional<vt::texture::CVtf> vtf = vt::texture::ReadVtf( *data ) )
 					{
 						return { vtf->m_Info.m_nWidth, vtf->m_Info.m_nHeight };
 					}
@@ -4591,7 +4591,7 @@ std::size_t CMapEditor::ReplaceTextures( const xv::map::ReplaceTextures_t &how, 
 		return { 0, 0 };
 	};
 	std::size_t nChanged = 0;
-	xv::map::MapEdit_t edit = xv::map::ReplaceTextures( *pScene, faces, how, how.m_bRescale ? size : std::function<std::array<int, 2>( std::string_view )>{}, &nChanged );
+	vt::map::MapEdit_t edit = vt::map::ReplaceTextures( *pScene, faces, how, how.m_bRescale ? size : std::function<std::array<int, 2>( std::string_view )>{}, &nChanged );
 	if ( !edit.IsEmpty() )
 	{
 		m_pDocument->Edit( std::move( edit ), tr( "Replace Textures" ) );
@@ -4605,13 +4605,13 @@ std::size_t CMapEditor::ReplaceTextures( const xv::map::ReplaceTextures_t &how, 
 //-----------------------------------------------------------------------------
 int CMapEditor::NodrawVoidFaces( QString *pszLeak )
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	if ( !pScene )
 		return 0;
-	xv::map::VoidFaces_t found;
+	vt::map::VoidFaces_t found;
 	{
 		QApplication::setOverrideCursor( Qt::WaitCursor );
-		found = xv::map::FindVoidFaces( *pScene );
+		found = vt::map::FindVoidFaces( *pScene );
 		QApplication::restoreOverrideCursor();
 	}
 	if ( found.m_bLeaks )
@@ -4635,7 +4635,7 @@ int CMapEditor::NodrawVoidFaces( QString *pszLeak )
 		emit StatusMessage( tr( "No faces face the void" ) );
 		return 0;
 	}
-	m_pDocument->Edit( xv::map::NodrawFaces( *pScene, found.m_Faces ), tr( "Nodraw Faces Facing the Void" ) );
+	m_pDocument->Edit( vt::map::NodrawFaces( *pScene, found.m_Faces ), tr( "Nodraw Faces Facing the Void" ) );
 	const int nFaces = static_cast<int>( found.m_Faces.size() );
 	emit StatusMessage( tr( "%n face(s) facing the void given nodraw", nullptr, nFaces ) );
 	return nFaces;
@@ -4685,18 +4685,18 @@ void CMapEditor::ShowFindEntities()
 //-----------------------------------------------------------------------------
 bool CMapEditor::FindEntitiesByName( const QString &szName )
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	if ( !pScene )
 	{
 		return false;
 	}
-	std::vector<std::uint32_t> found = xv::map::FindEntities( *pScene, szName.toStdString() );
+	std::vector<std::uint32_t> found = vt::map::FindEntities( *pScene, szName.toStdString() );
 	if ( found.empty() )
 	{
 		return false;
 	}
 	m_pDocument->SetSelection( std::move( found ) );
-	const xv::map::Box_t bounds = m_pDocument->GetSelectionBounds();
+	const vt::map::Box_t bounds = m_pDocument->GetSelectionBounds();
 	if ( !bounds.IsEmpty() )
 	{
 		CenterViewsOn( bounds.GetCenter() );
@@ -4710,19 +4710,19 @@ bool CMapEditor::FindEntitiesByName( const QString &szName )
 //-----------------------------------------------------------------------------
 void CMapEditor::Paste( CMapView *pFrom )
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	const std::string szText = QGuiApplication::clipboard()->text().toStdString();
 	if ( !pScene || szText.empty() )
 	{
 		return;
 	}
-	xv::map::Transform_t move;
+	vt::map::Transform_t move;
 	const auto nGrid = static_cast<double>( m_Settings.m_nGridSize );
 	const auto *p2D = qobject_cast<CMapView2D *>( pFrom );
 	move.m_Offset[ p2D ? static_cast<std::size_t>( p2D->GetAxisIndex( 0 ) ) : 0 ] = nGrid;
 	move.m_Offset[ p2D ? static_cast<std::size_t>( p2D->GetAxisIndex( 1 ) ) : 1 ] = nGrid;
 	std::vector<std::uint32_t> added;
-	xv::map::MapEdit_t edit = xv::map::ObjectsFromText( *pScene, szText, move, &added );
+	vt::map::MapEdit_t edit = vt::map::ObjectsFromText( *pScene, szText, move, &added );
 	if ( edit.IsEmpty() )
 	{
 		emit StatusMessage( tr( "Nothing on the clipboard to paste into a map" ) );
@@ -4736,18 +4736,18 @@ void CMapEditor::Paste( CMapView *pFrom )
 //-----------------------------------------------------------------------------
 void CMapEditor::SnapSelection()
 {
-	const xv::map::Box_t bounds = m_pDocument->GetSelectionBounds();
+	const vt::map::Box_t bounds = m_pDocument->GetSelectionBounds();
 	if ( bounds.IsEmpty() )
 	{
 		return;
 	}
 	const auto nGrid = static_cast<double>( m_Settings.m_nGridSize );
-	xv::map::Point_t offset{};
+	vt::map::Point_t offset{};
 	for ( std::size_t a = 0; a < 3; a++ )
 	{
 		offset[ a ] = std::round( bounds.m_Mins[ a ] / nGrid ) * nGrid - bounds.m_Mins[ a ];
 	}
-	if ( offset != xv::map::Point_t{} )
+	if ( offset != vt::map::Point_t{} )
 	{
 		MoveSelection( offset, false );
 	}
@@ -4880,7 +4880,7 @@ bool CMapEditor::SaveAs()
 //-----------------------------------------------------------------------------
 void CMapEditor::SceneEdited( const std::vector<std::uint32_t> &changed )
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	m_pParticles->SetScene( m_pDocument->GetSharedScene() );
 	if ( m_pParticles->IsPlaying() && !m_pAnimationTimer->isActive() )
 		m_pAnimationTimer->start();
@@ -4965,12 +4965,12 @@ void CMapEditor::StopWork()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapEditor::GameChanged( const xv::vfs::CGameInfo *pGame )
+void CMapEditor::GameChanged( const vt::vfs::CGameInfo *pGame )
 {
 	LoadPropertySounds( {} );
 	m_pProperties->GetModelProperties().SetFiles( {} );
 	m_KeyNames.clear();
-	m_pDocument->SetGame( pGame ? std::optional<xv::vfs::CGameInfo>{ *pGame } : std::nullopt );
+	m_pDocument->SetGame( pGame ? std::optional<vt::vfs::CGameInfo>{ *pGame } : std::nullopt );
 	m_pLighting->SetRadSources( m_pDocument->GetGame(), m_szPath.toStdString() );
 	if ( m_pDocument->IsLoaded() )
 	{
@@ -5103,9 +5103,9 @@ void CMapEditor::SetScreenEffect( const QString &szMaterial )
 		if ( const auto &game = m_pDocument->GetGame() )
 		{
 			QApplication::setOverrideCursor( Qt::WaitCursor );
-			auto pFiles = std::make_shared<xv::vfs::CFileSystem>();
+			auto pFiles = std::make_shared<vt::vfs::CFileSystem>();
 			pFiles->Mount( *game );
-			const xv::material::Reader_t read = [ pFiles ]( std::string_view szPath ) { return pFiles->Read( szPath ); };
+			const vt::material::Reader_t read = [ pFiles ]( std::string_view szPath ) { return pFiles->Read( szPath ); };
 			pEffect = CMapScreenEffect::Load( szMaterial, read, &szProblem );
 			QApplication::restoreOverrideCursor();
 		}
@@ -5236,7 +5236,7 @@ void CMapEditor::SetWorldGridPlane( const MapGridPlane_t &plane, bool bKeep )
 		QStringList numbers;
 		for ( const double flPart : plane.m_Origin )
 			numbers << QString::number( flPart, 'g', 17 );
-		for ( const xv::map::Point_t &axis : plane.m_Axes )
+		for ( const vt::map::Point_t &axis : plane.m_Axes )
 			for ( const double flPart : axis )
 				numbers << QString::number( flPart, 'g', 17 );
 		QSettings settings;
@@ -5264,15 +5264,15 @@ void CMapEditor::SetWorldGridEdited( bool bEdited )
 	m_Settings.m_bWorldGrid = true;
 	MapGridPlane_t plane = m_Settings.m_WorldGrid;
 	const auto *pActive = qobject_cast<const CMapView3D *>( m_pActiveView );
-	std::optional<xv::map::CViewCamera> camera = pActive ? std::optional{ pActive->GetCamera() } : GetCamera();
+	std::optional<vt::map::CViewCamera> camera = pActive ? std::optional{ pActive->GetCamera() } : GetCamera();
 	if ( camera )
 	{
-		const xv::map::Point_t forward = camera->GetForward();
-		const double flAlong = xv::map::Dot( forward, plane.m_Axes[ 2 ] );
-		const double flGap = xv::map::Dot( xv::map::Subtract( plane.m_Origin, camera->m_Eye ), plane.m_Axes[ 2 ] );
+		const vt::map::Point_t forward = camera->GetForward();
+		const double flAlong = vt::map::Dot( forward, plane.m_Axes[ 2 ] );
+		const double flGap = vt::map::Dot( vt::map::Subtract( plane.m_Origin, camera->m_Eye ), plane.m_Axes[ 2 ] );
 		const double t = std::abs( flAlong ) > 1e-6 ? flGap / flAlong : -1.0;
-		const xv::map::Point_t ahead = xv::map::Add( camera->m_Eye, xv::map::Scale( forward, t > 0.0 && t < 4096.0 ? t : 256.0 ) );
-		xv::map::Point_t local = plane.ToLocal( ahead );
+		const vt::map::Point_t ahead = vt::map::Add( camera->m_Eye, vt::map::Scale( forward, t > 0.0 && t < 4096.0 ? t : 256.0 ) );
+		vt::map::Point_t local = plane.ToLocal( ahead );
 		const double flGrid = std::max( 1, m_Settings.m_nGridSize );
 		local = { std::round( local[ 0 ] / flGrid ) * flGrid, std::round( local[ 1 ] / flGrid ) * flGrid, 0.0 };
 		plane.m_Origin = plane.ToWorld( local );
@@ -5296,7 +5296,7 @@ void CMapEditor::WantLighting()
 	{
 		return;
 	}
-	std::shared_ptr<const xv::map::CScene> pScene = m_pDocument->GetSharedScene();
+	std::shared_ptr<const vt::map::CScene> pScene = m_pDocument->GetSharedScene();
 	// Materials, props and overlays arrive in batches: they count once they all have.
 	const bool bFinished = m_pResources->IsFinished();
 	const void *pMaterials = bFinished ? m_pResources->GetLightMaterials().get() : nullptr;
@@ -5368,13 +5368,13 @@ void CMapEditor::StartLighting()
 		return;
 	}
 	const MapPreferences_t &preferences = CPreferences::Instance().GetMapPreferences();
-	xv::map::LightingOptions_t options;
+	vt::map::LightingOptions_t options;
 	options.m_bHdr = preferences.m_bLightHdr;
 	options.m_nBounces = std::max( 0, preferences.m_nLightBounces );
 	options.m_nMaxLuxels = static_cast<std::size_t>( std::max( 1, preferences.m_nLightLuxels ) ) << 20;
 	options.m_nSkySamples = std::max( 1, preferences.m_nLightSkySamples );
 	options.m_bSmoothShadows = preferences.m_bLightSmoothShadows;
-	if ( const std::optional<xv::map::CViewCamera> camera = GetCamera() )
+	if ( const std::optional<vt::map::CViewCamera> camera = GetCamera() )
 	{
 		// A bake after an edit lights what is nearest the view first.
 		options.m_ViewPoint = camera->m_Eye;
@@ -5384,9 +5384,9 @@ void CMapEditor::StartLighting()
 			options.m_flRadius = std::max( 1.0, preferences.m_flLightRadius );
 		}
 	}
-	xv::map::LightingExtras_t extras;
+	vt::map::LightingExtras_t extras;
 	extras.m_bPropShadows = preferences.m_bLightPropShadows;
-	auto add = []( std::vector<std::shared_ptr<const xv::map::CMapMesh>> &out, const std::shared_ptr<const xv::map::CMapMesh> &pMesh, const std::shared_ptr<const xv::map::MeshParts_t> &pParts ) {
+	auto add = []( std::vector<std::shared_ptr<const vt::map::CMapMesh>> &out, const std::shared_ptr<const vt::map::CMapMesh> &pMesh, const std::shared_ptr<const vt::map::MeshParts_t> &pParts ) {
 		if ( pParts )
 		{
 			for ( const auto &[ nObject, pPart ] : *pParts )
@@ -5404,7 +5404,7 @@ void CMapEditor::StartLighting()
 	add( extras.m_Overlays, shared.m_pOverlayMesh, shared.m_pOverlayParts );
 	if ( const auto pSprites = m_pResources->GetSprites() )
 	{
-		for ( const xv::map::SpritePlacement_t &sprite : *pSprites )
+		for ( const vt::map::SpritePlacement_t &sprite : *pSprites )
 		{
 			extras.m_Points.emplace_back( sprite.m_nObject, sprite.m_Origin );
 		}
@@ -5447,11 +5447,11 @@ void CMapEditor::LightingBaked()
 //-----------------------------------------------------------------------------
 void CMapEditor::FollowSelectionWithProperties()
 {
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	std::vector<std::uint32_t> entities;
 	if ( pScene )
 	{
-		entities = xv::map::ObjectsOf( *pScene, m_pDocument->GetSelection() ).m_Entities;
+		entities = vt::map::ObjectsOf( *pScene, m_pDocument->GetSelection() ).m_Entities;
 		std::ranges::sort( entities );
 	}
 	const bool bNew = !entities.empty() && std::ranges::any_of( entities, [ this ]( std::uint32_t n ) { return !std::ranges::binary_search( m_FollowedEntities, n ); } );
@@ -5521,14 +5521,14 @@ void CMapEditor::OpenSide()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-std::optional<xv::map::CViewCamera> CMapEditor::GetCamera() const
+std::optional<vt::map::CViewCamera> CMapEditor::GetCamera() const
 {
 	for ( CMapView *pView : GetViews() )
 	{
 		if ( const auto *p3D = qobject_cast<const CMapView3D *>( pView ) )
 		{
 			// With the view's shape, for the 2D views' drawing of what it sees.
-			xv::map::CViewCamera camera = p3D->GetCamera();
+			vt::map::CViewCamera camera = p3D->GetCamera();
 			camera.m_nWidth = std::max( 1, p3D->width() );
 			camera.m_nHeight = std::max( 1, p3D->height() );
 			return camera;
@@ -5553,7 +5553,7 @@ QString CMapEditor::GetCameraKey() const
 //-----------------------------------------------------------------------------
 void CMapEditor::RememberCamera() const
 {
-	const std::optional<xv::map::CViewCamera> camera = GetCamera();
+	const std::optional<vt::map::CViewCamera> camera = GetCamera();
 	if ( !camera || !m_pDocument->IsLoaded() || m_szPath.isEmpty() )
 	{
 		return;
@@ -5578,7 +5578,7 @@ void CMapEditor::RememberCamera() const
 //-----------------------------------------------------------------------------
 // Purpose: The camera kept for this map, if it is newer than the file on disk.
 //-----------------------------------------------------------------------------
-std::optional<xv::map::CViewCamera> CMapEditor::RecallCamera() const
+std::optional<vt::map::CViewCamera> CMapEditor::RecallCamera() const
 {
 	const QVariantList entry = m_szPath.isEmpty() ? QVariantList{} : QSettings{}.value( GetCameraKey() ).toList();
 	if ( entry.size() < 6 )
@@ -5593,7 +5593,7 @@ std::optional<xv::map::CViewCamera> CMapEditor::RecallCamera() const
 			return std::nullopt;
 		}
 	}
-	xv::map::CViewCamera camera;
+	vt::map::CViewCamera camera;
 	camera.m_Eye = { entry[ 0 ].toDouble(), entry[ 1 ].toDouble(), entry[ 2 ].toDouble() };
 	camera.m_flYaw = entry[ 3 ].toDouble();
 	camera.m_flPitch = std::clamp( entry[ 4 ].toDouble(), -89.0, 89.0 );
@@ -5626,11 +5626,11 @@ bool CMapEditor::NeedsDecodedTextures() const
 //-----------------------------------------------------------------------------
 void CMapEditor::StartResources()
 {
-	if ( const xv::map::CScene *pScene = m_pDocument->GetScene() )
+	if ( const vt::map::CScene *pScene = m_pDocument->GetScene() )
 	{
 		m_szSkyRead = std::string{ pScene->m_Map.m_World.GetValue( "skyname" ) };
 	}
-	const xv::map::CScene *pScene = m_pDocument->GetScene();
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	m_nMaterialsRead = pScene ? static_cast<std::uint32_t>( pScene->m_Materials.size() ) : 0;
 	setCursor( Qt::BusyCursor );
 	m_pResources->Start( m_pDocument->GetSharedScene(), m_pDocument->GetGame(), m_nTextureSize, NeedsDecodedTextures() );
@@ -5707,7 +5707,7 @@ void CMapEditor::MergeBrushes()
 	if ( !pScene )
 		return;
 	std::string szProblem;
-	auto edit = xv::map::MergeBrushes( *pScene, m_pDocument->GetSelection(), &szProblem );
+	auto edit = vt::map::MergeBrushes( *pScene, m_pDocument->GetSelection(), &szProblem );
 	if ( edit.IsEmpty() )
 	{
 		emit StatusMessage( QString::fromStdString( szProblem ) );
@@ -5719,12 +5719,12 @@ void CMapEditor::MergeBrushes()
 //-----------------------------------------------------------------------------
 // Purpose: Add a convex polygon prism with the current material and the game's face defaults.
 //-----------------------------------------------------------------------------
-bool CMapEditor::CreatePolygon( const std::vector<xv::map::Point_t> &points, int nAxis, double flDepth )
+bool CMapEditor::CreatePolygon( const std::vector<vt::map::Point_t> &points, int nAxis, double flDepth )
 {
 	const auto *pScene = m_pDocument->GetScene();
 	if ( !pScene )
 		return false;
-	xv::map::FaceDefaults_t faces;
+	vt::map::FaceDefaults_t faces;
 	const auto &defaults = m_pDocument->GetDefaults();
 	const std::string szMaterial = GetCurrentMaterial().trimmed().toUpper().toStdString();
 	if ( !szMaterial.empty() )
@@ -5732,24 +5732,24 @@ bool CMapEditor::CreatePolygon( const std::vector<xv::map::Point_t> &points, int
 	faces.m_flTextureScale = defaults.m_flTextureScale;
 	faces.m_nLightmapScale = defaults.m_nLightmapScale;
 	std::string szProblem;
-	auto solid = xv::map::MakePolygonPrism( pScene->m_Map, points, nAxis, flDepth, faces, &szProblem );
+	auto solid = vt::map::MakePolygonPrism( pScene->m_Map, points, nAxis, flDepth, faces, &szProblem );
 	if ( !solid )
 	{
 		emit StatusMessage( QString::fromStdString( szProblem ) );
 		return false;
 	}
 	std::vector<std::uint32_t> added;
-	auto edit = xv::map::AddObjects( *pScene, { std::move( *solid ) }, {}, &added );
+	auto edit = vt::map::AddObjects( *pScene, { std::move( *solid ) }, {}, &added );
 	m_pDocument->Edit( std::move( edit ), tr( "Create Polygon Brush" ), added );
 	return true;
 }
 //-----------------------------------------------------------------------------
 // Purpose: A drag that joins corners needs a choice before changing topology permanently.
 //-----------------------------------------------------------------------------
-bool CMapEditor::ConfirmVertexMerge( const std::vector<xv::map::BrushPart_t> &parts, const xv::map::Transform_t &transform )
+bool CMapEditor::ConfirmVertexMerge( const std::vector<vt::map::BrushPart_t> &parts, const vt::map::Transform_t &transform )
 {
 	const auto *pScene = m_pDocument->GetScene();
-	if ( !pScene || !xv::map::PartsWouldMerge( *pScene, parts, transform ) )
+	if ( !pScene || !vt::map::PartsWouldMerge( *pScene, parts, transform ) )
 		return true;
 	return QMessageBox::question( this, tr( "Merge Vertices" ), tr( "This move joins vertices. Merge them and apply the move?" ), QMessageBox::Yes | QMessageBox::No, QMessageBox::No ) == QMessageBox::Yes;
 }

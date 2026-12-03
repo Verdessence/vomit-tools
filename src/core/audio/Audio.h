@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-namespace xv::audio
+namespace vt::audio
 {
 
 // A whole sound decoded to interleaved float samples at its own sample rate.
@@ -88,4 +88,4 @@ private:
 	std::unique_ptr<CImpl> m_pImpl;
 };
 
-} // namespace xv::audio
+} // namespace vt::audio

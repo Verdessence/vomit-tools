@@ -10,7 +10,7 @@
 #include <cmath>
 #include <random>
 
-namespace xv::detail
+namespace vt::detail
 {
 
 //-----------------------------------------------------------------------------
@@ -114,4 +114,4 @@ std::vector<Placed_t> Scatter( const kv1::CDocument &document, const Type_t &typ
 	return placed;
 }
 
-} // namespace xv::detail
+} // namespace vt::detail

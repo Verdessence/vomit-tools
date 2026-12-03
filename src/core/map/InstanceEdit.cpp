@@ -14,7 +14,7 @@
 #include "map/Visgroups.h"
 #include "util/Numbers.h"
 
-namespace xv::map
+namespace vt::map
 {
 namespace
 {
@@ -348,4 +348,4 @@ std::shared_ptr<CScene> RefreshInstances( const CScene &scene )
 	++pScene->m_nRevision;
 	return pScene;
 }
-} // namespace xv::map
+} // namespace vt::map

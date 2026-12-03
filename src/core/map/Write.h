@@ -16,7 +16,7 @@
 
 #include "map/Map.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 // The map's text with every edit since it was read (see Map.h's edit marks).
@@ -34,4 +34,4 @@ namespace xv::map
 // With its solids (those not deleted).
 [[nodiscard]] std::string WriteEntity( const CMap &map, const Entity_t &entity, std::string_view szIndent );
 
-} // namespace xv::map
+} // namespace vt::map

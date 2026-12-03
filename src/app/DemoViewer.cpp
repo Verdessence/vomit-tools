@@ -150,14 +150,14 @@ QTableWidget *ListTable( const QStringList &headers )
 // Purpose: A player's Steam id in each of its forms, for a tooltip; empty for bots, SourceTV
 //          and nobody.
 //-----------------------------------------------------------------------------
-QString SteamIdTip( const xv::demo::PlayerIdentity_t *pIdentity )
+QString SteamIdTip( const vt::demo::PlayerIdentity_t *pIdentity )
 {
-	const auto nId64 = pIdentity ? xv::demo::SteamId64( *pIdentity ) : std::nullopt;
+	const auto nId64 = pIdentity ? vt::demo::SteamId64( *pIdentity ) : std::nullopt;
 	if ( !nId64 )
 	{
 		return {};
 	}
-	return QStringLiteral( "%1\n%2\n%3\n%4" ).arg( QString::fromStdString( xv::demo::SteamId2( *nId64 ) ), QString::fromStdString( xv::demo::SteamId3( *nId64 ) ), QString::number( *nId64 ), QString::fromStdString( xv::demo::SteamProfileUrl( *nId64 ) ) );
+	return QStringLiteral( "%1\n%2\n%3\n%4" ).arg( QString::fromStdString( vt::demo::SteamId2( *nId64 ) ), QString::fromStdString( vt::demo::SteamId3( *nId64 ) ), QString::number( *nId64 ), QString::fromStdString( vt::demo::SteamProfileUrl( *nId64 ) ) );
 }
 
 // The player list's roles: the track a row is (on its name), and what a cell sorts by when
@@ -310,32 +310,32 @@ void CDemoTimeline::paintEvent( QPaintEvent * )
 		painter.drawText( rect(), Qt::AlignCenter, tr( "No packets were read" ) );
 	}
 	painter.setPen( palette().color( QPalette::Link ) );
-	for ( const xv::demo::Command_t &command : m_Viewer.GetDemo().GetCommands() )
+	for ( const vt::demo::Command_t &command : m_Viewer.GetDemo().GetCommands() )
 	{
 		const int x = XAt( command.m_nTick );
 		painter.drawLine( x, 0, x, 5 );
 	}
 	// The rounds' starts across the whole height, deaths in red and chat in green under
 	// the commands' marks.
-	const xv::demo::CFeed &feed = m_Viewer.GetFeed();
+	const vt::demo::CFeed &feed = m_Viewer.GetFeed();
 	painter.setPen( QPen( QColor( 230, 160, 40, 200 ), 1, Qt::DashLine ) );
-	for ( const xv::demo::Round_t &round : feed.GetRounds() )
+	for ( const vt::demo::Round_t &round : feed.GetRounds() )
 	{
 		if ( round.m_nStart > 0 )
 			painter.drawLine( XAt( round.m_nStart ), 0, XAt( round.m_nStart ), height() );
 	}
 	painter.setPen( QColor( 220, 50, 50 ) );
-	for ( const xv::demo::Kill_t &kill : feed.GetKills() )
+	for ( const vt::demo::Kill_t &kill : feed.GetKills() )
 		painter.drawLine( XAt( kill.m_nTick ), 7, XAt( kill.m_nTick ), 12 );
-	for ( const xv::demo::LogicGuess_t &guess : m_Viewer.GetLogicGuesses() )
+	for ( const vt::demo::LogicGuess_t &guess : m_Viewer.GetLogicGuesses() )
 	{
 		painter.setPen( guess.IsLikely() ? QColor( 190, 110, 255 ) : QColor( 190, 110, 255, 90 ) );
 		painter.drawLine( XAt( guess.m_nTick ), 20, XAt( guess.m_nTick ), 25 );
 	}
 	painter.setPen( QColor( 90, 190, 90 ) );
-	for ( const xv::demo::FeedLine_t &line : feed.GetLines() )
+	for ( const vt::demo::FeedLine_t &line : feed.GetLines() )
 	{
-		if ( line.m_nKind == xv::demo::FeedKind_t::FEED_KIND_CHAT && line.m_nEntity != 0 )
+		if ( line.m_nKind == vt::demo::FeedKind_t::FEED_KIND_CHAT && line.m_nEntity != 0 )
 			painter.drawLine( XAt( line.m_nTick ), 14, XAt( line.m_nTick ), 18 );
 	}
 	painter.setPen( QPen( palette().color( QPalette::Text ), 1 ) );
@@ -430,7 +430,7 @@ CDemoPathView::CDemoPathView( CDemoViewer &viewer, QWidget *pParent )
 void CDemoPathView::FitBounds()
 {
 	bool bFirst = true;
-	const auto add = [ & ]( const xv::CVec3 &vecAt ) {
+	const auto add = [ & ]( const vt::CVec3 &vecAt ) {
 		if ( vecAt.m_flX == 0.0f && vecAt.m_flY == 0.0f && vecAt.m_flZ == 0.0f )
 			return;
 		if ( bFirst )
@@ -441,11 +441,11 @@ void CDemoPathView::FitBounds()
 		m_vecMins = { std::min( m_vecMins.m_flX, vecAt.m_flX ), std::min( m_vecMins.m_flY, vecAt.m_flY ), std::min( m_vecMins.m_flZ, vecAt.m_flZ ) };
 		m_vecMaxs = { std::max( m_vecMaxs.m_flX, vecAt.m_flX ), std::max( m_vecMaxs.m_flY, vecAt.m_flY ), std::max( m_vecMaxs.m_flZ, vecAt.m_flZ ) };
 	};
-	for ( const xv::demo::View_t &view : m_Viewer.GetDemo().GetViews() )
+	for ( const vt::demo::View_t &view : m_Viewer.GetDemo().GetViews() )
 		add( view.m_vecOrigin );
-	for ( const xv::demo::PlayerTrack_t &track : m_Viewer.GetPlayers().GetTracks() )
+	for ( const vt::demo::PlayerTrack_t &track : m_Viewer.GetPlayers().GetTracks() )
 	{
-		for ( const xv::demo::PlayerSample_t &sample : track.m_Samples )
+		for ( const vt::demo::PlayerSample_t &sample : track.m_Samples )
 		{
 			if ( sample.m_bAlive && sample.m_bThere && sample.m_nTeam >= 2 )
 				add( sample.m_vecOrigin );
@@ -459,14 +459,14 @@ void CDemoPathView::FitBounds()
 //-----------------------------------------------------------------------------
 QPointF CDemoPathView::Project( const Projection_t &projection, double x, double y, double z, double *pDepth ) const
 {
-	const xv::CVec3 vecCentre{ ( m_vecMins.m_flX + m_vecMaxs.m_flX ) * 0.5f, ( m_vecMins.m_flY + m_vecMaxs.m_flY ) * 0.5f, ( m_vecMins.m_flZ + m_vecMaxs.m_flZ ) * 0.5f };
+	const vt::CVec3 vecCentre{ ( m_vecMins.m_flX + m_vecMaxs.m_flX ) * 0.5f, ( m_vecMins.m_flY + m_vecMaxs.m_flY ) * 0.5f, ( m_vecMins.m_flZ + m_vecMaxs.m_flZ ) * 0.5f };
 	return ProjectAround( projection, vecCentre, x, y, z, pDepth );
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: The view's projection about the paths' middle (for a worker, which has no view).
 //-----------------------------------------------------------------------------
-QPointF CDemoPathView::ProjectAround( const Projection_t &projection, const xv::CVec3 &vecCentre, double x, double y, double z, double *pDepth )
+QPointF CDemoPathView::ProjectAround( const Projection_t &projection, const vt::CVec3 &vecCentre, double x, double y, double z, double *pDepth )
 {
 	const double dx = x - vecCentre.m_flX;
 	const double dy = y - vecCentre.m_flY;
@@ -482,7 +482,7 @@ QPointF CDemoPathView::ProjectAround( const Projection_t &projection, const xv::
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-QPointF CDemoPathView::ToWidget( const xv::CVec3 &vecAt, double *pDepth ) const
+QPointF CDemoPathView::ToWidget( const vt::CVec3 &vecAt, double *pDepth ) const
 {
 	// A page not shown gets no resize event: its size is looked at here.
 	if ( size() != m_ProjectedFor )
@@ -543,11 +543,11 @@ void CDemoPathView::ViewChanged()
 //-----------------------------------------------------------------------------
 // Purpose: The way a yaw faces from a place, as the view shows it, flLength pixels long.
 //-----------------------------------------------------------------------------
-QPointF CDemoPathView::Facing( const xv::CVec3 &vecAt, double flYaw, double flLength ) const
+QPointF CDemoPathView::Facing( const vt::CVec3 &vecAt, double flYaw, double flLength ) const
 {
 	const double flRadians = flYaw * std::numbers::pi / 180.0;
 	const QPointF from = ToWidget( vecAt );
-	const QPointF to = ToWidget( xv::CVec3{ vecAt.m_flX + static_cast<float>( std::cos( flRadians ) * 64.0 ), vecAt.m_flY + static_cast<float>( std::sin( flRadians ) * 64.0 ), vecAt.m_flZ } );
+	const QPointF to = ToWidget( vt::CVec3{ vecAt.m_flX + static_cast<float>( std::cos( flRadians ) * 64.0 ), vecAt.m_flY + static_cast<float>( std::sin( flRadians ) * 64.0 ), vecAt.m_flZ } );
 	const QPointF way = to - from;
 	const double flWay = std::hypot( way.x(), way.y() );
 	return flWay > 0.0 ? way * ( flLength / flWay ) : QPointF{};
@@ -644,7 +644,7 @@ void CDemoPathView::LoadRadar()
 	const auto text = files->ReadText( "resource/overviews/" + szMap + ".txt" );
 	if ( !text )
 		return;
-	const auto parsed = xv::kv1::Parse( *text );
+	const auto parsed = vt::kv1::Parse( *text );
 	const auto *pMap = parsed.m_Document.Find( szMap );
 	if ( !pMap || !pMap->IsBlock() )
 		return;
@@ -652,9 +652,9 @@ void CDemoPathView::LoadRadar()
 		const auto *pValue = pMap->Find( szKey );
 		return pValue && pValue->IsPair() ? pValue->GetValue() : std::string{};
 	};
-	const auto x = xv::ParseNumber<double>( value( "pos_x" ) );
-	const auto y = xv::ParseNumber<double>( value( "pos_y" ) );
-	const auto scale = xv::ParseNumber<double>( value( "scale" ) );
+	const auto x = vt::ParseNumber<double>( value( "pos_x" ) );
+	const auto y = vt::ParseNumber<double>( value( "pos_y" ) );
+	const auto scale = vt::ParseNumber<double>( value( "scale" ) );
 	if ( !x || !y || !scale || !std::isfinite( *x ) || !std::isfinite( *y ) || !std::isfinite( *scale ) || *scale <= 0.0 )
 		return;
 	std::string szMaterial( value( "material" ) );
@@ -664,13 +664,13 @@ void CDemoPathView::LoadRadar()
 		szMaterial.insert( 0, "materials/" );
 	if ( szMaterial.ends_with( ".vmt" ) || szMaterial.ends_with( ".vtf" ) )
 		szMaterial.resize( szMaterial.size() - 4 );
-	const auto material = xv::map::ReadMaterialInfo( std::string_view( szMaterial ).substr( std::string_view( "materials/" ).size() ),
+	const auto material = vt::map::ReadMaterialInfo( std::string_view( szMaterial ).substr( std::string_view( "materials/" ).size() ),
 		[ &files ]( std::string_view szPath ) { return files->Read( szPath ); } );
 	const std::string szTexture = material.m_szTexture.empty() ? szMaterial : "materials/" + material.m_szTexture;
 	for ( const auto &szPath : { szTexture + ".vtf", szMaterial + "_radar.vtf", "materials/overviews/" + szMap + "_radar.vtf" } )
 	{
 		const auto bytes = files->Read( szPath );
-		const auto vtf = bytes ? xv::texture::ReadVtf( *bytes ) : std::nullopt;
+		const auto vtf = bytes ? vt::texture::ReadVtf( *bytes ) : std::nullopt;
 		const auto picture = vtf ? vtf->Decode() : std::nullopt;
 		if ( picture )
 		{
@@ -680,7 +680,7 @@ void CDemoPathView::LoadRadar()
 	}
 	if ( m_Radar.isNull() )
 		return;
-	if ( xv::ParseNumber<int>( value( "rotate" ) ).value_or( 0 ) != 0 )
+	if ( vt::ParseNumber<int>( value( "rotate" ) ).value_or( 0 ) != 0 )
 	{
 		// Some CS:S overviews (including Dust II) already match the world axes with rotate set.
 		// Use the spawn points as anchors when they distinguish the stored and rotated images.
@@ -730,7 +730,7 @@ void CDemoPathView::PaintRadar( QPainter &painter ) const
 std::vector<CDemoPathView::Stretch_t> CDemoPathView::BuildStretches( const PathInputs_t &inputs )
 {
 	std::vector<Stretch_t> stretches;
-	const auto add = [ & ]( const xv::CVec3 &vecAt, int nTick, bool bBreak, const QColor &color ) {
+	const auto add = [ & ]( const vt::CVec3 &vecAt, int nTick, bool bBreak, const QColor &color ) {
 		const QPointF at = ProjectAround( inputs.m_Projection, inputs.m_vecCentre, vecAt.m_flX, vecAt.m_flY, vecAt.m_flZ );
 		if ( stretches.empty() || bBreak )
 		{
@@ -743,13 +743,13 @@ std::vector<CDemoPathView::Stretch_t> CDemoPathView::BuildStretches( const PathI
 		stretch.m_Points.push_back( at );
 		stretch.m_Ticks.push_back( nTick );
 	};
-	const auto jump = []( const xv::CVec3 &a, const xv::CVec3 &b ) { return std::abs( a.m_flX - b.m_flX ) > PATH_JUMP || std::abs( a.m_flY - b.m_flY ) > PATH_JUMP || std::abs( a.m_flZ - b.m_flZ ) > PATH_JUMP; };
+	const auto jump = []( const vt::CVec3 &a, const vt::CVec3 &b ) { return std::abs( a.m_flX - b.m_flX ) > PATH_JUMP || std::abs( a.m_flY - b.m_flY ) > PATH_JUMP || std::abs( a.m_flZ - b.m_flZ ) > PATH_JUMP; };
 	if ( inputs.m_nMode == DemoPathMode_t::DEMO_PATH_CAMERA && inputs.m_pViews )
 	{
-		const xv::CVec3 *pLast = nullptr;
-		for ( const xv::demo::View_t &view : *inputs.m_pViews )
+		const vt::CVec3 *pLast = nullptr;
+		for ( const vt::demo::View_t &view : *inputs.m_pViews )
 		{
-			const xv::CVec3 &vecAt = view.m_vecOrigin;
+			const vt::CVec3 &vecAt = view.m_vecOrigin;
 			if ( vecAt.m_flX == 0.0f && vecAt.m_flY == 0.0f && vecAt.m_flZ == 0.0f )
 				continue;
 			add( vecAt, view.m_nTick, pLast && jump( vecAt, *pLast ), inputs.m_Highlight );
@@ -759,10 +759,10 @@ std::vector<CDemoPathView::Stretch_t> CDemoPathView::BuildStretches( const PathI
 	}
 	if ( inputs.m_nMode != DemoPathMode_t::DEMO_PATH_PLAYERS || !inputs.m_pPlayers )
 		return stretches;
-	for ( const xv::demo::PlayerTrack_t &track : inputs.m_pPlayers->GetTracks() )
+	for ( const vt::demo::PlayerTrack_t &track : inputs.m_pPlayers->GetTracks() )
 	{
-		const xv::demo::PlayerSample_t *pLast = nullptr;
-		for ( const xv::demo::PlayerSample_t &sample : track.m_Samples )
+		const vt::demo::PlayerSample_t *pLast = nullptr;
+		for ( const vt::demo::PlayerSample_t &sample : track.m_Samples )
 		{
 			const bool bShown = sample.m_bAlive && sample.m_bThere && sample.m_nTeam >= 2 && ( inputs.m_nTeam == 0 || sample.m_nTeam == inputs.m_nTeam );
 			if ( !bShown )
@@ -910,7 +910,7 @@ void CDemoPathView::UpdatePlayedPath( int nTick )
 	// (painting them up to the playhead again took tens of milliseconds on a full server).
 	const std::uint32_t nUpTo = static_cast<std::uint32_t>( std::max( 0, nTick ) ) + 1;
 	const int nWide = m_PlayedPaths.width();
-	xv::ParallelFor( static_cast<std::size_t>( m_PlayedPaths.height() ), 64, [ & ]( std::size_t nBegin, std::size_t nEnd ) {
+	vt::ParallelFor( static_cast<std::size_t>( m_PlayedPaths.height() ), 64, [ & ]( std::size_t nBegin, std::size_t nEnd ) {
 		for ( std::size_t y = nBegin; y < nEnd; y++ )
 		{
 			const auto *pTicks = reinterpret_cast<const QRgb *>( m_PathTicks.constScanLine( static_cast<int>( y ) ) );
@@ -1056,7 +1056,7 @@ void CDemoPathView::BuildFloor()
 	m_FloorProjection = m_Projection;
 	if ( HasRadarBackground() )
 		return;
-	const xv::bsp::CompiledMap_t *pMap = m_Viewer.GetWorld().GetCompiled();
+	const vt::bsp::CompiledMap_t *pMap = m_Viewer.GetWorld().GetCompiled();
 	if ( !pMap || pMap->m_Models.empty() || width() <= 0 || height() <= 0 )
 		return;
 	const bool bTop = m_nView == DemoPathView_t::DEMO_PATH_VIEW_TOP;
@@ -1075,7 +1075,7 @@ void CDemoPathView::BuildFloor()
 	const float flHigh = bCutZ ? static_cast<float>( std::max( m_Cut.m_flMin[ 2 ] + 1.0, m_Cut.m_flMax[ 2 ] ) ) : bTop ? std::max( flLow + 1.0f, m_vecMaxs.m_flZ + 16.0f )
 																													   : m_vecMaxs.m_flZ + ISOMETRIC_CUT;
 	// The light of the isometric view, from up and to one side.
-	const xv::map::Point_t light = xv::map::Scale( xv::map::Point_t{ -0.45, -0.3, 0.84 }, 1.0 / xv::map::Length( xv::map::Point_t{ -0.45, -0.3, 0.84 } ) );
+	const vt::map::Point_t light = vt::map::Scale( vt::map::Point_t{ -0.45, -0.3, 0.84 }, 1.0 / vt::map::Length( vt::map::Point_t{ -0.45, -0.3, 0.84 } ) );
 	const QRectF shown = QRectF( rect() ).adjusted( -2, -2, 2, 2 );
 	// The sky's shell and the tools' faces (nodraw, clips) aren't the map as players see it:
 	// the shell's walls would stand in front of everything.
@@ -1086,19 +1086,19 @@ void CDemoPathView::BuildFloor()
 	// brush entity's, where the lump places it.
 	struct Run_t
 	{
-		const xv::map::CMapMesh *m_pMesh;
-		xv::map::Transform_t m_Place;
+		const vt::map::CMapMesh *m_pMesh;
+		vt::map::Transform_t m_Place;
 		std::size_t m_nFirst, m_nEnd; // indices
 	};
 	std::vector<Run_t> runs;
-	const auto addMesh = [ & ]( const xv::map::CMapMesh &mesh, const xv::map::Transform_t &place ) {
+	const auto addMesh = [ & ]( const vt::map::CMapMesh &mesh, const vt::map::Transform_t &place ) {
 		constexpr std::size_t RUN = 3 * 4096;
 		const auto addRange = [ & ]( std::size_t nFirst, std::size_t nEnd ) {
 			nEnd = std::min( nEnd, mesh.m_Indices.size() );
 			for ( std::size_t n = nFirst; n < nEnd; n += RUN )
 				runs.push_back( { &mesh, place, n, std::min( nEnd, n + RUN ) } );
 		};
-		for ( const xv::map::MeshBatch_t &batch : mesh.m_Batches )
+		for ( const vt::map::MeshBatch_t &batch : mesh.m_Batches )
 		{
 			if ( batch.m_nMaterial >= hidden.size() || !hidden[ batch.m_nMaterial ] )
 				addRange( batch.m_nFirstIndex, batch.m_nFirstIndex + batch.m_nIndexCount );
@@ -1107,27 +1107,27 @@ void CDemoPathView::BuildFloor()
 			addRange( 0, mesh.m_Indices.size() );
 	};
 	const auto gather = [ & ]( const Run_t &run, std::vector<Polygon_t> &out ) {
-		const xv::map::CMapMesh &mesh = *run.m_pMesh;
-		const xv::map::Transform_t &place = run.m_Place;
+		const vt::map::CMapMesh &mesh = *run.m_pMesh;
+		const vt::map::Transform_t &place = run.m_Place;
 		{
 			for ( std::size_t i = run.m_nFirst; i + 2 < run.m_nEnd; i += 3 )
 			{
-				std::array<xv::map::Point_t, 3> at;
+				std::array<vt::map::Point_t, 3> at;
 				for ( int n = 0; n < 3; n++ )
-					at[ static_cast<std::size_t>( n ) ] = place.Apply( xv::map::ToPoint( mesh.m_Vertices[ mesh.m_Indices[ i + static_cast<std::size_t>( n ) ] ].m_vecPosition ) );
-				xv::map::Point_t normal = xv::map::Cross( xv::map::Subtract( at[ 1 ], at[ 0 ] ), xv::map::Subtract( at[ 2 ], at[ 0 ] ) );
-				const double flLength = xv::map::Length( normal );
+					at[ static_cast<std::size_t>( n ) ] = place.Apply( vt::map::ToPoint( mesh.m_Vertices[ mesh.m_Indices[ i + static_cast<std::size_t>( n ) ] ].m_vecPosition ) );
+				vt::map::Point_t normal = vt::map::Cross( vt::map::Subtract( at[ 1 ], at[ 0 ] ), vt::map::Subtract( at[ 2 ], at[ 0 ] ) );
+				const double flLength = vt::map::Length( normal );
 				if ( flLength <= 0.0 )
 					continue;
 				// Which way the face looks is its vertices' normals' (the winding may run either
 				// way), turned as the model is.
-				const xv::map::Point_t facing = xv::map::Subtract( place.Apply( xv::map::Add( xv::map::ToPoint( mesh.m_Vertices[ mesh.m_Indices[ i ] ].m_vecPosition ), xv::map::ToPoint( mesh.m_Vertices[ mesh.m_Indices[ i ] ].m_vecNormal ) ) ), at[ 0 ] );
-				if ( xv::map::Dot( normal, facing ) < 0.0 )
-					normal = xv::map::Scale( normal, -1.0 );
+				const vt::map::Point_t facing = vt::map::Subtract( place.Apply( vt::map::Add( vt::map::ToPoint( mesh.m_Vertices[ mesh.m_Indices[ i ] ].m_vecPosition ), vt::map::ToPoint( mesh.m_Vertices[ mesh.m_Indices[ i ] ].m_vecNormal ) ) ), at[ 0 ] );
+				if ( vt::map::Dot( normal, facing ) < 0.0 )
+					normal = vt::map::Scale( normal, -1.0 );
 				const double flUp = normal[ 2 ] / flLength;
 				const double flLowest = std::min( { at[ 0 ][ 2 ], at[ 1 ][ 2 ], at[ 2 ][ 2 ] } );
 				const double flHighest = std::max( { at[ 0 ][ 2 ], at[ 1 ][ 2 ], at[ 2 ][ 2 ] } );
-				std::vector<xv::map::Point_t> corners( at.begin(), at.end() );
+				std::vector<vt::map::Point_t> corners( at.begin(), at.end() );
 				if ( bTop )
 				{
 					const double flMiddle = ( at[ 0 ][ 2 ] + at[ 1 ][ 2 ] + at[ 2 ][ 2 ] ) / 3.0;
@@ -1180,7 +1180,7 @@ void CDemoPathView::BuildFloor()
 				}
 				else
 				{
-					const double flLit = std::abs( xv::map::Dot( normal, light ) ) / flLength;
+					const double flLit = std::abs( vt::map::Dot( normal, light ) ) / flLength;
 					polygon.m_flShade = static_cast<float>( 0.15 + 0.55 * flLit + 0.3 * flHeight );
 				}
 				out.push_back( polygon );
@@ -1189,13 +1189,13 @@ void CDemoPathView::BuildFloor()
 	};
 	if ( pMap->m_Models.front().m_pMesh )
 		addMesh( *pMap->m_Models.front().m_pMesh, {} );
-	for ( const xv::bsp::ModelPlacement_t &placement : pMap->m_Placements )
+	for ( const vt::bsp::ModelPlacement_t &placement : pMap->m_Placements )
 	{
 		if ( placement.m_nModel > 0 && static_cast<std::size_t>( placement.m_nModel ) < pMap->m_Models.size() && pMap->m_Models[ static_cast<std::size_t>( placement.m_nModel ) ].m_pMesh )
-			addMesh( *pMap->m_Models[ static_cast<std::size_t>( placement.m_nModel ) ].m_pMesh, xv::map::Transform_t::FromAngles( placement.m_Origin, placement.m_Angles ) );
+			addMesh( *pMap->m_Models[ static_cast<std::size_t>( placement.m_nModel ) ].m_pMesh, vt::map::Transform_t::FromAngles( placement.m_Origin, placement.m_Angles ) );
 	}
 	std::vector<std::vector<Polygon_t>> gathered( runs.size() );
-	xv::ParallelFor( runs.size(), 1, [ & ]( std::size_t nBegin, std::size_t nEnd ) {
+	vt::ParallelFor( runs.size(), 1, [ & ]( std::size_t nBegin, std::size_t nEnd ) {
 		for ( std::size_t n = nBegin; n < nEnd; n++ )
 			gather( runs[ n ], gathered[ n ] );
 	} );
@@ -1211,9 +1211,9 @@ void CDemoPathView::BuildFloor()
 	const bool bDark = palette().color( QPalette::Base ).lightness() < 128;
 	// A big map is a hundred thousand faces and more: each thread paints a band of rows, every
 	// face that reaches it in the same far-to-near order, straight into the picture's rows.
-	const int nBands = static_cast<int>( std::clamp<std::size_t>( xv::ThreadCount(), 1, 16 ) );
+	const int nBands = static_cast<int>( std::clamp<std::size_t>( vt::ThreadCount(), 1, 16 ) );
 	const int nBandRows = ( m_Floor.height() + nBands - 1 ) / nBands;
-	xv::ParallelFor( static_cast<std::size_t>( nBands ), 1, [ & ]( std::size_t nBegin, std::size_t nEnd ) {
+	vt::ParallelFor( static_cast<std::size_t>( nBands ), 1, [ & ]( std::size_t nBegin, std::size_t nEnd ) {
 		for ( std::size_t nBand = nBegin; nBand < nEnd; nBand++ )
 		{
 			const int nTop = static_cast<int>( nBand ) * nBandRows;
@@ -1246,21 +1246,21 @@ void CDemoPathView::BuildFloor()
 // Purpose: A polygon cut by the plane where an axis is flAt: the part above it kept, or the
 //          part below.
 //-----------------------------------------------------------------------------
-std::vector<xv::map::Point_t> CDemoPathView::ClipPolygon( std::vector<xv::map::Point_t> corners, int nAxis, double flAt, bool bKeepAbove )
+std::vector<vt::map::Point_t> CDemoPathView::ClipPolygon( std::vector<vt::map::Point_t> corners, int nAxis, double flAt, bool bKeepAbove )
 {
-	std::vector<xv::map::Point_t> kept;
-	const auto inside = [ & ]( const xv::map::Point_t &p ) { return bKeepAbove ? p[ static_cast<std::size_t>( nAxis ) ] >= flAt : p[ static_cast<std::size_t>( nAxis ) ] <= flAt; };
+	std::vector<vt::map::Point_t> kept;
+	const auto inside = [ & ]( const vt::map::Point_t &p ) { return bKeepAbove ? p[ static_cast<std::size_t>( nAxis ) ] >= flAt : p[ static_cast<std::size_t>( nAxis ) ] <= flAt; };
 	for ( std::size_t n = 0; n < corners.size(); n++ )
 	{
-		const xv::map::Point_t &a = corners[ n ];
-		const xv::map::Point_t &b = corners[ ( n + 1 ) % corners.size() ];
+		const vt::map::Point_t &a = corners[ n ];
+		const vt::map::Point_t &b = corners[ ( n + 1 ) % corners.size() ];
 		const bool bA = inside( a ), bB = inside( b );
 		if ( bA )
 			kept.push_back( a );
 		if ( bA != bB )
 		{
 			const double t = ( flAt - a[ static_cast<std::size_t>( nAxis ) ] ) / ( b[ static_cast<std::size_t>( nAxis ) ] - a[ static_cast<std::size_t>( nAxis ) ] );
-			kept.push_back( xv::map::Add( a, xv::map::Scale( xv::map::Subtract( b, a ), t ) ) );
+			kept.push_back( vt::map::Add( a, vt::map::Scale( vt::map::Subtract( b, a ), t ) ) );
 		}
 	}
 	return kept;
@@ -1269,7 +1269,7 @@ std::vector<xv::map::Point_t> CDemoPathView::ClipPolygon( std::vector<xv::map::P
 //-----------------------------------------------------------------------------
 // Purpose: Whether a place is inside the hand's cut.
 //-----------------------------------------------------------------------------
-bool CDemoPathView::IsInCut( const xv::CVec3 &vecAt ) const
+bool CDemoPathView::IsInCut( const vt::CVec3 &vecAt ) const
 {
 	const double at[ 3 ] = { vecAt.m_flX, vecAt.m_flY, vecAt.m_flZ };
 	for ( std::size_t nAxis = 0; nAxis < 3; nAxis++ )
@@ -1309,10 +1309,10 @@ std::vector<CDemoPathView::CutPlane_t> CDemoPathView::CutPlanes() const
 {
 	std::vector<CutPlane_t> planes;
 	const bool bTop = m_nView == DemoPathView_t::DEMO_PATH_VIEW_TOP;
-	const xv::map::Point_t mins{ m_vecMins.m_flX - 16.0, m_vecMins.m_flY - 16.0, m_vecMins.m_flZ - 16.0 };
-	const xv::map::Point_t maxs{ m_vecMaxs.m_flX + 16.0, m_vecMaxs.m_flY + 16.0, m_vecMaxs.m_flZ + 128.0 };
-	const auto project = [ this ]( const xv::map::Point_t &point ) {
-		return ToWidget( xv::map::ToVec3( point ) );
+	const vt::map::Point_t mins{ m_vecMins.m_flX - 16.0, m_vecMins.m_flY - 16.0, m_vecMins.m_flZ - 16.0 };
+	const vt::map::Point_t maxs{ m_vecMaxs.m_flX + 16.0, m_vecMaxs.m_flY + 16.0, m_vecMaxs.m_flZ + 128.0 };
+	const auto project = [ this ]( const vt::map::Point_t &point ) {
+		return ToWidget( vt::map::ToVec3( point ) );
 	};
 	for ( int nAxis = 0; nAxis < ( bTop ? 2 : 3 ); ++nAxis )
 	{
@@ -1323,7 +1323,7 @@ std::vector<CDemoPathView::CutPlane_t> CDemoPathView::CutPlanes() const
 		{
 			const double flValue = bUpper ? m_Cut.m_flMax[ nAxis ] : m_Cut.m_flMin[ nAxis ];
 			CutPlane_t plane{ nAxis, bUpper, flValue, {}, {}, {} };
-			xv::map::Point_t corner = mins;
+			vt::map::Point_t corner = mins;
 			corner[ nAxis ] = flValue;
 			const QPointF first = project( corner );
 			corner[ nAxis ] += 1.0;
@@ -1456,7 +1456,7 @@ void CDemoPathView::GatherHeat()
 	};
 	std::unordered_map<std::uint64_t, Bin_t> bins;
 	const auto binOf = [ flBin ]( float fl ) { return static_cast<std::uint64_t>( static_cast<std::int64_t>( std::floor( fl / flBin ) ) & 0x1fffff ); };
-	const auto add = [ & ]( const xv::CVec3 &vecAt, float flAmount ) {
+	const auto add = [ & ]( const vt::CVec3 &vecAt, float flAmount ) {
 		Bin_t &bin = bins[ binOf( vecAt.m_flX ) | binOf( vecAt.m_flY ) << 21 | binOf( vecAt.m_flZ ) << 42 ];
 		bin.m_flX += static_cast<double>( vecAt.m_flX ) * flAmount;
 		bin.m_flY += static_cast<double>( vecAt.m_flY ) * flAmount;
@@ -1469,21 +1469,21 @@ void CDemoPathView::GatherHeat()
 	{
 		// Farther than this between two samples is a teleport or a respawn, not a walk.
 		constexpr float WALK_LIMIT = 256.0f;
-		for ( const xv::demo::PlayerTrack_t &track : m_Viewer.GetPlayers().GetTracks() )
+		for ( const vt::demo::PlayerTrack_t &track : m_Viewer.GetPlayers().GetTracks() )
 		{
 			for ( std::size_t i = 0; i < track.m_Samples.size(); i++ )
 			{
-				const xv::demo::PlayerSample_t &sample = track.m_Samples[ i ];
+				const vt::demo::PlayerSample_t &sample = track.m_Samples[ i ];
 				if ( sample.m_nTick > nUpTo )
 					break;
 				if ( !sample.m_bAlive || !sample.m_bThere || sample.m_nTeam < 2 || ( m_nTeam != 0 && sample.m_nTeam != m_nTeam ) || !IsInCut( sample.m_vecOrigin ) )
 					continue;
-				const xv::demo::PlayerSample_t *pNext = i + 1 < track.m_Samples.size() ? &track.m_Samples[ i + 1 ] : nullptr;
+				const vt::demo::PlayerSample_t *pNext = i + 1 < track.m_Samples.size() ? &track.m_Samples[ i + 1 ] : nullptr;
 				const int nNext = pNext ? std::min( pNext->m_nTick, nUpTo ) : sample.m_nTick + 1;
 				const float flSeconds = static_cast<float>( std::min( 1.0, ( nNext - sample.m_nTick ) * flInterval ) );
 				// The time between two samples is spread along the line between them, so a run
 				// reads as a trail rather than a row of dots.
-				const float flWalked = pNext ? xv::Length( pNext->m_vecOrigin - sample.m_vecOrigin ) : 0.0f;
+				const float flWalked = pNext ? vt::Length( pNext->m_vecOrigin - sample.m_vecOrigin ) : 0.0f;
 				if ( pNext && pNext->m_bAlive && pNext->m_bThere && pNext->m_nTick <= nUpTo && flWalked < WALK_LIMIT && flWalked > flBin )
 				{
 					const int nSteps = std::clamp( static_cast<int>( flWalked / flBin ) + 1, 1, 64 );
@@ -1502,7 +1502,7 @@ void CDemoPathView::GatherHeat()
 	}
 	else
 	{
-		for ( const xv::demo::Kill_t &kill : m_Viewer.GetFeed().GetKills() )
+		for ( const vt::demo::Kill_t &kill : m_Viewer.GetFeed().GetKills() )
 		{
 			if ( kill.m_nTick > nUpTo )
 				break;
@@ -1520,7 +1520,7 @@ void CDemoPathView::GatherHeat()
 		if ( bin.m_flAmount <= 0.0f )
 			continue;
 		const double flShare = 1.0 / bin.m_flAmount;
-		m_HeatPoints.push_back( { xv::CVec3{ static_cast<float>( bin.m_flX * flShare ), static_cast<float>( bin.m_flY * flShare ), static_cast<float>( bin.m_flZ * flShare ) }, bin.m_flAmount } );
+		m_HeatPoints.push_back( { vt::CVec3{ static_cast<float>( bin.m_flX * flShare ), static_cast<float>( bin.m_flY * flShare ), static_cast<float>( bin.m_flZ * flShare ) }, bin.m_flAmount } );
 	}
 }
 
@@ -1787,7 +1787,7 @@ void CDemoPathView::paintEvent( QPaintEvent * )
 {
 	QPainter painter( this );
 	painter.fillRect( rect(), palette().color( QPalette::Base ) );
-	const xv::demo::CDemo &demo = m_Viewer.GetDemo();
+	const vt::demo::CDemo &demo = m_Viewer.GetDemo();
 	if ( m_nMode == DemoPathMode_t::DEMO_PATH_CAMERA && !demo.HasCamera() )
 	{
 		painter.setPen( palette().color( QPalette::PlaceholderText ) );
@@ -1803,7 +1803,7 @@ void CDemoPathView::paintEvent( QPaintEvent * )
 	PaintCutGrid( painter );
 	if ( m_nMode == DemoPathMode_t::DEMO_PATH_CAMERA )
 	{
-		if ( const xv::demo::View_t *pView = demo.ViewAt( nTick ) )
+		if ( const vt::demo::View_t *pView = demo.ViewAt( nTick ) )
 		{
 			const QPointF at = ToWidget( pView->m_vecOrigin );
 			const QPointF ahead = Facing( pView->m_vecOrigin, pView->m_vecAngles.m_flY, 18.0 );
@@ -1855,7 +1855,7 @@ void CDemoPathView::PaintUnder( QPainter &painter, bool bMap )
 void CDemoPathView::PaintPlayers( QPainter &painter, int nTick ) const
 {
 	painter.setRenderHint( QPainter::Antialiasing );
-	for ( const xv::demo::PlayerState_t &player : m_Viewer.GetPlayers().At( static_cast<double>( nTick ) ) )
+	for ( const vt::demo::PlayerState_t &player : m_Viewer.GetPlayers().At( static_cast<double>( nTick ) ) )
 	{
 		if ( !player.m_bAlive || player.m_nTeam < 2 || ( m_nTeam != 0 && player.m_nTeam != m_nTeam ) || !IsInCut( player.m_vecOrigin ) )
 			continue;
@@ -2045,7 +2045,7 @@ QWidget *CDemoViewer::BuildPaths()
 	pTeam->setObjectName( QStringLiteral( "demoPathTeam" ) );
 	pTeam->addItem( tr( "Both teams" ), 0 );
 	for ( const int nTeam : { 2, 3 } )
-		pTeam->addItem( QString::fromStdString( xv::demo::TeamName( m_Demo.GetHeader().m_szGameDir, nTeam ) ), nTeam );
+		pTeam->addItem( QString::fromStdString( vt::demo::TeamName( m_Demo.GetHeader().m_szGameDir, nTeam ) ), nTeam );
 	connect( pTeam, &QComboBox::activated, this, [ this, pTeam ] { m_pPath->SetTeam( pTeam->currentData().toInt() ); } );
 	auto *pUpTo = new QCheckBox( tr( "Up to the playhead" ) );
 	pUpTo->setObjectName( QStringLiteral( "demoPathUpTo" ) );
@@ -2151,7 +2151,7 @@ QWidget *CDemoViewer::BuildGraphs()
 	pTeam->setObjectName( QStringLiteral( "demoGraphTeam" ) );
 	pTeam->addItem( tr( "Both teams" ), 0 );
 	for ( const int nTeam : { 2, 3 } )
-		pTeam->addItem( QString::fromStdString( xv::demo::TeamName( m_Demo.GetHeader().m_szGameDir, nTeam ) ), nTeam );
+		pTeam->addItem( QString::fromStdString( vt::demo::TeamName( m_Demo.GetHeader().m_szGameDir, nTeam ) ), nTeam );
 	pTeam->setToolTip( tr( "Only the players who were on this team at some point" ) );
 	auto *pNote = new QLabel;
 	pNote->setObjectName( QStringLiteral( "demoGraphNote" ) );
@@ -2201,7 +2201,7 @@ CDemoViewer::~CDemoViewer()
 //-----------------------------------------------------------------------------
 // Purpose: The summary beside the pages, the timeline and its controls under both.
 //-----------------------------------------------------------------------------
-CDemoViewer::CDemoViewer( const QString &szName, xv::demo::CDemo demo, const std::filesystem::path &disk, bool bFromGame, xv::demo::CPlayers players, std::shared_ptr<const xv::demo::CContents> pContents, QWidget *pParent )
+CDemoViewer::CDemoViewer( const QString &szName, vt::demo::CDemo demo, const std::filesystem::path &disk, bool bFromGame, vt::demo::CPlayers players, std::shared_ptr<const vt::demo::CContents> pContents, QWidget *pParent )
 	: QWidget( pParent ),
 	  m_Demo( std::move( demo ) ),
 	  m_Players( std::move( players ) ),
@@ -2213,7 +2213,7 @@ CDemoViewer::CDemoViewer( const QString &szName, xv::demo::CDemo demo, const std
 	setFocusPolicy( Qt::StrongFocus );
 	for ( const auto &frame : m_Demo.GetFrames() )
 	{
-		if ( frame.m_nKind == xv::demo::FrameKind_t::FRAME_KIND_PACKET )
+		if ( frame.m_nKind == vt::demo::FrameKind_t::FRAME_KIND_PACKET )
 			m_PacketTicks.push_back( std::clamp( frame.m_nTick, 0, m_Demo.GetLastTick() ) );
 	}
 	std::stable_sort( m_PacketTicks.begin(), m_PacketTicks.end() );
@@ -2377,7 +2377,7 @@ void CDemoViewer::ShowMuteSounds()
 	if ( !m_pContents )
 		return;
 	std::map<std::string, int> counts;
-	for ( const xv::demo::Sound_t &sound : m_pContents->GetSounds() )
+	for ( const vt::demo::Sound_t &sound : m_pContents->GetSounds() )
 	{
 		if ( sound.IsStop() || sound.IsChange() )
 			continue;
@@ -2444,7 +2444,7 @@ void CDemoViewer::ShowMuteSounds()
 //-----------------------------------------------------------------------------
 QWidget *CDemoViewer::BuildSummary()
 {
-	const xv::demo::Header_t &header = m_Demo.GetHeader();
+	const vt::demo::Header_t &header = m_Demo.GetHeader();
 	auto *pPanel = new QWidget;
 	pPanel->setObjectName( QStringLiteral( "demoSummary" ) );
 	pPanel->setMinimumWidth( 320 );
@@ -2594,7 +2594,7 @@ QWidget *CDemoViewer::BuildPlayers()
 	// Every column can be dragged wider or narrower; they start fitted to what they hold.
 	m_pPlayerList->horizontalHeader()->setSectionResizeMode( QHeaderView::Interactive );
 	m_pPlayerList->horizontalHeader()->setStretchLastSection( true );
-	const std::vector<xv::demo::PlayerTrack_t> &tracks = m_Players.GetTracks();
+	const std::vector<vt::demo::PlayerTrack_t> &tracks = m_Players.GetTracks();
 	m_pPlayerList->setRowCount( static_cast<int>( tracks.size() ) );
 	for ( int i = 0; i < static_cast<int>( tracks.size() ); i++ )
 	{
@@ -2944,8 +2944,8 @@ QWidget *CDemoViewer::BuildVoice()
 void CDemoViewer::UpdateCameraControls()
 {
 	m_pCamera->setCurrentIndex( m_pCamera->findData( static_cast<int>( m_pWorld->GetCameraMode() ) ) );
-	const std::vector<xv::demo::PlayerTrack_t> &tracks = m_Players.GetTracks();
-	const auto followed = std::ranges::find( tracks, m_pWorld->GetFollowed(), &xv::demo::PlayerTrack_t::m_nEntity );
+	const std::vector<vt::demo::PlayerTrack_t> &tracks = m_Players.GetTracks();
+	const auto followed = std::ranges::find( tracks, m_pWorld->GetFollowed(), &vt::demo::PlayerTrack_t::m_nEntity );
 	const QSignalBlocker blocker( m_pPlayerList );
 	if ( followed == tracks.end() )
 	{
@@ -2965,14 +2965,14 @@ void CDemoViewer::UpdateCameraControls()
 void CDemoViewer::ShowPlayerMenu( const QPoint &point )
 {
 	const int nRow = m_pPlayerList->rowAt( point.y() );
-	const std::vector<xv::demo::PlayerTrack_t> &tracks = m_Players.GetTracks();
+	const std::vector<vt::demo::PlayerTrack_t> &tracks = m_Players.GetTracks();
 	if ( nRow < 0 || nRow >= static_cast<int>( tracks.size() ) )
 	{
 		return;
 	}
 	const int nEntity = tracks[ TrackOfRow( nRow ) ].m_nEntity;
 	const int nTick = m_nTick;
-	const xv::demo::PlayerIdentity_t *pIdentity = tracks[ TrackOfRow( nRow ) ].IdentityAt( nTick );
+	const vt::demo::PlayerIdentity_t *pIdentity = tracks[ TrackOfRow( nRow ) ].IdentityAt( nTick );
 	if ( !pIdentity )
 	{
 		return;
@@ -2985,11 +2985,11 @@ void CDemoViewer::ShowPlayerMenu( const QPoint &point )
 		menu.addAction( szLabel, [ szText ] { QGuiApplication::clipboard()->setText( szText ); } );
 	};
 	copy( tr( "Copy Name" ), QString::fromUtf8( pIdentity->m_szName ) );
-	if ( const auto nId64 = xv::demo::SteamId64( *pIdentity ) )
+	if ( const auto nId64 = vt::demo::SteamId64( *pIdentity ) )
 	{
-		const QString szUrl = QString::fromStdString( xv::demo::SteamProfileUrl( *nId64 ) );
-		copy( tr( "Copy Steam ID (%1)" ).arg( QString::fromStdString( xv::demo::SteamId2( *nId64 ) ) ), QString::fromStdString( xv::demo::SteamId2( *nId64 ) ) );
-		copy( tr( "Copy Steam ID3 (%1)" ).arg( QString::fromStdString( xv::demo::SteamId3( *nId64 ) ) ), QString::fromStdString( xv::demo::SteamId3( *nId64 ) ) );
+		const QString szUrl = QString::fromStdString( vt::demo::SteamProfileUrl( *nId64 ) );
+		copy( tr( "Copy Steam ID (%1)" ).arg( QString::fromStdString( vt::demo::SteamId2( *nId64 ) ) ), QString::fromStdString( vt::demo::SteamId2( *nId64 ) ) );
+		copy( tr( "Copy Steam ID3 (%1)" ).arg( QString::fromStdString( vt::demo::SteamId3( *nId64 ) ) ), QString::fromStdString( vt::demo::SteamId3( *nId64 ) ) );
 		copy( tr( "Copy SteamID64 (%1)" ).arg( *nId64 ), QString::number( *nId64 ) );
 		copy( tr( "Copy Profile Link" ), szUrl );
 		menu.addSeparator();
@@ -3029,7 +3029,7 @@ int CDemoViewer::RowOfTrack( std::size_t nTrack ) const
 void CDemoViewer::UpdatePlayerList()
 {
 	m_ListClock.restart();
-	const std::vector<xv::demo::PlayerTrack_t> &tracks = m_Players.GetTracks();
+	const std::vector<vt::demo::PlayerTrack_t> &tracks = m_Players.GetTracks();
 	const std::string &szGameDir = m_Demo.GetHeader().m_szGameDir;
 	const std::vector<int> speakers = GetSpeakers();
 	// Sorting as cells change would move rows under the loop: once, at the end.
@@ -3042,9 +3042,9 @@ void CDemoViewer::UpdatePlayerList()
 	for ( std::size_t nTrack = 0; nTrack < tracks.size(); nTrack++ )
 	{
 		const int i = rows[ nTrack ];
-		const xv::demo::PlayerTrack_t &track = tracks[ nTrack ];
+		const vt::demo::PlayerTrack_t &track = tracks[ nTrack ];
 		const auto state = m_Players.At( track.m_nEntity, m_nTick );
-		const xv::demo::PlayerIdentity_t *pIdentity = track.IdentityAt( m_nTick );
+		const vt::demo::PlayerIdentity_t *pIdentity = track.IdentityAt( m_nTick );
 		QString szName = pIdentity ? QString::fromUtf8( pIdentity->m_szName ) : tr( "(slot %1)" ).arg( track.m_nEntity );
 		if ( pIdentity && pIdentity->m_bSourceTv )
 		{
@@ -3054,7 +3054,7 @@ void CDemoViewer::UpdatePlayerList()
 		{
 			szName = tr( "%1 (bot)" ).arg( szName );
 		}
-		const QString szTeam = state ? QString::fromStdString( xv::demo::TeamName( szGameDir, state->m_nTeam ) ) : QString{};
+		const QString szTeam = state ? QString::fromStdString( vt::demo::TeamName( szGameDir, state->m_nTeam ) ) : QString{};
 		const QString szHealth = !state ? QString{} : !state->m_bAlive ? ( state->m_nTeam >= 2 ? tr( "dead" ) : QString{} )
 																	   : QString::number( state->m_nHealth );
 		const QBrush brush = state && state->m_bAlive && state->m_nTeam >= 2 ? QBrush( DemoTeamColor( state->m_nTeam ) ) : QBrush( palette().color( QPalette::Disabled, QPalette::Text ) );
@@ -3126,11 +3126,11 @@ QWidget *CDemoViewer::BuildCommands()
 {
 	m_pCommands = ListTable( { tr( "Time" ), tr( "Tick" ), tr( "Command" ) } );
 	m_pCommands->setObjectName( QStringLiteral( "demoCommands" ) );
-	const std::vector<xv::demo::Command_t> &commands = m_Demo.GetCommands();
+	const std::vector<vt::demo::Command_t> &commands = m_Demo.GetCommands();
 	m_pCommands->setRowCount( static_cast<int>( commands.size() ) );
 	for ( int i = 0; i < static_cast<int>( commands.size() ); i++ )
 	{
-		const xv::demo::Command_t &command = commands[ static_cast<std::size_t>( i ) ];
+		const vt::demo::Command_t &command = commands[ static_cast<std::size_t>( i ) ];
 		m_pCommands->setItem( i, COMMAND_COLUMN_TIME, new QTableWidgetItem( FormatTime( command.m_nTick ) ) );
 		m_pCommands->setItem( i, COMMAND_COLUMN_TICK, new QTableWidgetItem( QString::number( command.m_nTick ) ) );
 		m_pCommands->setItem( i, COMMAND_COLUMN_TEXT, new QTableWidgetItem( QString::fromUtf8( command.m_szText ) ) );
@@ -3151,9 +3151,9 @@ QWidget *CDemoViewer::BuildFrameKinds()
 {
 	QTableWidget *pTable = ListTable( { tr( "Kind" ), tr( "Frames" ), tr( "Size" ), tr( "Of the file" ) } );
 	pTable->setObjectName( QStringLiteral( "demoFrameKinds" ) );
-	for ( int nKind = 1; nKind <= xv::demo::FRAME_KIND_COUNT; nKind++ )
+	for ( int nKind = 1; nKind <= vt::demo::FRAME_KIND_COUNT; nKind++ )
 	{
-		const auto nFrameKind = static_cast<xv::demo::FrameKind_t>( nKind );
+		const auto nFrameKind = static_cast<vt::demo::FrameKind_t>( nKind );
 		const int nCount = m_Demo.CountOf( nFrameKind );
 		if ( nCount == 0 )
 		{
@@ -3162,7 +3162,7 @@ QWidget *CDemoViewer::BuildFrameKinds()
 		const std::uint64_t nBytes = m_Demo.BytesOf( nFrameKind );
 		const int nRow = pTable->rowCount();
 		pTable->insertRow( nRow );
-		const std::string_view szKind = xv::demo::FrameKindName( nFrameKind );
+		const std::string_view szKind = vt::demo::FrameKindName( nFrameKind );
 		pTable->setItem( nRow, 0, new QTableWidgetItem( QString::fromUtf8( szKind.data(), static_cast<qsizetype>( szKind.size() ) ) ) );
 		pTable->setItem( nRow, 1, new QTableWidgetItem( tr( "%L1" ).arg( nCount ) ) );
 		pTable->setItem( nRow, 2, new QTableWidgetItem( QLocale{}.formattedDataSize( static_cast<qint64>( nBytes ) ) ) );
@@ -3488,7 +3488,7 @@ void CDemoViewer::StopWork()
 //-----------------------------------------------------------------------------
 // Purpose: The HUD reads its files now; the feed is read again with the language.
 //-----------------------------------------------------------------------------
-void CDemoViewer::SetGameFiles( CHudEditor::ReadFile_t pfnRead, xv::audio::CEngine::Output_t nAudio )
+void CDemoViewer::SetGameFiles( CHudEditor::ReadFile_t pfnRead, vt::audio::CEngine::Output_t nAudio )
 {
 	m_bGameFiles = true;
 	m_nAudio = nAudio;
@@ -3511,7 +3511,7 @@ void CDemoViewer::SetGameFiles( CHudEditor::ReadFile_t pfnRead, xv::audio::CEngi
 //-----------------------------------------------------------------------------
 void CDemoViewer::UseMapFiles()
 {
-	const std::shared_ptr<const xv::vfs::CFileSystem> pFiles = m_pWorld->GetMapFiles();
+	const std::shared_ptr<const vt::vfs::CFileSystem> pFiles = m_pWorld->GetMapFiles();
 	if ( !m_bGameFiles || !pFiles )
 	{
 		return;
@@ -3536,9 +3536,9 @@ void CDemoViewer::SetShowingHud( bool bShow )
 //-----------------------------------------------------------------------------
 QString CDemoViewer::PlayerName( int nEntity, int nTick ) const
 {
-	if ( const xv::demo::PlayerTrack_t *pTrack = m_Players.FindTrack( nEntity ) )
+	if ( const vt::demo::PlayerTrack_t *pTrack = m_Players.FindTrack( nEntity ) )
 	{
-		if ( const xv::demo::PlayerIdentity_t *pIdentity = pTrack->IdentityAt( nTick ) )
+		if ( const vt::demo::PlayerIdentity_t *pIdentity = pTrack->IdentityAt( nTick ) )
 			return QString::fromUtf8( pIdentity->m_szName );
 	}
 	return nEntity ? tr( "(slot %1)" ).arg( nEntity ) : tr( "world" );
@@ -3562,7 +3562,7 @@ CDemoViewer::Score_t CDemoViewer::ScoreOf( int nEntity, int nTick ) const
 	if ( !m_pContents )
 		return score;
 	const auto toInt = []( const std::optional<float> &fl ) { return fl ? std::optional<int>( static_cast<int>( *fl ) ) : std::nullopt; };
-	const xv::demo::EntityLife_t *pResource = m_pContents->FindLife( "CCSPlayerResource", nTick );
+	const vt::demo::EntityLife_t *pResource = m_pContents->FindLife( "CCSPlayerResource", nTick );
 	if ( !pResource )
 		pResource = m_pContents->FindLife( "CPlayerResource", nTick );
 	if ( pResource )
@@ -3573,7 +3573,7 @@ CDemoViewer::Score_t CDemoViewer::ScoreOf( int nEntity, int nTick ) const
 		score.m_nDeaths = toInt( m_pContents->StatOf( *pResource, std::string( "m_iDeaths" ) + szIndex, nTick ) );
 		score.m_nPing = toInt( m_pContents->StatOf( *pResource, std::string( "m_iPing" ) + szIndex, nTick ) );
 	}
-	if ( const xv::demo::EntityLife_t *pPlayer = m_pContents->LifeAt( nEntity, nTick ) )
+	if ( const vt::demo::EntityLife_t *pPlayer = m_pContents->LifeAt( nEntity, nTick ) )
 	{
 		score.m_nArmor = toInt( m_pContents->StatOf( *pPlayer, "m_ArmorValue", nTick ) );
 		score.m_nMoney = toInt( m_pContents->StatOf( *pPlayer, "m_iAccount", nTick ) );
@@ -3590,7 +3590,7 @@ std::optional<double> CDemoViewer::RoundLeft( double flTick ) const
 	if ( !m_pContents )
 		return std::nullopt;
 	const int nTick = static_cast<int>( flTick );
-	const xv::demo::EntityLife_t *pRules = m_pContents->FindLife( "CCSGameRulesProxy", nTick );
+	const vt::demo::EntityLife_t *pRules = m_pContents->FindLife( "CCSGameRulesProxy", nTick );
 	if ( !pRules )
 		return std::nullopt;
 	const auto start = m_pContents->StatOf( *pRules, "m_fRoundStartTime", nTick );
@@ -3609,11 +3609,11 @@ std::optional<double> CDemoViewer::RoundLeft( double flTick ) const
 QString CDemoViewer::RoundText( int nTick ) const
 {
 	QStringList parts;
-	const std::vector<xv::demo::Round_t> &rounds = m_Feed.GetRounds();
-	if ( const xv::demo::Round_t *pRound = m_Feed.RoundAt( nTick ) )
+	const std::vector<vt::demo::Round_t> &rounds = m_Feed.GetRounds();
+	if ( const vt::demo::Round_t *pRound = m_Feed.RoundAt( nTick ) )
 	{
 		const int nIndex = static_cast<int>( pRound - rounds.data() ) + 1;
-		parts << ( pRound->m_nEnd >= 0 && nTick >= pRound->m_nEnd && !pRound->m_szMessage.empty() ? tr( "Round %1 over: %2" ).arg( nIndex ).arg( QString::fromUtf8( xv::demo::StripColors( pRound->m_szMessage ) ) ) : tr( "Round %1" ).arg( nIndex ) );
+		parts << ( pRound->m_nEnd >= 0 && nTick >= pRound->m_nEnd && !pRound->m_szMessage.empty() ? tr( "Round %1 over: %2" ).arg( nIndex ).arg( QString::fromUtf8( vt::demo::StripColors( pRound->m_szMessage ) ) ) : tr( "Round %1" ).arg( nIndex ) );
 	}
 	if ( const auto left = RoundLeft( nTick ) )
 	{
@@ -3624,14 +3624,14 @@ QString CDemoViewer::RoundText( int nTick ) const
 	{
 		const int nClass = std::max( m_pContents->FindClass( "CCSTeam" ), m_pContents->FindClass( "CTeam" ) );
 		QStringList teams;
-		for ( const xv::demo::EntityLife_t &life : m_pContents->GetLives() )
+		for ( const vt::demo::EntityLife_t &life : m_pContents->GetLives() )
 		{
 			if ( life.m_nClass != nClass || nClass < 0 || !life.IsThere( nTick ) )
 				continue;
 			const auto team = m_pContents->StatOf( life, "m_iTeamNum", nTick );
 			const auto score = m_pContents->StatOf( life, "m_iScore", nTick );
 			if ( team && score && *team >= 2 )
-				teams << QStringLiteral( "%1 %2" ).arg( QString::fromStdString( xv::demo::TeamName( m_Demo.GetHeader().m_szGameDir, static_cast<int>( *team ) ) ) ).arg( static_cast<int>( *score ) );
+				teams << QStringLiteral( "%1 %2" ).arg( QString::fromStdString( vt::demo::TeamName( m_Demo.GetHeader().m_szGameDir, static_cast<int>( *team ) ) ) ).arg( static_cast<int>( *score ) );
 		}
 		if ( !teams.isEmpty() )
 			parts << teams.join( QStringLiteral( ", " ) );
@@ -3648,7 +3648,7 @@ bool CDemoViewer::IsPlayerMuted( int nEntity, int nTick ) const
 	const auto *pIdentity = pTrack ? pTrack->IdentityAt( nTick ) : nullptr;
 	if ( !pIdentity )
 		return false;
-	if ( const auto nSteamId = xv::demo::SteamId64( *pIdentity ) )
+	if ( const auto nSteamId = vt::demo::SteamId64( *pIdentity ) )
 		return CPreferences::Instance().GetMutedDemoPlayers().contains( QString::number( *nSteamId ) );
 	return m_MutedPlayers.contains( { nEntity, pIdentity->m_nUserId > 0 ? pIdentity->m_nUserId : -pIdentity->m_nTick } );
 }
@@ -3662,7 +3662,7 @@ void CDemoViewer::SetPlayerMuted( int nEntity, int nTick, bool bMuted )
 	const auto *pIdentity = pTrack ? pTrack->IdentityAt( nTick ) : nullptr;
 	if ( !pIdentity )
 		return;
-	if ( const auto nSteamId = xv::demo::SteamId64( *pIdentity ) )
+	if ( const auto nSteamId = vt::demo::SteamId64( *pIdentity ) )
 	{
 		CPreferences::Instance().SetDemoPlayerMuted( QString::number( *nSteamId ), bMuted );
 		return;
@@ -3691,7 +3691,7 @@ void CDemoViewer::UpdatePlayerMutes()
 //-----------------------------------------------------------------------------
 std::vector<int> CDemoViewer::GetSpeakers() const
 {
-	return m_pContents ? xv::demo::SpeakersAt( *m_pContents, m_nTick ) : std::vector<int>{};
+	return m_pContents ? vt::demo::SpeakersAt( *m_pContents, m_nTick ) : std::vector<int>{};
 }
 
 //-----------------------------------------------------------------------------
@@ -3707,7 +3707,7 @@ DemoHudMoment_t CDemoViewer::HudMoment( int nPlayer, double flTick ) const
 	const int nTick = static_cast<int>( flTick );
 	moment.m_flRoundLeft = RoundLeft( flTick );
 	moment.m_bOwnMessages = m_Demo.IsSourceTv() || ( nPlayer != 0 && nPlayer == m_Players.GetRecorderEntity() );
-	moment.m_Speakers = m_pContents ? xv::demo::SpeakersAt( *m_pContents, nTick ) : std::vector<int>{};
+	moment.m_Speakers = m_pContents ? vt::demo::SpeakersAt( *m_pContents, nTick ) : std::vector<int>{};
 	for ( const int nEntity : moment.m_Speakers )
 	{
 		if ( IsPlayerMuted( nEntity, nTick ) )
@@ -3723,7 +3723,7 @@ DemoHudMoment_t CDemoViewer::HudMoment( int nPlayer, double flTick ) const
 	}
 	if ( !m_pContents )
 		return moment;
-	const xv::demo::EntityLife_t *pPlayer = m_pContents->LifeAt( nPlayer, nTick );
+	const vt::demo::EntityLife_t *pPlayer = m_pContents->LifeAt( nPlayer, nTick );
 	if ( !pPlayer )
 		return moment;
 	const auto toInt = []( const std::optional<float> &fl ) { return fl ? std::optional<int>( static_cast<int>( *fl ) ) : std::nullopt; };
@@ -3731,10 +3731,10 @@ DemoHudMoment_t CDemoViewer::HudMoment( int nPlayer, double flTick ) const
 	moment.m_bHelmet = m_pContents->StatOf( *pPlayer, "m_bHasHelmet", nTick ).value_or( 0.0f ) != 0.0f;
 	moment.m_nMoney = toInt( m_pContents->StatOf( *pPlayer, "m_iAccount", nTick ) );
 	// The weapon in hand: the player's first EXTRA field is its handle.
-	const std::uint32_t nHandle = static_cast<std::uint32_t>( pPlayer->ValueAt( xv::demo::ENTITY_FIELD_EXTRA_0, nTick )[ 0 ] );
-	if ( nHandle == xv::demo::ENTITY_NO_HANDLE )
+	const std::uint32_t nHandle = static_cast<std::uint32_t>( pPlayer->ValueAt( vt::demo::ENTITY_FIELD_EXTRA_0, nTick )[ 0 ] );
+	if ( nHandle == vt::demo::ENTITY_NO_HANDLE )
 		return moment;
-	const xv::demo::EntityLife_t *pWeapon = m_pContents->LifeAt( static_cast<int>( nHandle & xv::demo::ENTITY_HANDLE_INDEX_MASK ), nTick );
+	const vt::demo::EntityLife_t *pWeapon = m_pContents->LifeAt( static_cast<int>( nHandle & vt::demo::ENTITY_HANDLE_INDEX_MASK ), nTick );
 	if ( !pWeapon )
 		return moment;
 	const auto clip = toInt( m_pContents->StatOf( *pWeapon, "m_iClip1", nTick ) );
@@ -3794,7 +3794,7 @@ void CDemoViewer::IndexConnections()
 // Purpose: Use the latest recorded join, or the first userinfo for this continuous occupant.
 //          Players present at tick zero have a lower bound on their connection time.
 //-----------------------------------------------------------------------------
-std::optional<std::pair<int, bool>> CDemoViewer::ConnectionTime( const xv::demo::PlayerTrack_t &track, int nTick ) const
+std::optional<std::pair<int, bool>> CDemoViewer::ConnectionTime( const vt::demo::PlayerTrack_t &track, int nTick ) const
 {
 	const auto *pIdentity = track.IdentityAt( nTick );
 	if ( !pIdentity || pIdentity->m_bSourceTv )
@@ -3859,16 +3859,16 @@ QString CDemoViewer::ScoreboardConnections() const
 DemoScoreboard_t CDemoViewer::ScoreboardAt( int nTick, int nFollowed ) const
 {
 	DemoScoreboard_t board;
-	const xv::demo::Header_t &header = m_Demo.GetHeader();
+	const vt::demo::Header_t &header = m_Demo.GetHeader();
 	board.m_szServer = QString::fromUtf8( header.m_szServer );
 	board.m_szMap = QString::fromUtf8( header.m_szMap );
 	for ( int nTeam = 0; nTeam < 4; nTeam++ )
-		board.m_TeamNames[ static_cast<std::size_t>( nTeam ) ] = QString::fromStdString( xv::demo::TeamName( header.m_szGameDir, nTeam ) );
+		board.m_TeamNames[ static_cast<std::size_t>( nTeam ) ] = QString::fromStdString( vt::demo::TeamName( header.m_szGameDir, nTeam ) );
 	board.m_flRoundLeft = RoundLeft( nTick );
 	if ( m_pContents )
 	{
 		const int nClass = std::max( m_pContents->FindClass( "CCSTeam" ), m_pContents->FindClass( "CTeam" ) );
-		for ( const xv::demo::EntityLife_t &life : m_pContents->GetLives() )
+		for ( const vt::demo::EntityLife_t &life : m_pContents->GetLives() )
 		{
 			if ( nClass < 0 || life.m_nClass != nClass || !life.IsThere( nTick ) )
 				continue;
@@ -3879,9 +3879,9 @@ DemoScoreboard_t CDemoViewer::ScoreboardAt( int nTick, int nFollowed ) const
 		}
 	}
 	const std::vector<int> speakers = GetSpeakers();
-	for ( const xv::demo::PlayerTrack_t &track : m_Players.GetTracks() )
+	for ( const vt::demo::PlayerTrack_t &track : m_Players.GetTracks() )
 	{
-		const xv::demo::PlayerIdentity_t *pIdentity = track.IdentityAt( nTick );
+		const vt::demo::PlayerIdentity_t *pIdentity = track.IdentityAt( nTick );
 		const auto state = m_Players.At( track.m_nEntity, nTick );
 		if ( !pIdentity || pIdentity->m_bSourceTv || !state )
 			continue;
@@ -3921,7 +3921,7 @@ void CDemoViewer::BuildFeed()
 {
 	if ( !m_pContents )
 		return;
-	m_Feed = xv::demo::CFeed::Build( *m_pContents, m_Players, [ this ]( std::string_view szToken ) { return m_Hud.Localize( szToken ); }, m_Demo.GetCommands() );
+	m_Feed = vt::demo::CFeed::Build( *m_pContents, m_Players, [ this ]( std::string_view szToken ) { return m_Hud.Localize( szToken ); }, m_Demo.GetCommands() );
 	BuildLogs();
 	if ( m_pTimeline )
 		m_pTimeline->update();
@@ -3947,33 +3947,33 @@ void CDemoViewer::BuildLogs()
 	const auto kindHtml = [ & ]( const QString &szKind ) { return QStringLiteral( "<span style=\"color:%1\">%2</span> " ).arg( grey.name(), szKind.toHtmlEscaped() ); };
 	std::vector<CDemoLog::Entry_t> chat, kills, messages;
 	std::string szLastDialog;
-	for ( const xv::demo::FeedLine_t &line : m_Feed.GetLines() )
+	for ( const vt::demo::FeedLine_t &line : m_Feed.GetLines() )
 	{
 		const QColor team = teamColor( line.m_nEntity, line.m_nTick );
 		switch ( line.m_nKind )
 		{
-			case xv::demo::FeedKind_t::FEED_KIND_CHAT:
+			case vt::demo::FeedKind_t::FEED_KIND_CHAT:
 				chat.push_back( { line.m_nTick, DemoColoredHtml( line.m_szText, team, normal, base ) } );
 				break;
-			case xv::demo::FeedKind_t::FEED_KIND_RADIO:
+			case vt::demo::FeedKind_t::FEED_KIND_RADIO:
 				chat.push_back( { line.m_nTick, kindHtml( tr( "radio" ) ) + DemoColoredHtml( line.m_szText, team, QColor( 90, 190, 90 ), base ) } );
 				break;
-			case xv::demo::FeedKind_t::FEED_KIND_NOTICE:
+			case vt::demo::FeedKind_t::FEED_KIND_NOTICE:
 				chat.push_back( { line.m_nTick, DemoColoredHtml( line.m_szText, team, grey, base ) } );
 				break;
-			case xv::demo::FeedKind_t::FEED_KIND_CONSOLE:
+			case vt::demo::FeedKind_t::FEED_KIND_CONSOLE:
 				messages.push_back( { line.m_nTick, kindHtml( tr( "console" ) ) + DemoColoredHtml( line.m_szText, team, normal, base ) } );
 				break;
-			case xv::demo::FeedKind_t::FEED_KIND_CENTER:
+			case vt::demo::FeedKind_t::FEED_KIND_CENTER:
 				messages.push_back( { line.m_nTick, kindHtml( tr( "centre" ) ) + DemoColoredHtml( line.m_szText, team, normal, base ) } );
 				break;
-			case xv::demo::FeedKind_t::FEED_KIND_HINT:
+			case vt::demo::FeedKind_t::FEED_KIND_HINT:
 				messages.push_back( { line.m_nTick, kindHtml( tr( "hint" ) ) + DemoColoredHtml( line.m_szText, team, normal, base ) } );
 				break;
-			case xv::demo::FeedKind_t::FEED_KIND_KEY_HINT:
+			case vt::demo::FeedKind_t::FEED_KIND_KEY_HINT:
 				messages.push_back( { line.m_nTick, kindHtml( tr( "key hint" ) ) + DemoColoredHtml( line.m_szText, team, normal, base ) } );
 				break;
-			case xv::demo::FeedKind_t::FEED_KIND_DIALOG:
+			case vt::demo::FeedKind_t::FEED_KIND_DIALOG:
 				if ( line.m_szText != szLastDialog )
 				{
 					const QColor own( static_cast<int>( line.m_nRgba >> 24 ), static_cast<int>( ( line.m_nRgba >> 16 ) & 0xff ), static_cast<int>( ( line.m_nRgba >> 8 ) & 0xff ) );
@@ -3983,22 +3983,22 @@ void CDemoViewer::BuildLogs()
 				break;
 		}
 	}
-	for ( const xv::demo::HudText_t &text : m_Feed.GetHudTexts() )
+	for ( const vt::demo::HudText_t &text : m_Feed.GetHudTexts() )
 	{
 		const QColor color( static_cast<int>( text.m_nColor1 >> 24 ), static_cast<int>( ( text.m_nColor1 >> 16 ) & 0xff ), static_cast<int>( ( text.m_nColor1 >> 8 ) & 0xff ) );
 		messages.push_back( { text.m_nTick, kindHtml( tr( "HUD %1" ).arg( text.m_nChannel ) ) + DemoColoredHtml( text.m_szText, color, color, base ) } );
 	}
-	for ( const xv::demo::MenuShown_t &menu : m_Feed.GetMenus() )
+	for ( const vt::demo::MenuShown_t &menu : m_Feed.GetMenus() )
 		messages.push_back( { menu.m_nTick, kindHtml( tr( "menu" ) ) + DemoColoredHtml( menu.m_szText, normal, normal, base ) } );
-	for ( const xv::demo::PanelShown_t &panel : m_Feed.GetPanels() )
+	for ( const vt::demo::PanelShown_t &panel : m_Feed.GetPanels() )
 		messages.push_back( { panel.m_nTick, kindHtml( tr( "panel" ) ) + ( panel.m_bShow ? tr( "%1 opened" ) : tr( "%1 closed" ) ).arg( QString::fromStdString( panel.m_szName ).toHtmlEscaped() ) } );
-	for ( const xv::demo::Round_t &round : m_Feed.GetRounds() )
+	for ( const vt::demo::Round_t &round : m_Feed.GetRounds() )
 	{
 		if ( round.m_nEnd >= 0 )
 			messages.push_back( { round.m_nEnd, kindHtml( tr( "round" ) ) + DemoColoredHtml( round.m_szMessage, normal, normal, base ) } );
 	}
 	std::ranges::stable_sort( messages, {}, &CDemoLog::Entry_t::m_nTick );
-	for ( const xv::demo::Kill_t &kill : m_Feed.GetKills() )
+	for ( const vt::demo::Kill_t &kill : m_Feed.GetKills() )
 	{
 		QString szHtml;
 		if ( kill.m_nAttacker && kill.m_nAttacker != kill.m_nVictim )
@@ -4044,18 +4044,18 @@ void CDemoViewer::BuildLogic()
 {
 	if ( !m_pContents )
 		return;
-	m_Guesses = xv::demo::GuessLogic( *m_pContents, m_Players, m_Feed, m_pWorld->GetLogicMap() );
+	m_Guesses = vt::demo::GuessLogic( *m_pContents, m_Players, m_Feed, m_pWorld->GetLogicMap() );
 	const QColor grey = palette().color( QPalette::PlaceholderText );
 	std::vector<CDemoLog::Entry_t> entries;
 	for ( std::size_t i = 0; i < m_Guesses.size(); i++ )
 	{
-		const xv::demo::LogicGuess_t &guess = m_Guesses[ i ];
-		QString szHtml = QStringLiteral( "<a href=\"item:%1\"><b>%2 %3</b></a> %4" ).arg( i ).arg( QString::fromStdString( guess.m_szClass ).toHtmlEscaped(), QString::fromStdString( guess.m_szName ).toHtmlEscaped(), QString::fromUtf8( xv::demo::LogicChangeName( guess.m_nChange ) ) );
-		for ( const xv::demo::LogicCause_t &cause : guess.m_Causes )
+		const vt::demo::LogicGuess_t &guess = m_Guesses[ i ];
+		QString szHtml = QStringLiteral( "<a href=\"item:%1\"><b>%2 %3</b></a> %4" ).arg( i ).arg( QString::fromStdString( guess.m_szClass ).toHtmlEscaped(), QString::fromStdString( guess.m_szName ).toHtmlEscaped(), QString::fromUtf8( vt::demo::LogicChangeName( guess.m_nChange ) ) );
+		for ( const vt::demo::LogicCause_t &cause : guess.m_Causes )
 		{
-			const QColor trust = cause.m_nTrust == xv::demo::LogicTrust_t::LOGIC_TRUST_LIKELY ? QColor( 90, 190, 90 ) : cause.m_nTrust == xv::demo::LogicTrust_t::LOGIC_TRUST_UNLIKELY ? QColor( 200, 90, 90 )
+			const QColor trust = cause.m_nTrust == vt::demo::LogicTrust_t::LOGIC_TRUST_LIKELY ? QColor( 90, 190, 90 ) : cause.m_nTrust == vt::demo::LogicTrust_t::LOGIC_TRUST_UNLIKELY ? QColor( 200, 90, 90 )
 																																													   : grey;
-			const QString szTrust = cause.m_nTrust == xv::demo::LogicTrust_t::LOGIC_TRUST_LIKELY ? tr( "likely" ) : cause.m_nTrust == xv::demo::LogicTrust_t::LOGIC_TRUST_UNLIKELY ? tr( "unlikely" )
+			const QString szTrust = cause.m_nTrust == vt::demo::LogicTrust_t::LOGIC_TRUST_LIKELY ? tr( "likely" ) : cause.m_nTrust == vt::demo::LogicTrust_t::LOGIC_TRUST_UNLIKELY ? tr( "unlikely" )
 																																												   : tr( "possible" );
 			QString szCause = cause.m_nSource == SIZE_MAX ? QString::fromStdString( cause.m_szSource ) : tr( "%1 %2 \u2192 %3%4 after %5 s" ).arg( QString::fromStdString( cause.m_szSource ), QString::fromStdString( cause.m_szOutput ), QString::fromStdString( cause.m_szInput ), cause.m_szParameter.empty() ? QString{} : QStringLiteral( " (%1)" ).arg( QString::fromStdString( cause.m_szParameter ) ) ).arg( static_cast<double>( cause.m_flDelay ), 0, 'g', 3 );
 			if ( !cause.m_szWhy.empty() )
@@ -4079,15 +4079,15 @@ void CDemoViewer::ShowGuess( std::size_t nGuess )
 {
 	if ( nGuess >= m_Guesses.size() )
 		return;
-	const xv::demo::LogicGuess_t &guess = m_Guesses[ nGuess ];
+	const vt::demo::LogicGuess_t &guess = m_Guesses[ nGuess ];
 	SetTick( guess.m_nTick );
 	std::vector<CDemoWorld::Highlight_t> highlights;
-	highlights.push_back( { guess.m_nEntity, std::nullopt, QColor( 255, 220, 0 ), QStringLiteral( "%1 %2" ).arg( QString::fromStdString( guess.m_szName ), QString::fromUtf8( xv::demo::LogicChangeName( guess.m_nChange ) ) ) } );
-	const xv::demo::LogicMap_t &map = m_pWorld->GetLogicMap();
+	highlights.push_back( { guess.m_nEntity, std::nullopt, QColor( 255, 220, 0 ), QStringLiteral( "%1 %2" ).arg( QString::fromStdString( guess.m_szName ), QString::fromUtf8( vt::demo::LogicChangeName( guess.m_nChange ) ) ) } );
+	const vt::demo::LogicMap_t &map = m_pWorld->GetLogicMap();
 	for ( std::size_t i = 0; i < guess.m_Causes.size(); i++ )
 	{
-		const xv::demo::LogicCause_t &cause = guess.m_Causes[ i ];
-		if ( i > 0 && cause.m_nTrust != xv::demo::LogicTrust_t::LOGIC_TRUST_LIKELY )
+		const vt::demo::LogicCause_t &cause = guess.m_Causes[ i ];
+		if ( i > 0 && cause.m_nTrust != vt::demo::LogicTrust_t::LOGIC_TRUST_LIKELY )
 			break;
 		if ( cause.m_nSource >= map.m_Entities.size() )
 			continue;
@@ -4095,19 +4095,19 @@ void CDemoViewer::ShowGuess( std::size_t nGuess )
 		source.m_nEntity = cause.m_nSourceEntity;
 		source.m_Color = QColor( 80, 200, 255 );
 		source.m_szLabel = QStringLiteral( "%1 %2" ).arg( QString::fromStdString( cause.m_szSource ), QString::fromStdString( cause.m_szOutput ) );
-		const xv::bsp::Entity_t &entity = map.m_Entities[ cause.m_nSource ];
+		const vt::bsp::Entity_t &entity = map.m_Entities[ cause.m_nSource ];
 		const std::string_view szModel = entity.Get( "model" );
 		if ( szModel.starts_with( '*' ) )
 		{
 			const std::size_t nModel = static_cast<std::size_t>( std::atoi( std::string( szModel.substr( 1 ) ).c_str() ) );
 			if ( nModel < map.m_ModelBounds.size() )
 			{
-				xv::map::Box_t box = map.m_ModelBounds[ nModel ];
+				vt::map::Box_t box = map.m_ModelBounds[ nModel ];
 				double flOrigin[ 3 ] = {};
 				if ( std::sscanf( std::string( entity.Get( "origin" ) ).c_str(), "%lf %lf %lf", &flOrigin[ 0 ], &flOrigin[ 1 ], &flOrigin[ 2 ] ) == 3 && !box.IsEmpty() )
 				{
-					box.m_Mins = xv::map::Add( box.m_Mins, xv::map::Point_t{ flOrigin[ 0 ], flOrigin[ 1 ], flOrigin[ 2 ] } );
-					box.m_Maxs = xv::map::Add( box.m_Maxs, xv::map::Point_t{ flOrigin[ 0 ], flOrigin[ 1 ], flOrigin[ 2 ] } );
+					box.m_Mins = vt::map::Add( box.m_Mins, vt::map::Point_t{ flOrigin[ 0 ], flOrigin[ 1 ], flOrigin[ 2 ] } );
+					box.m_Maxs = vt::map::Add( box.m_Maxs, vt::map::Point_t{ flOrigin[ 0 ], flOrigin[ 1 ], flOrigin[ 2 ] } );
 				}
 				source.m_Box = box;
 			}

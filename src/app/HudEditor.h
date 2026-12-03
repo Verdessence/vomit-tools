@@ -53,7 +53,7 @@ public:
 	explicit CHudCanvas( CHudEditor &editor, QWidget *pParent = nullptr );
 	// Widget pixels to screen pixels and back.
 	[[nodiscard]] QPointF ToScreen( QPointF at ) const;
-	[[nodiscard]] QRectF ToWidget( const xv::hud::Rect_t &rect ) const;
+	[[nodiscard]] QRectF ToWidget( const vt::hud::Rect_t &rect ) const;
 	void SetBackground( const QImage &image );
 	[[nodiscard]] bool HasBackground() const { return !m_Background.isNull(); }
 	// The elements as the game draws them, nothing of the editor's over them, onto screen
@@ -73,7 +73,7 @@ private:
 	[[nodiscard]] QRectF GetScreenRect() const;
 	[[nodiscard]] double GetZoom() const;
 	// One element as the game draws it; false when nothing of it shows.
-	bool PaintRendered( QPainter &painter, const xv::hud::Element_t &element, const QRectF &box, double flZoom ) const;
+	bool PaintRendered( QPainter &painter, const vt::hud::Element_t &element, const QRectF &box, double flZoom ) const;
 
 	CHudEditor &m_Editor;
 	QImage m_Background;
@@ -93,8 +93,8 @@ public:
 
 	// szSource: the file the scheme was read from (a path on disk, or the game's), which
 	// Edit Scheme asks to have opened; empty when it has none to open.
-	void SetScheme( xv::hud::CScheme scheme, const QString &szSource = {} );
-	[[nodiscard]] const xv::hud::CScheme &GetScheme() const { return m_Scheme; }
+	void SetScheme( vt::hud::CScheme scheme, const QString &szSource = {} );
+	[[nodiscard]] const vt::hud::CScheme &GetScheme() const { return m_Scheme; }
 	[[nodiscard]] const QString &GetSchemeSource() const { return m_szSchemeSource; }
 	// The game's files, for what drawing the elements as the game does needs beside the
 	// scheme: its font files, the HUD's icons, the language file and the images.
@@ -134,7 +134,7 @@ public:
 	[[nodiscard]] bool IsShown( int nElement ) const;
 	void SetShown( int nElement, bool bShown );
 	// What the game's hudanimations.txt leaves a panel's property at ("FgColor"), as a colour.
-	[[nodiscard]] std::optional<xv::hud::Color_t> AnimatedColor( std::string_view szElement, std::string_view szProperty ) const;
+	[[nodiscard]] std::optional<vt::hud::Color_t> AnimatedColor( std::string_view szElement, std::string_view szProperty ) const;
 	// Values to try in place of a text's variables ("%mapname%", "%s1"), for this sitting
 	// only; an empty value takes one back out.
 	void SetVariable( const QString &szName, const QString &szValue );
@@ -150,10 +150,10 @@ public:
 	[[nodiscard]] QFont FontFor( std::string_view szName, double flZoom, bool *pAdditive = nullptr ) const;
 	// An image of materials/vgui, through its material; null when it can't be read.
 	[[nodiscard]] QImage ImageFor( const std::string &szImage ) const;
-	[[nodiscard]] const xv::hud::Icon_t *IconFor( std::string_view szName ) const;
+	[[nodiscard]] const vt::hud::Icon_t *IconFor( std::string_view szName ) const;
 	// "#Token" in the game's language; anything else as it is.
 	[[nodiscard]] QString Localize( const std::string &szText ) const;
-	void SetScreen( const xv::hud::Screen_t &screen );
+	void SetScreen( const vt::hud::Screen_t &screen );
 	// The HUD as it is at a moment (the demo viewer's): only the elements named here (by
 	// lower-case name) are drawn, with these in place of the samples' icons and numbers.
 	// Empty: the editor's own way, every element with its sample.
@@ -167,9 +167,9 @@ public:
 	// The screen as the game draws it, filling target (which should have the screen's
 	// proportions: SetScreen first).
 	void PaintScreen( QPainter &painter, const QRectF &target ) const;
-	[[nodiscard]] const xv::hud::Screen_t &GetScreen() const { return m_Screen; }
-	[[nodiscard]] const std::vector<xv::hud::Element_t> &GetElements() const { return m_Elements; }
-	[[nodiscard]] const xv::kv1::CDocument &GetDocument() const { return m_Document; }
+	[[nodiscard]] const vt::hud::Screen_t &GetScreen() const { return m_Screen; }
+	[[nodiscard]] const std::vector<vt::hud::Element_t> &GetElements() const { return m_Elements; }
+	[[nodiscard]] const vt::kv1::CDocument &GetDocument() const { return m_Document; }
 	[[nodiscard]] std::string GetText() const;
 	[[nodiscard]] CHudCanvas *GetCanvas() const { return m_pCanvas; }
 	[[nodiscard]] bool IsShowingHidden() const;
@@ -219,20 +219,20 @@ private:
 	QString m_szName;
 	std::filesystem::path m_Disk;
 	bool m_bFromGame = false;
-	xv::kv1::CDocument m_Document;
-	xv::hud::CScheme m_Scheme;
-	xv::hud::Screen_t m_Screen{ 1920, 1080, true };
-	std::vector<xv::hud::Element_t> m_Elements;
+	vt::kv1::CDocument m_Document;
+	vt::hud::CScheme m_Scheme;
+	vt::hud::Screen_t m_Screen{ 1920, 1080, true };
+	std::vector<vt::hud::Element_t> m_Elements;
 	int m_nSelected = -1;
 	bool m_bFilling = false;
 	bool m_bGameMenu = false;
 	bool m_bCounterStrike = false;
 	QString m_szSchemeSource;
 	ReadFile_t m_pfnRead;
-	std::map<std::string, xv::hud::Icon_t> m_Icons;
+	std::map<std::string, vt::hud::Icon_t> m_Icons;
 	std::set<std::string> m_Unpickable; // lower-case element names
 	std::set<std::string> m_Unshown;    // and those left out of the screen
-	xv::hud::Animations_t m_Animations;
+	vt::hud::Animations_t m_Animations;
 	std::map<std::string, std::string> m_Variables; // lower-case name -> the value tried
 	std::map<std::string, LiveValues_t> m_Live;
 	// Read when first needed.

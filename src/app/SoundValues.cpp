@@ -29,7 +29,7 @@
 #include "SpinBoxes.h"
 #include "sound/SoundConstants.h"
 
-using namespace xv::sound;
+using namespace vt::sound;
 
 namespace
 {

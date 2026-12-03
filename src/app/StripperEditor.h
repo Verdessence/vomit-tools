@@ -57,7 +57,7 @@ private:
 	QString m_szGameData;
 	std::filesystem::path m_Config;
 	std::filesystem::path m_Map;
-	xv::bsp::CBsp m_Bsp; // the map's, or none
+	vt::bsp::CBsp m_Bsp; // the map's, or none
 	CEntityView *m_pView = nullptr;
 	QLabel *m_pMapLabel = nullptr;
 	QVBoxLayout *m_pLayout = nullptr;

@@ -16,16 +16,16 @@ class CModelVmfDialog : public QDialog
 {
 	Q_OBJECT
 public:
-	CModelVmfDialog( QString szPath, xv::model::Reader_t pfnRead, xv::model::CModel model, const xv::model::Selection_t &selection = {}, QWidget *pParent = nullptr );
+	CModelVmfDialog( QString szPath, vt::model::Reader_t pfnRead, vt::model::CModel model, const vt::model::Selection_t &selection = {}, QWidget *pParent = nullptr );
 	~CModelVmfDialog() override;
 	void reject() override;
 
 private:
 	void Export();
 	QString m_szPath;
-	xv::model::Reader_t m_pfnRead;
-	xv::model::CModel m_Model;
-	xv::model::Selection_t m_Selection;
+	vt::model::Reader_t m_pfnRead;
+	vt::model::CModel m_Model;
+	vt::model::Selection_t m_Selection;
 	QComboBox *m_pSource, *m_pTexture;
 	QCheckBox *m_pNodraw, *m_pVertices, *m_pDetail, *m_pReference;
 	QSpinBox *m_pHulls, *m_pSides, *m_pHullVertices, *m_pVoxels;

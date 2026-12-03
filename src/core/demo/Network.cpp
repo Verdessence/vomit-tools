@@ -14,7 +14,7 @@
 
 #include "Bits.h"
 
-namespace xv::demo
+namespace vt::demo
 {
 
 namespace
@@ -1512,4 +1512,4 @@ bool CNetworkState::ReadPacket( std::span<const std::byte> block )
 	return true;
 }
 
-} // namespace xv::demo
+} // namespace vt::demo

@@ -14,7 +14,7 @@
 #include "detail/Detail.h"
 #include "map/Displacement.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -394,4 +394,4 @@ void CDetailProps::Layout( Point_t eye, Point_t right, Point_t up, const DetailV
 	}
 }
 
-} // namespace xv::map
+} // namespace vt::map

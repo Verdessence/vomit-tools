@@ -19,7 +19,7 @@
 #include <variant>
 #include <vector>
 
-namespace xv::dmx
+namespace vt::dmx
 {
 
 using Guid_t = std::array<std::uint8_t, 16>;
@@ -159,4 +159,4 @@ struct ReadResult_t
 
 [[nodiscard]] std::string FormatGuid( const Guid_t &guid );
 
-} // namespace xv::dmx
+} // namespace vt::dmx

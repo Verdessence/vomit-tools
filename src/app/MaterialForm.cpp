@@ -37,8 +37,8 @@
 #include "material/Parameters.h"
 #include "util/Numbers.h"
 
-namespace kv1 = xv::kv1;
-using xv::material::ParameterKind_t;
+namespace kv1 = vt::kv1;
+using vt::material::ParameterKind_t;
 
 namespace
 {
@@ -161,7 +161,7 @@ std::optional<QColor> ColourOf( const QString &szValue )
 	std::vector<float> numbers;
 	for ( const QString &szPart : szNumbers.split( u' ', Qt::SkipEmptyParts ) )
 	{
-		const auto number = xv::ParseNumber<float>( szPart.toStdString() );
+		const auto number = vt::ParseNumber<float>( szPart.toStdString() );
 		if ( !number )
 		{
 			return std::nullopt;
@@ -271,7 +271,7 @@ public:
 			return nullptr;
 		}
 		const QString szValue = index.siblingAtColumn( 0 ).data( ROLE_VALUE ).toString();
-		const xv::particles::CNames &names = ParticleNames();
+		const vt::particles::CNames &names = ParticleNames();
 		const auto searchBox = [ this, pParent ]( const std::vector<Choice_t> &choices ) {
 			QComboBox *pBox = MakeSearchBox( choices, pParent );
 			// Picking from the list is the edit.
@@ -308,7 +308,7 @@ public:
 			case ParameterKind_t::PARAMETER_KIND_CHOICE:
 			{
 				std::vector<Choice_t> choices;
-				for ( const xv::particles::NamedValue_t &choice : names.Choices( index.siblingAtColumn( 0 ).data( ROLE_KEY ).toString().toStdString() ) )
+				for ( const vt::particles::NamedValue_t &choice : names.Choices( index.siblingAtColumn( 0 ).data( ROLE_KEY ).toString().toStdString() ) )
 				{
 					choices.push_back( { Qs( choice.m_szValue ), Qs( choice.m_szName ), Qs( choice.m_szValue ) } );
 				}
@@ -331,7 +331,7 @@ public:
 				return pBox;
 			}
 			case ParameterKind_t::PARAMETER_KIND_NUMBER:
-				if ( xv::ParseNumber<double>( szValue.toStdString() ) )
+				if ( vt::ParseNumber<double>( szValue.toStdString() ) )
 				{
 					auto *pSpin = new QDoubleSpinBox( pParent );
 					pSpin->setLocale( QLocale::c() );
@@ -342,7 +342,7 @@ public:
 				}
 				break;
 			case ParameterKind_t::PARAMETER_KIND_INTEGER:
-				if ( xv::ParseNumber<int>( szValue.toStdString() ) )
+				if ( vt::ParseNumber<int>( szValue.toStdString() ) )
 				{
 					auto *pSpin = new QSpinBox( pParent );
 					pSpin->setRange( -1000000, 1000000 );
@@ -388,11 +388,11 @@ public:
 		}
 		else if ( auto *pSpin = qobject_cast<QDoubleSpinBox *>( pEditor ) )
 		{
-			pSpin->setValue( xv::ParseNumber<double>( szText.toStdString() ).value_or( 0.0 ) );
+			pSpin->setValue( vt::ParseNumber<double>( szText.toStdString() ).value_or( 0.0 ) );
 		}
 		else if ( auto *pWhole = qobject_cast<QSpinBox *>( pEditor ) )
 		{
-			pWhole->setValue( xv::ParseNumber<int>( szText.toStdString() ).value_or( 0 ) );
+			pWhole->setValue( vt::ParseNumber<int>( szText.toStdString() ).value_or( 0 ) );
 		}
 		else if ( auto *pEdit = qobject_cast<QLineEdit *>( pEditor ) )
 		{
@@ -436,7 +436,7 @@ CAddParameterDialog::CAddParameterDialog( const QString &szShader, const QString
 	: QDialog( pParent )
 {
 	setWindowTitle( tr( "Add Parameter" ) );
-	const xv::particles::CNames &names = ParticleNames();
+	const vt::particles::CNames &names = ParticleNames();
 	const bool bSimple = CInterfaceMode::Instance().IsSimple();
 	m_pSearch = new QLineEdit;
 	m_pSearch->setObjectName( QStringLiteral( "parameterSearch" ) );
@@ -461,18 +461,18 @@ CAddParameterDialog::CAddParameterDialog( const QString &szShader, const QString
 		pGroup->setExpanded( true );
 		return pGroup;
 	};
-	const xv::material::CParameterTable &table = MaterialParameters();
+	const vt::material::CParameterTable &table = MaterialParameters();
 	QTreeWidgetItem *pFor = group( szShader.isEmpty() ? tr( "Parameters" ) : tr( "Used by %1" ).arg( szShader ) );
 	QTreeWidgetItem *pOthers = group( tr( "Used by other shaders" ) );
-	for ( const xv::material::ParameterDef_t &parameter : table.GetParameters() )
+	for ( const vt::material::ParameterDef_t &parameter : table.GetParameters() )
 	{
 		const QString szKey = Qs( parameter.m_szKey );
 		if ( existing.contains( szKey, Qt::CaseInsensitive ) )
 		{
 			continue;
 		}
-		const xv::particles::PlainName_t plain = names.MaterialParameter( parameter.m_szKey );
-		auto *pItem = new QTreeWidgetItem( xv::material::CParameterTable::IsFor( parameter, szShader.toStdString() ) || szShader.isEmpty() ? pFor : pOthers,
+		const vt::particles::PlainName_t plain = names.MaterialParameter( parameter.m_szKey );
+		auto *pItem = new QTreeWidgetItem( vt::material::CParameterTable::IsFor( parameter, szShader.toStdString() ) || szShader.isEmpty() ? pFor : pOthers,
 			{ bSimple ? Qs( plain.m_szName ) : szKey, Qs( plain.m_szMeaning ) } );
 		pItem->setData( 0, Qt::UserRole, szKey );
 		pItem->setToolTip( 0, bSimple ? szKey : Qs( plain.m_szName ) );
@@ -824,7 +824,7 @@ void CMaterialForm::Fill()
 	if ( nRoot >= 0 )
 	{
 		const kv1::CNode &root = m_Parsed.m_Document.m_Roots[ static_cast<std::size_t>( nRoot ) ];
-		const xv::particles::PlainName_t shader = ParticleNames().Shader( root.GetKey() );
+		const vt::particles::PlainName_t shader = ParticleNames().Shader( root.GetKey() );
 		auto *pShader = new QTreeWidgetItem( m_pTree, { tr( "Shader" ), Qs( root.GetKey() ) } );
 		pShader->setData( 0, ROLE_PATH, ToVariant( { nRoot } ) );
 		pShader->setData( 0, ROLE_KIND, KIND_SHADER );
@@ -860,7 +860,7 @@ void CMaterialForm::AddItems( QTreeWidgetItem *pParent, const kv1::CNode &node, 
 		return;
 	}
 	const bool bSimple = CInterfaceMode::Instance().IsSimple();
-	const xv::particles::CNames &names = ParticleNames();
+	const vt::particles::CNames &names = ParticleNames();
 	const QString szKey = Qs( node.GetKey() );
 	auto *pItem = pParent ? new QTreeWidgetItem( pParent ) : new QTreeWidgetItem( m_pTree );
 	pItem->setData( 0, ROLE_PATH, ToVariant( path ) );
@@ -897,12 +897,12 @@ void CMaterialForm::AddItems( QTreeWidgetItem *pParent, const kv1::CNode &node, 
 
 	// A parameter, unless it is a proxy's setting.
 	const bool bInProxies = pParent && pParent->parent() && pParent->parent()->data( 0, ROLE_KEY ).toString().compare( u"proxies", Qt::CaseInsensitive ) == 0;
-	const xv::material::ParameterDef_t *pDef = bInProxies ? nullptr : MaterialParameters().Find( node.GetKey() );
+	const vt::material::ParameterDef_t *pDef = bInProxies ? nullptr : MaterialParameters().Find( node.GetKey() );
 	const auto nKind = pDef ? pDef->m_nKind : ParameterKind_t::PARAMETER_KIND_TEXT;
 	const QString szValue = Qs( node.GetValue() );
 	pItem->setData( 0, ROLE_KIND, static_cast<int>( nKind ) );
 	pItem->setData( 0, ROLE_VALUE, szValue );
-	const xv::particles::PlainName_t plain = names.MaterialParameter( node.GetKey() );
+	const vt::particles::PlainName_t plain = names.MaterialParameter( node.GetKey() );
 	const QString szMeaning = Qs( plain.m_szMeaning );
 	pItem->setText( 0, ( bSimple && pDef ? Qs( plain.m_szName ) : szKey ) + szCondition );
 	pItem->setToolTip( 0, ( bSimple && pDef ? szKey : Qs( plain.m_szName ) ) + ( szMeaning.isEmpty() ? QString{} : u'\n' + szMeaning ) );
@@ -924,7 +924,7 @@ void CMaterialForm::AddItems( QTreeWidgetItem *pParent, const kv1::CNode &node, 
 		case ParameterKind_t::PARAMETER_KIND_CHOICE:
 		{
 			QString szShown = szValue;
-			for ( const xv::particles::NamedValue_t &choice : names.Choices( node.GetKey() ) )
+			for ( const vt::particles::NamedValue_t &choice : names.Choices( node.GetKey() ) )
 			{
 				if ( Qs( choice.m_szValue ) == szValue )
 				{
@@ -1125,7 +1125,7 @@ bool CMaterialForm::AddParameter( const QString &szKey, const std::vector<int> &
 		}
 		return true;
 	}
-	const xv::material::ParameterDef_t *pDef = MaterialParameters().Find( szKey.trimmed().toStdString() );
+	const vt::material::ParameterDef_t *pDef = MaterialParameters().Find( szKey.trimmed().toStdString() );
 	pBlock->AppendChild( kv1::CNode::MakePair( szKey.trimmed().toStdString(), pDef ? pDef->m_szStart : std::string{} ) );
 	added.push_back( static_cast<int>( pBlock->GetChildren().size() ) - 1 );
 	Apply( document, added );
@@ -1362,19 +1362,19 @@ void CMaterialForm::ShowMenu( const QPoint &at )
 			existing << Qs( child.GetKey() );
 		}
 	}
-	const xv::particles::CNames &names = ParticleNames();
+	const vt::particles::CNames &names = ParticleNames();
 	std::vector<PickerItem_t> parameters;
 	std::vector<PickerItem_t> others;
-	for ( const xv::material::ParameterDef_t &parameter : MaterialParameters().GetParameters() )
+	for ( const vt::material::ParameterDef_t &parameter : MaterialParameters().GetParameters() )
 	{
 		const QString szParameter = Qs( parameter.m_szKey );
 		if ( existing.contains( szParameter, Qt::CaseInsensitive ) )
 		{
 			continue;
 		}
-		const xv::particles::PlainName_t plain = names.MaterialParameter( parameter.m_szKey );
+		const vt::particles::PlainName_t plain = names.MaterialParameter( parameter.m_szKey );
 		const QString szShown = CInterfaceMode::Instance().IsSimple() ? QStringLiteral( "%1 (%2)" ).arg( Qs( plain.m_szName ), szParameter ) : szParameter;
-		auto &list = xv::material::CParameterTable::IsFor( parameter, Shader().toStdString() ) ? parameters : others;
+		auto &list = vt::material::CParameterTable::IsFor( parameter, Shader().toStdString() ) ? parameters : others;
 		list.push_back( { szShown, Qs( plain.m_szMeaning ), [ this, szParameter, block ] { AddParameter( szParameter, block ); } } );
 	}
 	AddPicker( pAdd, tr( "Parameter for %1" ).arg( Shader() ), std::move( parameters ), tr( "All of them are set" ) );

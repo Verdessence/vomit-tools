@@ -13,7 +13,7 @@
 #include "kv1/Kv1.h"
 #include "map/Fgd.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -335,4 +335,4 @@ std::vector<std::uint32_t> FindEntities( const CScene &scene, std::string_view s
 	return szName.empty() ? std::vector<std::uint32_t>{} : FilterEntities( scene, filter );
 }
 
-} // namespace xv::map
+} // namespace vt::map

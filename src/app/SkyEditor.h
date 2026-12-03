@@ -39,7 +39,7 @@ public:
 		};
 		Severity_t m_nSeverity = Severity_t::SEVERITY_INFO;
 		QString m_szMessage;
-		std::optional<xv::sky::OrientationFix_t> m_Fix; // applied by double-clicking the issue
+		std::optional<vt::sky::OrientationFix_t> m_Fix; // applied by double-clicking the issue
 	};
 
 	// Takes ownership of document.
@@ -52,14 +52,14 @@ public:
 	// file dropped into an empty sky brings the other faces beside it along. Returns the files that
 	// couldn't be placed or read, with the reason.
 	QStringList LoadFiles( const QStringList &paths );
-	bool LoadFace( xv::sky::Face_t nFace, const QString &szPath );
+	bool LoadFace( vt::sky::Face_t nFace, const QString &szPath );
 	// Fills every face with a labelled pattern for checking orientation in game.
 	void UseTestPattern( int nSize = 512 );
 	// Makes all six faces from an equirectangular panorama, as one undo step: an HDRI (.hdr,
 	// .exr, .pfm) gives the HDR set too. Asks for the file when none is given, and asks how
 	// unless pOptions says.
-	bool ImportPanorama( const QString &szPath = {}, const xv::sky::PanoramaImport_t *pOptions = nullptr );
-	void ApplyFix( const xv::sky::OrientationFix_t &fix );
+	bool ImportPanorama( const QString &szPath = {}, const vt::sky::PanoramaImport_t *pOptions = nullptr );
+	void ApplyFix( const vt::sky::OrientationFix_t &fix );
 
 	[[nodiscard]] const std::vector<Issue_t> &GetIssues() const { return m_Issues; }
 	// No errors: every face present, a valid name, sizes the game can use.
@@ -79,7 +79,7 @@ protected:
 	void dropEvent( QDropEvent *pEvent ) override;
 
 private:
-	void BrowseFace( xv::sky::Face_t nFace );
+	void BrowseFace( vt::sky::Face_t nFace );
 	void BrowseFiles();
 	void FacesChanged();
 	void Relint();

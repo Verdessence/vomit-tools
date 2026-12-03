@@ -10,7 +10,7 @@
 #include <cmath>
 #include <cstdlib>
 
-namespace xv::demo
+namespace vt::demo
 {
 
 namespace
@@ -716,4 +716,4 @@ const Round_t *CFeed::RoundAt( int nTick ) const
 	return pRound;
 }
 
-} // namespace xv::demo
+} // namespace vt::demo

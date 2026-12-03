@@ -116,13 +116,13 @@ CMapReplaceTexturesDialog::CMapReplaceTexturesDialog( CMapEditor &editor )
 //-----------------------------------------------------------------------------
 void CMapReplaceTexturesDialog::Browse( QLineEdit *pField )
 {
-	const std::optional<xv::vfs::CGameInfo> &game = m_Editor.GetDocument().GetGame();
+	const std::optional<vt::vfs::CGameInfo> &game = m_Editor.GetDocument().GetGame();
 	if ( !game )
 	{
 		return;
 	}
 	QStringList used;
-	if ( const xv::map::CScene *pScene = m_Editor.GetDocument().GetScene() )
+	if ( const vt::map::CScene *pScene = m_Editor.GetDocument().GetScene() )
 	{
 		for ( const std::string &szMaterial : pScene->m_Materials )
 		{
@@ -138,21 +138,21 @@ void CMapReplaceTexturesDialog::Browse( QLineEdit *pField )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-xv::map::ReplaceTextures_t CMapReplaceTexturesDialog::GetValues() const
+vt::map::ReplaceTextures_t CMapReplaceTexturesDialog::GetValues() const
 {
-	xv::map::ReplaceTextures_t how;
+	vt::map::ReplaceTextures_t how;
 	how.m_szFind = m_pFind->text().trimmed().toStdString();
 	how.m_szReplace = m_pReplace->text().trimmed().toUpper().toStdString();
 	switch ( m_pAction->checkedId() )
 	{
 		case 1:
-			how.m_nHow = xv::map::ReplaceHow_t::REPLACE_PARTIAL;
+			how.m_nHow = vt::map::ReplaceHow_t::REPLACE_PARTIAL;
 			break;
 		case 2:
-			how.m_nHow = xv::map::ReplaceHow_t::REPLACE_SUBSTITUTE;
+			how.m_nHow = vt::map::ReplaceHow_t::REPLACE_SUBSTITUTE;
 			break;
 		default:
-			how.m_nHow = xv::map::ReplaceHow_t::REPLACE_EXACT;
+			how.m_nHow = vt::map::ReplaceHow_t::REPLACE_EXACT;
 			break;
 	}
 	how.m_bRescale = m_pRescale->isChecked();
@@ -186,12 +186,12 @@ bool CMapReplaceTexturesDialog::IsHiddenToo() const
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapReplaceTexturesDialog::SetValues( const xv::map::ReplaceTextures_t &how, bool bMarkOnly, bool bSelectedOnly, bool bHiddenToo )
+void CMapReplaceTexturesDialog::SetValues( const vt::map::ReplaceTextures_t &how, bool bMarkOnly, bool bSelectedOnly, bool bHiddenToo )
 {
 	m_pFind->setText( QString::fromStdString( how.m_szFind ) );
 	m_pReplace->setText( QString::fromStdString( how.m_szReplace ) );
-	const int nAction = bMarkOnly ? 3 : how.m_nHow == xv::map::ReplaceHow_t::REPLACE_SUBSTITUTE ? 2
-		: how.m_nHow == xv::map::ReplaceHow_t::REPLACE_PARTIAL                                  ? 1
+	const int nAction = bMarkOnly ? 3 : how.m_nHow == vt::map::ReplaceHow_t::REPLACE_SUBSTITUTE ? 2
+		: how.m_nHow == vt::map::ReplaceHow_t::REPLACE_PARTIAL                                  ? 1
 																								: 0;
 	m_pAction->button( nAction )->setChecked( true );
 	m_pReplace->setEnabled( !bMarkOnly );
@@ -299,27 +299,27 @@ CMapEntityReport::CMapEntityReport( CMapEditor &editor )
 void CMapEntityReport::Refresh()
 {
 	CMapDocument &document = m_Editor.GetDocument();
-	const xv::map::CScene *pScene = document.GetScene();
+	const vt::map::CScene *pScene = document.GetScene();
 	m_bFollowing = true;
 	m_pList->clear();
 	m_Listed.clear();
 	if ( pScene )
 	{
-		xv::map::EntityFilter_t filter;
-		filter.m_nKind = m_pKind->checkedId() == 1 ? xv::map::EntityFilter_t::Kind_t::KIND_POINT : m_pKind->checkedId() == 2 ? xv::map::EntityFilter_t::Kind_t::KIND_BRUSH
-																															 : xv::map::EntityFilter_t::Kind_t::KIND_ALL;
+		vt::map::EntityFilter_t filter;
+		filter.m_nKind = m_pKind->checkedId() == 1 ? vt::map::EntityFilter_t::Kind_t::KIND_POINT : m_pKind->checkedId() == 2 ? vt::map::EntityFilter_t::Kind_t::KIND_BRUSH
+																															 : vt::map::EntityFilter_t::Kind_t::KIND_ALL;
 		filter.m_szClass = m_pClass->text().trimmed().toStdString();
 		filter.m_szKey = m_pKey->text().trimmed().toStdString();
 		filter.m_szValue = m_pValue->text().trimmed().toStdString();
 		filter.m_bExact = m_pExact->isChecked();
 		const std::vector<std::uint32_t> &selection = document.GetSelection();
-		for ( const std::uint32_t nObject : xv::map::FilterEntities( *pScene, filter ) )
+		for ( const std::uint32_t nObject : vt::map::FilterEntities( *pScene, filter ) )
 		{
 			if ( !m_pHidden->isChecked() && !document.IsShown( nObject ) )
 			{
 				continue;
 			}
-			const xv::map::Entity_t &entity = pScene->m_Map.m_Entities[ pScene->GetIndex( nObject ) ];
+			const vt::map::Entity_t &entity = pScene->m_Map.m_Entities[ pScene->GetIndex( nObject ) ];
 			const QString szName = QString::fromUtf8( entity.GetValue( "targetname" ).data(), static_cast<qsizetype>( entity.GetValue( "targetname" ).size() ) );
 			auto *pItem = new QListWidgetItem( QString::fromUtf8( entity.GetClassname().data(), static_cast<qsizetype>( entity.GetClassname().size() ) ) + ( szName.isEmpty() ? QString() : QStringLiteral( "  " ) + szName ) );
 			pItem->setSelected( std::ranges::find( selection, nObject ) != selection.end() );
@@ -356,7 +356,7 @@ void CMapEntityReport::FollowList()
 void CMapEntityReport::GoTo()
 {
 	FollowList();
-	const xv::map::Box_t bounds = m_Editor.GetDocument().GetSelectionBounds();
+	const vt::map::Box_t bounds = m_Editor.GetDocument().GetSelectionBounds();
 	if ( !bounds.IsEmpty() )
 	{
 		m_Editor.CenterViewsOn( bounds.GetCenter() );
@@ -448,7 +448,7 @@ void CMapCheckPanel::showEvent( QShowEvent *pEvent )
 void CMapCheckPanel::Run()
 {
 	CMapDocument &document = m_Editor.GetDocument();
-	const xv::map::CScene *pScene = document.GetScene();
+	const vt::map::CScene *pScene = document.GetScene();
 	m_Problems.clear();
 	if ( pScene )
 	{
@@ -458,17 +458,17 @@ void CMapCheckPanel::Run()
 			pfnInclude = [ &document ]( std::uint32_t nObject ) { return document.IsShown( nObject ); };
 		}
 		const CMapParticles &particles = m_Editor.GetParticles();
-		xv::map::ParticleLookup_t pfnParticle;
+		vt::map::ParticleLookup_t pfnParticle;
 		if ( particles.IsReady() && particles.GetFileSystem() )
 		{
-			pfnParticle = [ &particles ]( std::string_view szEffect ) { return particles.FindSource( szEffect ).value_or( xv::map::ParticleSource_t{ true, {} } ); };
+			pfnParticle = [ &particles ]( std::string_view szEffect ) { return particles.FindSource( szEffect ).value_or( vt::map::ParticleSource_t{ true, {} } ); };
 		}
-		m_Problems = xv::map::CheckMap( *pScene, pfnInclude, pfnParticle );
+		m_Problems = vt::map::CheckMap( *pScene, pfnInclude, pfnParticle );
 	}
 	int nErrors = 0;
-	for ( const xv::map::Problem_t &problem : m_Problems )
+	for ( const vt::map::Problem_t &problem : m_Problems )
 	{
-		nErrors += problem.m_nSeverity == xv::map::ProblemSeverity_t::PROBLEM_SEVERITY_ERROR ? 1 : 0;
+		nErrors += problem.m_nSeverity == vt::map::ProblemSeverity_t::PROBLEM_SEVERITY_ERROR ? 1 : 0;
 	}
 	const int nWarnings = static_cast<int>( m_Problems.size() ) - nErrors;
 	m_pSummary->setText( m_Problems.empty() ? tr( "No problems." ) : tr( "%n error(s)", nullptr, nErrors ) + QStringLiteral( ", " ) + tr( "%n warning(s)", nullptr, nWarnings ) );
@@ -489,8 +489,8 @@ void CMapCheckPanel::Fill()
 	const QIcon warning = style()->standardIcon( QStyle::SP_MessageBoxWarning );
 	for ( std::size_t i = 0; i < m_Problems.size(); i++ )
 	{
-		const xv::map::Problem_t &problem = m_Problems[ i ];
-		const bool bError = problem.m_nSeverity == xv::map::ProblemSeverity_t::PROBLEM_SEVERITY_ERROR;
+		const vt::map::Problem_t &problem = m_Problems[ i ];
+		const bool bError = problem.m_nSeverity == vt::map::ProblemSeverity_t::PROBLEM_SEVERITY_ERROR;
 		if ( !( bError ? m_pShowErrors : m_pShowWarnings )->isChecked() )
 		{
 			continue;
@@ -513,7 +513,7 @@ void CMapCheckPanel::Fill()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-const xv::map::Problem_t *CMapCheckPanel::ProblemAt( int nRow ) const
+const vt::map::Problem_t *CMapCheckPanel::ProblemAt( int nRow ) const
 {
 	if ( nRow < 0 || static_cast<std::size_t>( nRow ) >= m_Rows.size() )
 	{
@@ -527,7 +527,7 @@ const xv::map::Problem_t *CMapCheckPanel::ProblemAt( int nRow ) const
 //-----------------------------------------------------------------------------
 void CMapCheckPanel::Pick()
 {
-	const xv::map::Problem_t *pProblem = ProblemAt( m_pList->currentRow() );
+	const vt::map::Problem_t *pProblem = ProblemAt( m_pList->currentRow() );
 	m_pGoTo->setEnabled( pProblem && pProblem->m_nObject.has_value() );
 	m_pFix->setEnabled( pProblem && pProblem->m_bFixable );
 	m_pFixAll->setEnabled( pProblem && pProblem->m_bFixable );
@@ -543,7 +543,7 @@ void CMapCheckPanel::Pick()
 void CMapCheckPanel::GoTo()
 {
 	Pick();
-	const xv::map::Box_t bounds = m_Editor.GetDocument().GetSelectionBounds();
+	const vt::map::Box_t bounds = m_Editor.GetDocument().GetSelectionBounds();
 	if ( !bounds.IsEmpty() )
 	{
 		m_Editor.CenterViewsOn( bounds.GetCenter() );
@@ -555,13 +555,13 @@ void CMapCheckPanel::GoTo()
 //-----------------------------------------------------------------------------
 void CMapCheckPanel::Fix()
 {
-	const xv::map::Problem_t *pProblem = ProblemAt( m_pList->currentRow() );
-	const xv::map::CScene *pScene = m_Editor.GetDocument().GetScene();
+	const vt::map::Problem_t *pProblem = ProblemAt( m_pList->currentRow() );
+	const vt::map::CScene *pScene = m_Editor.GetDocument().GetScene();
 	if ( !pScene || !pProblem )
 	{
 		return;
 	}
-	xv::map::MapEdit_t edit = xv::map::FixProblem( *pScene, *pProblem );
+	vt::map::MapEdit_t edit = vt::map::FixProblem( *pScene, *pProblem );
 	if ( !edit.IsEmpty() )
 	{
 		m_Editor.GetDocument().Edit( std::move( edit ), tr( "Fix Problem" ), std::vector<std::uint32_t>{} );
@@ -573,13 +573,13 @@ void CMapCheckPanel::Fix()
 //-----------------------------------------------------------------------------
 void CMapCheckPanel::FixAll()
 {
-	const xv::map::Problem_t *pProblem = ProblemAt( m_pList->currentRow() );
-	const xv::map::CScene *pScene = m_Editor.GetDocument().GetScene();
+	const vt::map::Problem_t *pProblem = ProblemAt( m_pList->currentRow() );
+	const vt::map::CScene *pScene = m_Editor.GetDocument().GetScene();
 	if ( !pScene || !pProblem )
 	{
 		return;
 	}
-	xv::map::MapEdit_t edit = xv::map::FixProblems( *pScene, m_Problems, pProblem->m_nKind );
+	vt::map::MapEdit_t edit = vt::map::FixProblems( *pScene, m_Problems, pProblem->m_nKind );
 	if ( !edit.IsEmpty() )
 	{
 		m_Editor.GetDocument().Edit( std::move( edit ), tr( "Fix Problems" ), std::vector<std::uint32_t>{} );

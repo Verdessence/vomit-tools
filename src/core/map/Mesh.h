@@ -21,7 +21,7 @@
 #include "map/Map.h"
 #include "util/Vec3.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 struct MeshVertex_t
@@ -102,4 +102,4 @@ struct MeshSolid_t
 // object i, as a scene numbers them when it is read.
 [[nodiscard]] CMapMesh BuildMesh( const CMap &map, std::span<const SolidGeometry_t> solids, const MeshOptions_t &options = {} );
 
-} // namespace xv::map
+} // namespace vt::map

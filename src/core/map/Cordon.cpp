@@ -16,7 +16,7 @@
 #include "map/Clip.h"
 #include "map/Write.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -476,4 +476,4 @@ MapEdit_t MergeCoplanarSides( const CScene &scene, std::size_t *pMerged )
 	return edit;
 }
 
-} // namespace xv::map
+} // namespace vt::map

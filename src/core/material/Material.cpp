@@ -20,7 +20,7 @@
 #include "util/Numbers.h"
 #include "vfs/Vfs.h"
 
-namespace xv::material
+namespace vt::material
 {
 
 namespace
@@ -958,4 +958,4 @@ CMaterial CProxies::At( float flTime, const FrameCount_t &pfnFrames ) const
 	return material;
 }
 
-} // namespace xv::material
+} // namespace vt::material

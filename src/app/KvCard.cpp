@@ -37,9 +37,9 @@
 #include "SoundValues.h"
 #include "sound/SoundPlayback.h"
 
-using xv::kv1::CNode;
-using xv::sound::Issue_t;
-using xv::sound::NodePath_t;
+using vt::kv1::CNode;
+using vt::sound::Issue_t;
+using vt::sound::NodePath_t;
 
 namespace
 {
@@ -144,7 +144,7 @@ CKvCard::CKvCard( CSoundDocument &document, const CSoundIndex &index, CSoundPlay
 {
 	const CNode *pNode = m_Document.Node( m_Path );
 	Q_ASSERT( pNode && pNode->IsBlock() );
-	const xv::sound::BlockDef_t *pDef = m_Document.BlockDef( m_Path );
+	const vt::sound::BlockDef_t *pDef = m_Document.BlockDef( m_Path );
 	const bool bEntry = m_Path.size() == 1;
 	if ( bEntry )
 	{
@@ -182,7 +182,7 @@ CKvCard::CKvCard( CSoundDocument &document, const CSoundIndex &index, CSoundPlay
 		auto *pPlay = new QToolButton;
 		pPlay->setText( QStringLiteral( "▶" ) );
 		pPlay->setAutoRaise( true );
-		pPlay->setToolTip( bEntry && m_Document.GetKind() == xv::sound::FileKind_t::FILE_KIND_SOUNDSCAPE
+		pPlay->setToolTip( bEntry && m_Document.GetKind() == vt::sound::FileKind_t::FILE_KIND_SOUNDSCAPE
 				? tr( "Play this soundscape: its loops, random sounds and nested soundscapes" )
 				: tr( "Play with these settings (volume, pitch, random picks)" ) );
 		connect( pPlay, &QToolButton::clicked, this, &CKvCard::Play );
@@ -256,7 +256,7 @@ CKvCard::CKvCard( CSoundDocument &document, const CSoundIndex &index, CSoundPlay
 //-----------------------------------------------------------------------------
 void CKvCard::BuildTable( const CNode &node )
 {
-	const xv::sound::BlockDef_t *pDef = m_Document.BlockDef( m_Path );
+	const vt::sound::BlockDef_t *pDef = m_Document.BlockDef( m_Path );
 
 	m_pTable = new QTableWidget( 0, 3 );
 	m_pTable->setObjectName( QStringLiteral( "cardTable" ) );
@@ -295,7 +295,7 @@ void CKvCard::BuildTable( const CNode &node )
 		// The simple interface shows keys tidied and leaves them as they are.
 		auto *pKeyItem = new QTableWidgetItem( ShownKey( child.GetKey() ) );
 		pKeyItem->setData( Qt::UserRole, szKey );
-		const xv::sound::KeyDef_t *pKeyDef = pDef ? xv::sound::FindKey( *pDef, szKey.toStdString() ) : nullptr;
+		const vt::sound::KeyDef_t *pKeyDef = pDef ? vt::sound::FindKey( *pDef, szKey.toStdString() ) : nullptr;
 		pKeyItem->setToolTip( pKeyDef ? Qs( pKeyDef->m_szHelp ) : tr( "Not a key the engine reads here" ) );
 		if ( bSimple )
 		{
@@ -321,7 +321,7 @@ void CKvCard::BuildTable( const CNode &node )
 			m_ValueEditors.emplace_back( valuePath, pEasier );
 		}
 
-		const std::string szGamePath = nKind == xv::sound::ValueKind_t::VALUE_KIND_WAVE ? xv::sound::WaveGamePath( child.GetValue() ) : std::string{};
+		const std::string szGamePath = nKind == vt::sound::ValueKind_t::VALUE_KIND_WAVE ? vt::sound::WaveGamePath( child.GetValue() ) : std::string{};
 		if ( m_pPlayer && !szGamePath.empty() )
 		{
 			auto *pCell = new QWidget;
@@ -413,7 +413,7 @@ void CKvCard::FillAddMenu( QMenu *pMenu )
 {
 	pMenu->clear();
 	const CNode *pNode = m_Document.Node( m_Path );
-	const xv::sound::BlockDef_t *pDef = m_Document.BlockDef( m_Path );
+	const vt::sound::BlockDef_t *pDef = m_Document.BlockDef( m_Path );
 	if ( !pNode || !pDef )
 	{
 		pMenu->addAction( tr( "Custom Key…" ), this, [ this ] {
@@ -428,10 +428,10 @@ void CKvCard::FillAddMenu( QMenu *pMenu )
 
 	// Long lists as a search box over a list that scrolls, like every Add menu.
 	std::vector<PickerItem_t> keys;
-	for ( const xv::sound::KeyDef_t &key : pDef->m_Keys )
+	for ( const vt::sound::KeyDef_t &key : pDef->m_Keys )
 	{
 		// Only rndwave's "wave" may repeat; other keys are offered once.
-		const bool bRepeatable = xv::kv1::EqualsIgnoreCase( pDef->m_szKey, "rndwave" );
+		const bool bRepeatable = vt::kv1::EqualsIgnoreCase( pDef->m_szKey, "rndwave" );
 		if ( !bRepeatable && pNode->Find( key.m_szKey ) )
 		{
 			continue;
@@ -444,7 +444,7 @@ void CKvCard::FillAddMenu( QMenu *pMenu )
 		std::vector<PickerItem_t> blocks;
 		for ( const std::string_view szBlock : pDef->m_Blocks )
 		{
-			const xv::sound::BlockDef_t *pBlockDef = m_Document.GetSchema().Block( szBlock );
+			const vt::sound::BlockDef_t *pBlockDef = m_Document.GetSchema().Block( szBlock );
 			blocks.push_back( { ShownKey( szBlock ), pBlockDef ? Qs( pBlockDef->m_szHelp ) : QString{}, [ this, szName = Qs( szBlock ) ] { AddBlock( szName ); } } );
 		}
 		AddPicker( pMenu, tr( "Block" ), std::move( blocks ), {} );
@@ -760,12 +760,12 @@ bool CKvCard::GetPlayable() const
 	{
 		return true;
 	}
-	const std::string szKey = xv::sound::ToLower( pNode->GetKey() );
+	const std::string szKey = vt::sound::ToLower( pNode->GetKey() );
 	if ( szKey == "rndwave" )
 	{
 		return true;
 	}
-	return m_Document.GetKind() == xv::sound::FileKind_t::FILE_KIND_SOUNDSCAPE && ( szKey == "playlooping" || szKey == "playrandom" || szKey == "playsoundscape" );
+	return m_Document.GetKind() == vt::sound::FileKind_t::FILE_KIND_SOUNDSCAPE && ( szKey == "playlooping" || szKey == "playrandom" || szKey == "playsoundscape" );
 }
 
 //-----------------------------------------------------------------------------
@@ -775,11 +775,11 @@ bool CKvCard::GetPlayable() const
 bool CKvCard::IsSoundscapeRule() const
 {
 	const CNode *pNode = m_Document.Node( m_Path );
-	if ( m_Path.size() != 2 || !pNode || m_Document.GetKind() != xv::sound::FileKind_t::FILE_KIND_SOUNDSCAPE )
+	if ( m_Path.size() != 2 || !pNode || m_Document.GetKind() != vt::sound::FileKind_t::FILE_KIND_SOUNDSCAPE )
 	{
 		return false;
 	}
-	const std::string szKey = xv::sound::ToLower( pNode->GetKey() );
+	const std::string szKey = vt::sound::ToLower( pNode->GetKey() );
 	return szKey == "playlooping" || szKey == "playrandom" || szKey == "playsoundscape";
 }
 
@@ -794,16 +794,16 @@ void CKvCard::Play()
 		return;
 	}
 	const auto lookup = [ this ]( std::string_view szName ) { return m_Index.FindSoundscape( szName, &m_Document ); };
-	const bool bSoundscape = m_Document.GetKind() == xv::sound::FileKind_t::FILE_KIND_SOUNDSCAPE;
+	const bool bSoundscape = m_Document.GetKind() == vt::sound::FileKind_t::FILE_KIND_SOUNDSCAPE;
 	if ( bSoundscape && m_Path.size() == 1 )
 	{
-		auto plan = xv::sound::PlanSoundscape( *pNode, lookup );
+		auto plan = vt::sound::PlanSoundscape( *pNode, lookup );
 		m_Document.ApplySoloIgnore( m_Path[ 0 ], plan );
 		m_pPlayer->PlaySoundscape( plan, Qs( pNode->GetKey() ), m_Document.GetLocalRoot() );
 		emit PlayedSoundscape( m_Path[ 0 ] );
 		return;
 	}
-	if ( bSoundscape && xv::kv1::EqualsIgnoreCase( pNode->GetKey(), "playsoundscape" ) )
+	if ( bSoundscape && vt::kv1::EqualsIgnoreCase( pNode->GetKey(), "playsoundscape" ) )
 	{
 		const CNode *pName = pNode->Find( "name" );
 		const CNode *pTarget = pName ? lookup( pName->GetValue() ) : nullptr;
@@ -812,7 +812,7 @@ void CKvCard::Play()
 			emit m_pPlayer->Failed( tr( "No soundscape named “%1”" ).arg( pName ? Qs( pName->GetValue() ) : QString{} ) );
 			return;
 		}
-		m_pPlayer->PlaySoundscape( xv::sound::PlanSoundscape( *pTarget, lookup ), Qs( pTarget->GetKey() ), m_Document.GetLocalRoot() );
+		m_pPlayer->PlaySoundscape( vt::sound::PlanSoundscape( *pTarget, lookup ), Qs( pTarget->GetKey() ), m_Document.GetLocalRoot() );
 		return;
 	}
 
@@ -820,7 +820,7 @@ void CKvCard::Play()
 	NodePath_t parentPath = m_Path;
 	parentPath.pop_back();
 	const CNode *pParent = m_Path.size() > 1 ? m_Document.Node( parentPath ) : nullptr;
-	if ( const auto request = xv::sound::PlayBlock( m_Document.GetKind(), *pNode, pParent, random ) )
+	if ( const auto request = vt::sound::PlayBlock( m_Document.GetKind(), *pNode, pParent, random ) )
 	{
 		m_pPlayer->Play( *request, m_Document.GetLocalRoot() );
 	}
@@ -854,8 +854,8 @@ CKvCard *CKvCard::CardFor( const NodePath_t &path )
 //-----------------------------------------------------------------------------
 QString DefaultValue( const CSoundDocument &document, std::string_view szKey )
 {
-	using xv::kv1::EqualsIgnoreCase;
-	const bool bScript = document.GetKind() == xv::sound::FileKind_t::FILE_KIND_SOUNDSCRIPT;
+	using vt::kv1::EqualsIgnoreCase;
+	const bool bScript = document.GetKind() == vt::sound::FileKind_t::FILE_KIND_SOUNDSCRIPT;
 	if ( EqualsIgnoreCase( szKey, "channel" ) )
 		return QStringLiteral( "CHAN_AUTO" );
 	if ( EqualsIgnoreCase( szKey, "volume" ) )
@@ -887,7 +887,7 @@ QString DefaultValue( const CSoundDocument &document, std::string_view szKey )
 //-----------------------------------------------------------------------------
 CNode BlockTemplate( const CSoundDocument &document, std::string_view szKey )
 {
-	using xv::kv1::EqualsIgnoreCase;
+	using vt::kv1::EqualsIgnoreCase;
 	CNode block = CNode::MakeBlock( szKey );
 	const auto add = [ & ]( std::string_view szName ) {
 		block.AppendChild( CNode::MakePair( szName, DefaultValue( document, szName ).toStdString() ) );
@@ -926,7 +926,7 @@ CNode EntryTemplate( const CSoundDocument &document, std::string_view szName )
 	const auto add = [ & ]( std::string_view szKey ) {
 		entry.AppendChild( CNode::MakePair( szKey, DefaultValue( document, szKey ).toStdString() ) );
 	};
-	if ( document.GetKind() == xv::sound::FileKind_t::FILE_KIND_SOUNDSCAPE )
+	if ( document.GetKind() == vt::sound::FileKind_t::FILE_KIND_SOUNDSCAPE )
 	{
 		add( "dsp" );
 	}

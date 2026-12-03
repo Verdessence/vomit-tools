@@ -10,7 +10,7 @@
 
 #include <memory>
 
-namespace xv
+namespace vt
 {
 
 template <typename T>
@@ -52,4 +52,4 @@ private:
 	std::unique_ptr<T> m_pValue;
 };
 
-} // namespace xv
+} // namespace vt

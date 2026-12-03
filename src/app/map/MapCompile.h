@@ -29,7 +29,7 @@ public:
 	explicit CCompileRunner( QObject *pParent = nullptr );
 
 	// Runs the commands from the map's folder (where the compilers write beside the VMF).
-	bool Start( std::vector<xv::map::ResolvedCommand_t> commands, const QString &szDirectory, const QString &szGameDirectory );
+	bool Start( std::vector<vt::map::ResolvedCommand_t> commands, const QString &szDirectory, const QString &szGameDirectory );
 	void Cancel();
 	[[nodiscard]] bool IsRunning() const { return m_bRunning; }
 	[[nodiscard]] const QString &GetLog() const { return m_szLog; }
@@ -42,7 +42,7 @@ signals:
 	void Output( const QString &szText );
 	// The command at nIndex (into what Start was given) is about to run.
 	void CommandStarted( std::size_t nIndex, const QString &szShown );
-	void Finished( bool bSuccess, const xv::map::CompileReport_t &report );
+	void Finished( bool bSuccess, const vt::map::CompileReport_t &report );
 
 private:
 	void RunNext();
@@ -55,7 +55,7 @@ private:
 	// (its own libraries and Qt would be found before the game's).
 	[[nodiscard]] static QProcessEnvironment GameEnvironment();
 
-	std::vector<xv::map::ResolvedCommand_t> m_Commands;
+	std::vector<vt::map::ResolvedCommand_t> m_Commands;
 	std::size_t m_nCurrent = 0;
 	QString m_szDirectory;
 	QString m_szGameDirectory;

@@ -67,7 +67,7 @@ Exit code 0 when everything ran, 2 when the map leaked, 1 otherwise.
 //-----------------------------------------------------------------------------
 // Purpose: An executable file under one of the game's tool folders, the ++ names first.
 //-----------------------------------------------------------------------------
-std::string FindTool( std::string_view szBase, const xv::vfs::CGameInfo &game )
+std::string FindTool( std::string_view szBase, const vt::vfs::CGameInfo &game )
 {
 	std::vector<fs::path> folders;
 	for ( const fs::path &root : { game.m_GameDir, game.m_BaseDir } )
@@ -98,7 +98,7 @@ std::string FindTool( std::string_view szBase, const xv::vfs::CGameInfo &game )
 //-----------------------------------------------------------------------------
 // Purpose: The game's own launcher beside its folder: cstrike.sh, hl2.sh, hl2.exe.
 //-----------------------------------------------------------------------------
-std::string FindGameExe( const xv::vfs::CGameInfo &game )
+std::string FindGameExe( const vt::vfs::CGameInfo &game )
 {
 	const std::string szGame = game.m_GameDir.filename().string();
 	for ( const std::string &szName : { szGame + ".sh", std::string{ "hl2.sh" }, std::string{ "hl2_linux" }, std::string{ "hl2.exe" }, szGame + ".exe" } )
@@ -128,7 +128,7 @@ std::optional<std::string> ReadFile( const fs::path &path )
 //-----------------------------------------------------------------------------
 // Purpose: A sequence file of either kind, by its contents.
 //-----------------------------------------------------------------------------
-std::vector<xv::map::CompileSequence_t> ReadSequenceFile( const fs::path &path )
+std::vector<vt::map::CompileSequence_t> ReadSequenceFile( const fs::path &path )
 {
 	const std::optional<std::string> szText = ReadFile( path );
 	if ( !szText )
@@ -137,15 +137,15 @@ std::vector<xv::map::CompileSequence_t> ReadSequenceFile( const fs::path &path )
 	}
 	if ( szText->starts_with( "Worldcraft" ) )
 	{
-		return xv::map::ReadCmdSeq( std::span<const std::byte>( reinterpret_cast<const std::byte *>( szText->data() ), szText->size() ) );
+		return vt::map::ReadCmdSeq( std::span<const std::byte>( reinterpret_cast<const std::byte *>( szText->data() ), szText->size() ) );
 	}
-	return xv::map::ReadSequencesText( *szText );
+	return vt::map::ReadSequencesText( *szText );
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: The sequences named, else the game's Hammer++ file, else the built-in ones.
 //-----------------------------------------------------------------------------
-std::vector<xv::map::CompileSequence_t> Sequences( const std::string &szFile, const xv::vfs::CGameInfo *pGame )
+std::vector<vt::map::CompileSequence_t> Sequences( const std::string &szFile, const vt::vfs::CGameInfo *pGame )
 {
 	if ( !szFile.empty() )
 	{
@@ -155,28 +155,28 @@ std::vector<xv::map::CompileSequence_t> Sequences( const std::string &szFile, co
 	{
 		for ( const char *pszFile : { "bin/x64/hammerplusplus/hammerplusplus_sequences.cfg", "BIN/x64/hammerplusplus/hammerplusplus_sequences.cfg", "bin/CmdSeq.wc", "BIN/CmdSeq.wc" } )
 		{
-			std::vector<xv::map::CompileSequence_t> sequences = ReadSequenceFile( pGame->m_BaseDir / pszFile );
+			std::vector<vt::map::CompileSequence_t> sequences = ReadSequenceFile( pGame->m_BaseDir / pszFile );
 			if ( !sequences.empty() )
 			{
 				return sequences;
 			}
 		}
 	}
-	return xv::map::BuiltinSequences();
+	return vt::map::BuiltinSequences();
 }
 
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-std::optional<xv::vfs::CGameInfo> LoadGame( const std::string &szGame, std::string *pError )
+std::optional<vt::vfs::CGameInfo> LoadGame( const std::string &szGame, std::string *pError )
 {
 	if ( szGame.empty() )
 	{
 		*pError = "--game names no folder";
 		return std::nullopt;
 	}
-	const fs::path path = xv::vfs::FromUtf8( szGame );
-	return xv::vfs::CGameInfo::Load( fs::is_directory( path ) ? path / "gameinfo.txt" : path, pError );
+	const fs::path path = vt::vfs::FromUtf8( szGame );
+	return vt::vfs::CGameInfo::Load( fs::is_directory( path ) ? path / "gameinfo.txt" : path, pError );
 }
 
 //-----------------------------------------------------------------------------
@@ -194,35 +194,35 @@ int Compile( const std::vector<std::string> &inputs, const std::map<std::string,
 		return it == options.end() ? std::string{} : it->second;
 	};
 	std::string szError;
-	const std::optional<xv::vfs::CGameInfo> game = LoadGame( option( "--game" ), &szError );
+	const std::optional<vt::vfs::CGameInfo> game = LoadGame( option( "--game" ), &szError );
 	if ( !game )
 	{
 		std::fprintf( stderr, "map compile: %s\n", szError.c_str() );
 		return 1;
 	}
-	const fs::path map = fs::absolute( xv::vfs::FromUtf8( inputs.front() ) );
+	const fs::path map = fs::absolute( vt::vfs::FromUtf8( inputs.front() ) );
 	std::error_code error;
 	if ( !fs::is_regular_file( map, error ) )
 	{
 		std::fprintf( stderr, "map compile: %s isn't a file\n", map.string().c_str() );
 		return 1;
 	}
-	xv::map::CompileVariables_t variables;
+	vt::map::CompileVariables_t variables;
 	variables.m_szFile = map.stem().string();
 	variables.m_szPath = map.parent_path().string();
 	variables.m_szGameDir = game->m_GameDir.string();
 	variables.m_szExeDir = game->m_BaseDir.string();
-	variables.m_szBspDir = option( "--bspdir" ).empty() ? ( game->m_GameDir / "maps" ).string() : fs::absolute( xv::vfs::FromUtf8( option( "--bspdir" ) ) ).string();
+	variables.m_szBspDir = option( "--bspdir" ).empty() ? ( game->m_GameDir / "maps" ).string() : fs::absolute( vt::vfs::FromUtf8( option( "--bspdir" ) ) ).string();
 	variables.m_szBspExe = option( "--vbsp" ).empty() ? FindTool( "vbsp", *game ) : option( "--vbsp" );
 	variables.m_szVisExe = option( "--vvis" ).empty() ? FindTool( "vvis", *game ) : option( "--vvis" );
 	variables.m_szLightExe = option( "--vrad" ).empty() ? FindTool( "vrad", *game ) : option( "--vrad" );
 	variables.m_szGameExe = option( "--game-exe" ).empty() ? FindGameExe( *game ) : option( "--game-exe" );
 
-	xv::map::CompileSequence_t sequence;
+	vt::map::CompileSequence_t sequence;
 	if ( const std::string szName = option( "--sequence" ); !szName.empty() )
 	{
-		const std::vector<xv::map::CompileSequence_t> sequences = Sequences( option( "--sequences" ), &*game );
-		const auto it = std::ranges::find_if( sequences, [ & ]( const xv::map::CompileSequence_t &s ) { return s.m_szName == szName; } );
+		const std::vector<vt::map::CompileSequence_t> sequences = Sequences( option( "--sequences" ), &*game );
+		const auto it = std::ranges::find_if( sequences, [ & ]( const vt::map::CompileSequence_t &s ) { return s.m_szName == szName; } );
 		if ( it == sequences.end() )
 		{
 			std::fprintf( stderr, "map compile: no sequence is called \"%s\" (map sequences lists them)\n", szName.c_str() );
@@ -232,19 +232,19 @@ int Compile( const std::vector<std::string> &inputs, const std::map<std::string,
 	}
 	else
 	{
-		xv::map::NormalOptions_t normal;
-		normal.m_nBsp = switches.contains( "--onlyents" ) ? xv::map::NormalOptions_t::Bsp_t::BSP_ONLY_ENTITIES : xv::map::NormalOptions_t::Bsp_t::BSP_NORMAL;
-		normal.m_nVis = switches.contains( "--no-vis" ) ? xv::map::NormalOptions_t::Vis_t::VIS_NO : switches.contains( "--fast-vis" ) ? xv::map::NormalOptions_t::Vis_t::VIS_FAST
-																																	  : xv::map::NormalOptions_t::Vis_t::VIS_NORMAL;
-		normal.m_nRad = switches.contains( "--no-rad" ) ? xv::map::NormalOptions_t::Rad_t::RAD_NO : switches.contains( "--fast-rad" ) ? xv::map::NormalOptions_t::Rad_t::RAD_FAST
-																																	  : xv::map::NormalOptions_t::Rad_t::RAD_NORMAL;
+		vt::map::NormalOptions_t normal;
+		normal.m_nBsp = switches.contains( "--onlyents" ) ? vt::map::NormalOptions_t::Bsp_t::BSP_ONLY_ENTITIES : vt::map::NormalOptions_t::Bsp_t::BSP_NORMAL;
+		normal.m_nVis = switches.contains( "--no-vis" ) ? vt::map::NormalOptions_t::Vis_t::VIS_NO : switches.contains( "--fast-vis" ) ? vt::map::NormalOptions_t::Vis_t::VIS_FAST
+																																	  : vt::map::NormalOptions_t::Vis_t::VIS_NORMAL;
+		normal.m_nRad = switches.contains( "--no-rad" ) ? vt::map::NormalOptions_t::Rad_t::RAD_NO : switches.contains( "--fast-rad" ) ? vt::map::NormalOptions_t::Rad_t::RAD_FAST
+																																	  : vt::map::NormalOptions_t::Rad_t::RAD_NORMAL;
 		normal.m_bHdr = switches.contains( "--hdr" );
 		normal.m_bRun = !switches.contains( "--no-run" );
 		normal.m_szGameParameters = option( "--game-parameters" );
-		sequence = xv::map::SequenceFromNormal( normal );
+		sequence = vt::map::SequenceFromNormal( normal );
 		if ( switches.contains( "--final" ) )
 		{
-			for ( xv::map::CompileCommand_t &command : sequence.m_Commands )
+			for ( vt::map::CompileCommand_t &command : sequence.m_Commands )
 			{
 				if ( command.m_szRun == "$light_exe" )
 				{
@@ -253,10 +253,10 @@ int Compile( const std::vector<std::string> &inputs, const std::map<std::string,
 			}
 		}
 	}
-	const std::vector<xv::map::ResolvedCommand_t> commands = xv::map::ResolveSequence( sequence, variables );
-	for ( const xv::map::ResolvedCommand_t &command : commands )
+	const std::vector<vt::map::ResolvedCommand_t> commands = vt::map::ResolveSequence( sequence, variables );
+	for ( const vt::map::ResolvedCommand_t &command : commands )
 	{
-		if ( command.m_nSpecial == xv::map::COMPILE_SPECIAL_RUN && ( command.m_szProgram.empty() || !fs::is_regular_file( command.m_szProgram, error ) ) )
+		if ( command.m_nSpecial == vt::map::COMPILE_SPECIAL_RUN && ( command.m_szProgram.empty() || !fs::is_regular_file( command.m_szProgram, error ) ) )
 		{
 			std::fprintf( stderr, "map compile: %s isn't there; name it with --vbsp, --vvis, --vrad or --game-exe\n", command.m_szProgram.empty() ? "a compiler" : command.m_szProgram.c_str() );
 			return 1;
@@ -264,7 +264,7 @@ int Compile( const std::vector<std::string> &inputs, const std::map<std::string,
 	}
 	std::string szLog;
 	auto out = [ & ]( std::string_view szGiven ) {
-		const std::string szText = xv::map::StripAnsi( szGiven );
+		const std::string szText = vt::map::StripAnsi( szGiven );
 		szLog.append( szText );
 		std::fwrite( szText.data(), 1, szText.size(), stdout );
 		std::fflush( stdout );
@@ -272,17 +272,17 @@ int Compile( const std::vector<std::string> &inputs, const std::map<std::string,
 	std::string szDirectory = variables.m_szPath;
 	bool bLeaked = false;
 	bool bFailed = false;
-	for ( const xv::map::ResolvedCommand_t &command : commands )
+	for ( const vt::map::ResolvedCommand_t &command : commands )
 	{
 		out( "> " + command.m_szShown + "\n" );
 		bool bOk = true;
 		switch ( command.m_nSpecial )
 		{
-			case xv::map::COMPILE_SPECIAL_CHANGE_DIR:
+			case vt::map::COMPILE_SPECIAL_CHANGE_DIR:
 				szDirectory = ( fs::path{ szDirectory } / command.m_szFrom ).string();
 				bOk = fs::is_directory( szDirectory, error );
 				break;
-			case xv::map::COMPILE_SPECIAL_COPY:
+			case vt::map::COMPILE_SPECIAL_COPY:
 			{
 				const fs::path to = fs::path{ szDirectory } / command.m_szTo;
 				fs::create_directories( to.parent_path(), error );
@@ -293,26 +293,26 @@ int Compile( const std::vector<std::string> &inputs, const std::map<std::string,
 				}
 				break;
 			}
-			case xv::map::COMPILE_SPECIAL_DELETE:
+			case vt::map::COMPILE_SPECIAL_DELETE:
 				fs::remove( fs::path{ szDirectory } / command.m_szFrom, error );
 				break;
-			case xv::map::COMPILE_SPECIAL_RENAME:
+			case vt::map::COMPILE_SPECIAL_RENAME:
 				fs::rename( fs::path{ szDirectory } / command.m_szFrom, fs::path{ szDirectory } / command.m_szTo, error );
 				bOk = !error;
 				break;
 			default:
 				if ( !command.m_bWait )
 				{
-					bOk = xv::cli::StartProcess( command.m_szProgram, command.m_Arguments, fs::path{ command.m_szProgram }.parent_path().string() );
+					bOk = vt::cli::StartProcess( command.m_szProgram, command.m_Arguments, fs::path{ command.m_szProgram }.parent_path().string() );
 					if ( !bOk )
 					{
 						out( command.m_szProgram + " could not be started\n" );
 					}
 					break;
 				}
-				bOk = xv::cli::RunProcess( command.m_szProgram, command.m_Arguments, szDirectory, out ) == 0;
+				bOk = vt::cli::RunProcess( command.m_szProgram, command.m_Arguments, szDirectory, out ) == 0;
 				// VBSP++ exits with an error on a leak, stock vbsp doesn't: the log says either way.
-				if ( fs::path{ command.m_szProgram }.filename().string().find( "vbsp" ) != std::string::npos && xv::map::ParseCompileOutput( szLog ).m_bLeaked )
+				if ( fs::path{ command.m_szProgram }.filename().string().find( "vbsp" ) != std::string::npos && vt::map::ParseCompileOutput( szLog ).m_bLeaked )
 				{
 					bLeaked = true;
 					if ( !switches.contains( "--go-on" ) || !bOk )
@@ -334,7 +334,7 @@ int Compile( const std::vector<std::string> &inputs, const std::map<std::string,
 			break;
 		}
 	}
-	const xv::map::CompileReport_t report = xv::map::ParseCompileOutput( szLog );
+	const vt::map::CompileReport_t report = vt::map::ParseCompileOutput( szLog );
 	if ( report.m_bLeaked )
 	{
 		std::printf( "\nLEAKED: %s", report.m_szLeakEntity.c_str() );
@@ -344,7 +344,7 @@ int Compile( const std::vector<std::string> &inputs, const std::map<std::string,
 		}
 		std::printf( "\n" );
 	}
-	for ( const xv::map::CompileProblem_t &problem : report.m_Problems )
+	for ( const vt::map::CompileProblem_t &problem : report.m_Problems )
 	{
 		std::printf( "%s %s: %s\n", problem.m_bError ? "ERROR" : "warning", problem.m_szTool.empty() ? "-" : problem.m_szTool.c_str(), problem.m_szMessage.c_str() );
 	}
@@ -362,15 +362,15 @@ int ListSequences( const std::map<std::string, std::string> &options )
 		return it == options.end() ? std::string{} : it->second;
 	};
 	std::string szError;
-	const std::optional<xv::vfs::CGameInfo> game = option( "--game" ).empty() ? std::nullopt : LoadGame( option( "--game" ), &szError );
-	for ( const xv::map::CompileSequence_t &sequence : Sequences( option( "--sequences" ), game ? &*game : nullptr ) )
+	const std::optional<vt::vfs::CGameInfo> game = option( "--game" ).empty() ? std::nullopt : LoadGame( option( "--game" ), &szError );
+	for ( const vt::map::CompileSequence_t &sequence : Sequences( option( "--sequences" ), game ? &*game : nullptr ) )
 	{
 		std::printf( "%s\n", sequence.m_szName.c_str() );
-		for ( const xv::map::CompileCommand_t &command : sequence.m_Commands )
+		for ( const vt::map::CompileCommand_t &command : sequence.m_Commands )
 		{
-			std::printf( "  %s%s %s\n", command.m_bEnabled ? "" : "(off) ", command.m_nSpecial == xv::map::COMPILE_SPECIAL_RUN ? command.m_szRun.c_str() : command.m_nSpecial == xv::map::COMPILE_SPECIAL_COPY ? "copy"
-					: command.m_nSpecial == xv::map::COMPILE_SPECIAL_DELETE                                                                                                                                    ? "delete"
-					: command.m_nSpecial == xv::map::COMPILE_SPECIAL_RENAME                                                                                                                                    ? "rename"
+			std::printf( "  %s%s %s\n", command.m_bEnabled ? "" : "(off) ", command.m_nSpecial == vt::map::COMPILE_SPECIAL_RUN ? command.m_szRun.c_str() : command.m_nSpecial == vt::map::COMPILE_SPECIAL_COPY ? "copy"
+					: command.m_nSpecial == vt::map::COMPILE_SPECIAL_DELETE                                                                                                                                    ? "delete"
+					: command.m_nSpecial == vt::map::COMPILE_SPECIAL_RENAME                                                                                                                                    ? "rename"
 																																																			   : "cd",
 				command.m_szParms.c_str() );
 		}
@@ -401,9 +401,9 @@ int Decompile( const std::vector<std::string> &inputs )
 		return 1;
 	}
 	const std::vector<char> data( ( std::istreambuf_iterator<char>( in ) ), std::istreambuf_iterator<char>() );
-	xv::bsp::DecompileReport_t report;
+	vt::bsp::DecompileReport_t report;
 	std::string szError;
-	const auto text = xv::bsp::DecompileToVmf( std::as_bytes( std::span( data ) ), &report, &szError );
+	const auto text = vt::bsp::DecompileToVmf( std::as_bytes( std::span( data ) ), &report, &szError );
 	if ( !text )
 	{
 		std::fprintf( stderr, "map decompile: %s\n", szError.c_str() );
@@ -413,10 +413,10 @@ int Decompile( const std::vector<std::string> &inputs )
 	out.write( text->data(), static_cast<std::streamsize>( text->size() ) );
 	if ( !out )
 	{
-		std::fprintf( stderr, "map decompile: could not write %s\n", xv::vfs::ToUtf8( vmf ).c_str() );
+		std::fprintf( stderr, "map decompile: could not write %s\n", vt::vfs::ToUtf8( vmf ).c_str() );
 		return 1;
 	}
-	std::printf( "%s: %d solids, %d entities, %d displacements, %d static props, %d overlays, %d cubemaps\n", xv::vfs::ToUtf8( vmf ).c_str(), report.m_nSolids, report.m_nEntities, report.m_nDisplacements, report.m_nStaticProps, report.m_nOverlays, report.m_nCubemaps );
+	std::printf( "%s: %d solids, %d entities, %d displacements, %d static props, %d overlays, %d cubemaps\n", vt::vfs::ToUtf8( vmf ).c_str(), report.m_nSolids, report.m_nEntities, report.m_nDisplacements, report.m_nStaticProps, report.m_nOverlays, report.m_nCubemaps );
 	for ( const std::string &szWarning : report.m_Warnings )
 	{
 		std::printf( "warning: %s\n", szWarning.c_str() );
@@ -442,10 +442,10 @@ int Faces( const std::vector<std::string> &inputs, const std::set<std::string> &
 		return 1;
 	}
 	const std::vector<char> data( ( std::istreambuf_iterator<char>( in ) ), std::istreambuf_iterator<char>() );
-	xv::bsp::CompiledOptions_t options;
+	vt::bsp::CompiledOptions_t options;
 	options.m_bHdr = !switches.contains( "--ldr" );
 	std::string szError;
-	const auto compiled = xv::bsp::ReadCompiledMap( std::as_bytes( std::span( data ) ), options, &szError );
+	const auto compiled = vt::bsp::ReadCompiledMap( std::as_bytes( std::span( data ) ), options, &szError );
 	if ( !compiled )
 	{
 		std::fprintf( stderr, "map faces: %s\n", szError.c_str() );
@@ -454,7 +454,7 @@ int Faces( const std::vector<std::string> &inputs, const std::set<std::string> &
 	std::size_t nFaces = 0;
 	std::size_t nTriangles = 0;
 	std::size_t nVertices = 0;
-	for ( const xv::bsp::CompiledModel_t &model : compiled->m_Models )
+	for ( const vt::bsp::CompiledModel_t &model : compiled->m_Models )
 	{
 		nFaces += static_cast<std::size_t>( model.m_nFaces );
 		nTriangles += model.m_pMesh->m_Indices.size() / 3;
@@ -465,20 +465,20 @@ int Faces( const std::vector<std::string> &inputs, const std::set<std::string> &
 	if ( const auto &pAmbient = compiled->m_pAmbient; pAmbient && !pAmbient->IsEmpty() )
 	{
 		// Where the cubes are found: down a vertical line through the middle of the world.
-		const xv::map::Box_t &bounds = compiled->m_Models[ 0 ].m_Bounds;
+		const vt::map::Box_t &bounds = compiled->m_Models[ 0 ].m_Bounds;
 		int nFound = 0;
-		xv::CVec3 vecSum;
+		vt::CVec3 vecSum;
 		for ( int i = 0; i < 64; i++ )
 		{
 			for ( int j = 0; j < 64; j++ )
 			{
 				for ( int k = 0; k < 16; k++ )
 				{
-					const xv::map::Point_t at{ bounds.m_Mins[ 0 ] + ( bounds.m_Maxs[ 0 ] - bounds.m_Mins[ 0 ] ) * ( i + 0.5 ) / 64.0, bounds.m_Mins[ 1 ] + ( bounds.m_Maxs[ 1 ] - bounds.m_Mins[ 1 ] ) * ( j + 0.5 ) / 64.0, bounds.m_Mins[ 2 ] + ( bounds.m_Maxs[ 2 ] - bounds.m_Mins[ 2 ] ) * ( k + 0.5 ) / 16.0 };
+					const vt::map::Point_t at{ bounds.m_Mins[ 0 ] + ( bounds.m_Maxs[ 0 ] - bounds.m_Mins[ 0 ] ) * ( i + 0.5 ) / 64.0, bounds.m_Mins[ 1 ] + ( bounds.m_Maxs[ 1 ] - bounds.m_Mins[ 1 ] ) * ( j + 0.5 ) / 64.0, bounds.m_Mins[ 2 ] + ( bounds.m_Maxs[ 2 ] - bounds.m_Mins[ 2 ] ) * ( k + 0.5 ) / 16.0 };
 					if ( const auto cube = pAmbient->CubeAt( at ) )
 					{
 						nFound++;
-						vecSum += xv::bsp::CAmbientLighting::LightFor( *cube, { 0.0f, 0.0f, 1.0f } );
+						vecSum += vt::bsp::CAmbientLighting::LightFor( *cube, { 0.0f, 0.0f, 1.0f } );
 					}
 				}
 			}

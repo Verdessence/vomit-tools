@@ -26,10 +26,10 @@ struct BatchJob_t
 	bool m_bRecurse = true;
 	bool m_bToVtf = true;               // pictures into VTFs; else VTFs into pictures
 	QString m_szExtension = QStringLiteral( "png" );// the pictures' type when making pictures
-	xv::texture::BuildOptions_t m_Options; // when making VTFs; an animated GIF becomes frames
+	vt::texture::BuildOptions_t m_Options; // when making VTFs; an animated GIF becomes frames
 	// Pictures with see-through parts are made in m_nAlphaFormat when the format has no alpha.
 	bool m_bAlphaFormat = true;
-	xv::texture::VtfFormat_t m_nAlphaFormat = xv::texture::VtfFormat_t::DXT5;
+	vt::texture::VtfFormat_t m_nAlphaFormat = vt::texture::VtfFormat_t::DXT5;
 };
 
 struct BatchResult_t
@@ -61,5 +61,5 @@ private:
 	QCheckBox *m_pRecurse = nullptr;
 	QLabel *m_pSettings = nullptr;
 	QCheckBox *m_pAlphaFormat = nullptr;
-	xv::texture::BuildOptions_t m_Options;
+	vt::texture::BuildOptions_t m_Options;
 };

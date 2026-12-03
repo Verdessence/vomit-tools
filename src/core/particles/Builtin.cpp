@@ -16,7 +16,7 @@
 
 #include "util/Numbers.h"
 
-namespace xv::particles
+namespace vt::particles
 {
 
 namespace
@@ -1341,4 +1341,4 @@ bool IsVectorField( int nField )
 	return nField == 0 || nField == 2 || nField == 6 || nField == 15 || nField == 17 || nField == 18 || nField == 20;
 }
 
-} // namespace xv::particles
+} // namespace vt::particles

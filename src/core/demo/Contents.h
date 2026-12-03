@@ -26,7 +26,7 @@
 #include "demo/Network.h"
 #include "util/Vec3.h"
 
-namespace xv::demo
+namespace vt::demo
 {
 
 //-----------------------------------------------------------------------------
@@ -464,4 +464,4 @@ private:
 // "svc_PacketEntities" for 26...: the protocol's message names.
 [[nodiscard]] std::string_view MessageKindName( int nKind );
 
-} // namespace xv::demo
+} // namespace vt::demo

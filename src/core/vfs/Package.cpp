@@ -40,7 +40,7 @@
 
 namespace fs = std::filesystem;
 
-namespace xv::vfs
+namespace vt::vfs
 {
 
 namespace
@@ -634,4 +634,4 @@ std::size_t CPackage::ExtractAll( const std::vector<std::string> &paths, const f
 	return nWritten;
 }
 
-} // namespace xv::vfs
+} // namespace vt::vfs

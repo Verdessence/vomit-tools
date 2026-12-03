@@ -18,7 +18,7 @@
 
 #include "texture/Image.h"
 
-namespace xv::texture
+namespace vt::texture
 {
 
 // Image formats, numbered as in the file.
@@ -255,4 +255,4 @@ struct VtfHeaderEdit_t
 // The average colour of the first frame in linear light, as the header keeps it.
 [[nodiscard]] std::array<float, 3> Reflectivity( const CVtf &vtf );
 
-} // namespace xv::texture
+} // namespace vt::texture

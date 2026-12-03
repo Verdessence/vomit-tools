@@ -11,7 +11,7 @@
 #include <QUndoCommand>
 #include <QUndoStack>
 
-using xv::sky::Face_t;
+using vt::sky::Face_t;
 
 // Swaps all six slots between two states: undo restores every face exactly.
 class CSkySlotsCommand : public QUndoCommand
@@ -65,7 +65,7 @@ void CSkyDocument::SetName( const QString &szName )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CSkyDocument::SetFormat( xv::texture::VtfFormat_t nFormat )
+void CSkyDocument::SetFormat( vt::texture::VtfFormat_t nFormat )
 {
 	if ( nFormat != m_nFormat )
 	{
@@ -104,7 +104,7 @@ void CSkyDocument::SetMipmaps( bool bMipmaps )
 //-----------------------------------------------------------------------------
 // Purpose: How the HDR set is written, when the faces have light values.
 //-----------------------------------------------------------------------------
-void CSkyDocument::SetHdrFormat( xv::sky::HdrFormat_t nHdr )
+void CSkyDocument::SetHdrFormat( vt::sky::HdrFormat_t nHdr )
 {
 	if ( nHdr != m_nHdr )
 	{
@@ -136,7 +136,7 @@ void CSkyDocument::SetSlots( const std::array<std::optional<Slot_t>, 6> &changes
 void CSkyDocument::SetSlot( Face_t nFace, Slot_t slot, const QString &szText )
 {
 	std::array<std::optional<Slot_t>, 6> changes;
-	changes[ xv::sky::IndexOf( nFace ) ] = std::move( slot );
+	changes[ vt::sky::IndexOf( nFace ) ] = std::move( slot );
 	SetSlots( changes, szText );
 }
 
@@ -147,21 +147,21 @@ void CSkyDocument::ClearFace( Face_t nFace )
 {
 	if ( Slot( nFace ).m_pImage )
 	{
-		SetSlot( nFace, {}, tr( "Clear %1" ).arg( QString::fromUtf8( xv::sky::Suffix( nFace ) ) ) );
+		SetSlot( nFace, {}, tr( "Clear %1" ).arg( QString::fromUtf8( vt::sky::Suffix( nFace ) ) ) );
 	}
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: Turns and/or mirrors a face further (undoable).
 //-----------------------------------------------------------------------------
-void CSkyDocument::Orient( Face_t nFace, xv::texture::COrientation change, const QString &szText )
+void CSkyDocument::Orient( Face_t nFace, vt::texture::COrientation change, const QString &szText )
 {
 	Slot_t changed = Slot( nFace );
 	if ( !changed.m_pImage )
 	{
 		return;
 	}
-	changed.m_Orientation = xv::texture::Combined( changed.m_Orientation, change );
+	changed.m_Orientation = vt::texture::Combined( changed.m_Orientation, change );
 	SetSlot( nFace, std::move( changed ), szText );
 }
 
@@ -178,24 +178,24 @@ void CSkyDocument::ApplySlots( const std::array<Slot_t, 6> &all )
 //-----------------------------------------------------------------------------
 // Purpose: The faces as they will be written, for previews, checks and export.
 //-----------------------------------------------------------------------------
-const xv::sky::CCube &CSkyDocument::GetCube() const
+const vt::sky::CCube &CSkyDocument::GetCube() const
 {
 	if ( !m_Cube )
 	{
-		xv::sky::CCube cube;
-		for ( Face_t nFace : xv::sky::FACES )
+		vt::sky::CCube cube;
+		for ( Face_t nFace : vt::sky::FACES )
 		{
 			const Slot_t &s = Slot( nFace );
 			if ( s.m_pImage )
 			{
-				cube.Face( nFace ) = xv::texture::Oriented( *s.m_pImage, s.m_Orientation.m_nQuarterTurns, s.m_Orientation.m_bMirror );
-				cube.m_Transforms[ xv::sky::IndexOf( nFace ) ] = s.m_Transform;
-				cube.m_Proxies[ xv::sky::IndexOf( nFace ) ] = s.m_pProxies;
+				cube.Face( nFace ) = vt::texture::Oriented( *s.m_pImage, s.m_Orientation.m_nQuarterTurns, s.m_Orientation.m_bMirror );
+				cube.m_Transforms[ vt::sky::IndexOf( nFace ) ] = s.m_Transform;
+				cube.m_Proxies[ vt::sky::IndexOf( nFace ) ] = s.m_pProxies;
 				// Light values only stand for a face drawn whole: a stock face's transform shows
 				// part of its texture, which the HDR set wouldn't follow.
 				if ( s.m_pHdr && s.m_Transform.IsIdentity() )
 				{
-					cube.m_HdrFaces[ xv::sky::IndexOf( nFace ) ] = xv::texture::Oriented( *s.m_pHdr, s.m_Orientation.m_nQuarterTurns, s.m_Orientation.m_bMirror );
+					cube.m_HdrFaces[ vt::sky::IndexOf( nFace ) ] = vt::texture::Oriented( *s.m_pHdr, s.m_Orientation.m_nQuarterTurns, s.m_Orientation.m_bMirror );
 				}
 			}
 		}
@@ -215,9 +215,9 @@ bool CSkyDocument::GetComplete() const
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-xv::sky::ExportOptions_t CSkyDocument::GetExportOptions() const
+vt::sky::ExportOptions_t CSkyDocument::GetExportOptions() const
 {
-	const xv::sky::HdrFormat_t nHdr = GetCube().HasHdr() ? m_nHdr : xv::sky::HdrFormat_t::HDR_FORMAT_NONE;
+	const vt::sky::HdrFormat_t nHdr = GetCube().HasHdr() ? m_nHdr : vt::sky::HdrFormat_t::HDR_FORMAT_NONE;
 	return { .m_szName = m_szName.toStdString(), .m_nFormat = m_nFormat, .m_nSize = m_nSize, .m_bMipmaps = m_bMipmaps, .m_nHdr = nHdr };
 }
 

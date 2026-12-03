@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-namespace xv::shader
+namespace vt::shader
 {
 
 struct VcsCombo_t
@@ -45,4 +45,4 @@ struct VcsFile_t
 // nullopt, with why, when the bytes aren't a .vcs this reads.
 [[nodiscard]] std::optional<VcsFile_t> ReadVcs( std::span<const std::byte> bytes, std::string *pError = nullptr );
 
-} // namespace xv::shader
+} // namespace vt::shader

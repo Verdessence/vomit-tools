@@ -14,11 +14,11 @@
 class QMimeData;
 
 // Puts nodes on the clipboard, laid out afresh (tabs, one per line).
-void CopyNodes( const std::vector<xv::kv1::CNode> &nodes );
+void CopyNodes( const std::vector<vt::kv1::CNode> &nodes );
 // The nodes on the clipboard; empty when it holds no KeyValues (or text the parser stumbles on).
-[[nodiscard]] std::vector<xv::kv1::CNode> PastedNodes();
+[[nodiscard]] std::vector<vt::kv1::CNode> PastedNodes();
 // The same as data for the clipboard or a drag, and back.
-[[nodiscard]] QMimeData *NodesMimeData( const std::vector<xv::kv1::CNode> &nodes );
-[[nodiscard]] std::vector<xv::kv1::CNode> NodesFromMimeData( const QMimeData *pData );
+[[nodiscard]] QMimeData *NodesMimeData( const std::vector<vt::kv1::CNode> &nodes );
+[[nodiscard]] std::vector<vt::kv1::CNode> NodesFromMimeData( const QMimeData *pData );
 // Whether the clipboard holds KeyValues to paste.
 [[nodiscard]] bool CanPasteNodes();

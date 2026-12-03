@@ -22,7 +22,7 @@
 #include "util/Numbers.h"
 #include "util/Scan.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -1325,4 +1325,4 @@ std::optional<CMap> ReadVmfFile( const std::filesystem::path &path, const ReadOp
 	return ReadVmf( std::move( text ), options, pError );
 }
 
-} // namespace xv::map
+} // namespace vt::map

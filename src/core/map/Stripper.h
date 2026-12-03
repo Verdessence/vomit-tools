@@ -18,7 +18,7 @@
 #include "bsp/Stripper.h"
 #include "map/Edit.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 // The map's entities as vbsp writes them, the world first: their keys, "hammerid" (which configs
@@ -48,4 +48,4 @@ struct StripperImport_t
 // again, with its Added, Modified and Removed. Empty (IsEmpty) when the configs change nothing.
 [[nodiscard]] StripperImport_t ImportStripper( const CScene &scene, const std::vector<bsp::StripperConfig_t> &configs, std::string_view szName );
 
-} // namespace xv::map
+} // namespace vt::map

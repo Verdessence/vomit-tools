@@ -25,7 +25,7 @@
 #include "map/Map.h"
 #include "map/Scene.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 // A point on the curve: where, which way it runs, which way is across it (level: a road stays
@@ -83,4 +83,4 @@ private:
 [[nodiscard]] const Spline_t *SplineOfSolid( const CMap &map, int nSolidId );
 [[nodiscard]] const Spline_t *FindSpline( const CMap &map, int nId );
 
-} // namespace xv::map
+} // namespace vt::map

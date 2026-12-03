@@ -24,14 +24,14 @@ namespace
 {
 struct Result_t
 {
-	xv::model::Export_t m_Export;
+	vt::model::Export_t m_Export;
 	std::string m_szError;
 };
 } // namespace
 //-----------------------------------------------------------------------------
 // Purpose: Offers a small set of brush geometry and texturing choices for the current model.
 //-----------------------------------------------------------------------------
-CModelVmfDialog::CModelVmfDialog( QString szPath, xv::model::Reader_t pfnRead, xv::model::CModel model, const xv::model::Selection_t &selection, QWidget *pParent )
+CModelVmfDialog::CModelVmfDialog( QString szPath, vt::model::Reader_t pfnRead, vt::model::CModel model, const vt::model::Selection_t &selection, QWidget *pParent )
 	: QDialog( pParent ),
 	  m_szPath( std::move( szPath ) ),
 	  m_pfnRead( std::move( pfnRead ) ),
@@ -49,9 +49,9 @@ CModelVmfDialog::CModelVmfDialog( QString szPath, xv::model::Reader_t pfnRead, x
 	pForm->addRow( tr( "Hull source" ), m_pSource );
 	m_pTexture = new QComboBox;
 	m_pTexture->setObjectName( QStringLiteral( "vmfTexture" ) );
-	m_pTexture->addItem( tr( "Nodraw" ), static_cast<int>( xv::model::VmfOptions_t::Texturing_t::TEXTURING_NODRAW ) );
-	m_pTexture->addItem( tr( "Developer grid" ), static_cast<int>( xv::model::VmfOptions_t::Texturing_t::TEXTURING_DEV ) );
-	m_pTexture->addItem( tr( "Model materials (approximate)" ), static_cast<int>( xv::model::VmfOptions_t::Texturing_t::TEXTURING_MODEL ) );
+	m_pTexture->addItem( tr( "Nodraw" ), static_cast<int>( vt::model::VmfOptions_t::Texturing_t::TEXTURING_NODRAW ) );
+	m_pTexture->addItem( tr( "Developer grid" ), static_cast<int>( vt::model::VmfOptions_t::Texturing_t::TEXTURING_DEV ) );
+	m_pTexture->addItem( tr( "Model materials (approximate)" ), static_cast<int>( vt::model::VmfOptions_t::Texturing_t::TEXTURING_MODEL ) );
 	pForm->addRow( tr( "Materials" ), m_pTexture );
 	m_pNodraw = new QCheckBox( tr( "Replace incompatible or missing materials with nodraw" ) );
 	m_pNodraw->setChecked( true );
@@ -142,7 +142,7 @@ void CModelVmfDialog::reject()
 //-----------------------------------------------------------------------------
 void CModelVmfDialog::Export()
 {
-	using namespace xv;
+	using namespace vt;
 	if ( m_pWorker )
 		return;
 	const auto szTarget = AskSaveFile( this, tr( "Export VMF" ), QFileInfo( m_szPath ).completeBaseName() + ".vmf", tr( "Valve Maps (*.vmf)" ) );

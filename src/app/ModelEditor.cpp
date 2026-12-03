@@ -38,7 +38,7 @@
 #include <cmath>
 #include <map>
 #include <set>
-using namespace xv;
+using namespace vt;
 namespace
 {
 
@@ -743,11 +743,11 @@ std::optional<model::CStudioFile> CModelEditor::ReadOther( const QString &szPath
 //-----------------------------------------------------------------------------
 // Purpose: Snapshots the current model and selected sequence for an external-source workflow.
 //-----------------------------------------------------------------------------
-CModelWorkflow *CModelEditor::CreateWorkflow( std::optional<xv::vfs::CGameInfo> game )
+CModelWorkflow *CModelEditor::CreateWorkflow( std::optional<vt::vfs::CGameInfo> game )
 {
 	if ( !m_Model )
 		return nullptr;
-	xv::model::Clip_t clip;
+	vt::model::Clip_t clip;
 	clip.m_nSequence = m_nSequence;
 	const auto &source = m_Files[ m_nSource ];
 	for ( const auto &parameter : source.m_Parameters )

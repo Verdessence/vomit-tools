@@ -12,7 +12,7 @@
 #include <string_view>
 #include <vector>
 
-namespace xv::cli
+namespace vt::cli
 {
 
 // Runs program with arguments in directory, calling pfnOutput with each piece of output; the
@@ -21,4 +21,4 @@ namespace xv::cli
 // Starts program and doesn't wait (the game); false when it couldn't be started.
 [[nodiscard]] bool StartProcess( const std::string &szProgram, const std::vector<std::string> &arguments, const std::string &szDirectory );
 
-} // namespace xv::cli
+} // namespace vt::cli

@@ -7,7 +7,7 @@
 #include "vfs/Vfs.h"
 #include <set>
 
-namespace xv::model
+namespace vt::model
 {
 //-----------------------------------------------------------------------------
 // Purpose: Reads metadata even for animation-only models, without requiring vertex companions.
@@ -245,4 +245,4 @@ std::vector<CStudioFile> LoadIncludes( const CStudioFile &file, const Reader_t &
 	}
 	return files;
 }
-} // namespace xv::model
+} // namespace vt::model

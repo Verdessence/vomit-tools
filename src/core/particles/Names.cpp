@@ -14,7 +14,7 @@
 #include "kv1/Kv1.h"
 #include "particles/Simulation.h"
 
-namespace xv::particles
+namespace vt::particles
 {
 
 namespace
@@ -446,4 +446,4 @@ bool IsAdvancedSetting( std::string_view szFunction, std::string_view szAttribut
 	return IsCommonOperatorAttribute( szAttribute ) || szLower.starts_with( "visibility " ) || advanced.contains( szLower );
 }
 
-} // namespace xv::particles
+} // namespace vt::particles

@@ -27,7 +27,7 @@
 #include "map/Map.h"
 #include "map/Scene.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 struct MapEdit_t
@@ -173,4 +173,4 @@ void SetComments( const CMap &map, Entity_t &entity, std::string_view szComments
 [[nodiscard]] MapEdit_t EditEntities( const CScene &scene, const std::vector<std::uint32_t> &objects, const std::function<void( Entity_t & )> &pfnEdit );
 [[nodiscard]] MapEdit_t EditWorld( const CScene &scene, const std::function<void( Entity_t & )> &pfnEdit );
 
-} // namespace xv::map
+} // namespace vt::map

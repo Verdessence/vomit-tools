@@ -66,7 +66,7 @@ QString ToQString( const std::filesystem::path &path )
 //-----------------------------------------------------------------------------
 std::filesystem::path ToPath( const QString &sz )
 {
-	return xv::vfs::FromUtf8( sz.trimmed().toStdString() );
+	return vt::vfs::FromUtf8( sz.trimmed().toStdString() );
 }
 
 //-----------------------------------------------------------------------------
@@ -129,8 +129,8 @@ CHammerSetupPage::CHammerSetupPage( QWidget *pParent )
 
 	m_pKind = new QComboBox;
 	m_pKind->setObjectName( QStringLiteral( "hammerSetupKind" ) );
-	m_pKind->addItem( tr( "Hammer++" ), static_cast<int>( xv::map::HammerKind_t::HAMMER_KIND_HAMMER_PLUS_PLUS ) );
-	m_pKind->addItem( tr( "Hammer" ), static_cast<int>( xv::map::HammerKind_t::HAMMER_KIND_HAMMER ) );
+	m_pKind->addItem( tr( "Hammer++" ), static_cast<int>( vt::map::HammerKind_t::HAMMER_KIND_HAMMER_PLUS_PLUS ) );
+	m_pKind->addItem( tr( "Hammer" ), static_cast<int>( vt::map::HammerKind_t::HAMMER_KIND_HAMMER ) );
 	pForm->addRow( tr( "Editor" ), m_pKind );
 
 	m_pName = new QLineEdit;
@@ -209,7 +209,7 @@ CHammerSetupPage::CHammerSetupPage( QWidget *pParent )
 	pButtons->addWidget( pSave );
 	pForm->addRow( pButtons );
 	pLayout->addStretch();
-	connect( pSuggest, &QPushButton::clicked, this, [ this ] { FillFields( xv::map::SuggestHammerSetup( m_GameDir, m_szGameName.toStdString() ) ); } );
+	connect( pSuggest, &QPushButton::clicked, this, [ this ] { FillFields( vt::map::SuggestHammerSetup( m_GameDir, m_szGameName.toStdString() ) ); } );
 	connect( pSave, &QPushButton::clicked, this, [ this ] {
 		QString szError;
 		if ( Save( &szError ) )
@@ -256,7 +256,7 @@ void CHammerSetupPage::SetGame( const std::filesystem::path &gameDir, const QStr
 	}
 	{
 		const QSignalBlocker blocker( m_pKind );
-		const bool bPlain = !xv::map::HammerProgram( m_GameDir, xv::map::HammerKind_t::HAMMER_KIND_HAMMER_PLUS_PLUS ) && xv::map::HammerProgram( m_GameDir, xv::map::HammerKind_t::HAMMER_KIND_HAMMER );
+		const bool bPlain = !vt::map::HammerProgram( m_GameDir, vt::map::HammerKind_t::HAMMER_KIND_HAMMER_PLUS_PLUS ) && vt::map::HammerProgram( m_GameDir, vt::map::HammerKind_t::HAMMER_KIND_HAMMER );
 		m_pKind->setCurrentIndex( bPlain ? 1 : 0 );
 	}
 	Fill();
@@ -265,7 +265,7 @@ void CHammerSetupPage::SetGame( const std::filesystem::path &gameDir, const QStr
 //-----------------------------------------------------------------------------
 // Purpose: Puts an entry in the fields.
 //-----------------------------------------------------------------------------
-void CHammerSetupPage::FillFields( const xv::map::HammerSetup_t &setup )
+void CHammerSetupPage::FillFields( const vt::map::HammerSetup_t &setup )
 {
 	m_pName->setText( QString::fromStdString( setup.m_szName ) );
 	QStringList fgds;
@@ -284,7 +284,7 @@ void CHammerSetupPage::FillFields( const xv::map::HammerSetup_t &setup )
 	m_pCordonTexture->setCurrentText( QString::fromStdString( setup.m_szCordonTexture ) );
 	m_pFgdsEdited->stop();
 	FillEntityChoices();
-	m_szFilled = xv::map::WriteHammerSetup( {}, GetSetup() );
+	m_szFilled = vt::map::WriteHammerSetup( {}, GetSetup() );
 }
 
 //-----------------------------------------------------------------------------
@@ -292,15 +292,15 @@ void CHammerSetupPage::FillFields( const xv::map::HammerSetup_t &setup )
 //-----------------------------------------------------------------------------
 bool CHammerSetupPage::IsModified() const
 {
-	return !m_GameDir.empty() && xv::map::WriteHammerSetup( {}, GetSetup() ) != m_szFilled;
+	return !m_GameDir.empty() && vt::map::WriteHammerSetup( {}, GetSetup() ) != m_szFilled;
 }
 
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-xv::map::HammerKind_t CHammerSetupPage::GetKind() const
+vt::map::HammerKind_t CHammerSetupPage::GetKind() const
 {
-	return static_cast<xv::map::HammerKind_t>( m_pKind->currentData().toInt() );
+	return static_cast<vt::map::HammerKind_t>( m_pKind->currentData().toInt() );
 }
 
 //-----------------------------------------------------------------------------
@@ -308,7 +308,7 @@ xv::map::HammerKind_t CHammerSetupPage::GetKind() const
 //-----------------------------------------------------------------------------
 std::filesystem::path CHammerSetupPage::GetConfigFile() const
 {
-	return xv::map::HammerConfigFile( m_GameDir, GetKind() );
+	return vt::map::HammerConfigFile( m_GameDir, GetKind() );
 }
 
 //-----------------------------------------------------------------------------
@@ -319,21 +319,21 @@ void CHammerSetupPage::Fill()
 	if ( m_GameDir.empty() )
 		return;
 	const std::filesystem::path file = GetConfigFile();
-	const std::optional<std::filesystem::path> program = xv::map::HammerProgram( m_GameDir, GetKind() );
-	const std::optional<xv::map::HammerSetup_t> existing = xv::map::ReadHammerSetup( ReadText( file ), m_GameDir );
+	const std::optional<std::filesystem::path> program = vt::map::HammerProgram( m_GameDir, GetKind() );
+	const std::optional<vt::map::HammerSetup_t> existing = vt::map::ReadHammerSetup( ReadText( file ), m_GameDir );
 	QStringList status;
 	status << ( program ? tr( "Installed: %1" ).arg( ToQString( *program ) ) : tr( "Not installed beside this game: the entry is written for when it is." ) );
 	status << ( existing ? tr( "Editing this game's entry in %1" ).arg( ToQString( file ) ) : tr( "This game has no entry yet; saving adds one to %1" ).arg( ToQString( file ) ) );
 	// What Preferences > Maps names in place of the entry is what the map viewer reads, so the
 	// fields start from it; saving puts it in the entry.
-	xv::map::HammerSetup_t setup = existing.value_or( xv::map::SuggestHammerSetup( m_GameDir, m_szGameName.toStdString() ) );
+	vt::map::HammerSetup_t setup = existing.value_or( vt::map::SuggestHammerSetup( m_GameDir, m_szGameName.toStdString() ) );
 	const MapPreferences_t &preferences = CPreferences::Instance().GetMapPreferences();
 	QStringList overridden;
 	if ( !preferences.m_Fgds.isEmpty() )
 	{
 		std::vector<std::filesystem::path> fgds;
 		for ( const QString &szFgd : preferences.m_Fgds )
-			if ( !szFgd.trimmed().isEmpty() && !( GetKind() == xv::map::HammerKind_t::HAMMER_KIND_HAMMER_PLUS_PLUS && IsHammerPlusPlusFgd( ToPath( szFgd ) ) ) )
+			if ( !szFgd.trimmed().isEmpty() && !( GetKind() == vt::map::HammerKind_t::HAMMER_KIND_HAMMER_PLUS_PLUS && IsHammerPlusPlusFgd( ToPath( szFgd ) ) ) )
 				fgds.push_back( ToPath( szFgd ) );
 		if ( !fgds.empty() && !SameFiles( fgds, setup.m_Fgds ) )
 		{
@@ -367,27 +367,27 @@ void CHammerSetupPage::FillEntityChoices()
 	for ( const QString &szLine : m_pFgds->toPlainText().split( QLatin1Char( '\n' ), Qt::SkipEmptyParts ) )
 	{
 		std::error_code error;
-		const std::filesystem::path found = xv::map::FindFileIgnoringCase( ToPath( szLine ) );
+		const std::filesystem::path found = vt::map::FindFileIgnoringCase( ToPath( szLine ) );
 		if ( !szLine.trimmed().isEmpty() && std::filesystem::is_regular_file( found, error ) )
 			files.push_back( found );
 	}
-	if ( GetKind() == xv::map::HammerKind_t::HAMMER_KIND_HAMMER_PLUS_PLUS )
-		if ( const std::optional<std::filesystem::path> own = xv::map::HammerPlusPlusContent( m_GameDir ) )
-			files.push_back( xv::map::FindFileIgnoringCase( *own / "hammerplusplus_fgd.fgd" ) );
+	if ( GetKind() == vt::map::HammerKind_t::HAMMER_KIND_HAMMER_PLUS_PLUS )
+		if ( const std::optional<std::filesystem::path> own = vt::map::HammerPlusPlusContent( m_GameDir ) )
+			files.push_back( vt::map::FindFileIgnoringCase( *own / "hammerplusplus_fgd.fgd" ) );
 	std::vector<Choice_t> points;
 	std::vector<Choice_t> brushes;
 	if ( !files.empty() )
 	{
-		const std::shared_ptr<const xv::map::CFgd> pFgd = xv::map::LoadFgds( files );
+		const std::shared_ptr<const vt::map::CFgd> pFgd = vt::map::LoadFgds( files );
 		for ( const auto &[ szKey, fgdClass ] : pFgd->GetClasses() )
 		{
 			const Choice_t choice{ QString::fromStdString( fgdClass.m_szName ), ShortDescription( fgdClass.m_szDescription ) };
-			if ( fgdClass.m_nKind == xv::map::FgdClassKind_t::FGD_CLASS_KIND_SOLID )
+			if ( fgdClass.m_nKind == vt::map::FgdClassKind_t::FGD_CLASS_KIND_SOLID )
 			{
 				if ( szKey != "worldspawn" )
 					brushes.push_back( choice );
 			}
-			else if ( fgdClass.IsPointClass() && fgdClass.m_nKind != xv::map::FgdClassKind_t::FGD_CLASS_KIND_EXTEND )
+			else if ( fgdClass.IsPointClass() && fgdClass.m_nKind != vt::map::FgdClassKind_t::FGD_CLASS_KIND_EXTEND )
 			{
 				points.push_back( choice );
 			}
@@ -400,9 +400,9 @@ void CHammerSetupPage::FillEntityChoices()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-xv::map::HammerSetup_t CHammerSetupPage::GetSetup() const
+vt::map::HammerSetup_t CHammerSetupPage::GetSetup() const
 {
-	xv::map::HammerSetup_t setup;
+	vt::map::HammerSetup_t setup;
 	setup.m_szName = m_pName->text().trimmed().toStdString();
 	setup.m_GameDir = m_GameDir;
 	for ( const QString &szLine : m_pFgds->toPlainText().split( QLatin1Char( '\n' ), Qt::SkipEmptyParts ) )
@@ -436,7 +436,7 @@ bool CHammerSetupPage::Save( QString *pError )
 		*pError = tr( "No game is open." );
 		return false;
 	}
-	const xv::map::HammerSetup_t setup = GetSetup();
+	const vt::map::HammerSetup_t setup = GetSetup();
 	if ( setup.m_szName.empty() )
 	{
 		*pError = tr( "The configuration needs a name." );
@@ -454,7 +454,7 @@ bool CHammerSetupPage::Save( QString *pError )
 	const QString szFile = ToQString( file );
 	if ( !szExisting.empty() && !QFile::exists( szFile + QStringLiteral( ".bak" ) ) )
 		QFile::copy( szFile, szFile + QStringLiteral( ".bak" ) );
-	const std::string szText = xv::map::WriteHammerSetup( szExisting, setup );
+	const std::string szText = vt::map::WriteHammerSetup( szExisting, setup );
 	QSaveFile out( szFile );
 	if ( !out.open( QIODevice::WriteOnly ) || out.write( szText.data(), static_cast<qint64>( szText.size() ) ) != static_cast<qint64>( szText.size() ) || !out.commit() )
 	{
@@ -462,7 +462,7 @@ bool CHammerSetupPage::Save( QString *pError )
 		return false;
 	}
 	UpdatePreferences( setup );
-	m_szFilled = xv::map::WriteHammerSetup( {}, setup );
+	m_szFilled = vt::map::WriteHammerSetup( {}, setup );
 	return true;
 }
 
@@ -473,9 +473,9 @@ bool CHammerSetupPage::Save( QString *pError )
 //          configuration (Hammer saved while Hammer++'s also names the game), they take the
 //          saved values.
 //-----------------------------------------------------------------------------
-void CHammerSetupPage::UpdatePreferences( const xv::map::HammerSetup_t &setup ) const
+void CHammerSetupPage::UpdatePreferences( const vt::map::HammerSetup_t &setup ) const
 {
-	const xv::map::GameFgds_t read = xv::map::FindGameFgds( m_GameDir );
+	const vt::map::GameFgds_t read = vt::map::FindGameFgds( m_GameDir );
 	std::vector<std::filesystem::path> readFgds;
 	for ( const std::filesystem::path &fgd : read.m_Files )
 		if ( !IsHammerPlusPlusFgd( fgd ) )
@@ -486,9 +486,9 @@ void CHammerSetupPage::UpdatePreferences( const xv::map::HammerSetup_t &setup ) 
 	{
 		for ( const std::filesystem::path &fgd : setup.m_Fgds )
 			fgds << ToQString( fgd );
-		if ( GetKind() == xv::map::HammerKind_t::HAMMER_KIND_HAMMER_PLUS_PLUS )
-			if ( const std::optional<std::filesystem::path> own = xv::map::HammerPlusPlusContent( m_GameDir ) )
-				fgds << ToQString( xv::map::FindFileIgnoringCase( *own / "hammerplusplus_fgd.fgd" ) );
+		if ( GetKind() == vt::map::HammerKind_t::HAMMER_KIND_HAMMER_PLUS_PLUS )
+			if ( const std::optional<std::filesystem::path> own = vt::map::HammerPlusPlusContent( m_GameDir ) )
+				fgds << ToQString( vt::map::FindFileIgnoringCase( *own / "hammerplusplus_fgd.fgd" ) );
 	}
 	const QString szPoint = read.m_Defaults.m_szPointEntity == setup.m_Defaults.m_szPointEntity ? QString{} : QString::fromStdString( setup.m_Defaults.m_szPointEntity );
 	const QString szBrush = read.m_Defaults.m_szSolidEntity == setup.m_Defaults.m_szSolidEntity ? QString{} : QString::fromStdString( setup.m_Defaults.m_szSolidEntity );

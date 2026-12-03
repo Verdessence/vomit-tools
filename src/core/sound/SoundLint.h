@@ -18,7 +18,7 @@
 #include "../kv1/Kv1.h"
 #include "SoundSchema.h"
 
-namespace xv::sound
+namespace vt::sound
 {
 
 using NodePath_t = std::vector<std::size_t>;
@@ -72,4 +72,4 @@ bool RemoveFromManifest( kv1::CDocument &manifest, std::string_view szPath );
 
 [[nodiscard]] std::string ToLower( std::string_view szText );
 
-} // namespace xv::sound
+} // namespace vt::sound

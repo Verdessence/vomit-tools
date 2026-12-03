@@ -12,8 +12,8 @@
 
 #include <rhi/qrhi.h>
 
-namespace material = xv::material;
-namespace sky = xv::sky;
+namespace material = vt::material;
+namespace sky = vt::sky;
 
 namespace
 {
@@ -66,7 +66,7 @@ void Put( float ( &out )[ 4 ], float x, float y, float z, float w )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void Put( float ( &out )[ 4 ], xv::CVec3 v, float w )
+void Put( float ( &out )[ 4 ], vt::CVec3 v, float w )
 {
 	Put( out, v.m_flX, v.m_flY, v.m_flZ, w );
 }
@@ -158,7 +158,7 @@ QRhiSampler *CMaterialRenderer::SamplerFor( bool bClampS, bool bClampT, bool bPo
 //-----------------------------------------------------------------------------
 // Purpose: A texture made from an image, uploaded once and kept while it is used.
 //-----------------------------------------------------------------------------
-QRhiTexture *CMaterialRenderer::TextureFor( const xv::texture::CImage *pImage, QRhiResourceUpdateBatch *pUpdates )
+QRhiTexture *CMaterialRenderer::TextureFor( const vt::texture::CImage *pImage, QRhiResourceUpdateBatch *pUpdates )
 {
 	Cached_t &cached = m_Textures[ pImage ];
 	cached.m_nLastUsed = m_nFrame;
@@ -174,7 +174,7 @@ QRhiTexture *CMaterialRenderer::TextureFor( const xv::texture::CImage *pImage, Q
 //-----------------------------------------------------------------------------
 // Purpose: An HDR texture's light values, as floats.
 //-----------------------------------------------------------------------------
-QRhiTexture *CMaterialRenderer::LightFor( const xv::texture::CFloatImage *pLight, QRhiResourceUpdateBatch *pUpdates )
+QRhiTexture *CMaterialRenderer::LightFor( const vt::texture::CFloatImage *pLight, QRhiResourceUpdateBatch *pUpdates )
 {
 	Cached_t &cached = m_Textures[ pLight ];
 	cached.m_nLastUsed = m_nFrame;
@@ -199,7 +199,7 @@ QRhiTexture *CMaterialRenderer::CubeFor( const sky::CCube *pCube, QRhiResourceUp
 	if ( !cached.m_pTexture )
 	{
 		QSize size{ 1, 1 };
-		for ( const xv::texture::CImage &face : pCube->m_Faces )
+		for ( const vt::texture::CImage &face : pCube->m_Faces )
 		{
 			if ( !face.Empty() )
 			{
@@ -212,7 +212,7 @@ QRhiTexture *CMaterialRenderer::CubeFor( const sky::CCube *pCube, QRhiResourceUp
 		QList<QRhiTextureUploadEntry> layers;
 		for ( std::size_t i = 0; i < pCube->m_Faces.size(); i++ )
 		{
-			const xv::texture::CImage &face = pCube->m_Faces[ i ];
+			const vt::texture::CImage &face = pCube->m_Faces[ i ];
 			QImage image = face.Empty() ? QImage{} : QImage( face.m_Pixels.data(), face.m_nWidth, face.m_nHeight, face.m_nWidth * 4, QImage::Format_RGBA8888 );
 			if ( image.isNull() )
 			{

@@ -134,7 +134,7 @@
 #include "vfs/Package.h"
 
 namespace fs = std::filesystem;
-using xv::sound::FileKind_t;
+using vt::sound::FileKind_t;
 
 namespace
 {
@@ -326,10 +326,10 @@ bool IsParticlePath( const QString &szPath )
 //-----------------------------------------------------------------------------
 // Purpose: A particle file read from bytes; nullopt for other DMX files and unreadable data.
 //-----------------------------------------------------------------------------
-std::optional<xv::dmx::Document_t> ReadParticleFile( std::span<const std::byte> bytes )
+std::optional<vt::dmx::Document_t> ReadParticleFile( std::span<const std::byte> bytes )
 {
-	auto read = xv::dmx::Read( bytes );
-	if ( !read.m_Document || !xv::particles::IsParticleFile( *read.m_Document ) )
+	auto read = vt::dmx::Read( bytes );
+	if ( !read.m_Document || !vt::particles::IsParticleFile( *read.m_Document ) )
 	{
 		return std::nullopt;
 	}
@@ -341,9 +341,9 @@ std::optional<xv::dmx::Document_t> ReadParticleFile( std::span<const std::byte> 
 //          folder, or
 //          at least half of its faces are beside it (a lone "brick_up.png" is just an image).
 //-----------------------------------------------------------------------------
-std::optional<xv::sky::CSkyFiles> SkyFilesFor( const QString &szPath )
+std::optional<vt::sky::CSkyFiles> SkyFilesFor( const QString &szPath )
 {
-	auto files = xv::sky::FindSkyFiles( ToPath( szPath ) );
+	auto files = vt::sky::FindSkyFiles( ToPath( szPath ) );
 	if ( files && ( files->m_bInSkyboxFolder || files->Count() >= 3 ) )
 	{
 		return files;
@@ -354,7 +354,7 @@ std::optional<xv::sky::CSkyFiles> SkyFilesFor( const QString &szPath )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-QString SkyOrigin( const xv::sky::CSkyFiles &files )
+QString SkyOrigin( const vt::sky::CSkyFiles &files )
 {
 	for ( const auto &face : files.m_Faces )
 	{
@@ -378,7 +378,7 @@ QString SkyNameFor( const QString &szGamePath )
 		return {};
 	}
 	const QString szBase = QFileInfo{ szPath }.completeBaseName();
-	if ( szBase.size() <= 2 || !xv::sky::FaceFromFileName( szBase.toStdString() ) )
+	if ( szBase.size() <= 2 || !vt::sky::FaceFromFileName( szBase.toStdString() ) )
 	{
 		return {};
 	}
@@ -391,7 +391,7 @@ QString SkyNameFor( const QString &szGamePath )
 //-----------------------------------------------------------------------------
 QString ModelForCompanion( const QString &szPath, const std::function<QString( const QString & )> &pfnFind )
 {
-	for ( const std::string &szMdl : xv::model::ModelPathsFor( szPath.toStdString() ) )
+	for ( const std::string &szMdl : vt::model::ModelPathsFor( szPath.toStdString() ) )
 	{
 		if ( QString szFound = pfnFind( QString::fromStdString( szMdl ) ); !szFound.isEmpty() )
 		{
@@ -407,7 +407,7 @@ QString ModelForCompanion( const QString &szPath, const std::function<QString( c
 QString DiskModelForCompanion( const QString &szPath )
 {
 	return ModelForCompanion( szPath, []( const QString &szMdl ) {
-		const QString szFound = ToQString( xv::vfs::FindCaseInsensitive( ToPath( szMdl ) ) );
+		const QString szFound = ToQString( vt::vfs::FindCaseInsensitive( ToPath( szMdl ) ) );
 		return QFileInfo( szFound ).isFile() ? szFound : QString{};
 	} );
 }
@@ -506,9 +506,9 @@ QString DemoMapKey( const QString &szMap )
 //-----------------------------------------------------------------------------
 // Purpose: Tests pass Output::Offline so nothing is played aloud.
 //-----------------------------------------------------------------------------
-CMainWindow::CMainWindow( QWidget *pParent, xv::audio::CEngine::Output_t nAudio )
+CMainWindow::CMainWindow( QWidget *pParent, vt::audio::CEngine::Output_t nAudio )
 	: QMainWindow( pParent ),
-	  m_pFileSystem( std::make_unique<xv::vfs::CFileSystem>() ),
+	  m_pFileSystem( std::make_unique<vt::vfs::CFileSystem>() ),
 	  m_pModel( new CVfsModel( this ) ),
 	  m_pFilter( new CVfsSortFilter( this ) ),
 	  m_pUndoGroup( new QUndoGroup( this ) )
@@ -568,9 +568,9 @@ CMainWindow::CMainWindow( QWidget *pParent, xv::audio::CEngine::Output_t nAudio 
 		const QModelIndex index = m_pFilter->mapToSource( proxyIndex );
 		const QString szPath = index.siblingAtColumn( 0 ).data( CVfsModel::ROLE_PATH_ROLE ).toString();
 		const bool bFolder = index.siblingAtColumn( 0 ).data( CVfsModel::ROLE_IS_DIRECTORY_ROLE ).toBool();
-		const std::string szGamePath = xv::vfs::NormalizePath( szPath.toStdString() );
+		const std::string szGamePath = vt::vfs::NormalizePath( szPath.toStdString() );
 		fs::path disk;
-		if ( const xv::vfs::CMount *pMount = bFolder ? nullptr : m_pFileSystem->Resolve( szGamePath ) )
+		if ( const vt::vfs::CMount *pMount = bFolder ? nullptr : m_pFileSystem->Resolve( szGamePath ) )
 		{
 			disk = pMount->DiskPath( szGamePath ).value_or( fs::path{} );
 		}
@@ -623,7 +623,7 @@ CMainWindow::CMainWindow( QWidget *pParent, xv::audio::CEngine::Output_t nAudio 
 		{
 			OpenHudFile( szPath );
 		}
-		else if ( xv::sound::FileKindForPath( szPath.toStdString() ) != FileKind_t::FILE_KIND_UNKNOWN )
+		else if ( vt::sound::FileKindForPath( szPath.toStdString() ) != FileKind_t::FILE_KIND_UNKNOWN )
 		{
 			OpenSoundFile( szPath );
 		}
@@ -655,7 +655,7 @@ CMainWindow::CMainWindow( QWidget *pParent, xv::audio::CEngine::Output_t nAudio 
 		{
 			OpenParticleFile( szPath );
 		}
-		else if ( const QString szDisk = DiskPathForGame( szPath ); !szDisk.isEmpty() && xv::vfs::CPackage::IsPackageFile( ToPath( szDisk ) ) )
+		else if ( const QString szDisk = DiskPathForGame( szPath ); !szDisk.isEmpty() && vt::vfs::CPackage::IsPackageFile( ToPath( szDisk ) ) )
 		{
 			OpenPackage( szDisk );
 		}
@@ -819,7 +819,7 @@ CMainWindow::CMainWindow( QWidget *pParent, xv::audio::CEngine::Output_t nAudio 
 	m_pMounts->setToolTip( tr( "Double-click a VPK to open it in its own tab" ) );
 	connect( m_pMounts, &QTableWidget::cellDoubleClicked, this, [ this ]( int nRow ) {
 		const auto &records = m_pFileSystem->GetRecords();
-		if ( nRow >= 0 && nRow < static_cast<int>( records.size() ) && xv::vfs::CPackage::IsPackageFile( records[ static_cast<std::size_t>( nRow ) ].m_Location ) )
+		if ( nRow >= 0 && nRow < static_cast<int>( records.size() ) && vt::vfs::CPackage::IsPackageFile( records[ static_cast<std::size_t>( nRow ) ].m_Location ) )
 		{
 			OpenPackage( ToQString( records[ static_cast<std::size_t>( nRow ) ].m_Location ) );
 		}
@@ -1328,7 +1328,7 @@ void CMainWindow::FillGameMenu( QMenu *pMenu )
 		std::vector<fs::path> libraries;
 		for ( const fs::path &root : SteamRoots() )
 		{
-			for ( const fs::path &library : xv::vfs::SteamLibraries( root ) )
+			for ( const fs::path &library : vt::vfs::SteamLibraries( root ) )
 			{
 				if ( std::ranges::find( libraries, library ) == libraries.end() )
 				{
@@ -1336,7 +1336,7 @@ void CMainWindow::FillGameMenu( QMenu *pMenu )
 				}
 			}
 		}
-		m_SteamGames = xv::vfs::FindSourceGames( libraries );
+		m_SteamGames = vt::vfs::FindSourceGames( libraries );
 	}
 	if ( m_SteamGames->empty() )
 	{
@@ -1407,7 +1407,7 @@ void CMainWindow::FillSkyMenu( QMenu *pMenu )
 	}
 	// A game can have hundreds of skies: a searchable list, not a menu that runs off the screen.
 	std::vector<PickerItem_t> items;
-	for ( const std::string &szName : xv::sky::SkyNames( *m_pFileSystem ) )
+	for ( const std::string &szName : vt::sky::SkyNames( *m_pFileSystem ) )
 	{
 		const QString szSky = QString::fromStdString( szName );
 		items.push_back( { szSky, {}, [ this, szSky ] { OpenSky( szSky ); } } );
@@ -1582,7 +1582,7 @@ CVpkEditor *CMainWindow::OpenPackage( const QString &szPath )
 	DebugLog() << "opening archive" << szPath;
 	std::string szError;
 	CWaitCursor wait( m_pEditorLoading, tr( "Opening the archive…" ) );
-	auto pPackage = xv::vfs::CPackage::Open( ToPath( szPath ), &szError );
+	auto pPackage = vt::vfs::CPackage::Open( ToPath( szPath ), &szError );
 	wait.Finish();
 	if ( !pPackage )
 	{
@@ -1602,12 +1602,12 @@ CVpkEditor *CMainWindow::OpenPackage( const QString &szPath )
 	// The game the archive belongs to supplies what it lacks, like the textures its materials name.
 	AutoMountFor( szPath );
 	AddRecent( ToQString( pPackage->GetFile() ) );
-	const xv::material::Reader_t pfnGame = [ this ]( std::string_view szGamePath ) { return m_Game ? m_pFileSystem->Read( szGamePath ) : std::nullopt; };
+	const vt::material::Reader_t pfnGame = [ this ]( std::string_view szGamePath ) { return m_Game ? m_pFileSystem->Read( szGamePath ) : std::nullopt; };
 	auto *pEditor = new CVpkEditor( std::move( pPackage ), m_pPlayer, pfnGame );
 	connect( pEditor, &CVpkEditor::StatusMessage, this, [ this ]( const QString &szText ) { statusBar()->showMessage( szText, 5000 ); } );
 	pEditor->SetCanOpen( []( const QString &szFile ) {
-		return szFile.endsWith( u".mdl", Qt::CaseInsensitive ) || !xv::model::ModelPathsFor( szFile.toStdString() ).empty() || szFile.endsWith( u".vbsp", Qt::CaseInsensitive ) || szFile.endsWith( u".vtf", Qt::CaseInsensitive ) || szFile.endsWith( u".vmt", Qt::CaseInsensitive ) || IsParticlePath( szFile ) ||
-			xv::sound::FileKindForPath( xv::vfs::NormalizePath( szFile.toStdString() ) ) != FileKind_t::FILE_KIND_UNKNOWN;
+		return szFile.endsWith( u".mdl", Qt::CaseInsensitive ) || !vt::model::ModelPathsFor( szFile.toStdString() ).empty() || szFile.endsWith( u".vbsp", Qt::CaseInsensitive ) || szFile.endsWith( u".vtf", Qt::CaseInsensitive ) || szFile.endsWith( u".vmt", Qt::CaseInsensitive ) || IsParticlePath( szFile ) ||
+			vt::sound::FileKindForPath( vt::vfs::NormalizePath( szFile.toStdString() ) ) != FileKind_t::FILE_KIND_UNKNOWN;
 	} );
 	connect( pEditor, &CVpkEditor::OpenRequested, this, [ this, pEditor ]( const QString &szFile ) { OpenArchiveFile( pEditor, szFile ); } );
 	connect( pEditor, &CVpkEditor::ModifiedChanged, this, [ this, pEditor ]( bool bModified ) {
@@ -1670,7 +1670,7 @@ bool CMainWindow::ConfirmClose( CVpkEditor *pEditor )
 //          (and what those spawn) come ticked, unless particles_manifest.txt loads them already;
 //          files packed in the map come ticked too, since only a manifest loads them.
 //-----------------------------------------------------------------------------
-CManifestDialog *CMainWindow::MakeManifestDialog( CManifestDialog::Format_t nFormat, const QString &szMap, const xv::bsp::CBsp *pMap, const xv::vfs::CPackage *pPacked )
+CManifestDialog *CMainWindow::MakeManifestDialog( CManifestDialog::Format_t nFormat, const QString &szMap, const vt::bsp::CBsp *pMap, const vt::vfs::CPackage *pPacked )
 {
 	using Format_t = CManifestDialog::Format_t;
 	if ( !m_Game )
@@ -1682,7 +1682,7 @@ CManifestDialog *CMainWindow::MakeManifestDialog( CManifestDialog::Format_t nFor
 	std::vector<CManifestDialog::File_t> files;
 	if ( nFormat == Format_t::FORMAT_PARTICLES )
 	{
-		szManifest = szMap.isEmpty() ? std::string( xv::particles::MANIFEST_PATH ) : xv::particles::MapManifestPath( szMap.toStdString() );
+		szManifest = szMap.isEmpty() ? std::string( vt::particles::MANIFEST_PATH ) : vt::particles::MapManifestPath( szMap.toStdString() );
 		for ( const std::string &szPath : m_pFileSystem->Find( "particles", ".pcf", true ) )
 		{
 			files.push_back( { QString::fromStdString( szPath ), true, false, {} } );
@@ -1691,10 +1691,10 @@ CManifestDialog *CMainWindow::MakeManifestDialog( CManifestDialog::Format_t nFor
 	else
 	{
 		const FileKind_t nKind = nFormat == Format_t::FORMAT_SOUNDSCAPES ? FileKind_t::FILE_KIND_SOUNDSCAPE : FileKind_t::FILE_KIND_SOUNDSCRIPT;
-		szManifest = std::string( xv::sound::ManifestPathFor( nKind ) );
+		szManifest = std::string( vt::sound::ManifestPathFor( nKind ) );
 		for ( const std::string &szPath : m_pFileSystem->Find( "scripts", ".txt" ) )
 		{
-			if ( xv::sound::FileKindForPath( szPath ) == nKind )
+			if ( vt::sound::FileKindForPath( szPath ) == nKind )
 			{
 				files.push_back( { QString::fromStdString( szPath ), true, false, {} } );
 			}
@@ -1704,11 +1704,11 @@ CManifestDialog *CMainWindow::MakeManifestDialog( CManifestDialog::Format_t nFor
 	QStringList notes;
 	if ( !szMap.isEmpty() && ( pMap || pPacked ) )
 	{
-		std::vector<xv::particles::SystemSummary_t> summaries;
+		std::vector<vt::particles::SystemSummary_t> summaries;
 		// Packed files first: the map's own versions of a system win.
-		for ( const auto &entry : pPacked ? pPacked->GetEntries() : std::vector<xv::vfs::PackageEntry_t>{} )
+		for ( const auto &entry : pPacked ? pPacked->GetEntries() : std::vector<vt::vfs::PackageEntry_t>{} )
 		{
-			const std::string szPath = xv::vfs::NormalizePath( entry.m_szPath );
+			const std::string szPath = vt::vfs::NormalizePath( entry.m_szPath );
 			if ( !szPath.starts_with( "particles/" ) || !szPath.ends_with( ".pcf" ) )
 			{
 				continue;
@@ -1717,11 +1717,11 @@ CManifestDialog *CMainWindow::MakeManifestDialog( CManifestDialog::Format_t nFor
 			{
 				if ( const auto document = ReadParticleFile( *bytes ) )
 				{
-					auto packed = xv::particles::Summarize( *document, szPath );
+					auto packed = vt::particles::Summarize( *document, szPath );
 					summaries.insert( summaries.end(), packed.begin(), packed.end() );
 				}
 			}
-			auto it = std::ranges::find_if( files, [ &szPath ]( const auto &file ) { return xv::vfs::NormalizePath( file.m_szPath.toStdString() ) == szPath; } );
+			auto it = std::ranges::find_if( files, [ &szPath ]( const auto &file ) { return vt::vfs::NormalizePath( file.m_szPath.toStdString() ) == szPath; } );
 			if ( it == files.end() )
 			{
 				it = files.insert( files.end(), { QString::fromStdString( szPath ), true, false, {} } );
@@ -1732,18 +1732,18 @@ CManifestDialog *CMainWindow::MakeManifestDialog( CManifestDialog::Format_t nFor
 		const auto &game = ParticleGame();
 		summaries.insert( summaries.end(), game.m_Systems.begin(), game.m_Systems.end() );
 		std::vector<std::string> used;
-		for ( const auto &entity : pMap ? pMap->GetEntities() : std::vector<xv::bsp::Entity_t>{} )
+		for ( const auto &entity : pMap ? pMap->GetEntities() : std::vector<vt::bsp::Entity_t>{} )
 		{
-			if ( xv::kv1::EqualsIgnoreCase( entity.Get( "classname" ), "info_particle_system" ) && !entity.Get( "effect_name" ).empty() )
+			if ( vt::kv1::EqualsIgnoreCase( entity.Get( "classname" ), "info_particle_system" ) && !entity.Get( "effect_name" ).empty() )
 			{
 				used.emplace_back( entity.Get( "effect_name" ) );
 			}
 		}
-		const auto needed = xv::particles::NeededFiles( summaries, used );
+		const auto needed = vt::particles::NeededFiles( summaries, used );
 		const std::vector<std::string> global = game.m_Manifest.value_or( std::vector<std::string>{} );
 		for ( const auto &[ file, systems ] : needed.m_Files )
 		{
-			auto it = std::ranges::find_if( files, [ &file ]( const auto &candidate ) { return xv::vfs::NormalizePath( candidate.m_szPath.toStdString() ) == xv::vfs::NormalizePath( file ); } );
+			auto it = std::ranges::find_if( files, [ &file ]( const auto &candidate ) { return vt::vfs::NormalizePath( candidate.m_szPath.toStdString() ) == vt::vfs::NormalizePath( file ); } );
 			if ( it == files.end() )
 			{
 				it = files.insert( files.end(), { QString::fromStdString( file ), true, false, {} } );
@@ -1753,7 +1753,7 @@ CManifestDialog *CMainWindow::MakeManifestDialog( CManifestDialog::Format_t nFor
 			{
 				names << QString::fromStdString( szSystem );
 			}
-			const bool bGlobal = std::ranges::find( global, xv::vfs::NormalizePath( file ) ) != global.end();
+			const bool bGlobal = std::ranges::find( global, vt::vfs::NormalizePath( file ) ) != global.end();
 			const QString szUses = tr( "the map uses %1" ).arg( names.join( QStringLiteral( ", " ) ) );
 			it->m_szWhy = it->m_szWhy.isEmpty() ? szUses : it->m_szWhy + QStringLiteral( "; " ) + szUses;
 			if ( bGlobal )
@@ -1785,7 +1785,7 @@ CManifestDialog *CMainWindow::MakeManifestDialog( CManifestDialog::Format_t nFor
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMainWindow::GenerateManifest( CManifestDialog::Format_t nFormat, const QString &szMap, const xv::bsp::CBsp *pMap, const xv::vfs::CPackage *pPacked )
+void CMainWindow::GenerateManifest( CManifestDialog::Format_t nFormat, const QString &szMap, const vt::bsp::CBsp *pMap, const vt::vfs::CPackage *pPacked )
 {
 	std::unique_ptr<CManifestDialog> pDialog( MakeManifestDialog( nFormat, szMap, pMap, pPacked ) );
 	if ( !pDialog || pDialog->exec() != QDialog::Accepted )
@@ -1824,14 +1824,14 @@ void CMainWindow::ChooseMapParticles()
 	{
 		return;
 	}
-	if ( !xv::sky::IsValidName( szMap.toStdString() ) )
+	if ( !vt::sky::IsValidName( szMap.toStdString() ) )
 	{
 		QMessageBox::information( this, tr( "Manifest" ), tr( "\"%1\" isn't a map name." ).arg( szMap ) );
 		return;
 	}
 	const std::string szBsp = "maps/" + szMap.toStdString() + ".bsp";
 	const QString szDisk = DiskPathForGame( QString::fromStdString( szBsp ) );
-	std::unique_ptr<xv::vfs::CPackage> pPackage = szDisk.isEmpty() ? nullptr : xv::vfs::CPackage::Open( ToPath( szDisk ) );
+	std::unique_ptr<vt::vfs::CPackage> pPackage = szDisk.isEmpty() ? nullptr : vt::vfs::CPackage::Open( ToPath( szDisk ) );
 	GenerateManifest( CManifestDialog::Format_t::FORMAT_PARTICLES, szMap, pPackage ? pPackage->GetBsp() : nullptr, pPackage.get() );
 }
 
@@ -1844,7 +1844,7 @@ QWidget *CMainWindow::OpenArchiveFile( CVpkEditor *pArchive, const QString &szPa
 {
 	// A model's other file opens the model it belongs to, from the archive or else the game.
 	if ( const QString szMdl = ModelForCompanion( szPath, [ this, pArchive ]( const QString &szCandidate ) {
-			 const std::string szGamePath = xv::vfs::NormalizePath( szCandidate.toStdString() );
+			 const std::string szGamePath = vt::vfs::NormalizePath( szCandidate.toStdString() );
 			 return pArchive->GetPackage().Find( szGamePath ) || ( m_Game && m_pFileSystem->Resolve( szGamePath ) ) ? QString::fromStdString( szGamePath ) : QString{};
 		 } );
 		!szMdl.isEmpty() )
@@ -1865,18 +1865,18 @@ QWidget *CMainWindow::OpenArchiveFile( CVpkEditor *pArchive, const QString &szPa
 		wait.Finish();
 		return AddModelEditor( szPath, [ this, pSource ]( std::string_view szFile ) -> std::optional<std::vector<std::byte>> {if(pSource)return pSource->GetReader()(szFile);return m_Game?m_pFileSystem->Read(szFile):std::nullopt; } );
 	}
-	const std::string szGamePath = xv::vfs::NormalizePath( szPath.toStdString() );
+	const std::string szGamePath = vt::vfs::NormalizePath( szPath.toStdString() );
 	const QString szName = QString::fromStdString( szGamePath );
 	const std::string szText( reinterpret_cast<const char *>( bytes->data() ), bytes->size() );
 	if ( szName.endsWith( u".vbsp" ) )
 	{
-		auto *pDocument = new CDetailDocument( szName, xv::kv1::Parse( szText ) );
+		auto *pDocument = new CDetailDocument( szName, vt::kv1::Parse( szText ) );
 		pDocument->MarkUnsaved();
 		return AddDetailEditor( pDocument );
 	}
-	if ( const FileKind_t nKind = xv::sound::FileKindForPath( szGamePath ); nKind != FileKind_t::FILE_KIND_UNKNOWN )
+	if ( const FileKind_t nKind = vt::sound::FileKindForPath( szGamePath ); nKind != FileKind_t::FILE_KIND_UNKNOWN )
 	{
-		auto *pDocument = new CSoundDocument( szName, nKind, xv::kv1::Parse( szText ) );
+		auto *pDocument = new CSoundDocument( szName, nKind, vt::kv1::Parse( szText ) );
 		pDocument->MarkUnsaved();
 		return AddEditor( pDocument );
 	}
@@ -1900,7 +1900,7 @@ QWidget *CMainWindow::OpenArchiveFile( CVpkEditor *pArchive, const QString &szPa
 	{
 		// Its textures come from the archive while that's open, then from the game.
 		const QPointer<CVpkEditor> pSource = pArchive;
-		const xv::material::Reader_t pfnRead = [ this, pSource ]( std::string_view szFile ) -> std::optional<std::vector<std::byte>> {
+		const vt::material::Reader_t pfnRead = [ this, pSource ]( std::string_view szFile ) -> std::optional<std::vector<std::byte>> {
 			if ( pSource )
 			{
 				return pSource->GetReader()( szFile );
@@ -2001,7 +2001,7 @@ void CMainWindow::OpenFolder( const QString &szFolder )
 bool CMainWindow::OpenGame( const QString &szGameInfoPath )
 {
 	std::string szError;
-	auto info = xv::vfs::CGameInfo::Load( ToPath( szGameInfoPath ), &szError );
+	auto info = vt::vfs::CGameInfo::Load( ToPath( szGameInfoPath ), &szError );
 	if ( !info )
 	{
 		QMessageBox::warning( this, tr( "Cannot open game" ), tr( "%1\n\n%2" ).arg( szGameInfoPath, QString::fromStdString( szError ) ) );
@@ -2144,7 +2144,7 @@ void CMainWindow::FilesWritten( const std::vector<fs::path> &files )
 			}
 			continue;
 		}
-		if ( const xv::vfs::CMount *pMount = m_pFileSystem->Resolve( *szPath ) )
+		if ( const vt::vfs::CMount *pMount = m_pFileSystem->Resolve( *szPath ) )
 		{
 			m_pModel->AddFile( *szPath, pMount );
 		}
@@ -2225,13 +2225,13 @@ void CMainWindow::ShowMounts()
 		QString szStatus;
 		switch ( record.m_nStatus )
 		{
-			case xv::vfs::MountRecord_t::Status_t::STATUS_MOUNTED:
+			case vt::vfs::MountRecord_t::Status_t::STATUS_MOUNTED:
 				szStatus = tr( "%n file(s)", nullptr, record.m_pMount ? static_cast<int>( record.m_pMount->GetFileCount() ) : 0 );
 				break;
-			case xv::vfs::MountRecord_t::Status_t::STATUS_MISSING:
+			case vt::vfs::MountRecord_t::Status_t::STATUS_MISSING:
 				szStatus = tr( "missing" );
 				break;
-			case xv::vfs::MountRecord_t::Status_t::STATUS_FAILED:
+			case vt::vfs::MountRecord_t::Status_t::STATUS_FAILED:
 				szStatus = tr( "failed: %1" ).arg( QString::fromStdString( record.m_szMessage ) );
 				break;
 		}
@@ -2314,7 +2314,7 @@ void CMainWindow::PreviewFile( const QModelIndex &proxyIndex )
 void CMainWindow::PreviewGameFile( const QString &szPath, const QString &szSource )
 {
 	// The game folder's own VPKs are loose files in it too; they're shown, not read.
-	if ( const QString szDisk = DiskPathForGame( szPath ); !szDisk.isEmpty() && xv::vfs::CPackage::IsPackageFile( ToPath( szDisk ) ) )
+	if ( const QString szDisk = DiskPathForGame( szPath ); !szDisk.isEmpty() && vt::vfs::CPackage::IsPackageFile( ToPath( szDisk ) ) )
 	{
 		PreviewDiskFile( szDisk );
 		return;
@@ -2326,7 +2326,7 @@ void CMainWindow::PreviewGameFile( const QString &szPath, const QString &szSourc
 		SetPreview( Placeholder( tr( "Could not read %1" ).arg( szPath ) ) );
 		return;
 	}
-	const xv::material::Reader_t pfnRead = [ this ]( std::string_view szGamePath ) { return m_pFileSystem->Read( szGamePath ); };
+	const vt::material::Reader_t pfnRead = [ this ]( std::string_view szGamePath ) { return m_pFileSystem->Read( szGamePath ); };
 	QWidget *pView = CreateFileView( szPath, szSource, *bytes, m_pPlayer, nullptr, pfnRead );
 	LinkMaterial( pView, pfnRead, szPath, [ this, szPath, szSource ] { PreviewGameFile( szPath, szSource ); } );
 	if ( CStripperEditor::IsStripperConfig( ToPath( szPath ), std::string_view{ reinterpret_cast<const char *>( bytes->data() ), bytes->size() } ) )
@@ -2365,7 +2365,7 @@ void CMainWindow::PreviewGameFile( const QString &szPath, const QString &szSourc
 	{
 		pView = WithEditButton( pView, tr( "This is a compiled map." ), tr( "Open in Map Viewer" ), [ this, szPath ] { OpenMapFile( szPath ); } );
 	}
-	else if ( const FileKind_t nKind = xv::sound::FileKindForPath( szPath.toStdString() ); nKind != FileKind_t::FILE_KIND_UNKNOWN )
+	else if ( const FileKind_t nKind = vt::sound::FileKindForPath( szPath.toStdString() ); nKind != FileKind_t::FILE_KIND_UNKNOWN )
 	{
 		pView = WithEditButton( pView, tr( "This is a %1 file." ).arg( KindName( nKind ) ), tr( "Open in Editor" ), [ this, szPath ] { OpenSoundFile( szPath ); } );
 	}
@@ -2395,8 +2395,8 @@ void CMainWindow::PreviewGameFile( const QString &szPath, const QString &szSourc
 //-----------------------------------------------------------------------------
 QString CMainWindow::DiskPathForGame( const QString &szGamePath ) const
 {
-	const std::string szPath = xv::vfs::NormalizePath( szGamePath.toStdString() );
-	const xv::vfs::CMount *pMount = m_pFileSystem->Resolve( szPath );
+	const std::string szPath = vt::vfs::NormalizePath( szGamePath.toStdString() );
+	const vt::vfs::CMount *pMount = m_pFileSystem->Resolve( szPath );
 	const auto disk = pMount ? pMount->DiskPath( szPath ) : std::nullopt;
 	return disk ? ToQString( *disk ) : QString{};
 }
@@ -2405,7 +2405,7 @@ QString CMainWindow::DiskPathForGame( const QString &szGamePath ) const
 // Purpose: A material's textures and included materials open in the preview when double-clicked,
 //          with a button back to the material.
 //-----------------------------------------------------------------------------
-void CMainWindow::LinkMaterial( QWidget *pView, const xv::material::Reader_t &pfnRead, const QString &szMaterial, const std::function<void()> &pfnBack )
+void CMainWindow::LinkMaterial( QWidget *pView, const vt::material::Reader_t &pfnRead, const QString &szMaterial, const std::function<void()> &pfnBack )
 {
 	auto *pMaterial = qobject_cast<CMaterialView *>( pView );
 	if ( !pMaterial )
@@ -2431,7 +2431,7 @@ void CMainWindow::LinkMaterial( QWidget *pView, const xv::material::Reader_t &pf
 void CMainWindow::PreviewDiskFile( const QString &szPath )
 {
 	// Archives run to gigabytes: they aren't read just to show what they are.
-	if ( xv::vfs::CPackage::IsPackageFile( ToPath( szPath ) ) )
+	if ( vt::vfs::CPackage::IsPackageFile( ToPath( szPath ) ) )
 	{
 		const QFileInfo info{ szPath };
 		SetPreview( WithEditButton( new CFileInfoView( info.fileName(), QDir::fromNativeSeparators( info.absolutePath() ), static_cast<std::size_t>( info.size() ) ),
@@ -2447,7 +2447,7 @@ void CMainWindow::PreviewDiskFile( const QString &szPath )
 		return;
 	}
 	const QFileInfo info{ szPath };
-	const xv::material::Reader_t pfnRead = xv::material::DiskReader( ToPath( szPath ), m_Game ? m_pFileSystem.get() : nullptr );
+	const vt::material::Reader_t pfnRead = vt::material::DiskReader( ToPath( szPath ), m_Game ? m_pFileSystem.get() : nullptr );
 	QWidget *pView = CreateFileView( info.fileName(), QDir::fromNativeSeparators( info.absolutePath() ), AsBytes( *data ), m_pPlayer, nullptr, pfnRead );
 	LinkMaterial( pView, pfnRead, info.fileName(), [ this, szPath ] { PreviewDiskFile( szPath ); } );
 	if ( CStripperEditor::IsStripperConfig( ToPath( szPath ), std::string_view{ data->constData(), static_cast<std::size_t>( data->size() ) } ) )
@@ -2456,8 +2456,8 @@ void CMainWindow::PreviewDiskFile( const QString &szPath )
 	}
 	else if ( const auto sky = SkyFilesFor( szPath ) )
 	{
-		const auto face = xv::sky::FaceFromFileName( info.fileName().toStdString() );
-		pView = WithEditButton( pView, tr( "This is the %1 face of the sky %2 (%3 of its 6 faces are here)." ).arg( face ? QString::fromUtf8( xv::sky::Suffix( *face ) ) : QString{}, QString::fromStdString( sky->m_szName ) ).arg( sky->Count() ), tr( "Open Sky in Editor" ), [ this, szPath ] { OpenDiskFile( szPath ); }, info.suffix().compare( u"vmt", Qt::CaseInsensitive ) == 0 ? tr( "Edit Material" ) : tr( "Open in Texture Editor" ), [ this, szPath ] { OpenSkyFaceFile( szPath ); } );
+		const auto face = vt::sky::FaceFromFileName( info.fileName().toStdString() );
+		pView = WithEditButton( pView, tr( "This is the %1 face of the sky %2 (%3 of its 6 faces are here)." ).arg( face ? QString::fromUtf8( vt::sky::Suffix( *face ) ) : QString{}, QString::fromStdString( sky->m_szName ) ).arg( sky->Count() ), tr( "Open Sky in Editor" ), [ this, szPath ] { OpenDiskFile( szPath ); }, info.suffix().compare( u"vmt", Qt::CaseInsensitive ) == 0 ? tr( "Edit Material" ) : tr( "Open in Texture Editor" ), [ this, szPath ] { OpenSkyFaceFile( szPath ); } );
 	}
 	else if ( info.suffix().compare( u"vbsp", Qt::CaseInsensitive ) == 0 )
 	{
@@ -2489,7 +2489,7 @@ void CMainWindow::PreviewDiskFile( const QString &szPath )
 	}
 	else if ( info.suffix().compare( u"txt", Qt::CaseInsensitive ) == 0 )
 	{
-		const FileKind_t nKind = xv::sound::GuessFileKind( info.fileName().toStdString(), xv::kv1::Parse( data->toStdString() ).m_Document );
+		const FileKind_t nKind = vt::sound::GuessFileKind( info.fileName().toStdString(), vt::kv1::Parse( data->toStdString() ).m_Document );
 		if ( nKind != FileKind_t::FILE_KIND_UNKNOWN )
 		{
 			pView = WithEditButton( pView, tr( "This is a %1 file." ).arg( KindName( nKind ) ), tr( "Open in Editor" ), [ this, szPath ] { OpenDiskFile( szPath ); } );
@@ -2555,7 +2555,7 @@ void CMainWindow::OpenDiskFileAs( const QString &szPath, bool bSkies )
 		OpenGame( szPath );
 		return;
 	}
-	if ( xv::vfs::CPackage::IsPackageFile( ToPath( szPath ) ) )
+	if ( vt::vfs::CPackage::IsPackageFile( ToPath( szPath ) ) )
 	{
 		OpenPackage( szPath );
 		return;
@@ -2586,7 +2586,7 @@ void CMainWindow::OpenDiskFileAs( const QString &szPath, bool bSkies )
 			if ( const auto data = ReadDiskFile( szPath ) )
 			{
 				const fs::path file = ToPath( info.absoluteFilePath() );
-				auto *pDocument = new CDetailDocument( GamePathForDisk( file ), xv::kv1::Parse( data->toStdString() ) );
+				auto *pDocument = new CDetailDocument( GamePathForDisk( file ), vt::kv1::Parse( data->toStdString() ) );
 				pDocument->SetDiskPath( file );
 				AddDetailEditor( pDocument );
 				return;
@@ -2672,15 +2672,15 @@ void CMainWindow::OpenDiskFileAs( const QString &szPath, bool bSkies )
 	}
 	if ( info.suffix().compare( u"vbsp", Qt::CaseInsensitive ) == 0 )
 	{
-		auto *pDocument = new CDetailDocument( GamePathForDisk( file ), xv::kv1::Parse( data->toStdString() ) );
+		auto *pDocument = new CDetailDocument( GamePathForDisk( file ), vt::kv1::Parse( data->toStdString() ) );
 		pDocument->SetDiskPath( file );
 		AddDetailEditor( pDocument );
 		return;
 	}
 	if ( info.suffix().compare( u"txt", Qt::CaseInsensitive ) == 0 )
 	{
-		auto parsed = xv::kv1::Parse( data->toStdString() );
-		const FileKind_t nKind = xv::sound::GuessFileKind( info.fileName().toStdString(), parsed.m_Document );
+		auto parsed = vt::kv1::Parse( data->toStdString() );
+		const FileKind_t nKind = vt::sound::GuessFileKind( info.fileName().toStdString(), parsed.m_Document );
 		if ( nKind != FileKind_t::FILE_KIND_UNKNOWN )
 		{
 			auto *pDocument = new CSoundDocument( GamePathForDisk( file ), nKind, std::move( parsed ) );
@@ -2710,7 +2710,7 @@ void CMainWindow::OpenDiskFileAs( const QString &szPath, bool bSkies )
 	if ( info.suffix().compare( u"vmt", Qt::CaseInsensitive ) == 0 )
 	{
 		// Textures are looked up beside it, and in the game when one is mounted then.
-		const xv::material::Reader_t pfnRead = [ this, file ]( std::string_view szGamePath ) { return xv::material::DiskReader( file, m_Game ? m_pFileSystem.get() : nullptr )( szGamePath ); };
+		const vt::material::Reader_t pfnRead = [ this, file ]( std::string_view szGamePath ) { return vt::material::DiskReader( file, m_Game ? m_pFileSystem.get() : nullptr )( szGamePath ); };
 		auto *pEditor = new CMaterialEditor( GamePathForDisk( file ), QString::fromUtf8( *data ), pfnRead );
 		pEditor->SetDiskPath( file );
 		PlaceMaterial( pEditor );
@@ -2729,14 +2729,14 @@ QString CMainWindow::GamePathForDisk( const fs::path &file ) const
 	const fs::path normal = file.lexically_normal();
 	for ( const auto &record : m_pFileSystem->GetRecords() )
 	{
-		if ( !record.m_pMount || record.m_pMount->GetKind() != xv::vfs::CMount::Kind_t::KIND_DIRECTORY )
+		if ( !record.m_pMount || record.m_pMount->GetKind() != vt::vfs::CMount::Kind_t::KIND_DIRECTORY )
 		{
 			continue;
 		}
 		const fs::path relative = normal.lexically_relative( record.m_Location.lexically_normal() );
 		if ( !relative.empty() && *relative.begin() != ".." )
 		{
-			return QString::fromStdString( xv::vfs::NormalizePath( xv::vfs::ToUtf8( relative ) ) );
+			return QString::fromStdString( vt::vfs::NormalizePath( vt::vfs::ToUtf8( relative ) ) );
 		}
 	}
 	const QString szFolder = QString::fromStdU16String( file.parent_path().filename().u16string() ).toLower();
@@ -2749,12 +2749,12 @@ QString CMainWindow::GamePathForDisk( const fs::path &file ) const
 //-----------------------------------------------------------------------------
 CSoundEditor *CMainWindow::EditorFor( const QString &szGamePath ) const
 {
-	const std::string szWanted = xv::vfs::NormalizePath( szGamePath.toStdString() );
+	const std::string szWanted = vt::vfs::NormalizePath( szGamePath.toStdString() );
 	for ( int i = 0; i < m_pTabs->count(); i++ )
 	{
 		if ( auto *pEditor = qobject_cast<CSoundEditor *>( m_pTabs->widget( i ) ) )
 		{
-			if ( xv::vfs::NormalizePath( pEditor->GetDocument()->GetGamePath().toStdString() ) == szWanted )
+			if ( vt::vfs::NormalizePath( pEditor->GetDocument()->GetGamePath().toStdString() ) == szWanted )
 			{
 				return pEditor;
 			}
@@ -2812,12 +2812,12 @@ CParticleEditor *CMainWindow::GetCurrentParticles() const
 //-----------------------------------------------------------------------------
 CParticleEditor *CMainWindow::ParticleEditorFor( const QString &szGamePath ) const
 {
-	const std::string szWanted = xv::vfs::NormalizePath( szGamePath.toStdString() );
+	const std::string szWanted = vt::vfs::NormalizePath( szGamePath.toStdString() );
 	for ( int i = 0; i < m_pTabs->count(); i++ )
 	{
 		if ( auto *pEditor = qobject_cast<CParticleEditor *>( m_pTabs->widget( i ) ) )
 		{
-			if ( xv::vfs::NormalizePath( pEditor->GetDocument()->GetGamePath().toStdString() ) == szWanted )
+			if ( vt::vfs::NormalizePath( pEditor->GetDocument()->GetGamePath().toStdString() ) == szWanted )
 			{
 				return pEditor;
 			}
@@ -2900,9 +2900,9 @@ CSkyEditor *CMainWindow::OpenSky( const QString &szName )
 		}
 	}
 	CWaitCursor wait( m_pEditorLoading, tr( "Reading the skybox…" ) );
-	const auto loaded = xv::sky::LoadSky( *m_pFileSystem, szName.toStdString() );
+	const auto loaded = vt::sky::LoadSky( *m_pFileSystem, szName.toStdString() );
 	wait.Finish();
-	if ( std::ranges::all_of( loaded.m_Cube.m_Faces, &xv::texture::CImage::Empty ) )
+	if ( std::ranges::all_of( loaded.m_Cube.m_Faces, &vt::texture::CImage::Empty ) )
 	{
 		QStringList problems;
 		for ( const std::string &szProblem : loaded.m_Problems )
@@ -2914,13 +2914,13 @@ CSkyEditor *CMainWindow::OpenSky( const QString &szName )
 	}
 	auto *pDocument = new CSkyDocument;
 	std::array<std::optional<CSkyDocument::Slot_t>, 6> faces;
-	for ( xv::sky::Face_t nFace : xv::sky::FACES )
+	for ( vt::sky::Face_t nFace : vt::sky::FACES )
 	{
-		const std::size_t i = xv::sky::IndexOf( nFace );
+		const std::size_t i = vt::sky::IndexOf( nFace );
 		if ( !loaded.m_Cube.m_Faces[ i ].Empty() )
 		{
 			faces[ i ] = CSkyDocument::Slot_t{
-				std::make_shared<const xv::texture::CImage>( loaded.m_Cube.m_Faces[ i ] ), QString::fromStdString( loaded.m_Textures[ i ] ), {}, loaded.m_Cube.m_Transforms[ i ], QString::fromStdString( loaded.m_Materials[ i ] ), {}, loaded.m_Cube.m_Proxies[ i ]
+				std::make_shared<const vt::texture::CImage>( loaded.m_Cube.m_Faces[ i ] ), QString::fromStdString( loaded.m_Textures[ i ] ), {}, loaded.m_Cube.m_Transforms[ i ], QString::fromStdString( loaded.m_Materials[ i ] ), {}, loaded.m_Cube.m_Proxies[ i ]
 			};
 		}
 	}
@@ -2938,9 +2938,9 @@ CSkyEditor *CMainWindow::OpenSky( const QString &szName )
 
 //-----------------------------------------------------------------------------
 // Purpose: Opens a sky saved as files on disk (found from one of its faces with
-//          xv::sky::findSkyFiles).
+//          vt::sky::findSkyFiles).
 //-----------------------------------------------------------------------------
-CSkyEditor *CMainWindow::OpenSkyFiles( const xv::sky::CSkyFiles &files )
+CSkyEditor *CMainWindow::OpenSkyFiles( const vt::sky::CSkyFiles &files )
 {
 	const QString szOrigin = SkyOrigin( files );
 	for ( int i = 0; i < m_pTabs->count(); i++ )
@@ -2952,22 +2952,22 @@ CSkyEditor *CMainWindow::OpenSkyFiles( const xv::sky::CSkyFiles &files )
 		}
 	}
 	CWaitCursor wait( m_pEditorLoading, tr( "Reading the skybox…" ) );
-	const auto loaded = xv::sky::LoadSkyFiles( files, m_Game ? m_pFileSystem.get() : nullptr );
+	const auto loaded = vt::sky::LoadSkyFiles( files, m_Game ? m_pFileSystem.get() : nullptr );
 	wait.Finish();
-	if ( std::ranges::all_of( loaded.m_Cube.m_Faces, &xv::texture::CImage::Empty ) )
+	if ( std::ranges::all_of( loaded.m_Cube.m_Faces, &vt::texture::CImage::Empty ) )
 	{
 		QMessageBox::warning( this, tr( "Open Sky" ), tr( "None of the faces of %1 could be read:\n\n%2" ).arg( QString::fromStdString( files.m_szName ), QString::fromStdString( loaded.m_Problems.empty() ? std::string{} : loaded.m_Problems.front() ) ) );
 		return nullptr;
 	}
 	auto *pDocument = new CSkyDocument;
 	std::array<std::optional<CSkyDocument::Slot_t>, 6> faces;
-	for ( xv::sky::Face_t nFace : xv::sky::FACES )
+	for ( vt::sky::Face_t nFace : vt::sky::FACES )
 	{
-		const std::size_t i = xv::sky::IndexOf( nFace );
+		const std::size_t i = vt::sky::IndexOf( nFace );
 		if ( !loaded.m_Cube.m_Faces[ i ].Empty() )
 		{
 			faces[ i ] = CSkyDocument::Slot_t{
-				std::make_shared<const xv::texture::CImage>( loaded.m_Cube.m_Faces[ i ] ), ToQString( files.m_Faces[ i ] ), {}, loaded.m_Cube.m_Transforms[ i ], QString::fromStdString( loaded.m_Materials[ i ] ), {}, loaded.m_Cube.m_Proxies[ i ]
+				std::make_shared<const vt::texture::CImage>( loaded.m_Cube.m_Faces[ i ] ), ToQString( files.m_Faces[ i ] ), {}, loaded.m_Cube.m_Transforms[ i ], QString::fromStdString( loaded.m_Materials[ i ] ), {}, loaded.m_Cube.m_Proxies[ i ]
 			};
 		}
 	}
@@ -3038,7 +3038,7 @@ bool CMainWindow::ExportSky( CSkyEditor *pEditor, bool bChooseFolder )
 
 	// A sky of the same name elsewhere in the game gets replaced for every map that uses it.
 	const std::string szMaterial = "materials/skybox/" + pDocument->GetName().toStdString() + "rt.vmt";
-	if ( const xv::vfs::CMount *pMount = m_Game ? m_pFileSystem->Resolve( szMaterial ) : nullptr )
+	if ( const vt::vfs::CMount *pMount = m_Game ? m_pFileSystem->Resolve( szMaterial ) : nullptr )
 	{
 		const auto disk = pMount->DiskPath( szMaterial );
 		const fs::path relative = disk ? disk->lexically_normal().lexically_relative( folder.lexically_normal() ) : fs::path{};
@@ -3054,7 +3054,7 @@ bool CMainWindow::ExportSky( CSkyEditor *pEditor, bool bChooseFolder )
 	std::error_code ec;
 	const bool bNewFolder = !fs::exists( folder, ec );
 	QApplication::setOverrideCursor( Qt::WaitCursor );
-	const auto files = xv::sky::ExportSky( pDocument->GetCube(), pDocument->GetExportOptions() );
+	const auto files = vt::sky::ExportSky( pDocument->GetCube(), pDocument->GetExportOptions() );
 	QApplication::restoreOverrideCursor();
 	if ( files.empty() )
 	{
@@ -3062,14 +3062,14 @@ bool CMainWindow::ExportSky( CSkyEditor *pEditor, bool bChooseFolder )
 		return false;
 	}
 	// Replacing files this sky didn't just write (the ones it was opened from, say) is asked first.
-	const auto nExisting = std::ranges::count_if( files, [ &folder, &ec ]( const auto &file ) { return fs::exists( folder / xv::vfs::FromUtf8( file.m_szPath ), ec ); } );
+	const auto nExisting = std::ranges::count_if( files, [ &folder, &ec ]( const auto &file ) { return fs::exists( folder / vt::vfs::FromUtf8( file.m_szPath ), ec ); } );
 	if ( nExisting > 0 && pDocument->GetLastExportFolder() != folder && QMessageBox::question( this, tr( "Export Sky" ), tr( "%1 of the sky's files already exist in %2 and will be replaced.\n\nExport anyway?" ).arg( nExisting ).arg( ToQString( folder / "materials" / "skybox" ) ) ) != QMessageBox::Yes )
 	{
 		return false;
 	}
 	for ( const auto &file : files )
 	{
-		const fs::path target = folder / xv::vfs::FromUtf8( file.m_szPath );
+		const fs::path target = folder / vt::vfs::FromUtf8( file.m_szPath );
 		fs::create_directories( target.parent_path(), ec );
 		QSaveFile out( ToQString( target ) );
 		if ( !out.open( QIODevice::WriteOnly ) || out.write( reinterpret_cast<const char *>( file.m_Data.data() ), static_cast<qint64>( file.m_Data.size() ) ) != static_cast<qint64>( file.m_Data.size() ) || !out.commit() )
@@ -3144,8 +3144,8 @@ CSoundEditor *CMainWindow::OpenSoundFile( const QString &szGamePath )
 		m_pTabs->setCurrentWidget( pEditor );
 		return pEditor;
 	}
-	const std::string szPath = xv::vfs::NormalizePath( szGamePath.toStdString() );
-	const FileKind_t nKind = xv::sound::FileKindForPath( szPath );
+	const std::string szPath = vt::vfs::NormalizePath( szGamePath.toStdString() );
+	const FileKind_t nKind = vt::sound::FileKindForPath( szPath );
 	CWaitCursor wait( m_pEditorLoading, tr( "Reading the sound script…" ) );
 	const auto text = m_pFileSystem->ReadText( szPath );
 	if ( nKind == FileKind_t::FILE_KIND_UNKNOWN || !text )
@@ -3154,8 +3154,8 @@ CSoundEditor *CMainWindow::OpenSoundFile( const QString &szGamePath )
 		QMessageBox::warning( this, tr( "Cannot edit" ), tr( "%1 is not a soundscape or soundscript file in the mounted game." ).arg( szGamePath ) );
 		return nullptr;
 	}
-	auto *pDocument = new CSoundDocument( QString::fromStdString( szPath ), nKind, xv::kv1::Parse( *text ) );
-	if ( const xv::vfs::CMount *pMount = m_pFileSystem->Resolve( szPath ) )
+	auto *pDocument = new CSoundDocument( QString::fromStdString( szPath ), nKind, vt::kv1::Parse( *text ) );
+	if ( const vt::vfs::CMount *pMount = m_pFileSystem->Resolve( szPath ) )
 	{
 		if ( auto disk = pMount->DiskPath( szPath ) )
 		{
@@ -3226,7 +3226,7 @@ void CMainWindow::NewSoundFile( FileKind_t nKind, const QString &szName )
 		}
 		return;
 	}
-	auto *pDocument = new CSoundDocument( szGamePath, nKind, xv::kv1::Parse( "" ) );
+	auto *pDocument = new CSoundDocument( szGamePath, nKind, vt::kv1::Parse( "" ) );
 	pDocument->MarkUnsaved();
 	CSoundEditor *pEditor = AddEditor( pDocument );
 	const QString szEntry = nKind == FileKind_t::FILE_KIND_SOUNDSCAPE ? szFileName + QStringLiteral( ".default" ) : szFileName + QStringLiteral( ".sound" );
@@ -3249,7 +3249,7 @@ const ParticleGame_t &CMainWindow::ParticleGame()
 	{
 		CDebugTimer timer( QStringLiteral( "reading the game's particle files" ) );
 		CWaitCursor wait;
-		auto pSchema = std::make_shared<xv::particles::CSchema>();
+		auto pSchema = std::make_shared<vt::particles::CSchema>();
 		for ( const std::string &szPath : m_pFileSystem->Find( "particles", ".pcf", true ) )
 		{
 			const auto bytes = m_pFileSystem->Read( szPath );
@@ -3259,9 +3259,9 @@ const ParticleGame_t &CMainWindow::ParticleGame()
 				continue;
 			}
 			pSchema->Add( *document );
-			auto summaries = xv::particles::Summarize( *document, szPath );
+			auto summaries = vt::particles::Summarize( *document, szPath );
 			game.m_Systems.insert( game.m_Systems.end(), std::make_move_iterator( summaries.begin() ), std::make_move_iterator( summaries.end() ) );
-			for ( std::int32_t nSystem : xv::particles::Systems( *document ) )
+			for ( std::int32_t nSystem : vt::particles::Systems( *document ) )
 			{
 				pSchema->AddSystemFile( document->m_Elements[ static_cast<std::size_t>( nSystem ) ].m_szName, szPath );
 			}
@@ -3271,7 +3271,7 @@ const ParticleGame_t &CMainWindow::ParticleGame()
 		game.m_pfnFileExists = [ pFileSystem = m_pFileSystem.get() ]( std::string_view szPath ) { return pFileSystem->Resolve( szPath ) != nullptr; };
 		game.m_pfnReadFile = [ pFileSystem = m_pFileSystem.get() ]( std::string_view szPath ) { return pFileSystem->Read( szPath ); };
 		game.m_Info = m_Game;
-		game.m_Manifest = xv::particles::ManifestFiles( xv::kv1::Parse( m_pFileSystem->ReadText( xv::particles::MANIFEST_PATH ).value_or( std::string{} ) ).m_Document );
+		game.m_Manifest = vt::particles::ManifestFiles( vt::kv1::Parse( m_pFileSystem->ReadText( vt::particles::MANIFEST_PATH ).value_or( std::string{} ) ).m_Document );
 		for ( const auto &[ path, mount ] : m_pFileSystem->Files() )
 		{
 			if ( path.starts_with( "materials/" ) && path.ends_with( ".vmt" ) && !path.starts_with( "materials/skybox/" ) )
@@ -3333,15 +3333,15 @@ CParticleSearch *CMainWindow::FindParticleSystem( const QString &szQuery )
 	{
 		// The game's files as they are on disk, except the open ones, which may have unsaved changes.
 		m_pParticleSearch = new CParticleSearch( [ this ] {
-			std::vector<xv::particles::SystemSummary_t> systems;
+			std::vector<vt::particles::SystemSummary_t> systems;
 			std::set<std::string> open;
 			for ( int i = 0; i < m_pTabs->count(); i++ )
 			{
 				if ( auto *pEditor = qobject_cast<CParticleEditor *>( m_pTabs->widget( i ) ) )
 				{
-					const std::string szPath = xv::vfs::NormalizePath( pEditor->GetDocument()->GetGamePath().toStdString() );
+					const std::string szPath = vt::vfs::NormalizePath( pEditor->GetDocument()->GetGamePath().toStdString() );
 					open.insert( szPath );
-					auto summaries = xv::particles::Summarize( pEditor->GetDocument()->GetDocument(), szPath );
+					auto summaries = vt::particles::Summarize( pEditor->GetDocument()->GetDocument(), szPath );
 					systems.insert( systems.end(), summaries.begin(), summaries.end() );
 				}
 			}
@@ -3364,7 +3364,7 @@ CParticleSearch *CMainWindow::FindParticleSystem( const QString &szQuery )
 			if ( pEditor )
 			{
 				m_pTabs->setCurrentWidget( pEditor );
-				if ( const auto found = xv::particles::FindSystem( pEditor->GetDocument()->GetDocument(), szSystem.toStdString() ) )
+				if ( const auto found = vt::particles::FindSystem( pEditor->GetDocument()->GetDocument(), szSystem.toStdString() ) )
 				{
 					pEditor->SelectSystem( *found );
 				}
@@ -3391,7 +3391,7 @@ CParticleEditor *CMainWindow::OpenParticleFile( const QString &szGamePath )
 		m_pTabs->setCurrentWidget( pEditor );
 		return pEditor;
 	}
-	const std::string szPath = xv::vfs::NormalizePath( szGamePath.toStdString() );
+	const std::string szPath = vt::vfs::NormalizePath( szGamePath.toStdString() );
 	CWaitCursor wait( m_pEditorLoading, tr( "Reading the particle file…" ) );
 	const auto bytes = m_pFileSystem->Read( szPath );
 	auto document = bytes ? ReadParticleFile( *bytes ) : std::nullopt;
@@ -3402,7 +3402,7 @@ CParticleEditor *CMainWindow::OpenParticleFile( const QString &szGamePath )
 		return nullptr;
 	}
 	auto *pParticles = new CParticleDocument( QString::fromStdString( szPath ), std::move( *document ) );
-	if ( const xv::vfs::CMount *pMount = m_pFileSystem->Resolve( szPath ) )
+	if ( const vt::vfs::CMount *pMount = m_pFileSystem->Resolve( szPath ) )
 	{
 		if ( auto disk = pMount->DiskPath( szPath ) )
 		{
@@ -3415,7 +3415,7 @@ CParticleEditor *CMainWindow::OpenParticleFile( const QString &szGamePath )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-CParticleEditor *CMainWindow::AddParticleEditor( CParticleDocument *pDocument, std::shared_ptr<const xv::vfs::CPackage> pPackage )
+CParticleEditor *CMainWindow::AddParticleEditor( CParticleDocument *pDocument, std::shared_ptr<const vt::vfs::CPackage> pPackage )
 {
 	auto *pEditor = new CParticleEditor( pDocument, nullptr, std::move( pPackage ) );
 	pEditor->SetGame( ParticleGame() );
@@ -3463,7 +3463,7 @@ void CMainWindow::NewParticleFile( QString szName )
 		}
 		return;
 	}
-	auto *pDocument = new CParticleDocument( szGamePath, xv::particles::EmptyFile() );
+	auto *pDocument = new CParticleDocument( szGamePath, vt::particles::EmptyFile() );
 	pDocument->MarkUnsaved();
 	CParticleEditor *pEditor = AddParticleEditor( pDocument );
 	pEditor->NewSystem( szName );
@@ -3519,7 +3519,7 @@ bool CMainWindow::Save( CParticleEditor *pEditor )
 	{
 		pEditor->setProperty( "manifestOffered", true );
 		if ( AskAddToManifest( tr( "%1 is not listed in %2, so the game only loads it for maps that ask for it.\n\nAdd it now?" )
-					 .arg( pDocument->GetGamePath(), QString::fromUtf8( xv::particles::MANIFEST_PATH ) ) ) )
+					 .arg( pDocument->GetGamePath(), QString::fromUtf8( vt::particles::MANIFEST_PATH ) ) ) )
 		{
 			AddToManifest( pDocument ); // takes the manifest into the game too
 			return true;
@@ -3536,7 +3536,7 @@ bool CMainWindow::SaveAs( CParticleEditor *pEditor )
 	CParticleDocument *pDocument = pEditor->GetDocument();
 	const fs::path current = !pDocument->GetDiskPath().empty() ? pDocument->GetDiskPath()
 		: m_Game                                               ? WriteTarget( pDocument->GetGamePath() )
-															   : ToPath( QDir::homePath() ) / xv::vfs::FromUtf8( pDocument->GetFileName().toStdString() );
+															   : ToPath( QDir::homePath() ) / vt::vfs::FromUtf8( pDocument->GetFileName().toStdString() );
 	const QString szBinary2 = tr( "Particle file, binary encoding 2 (*.pcf)" );
 	const QString szBinary1 = tr( "Particle file, binary encoding 1 (*.pcf)" );
 	const QString szText = tr( "keyvalues2 text, for reading and comparing (*.txt)" );
@@ -3549,7 +3549,7 @@ bool CMainWindow::SaveAs( CParticleEditor *pEditor )
 	if ( szFilter == szText )
 	{
 		QSaveFile out( szFile );
-		const QByteArray bytes = QByteArray::fromStdString( xv::dmx::WriteKeyValues2( xv::particles::Compact( pDocument->GetDocument() ) ) );
+		const QByteArray bytes = QByteArray::fromStdString( vt::dmx::WriteKeyValues2( vt::particles::Compact( pDocument->GetDocument() ) ) );
 		if ( !out.open( QIODevice::WriteOnly ) || out.write( bytes ) != bytes.size() || !out.commit() )
 		{
 			QMessageBox::critical( this, tr( "Save failed" ), tr( "Could not write %1:\n%2" ).arg( szFile, out.errorString() ) );
@@ -3561,7 +3561,7 @@ bool CMainWindow::SaveAs( CParticleEditor *pEditor )
 	const int nEncoding = szFilter == szBinary1 ? 1 : 2;
 	if ( nEncoding != pDocument->GetDocument().m_nEncodingVersion )
 	{
-		pDocument->Edit( tr( "Convert to binary encoding %1" ).arg( nEncoding ), [ nEncoding ]( xv::dmx::Document_t &doc ) { doc.m_nEncodingVersion = nEncoding; } );
+		pDocument->Edit( tr( "Convert to binary encoding %1" ).arg( nEncoding ), [ nEncoding ]( vt::dmx::Document_t &doc ) { doc.m_nEncodingVersion = nEncoding; } );
 	}
 	if ( !WriteParticles( pEditor, ToPath( szFile ) ) )
 	{
@@ -3580,14 +3580,14 @@ void CMainWindow::AddToManifest( CParticleDocument *pDocument )
 		QMessageBox::information( this, tr( "Manifest" ), tr( "Manifests belong to a game; open the game first." ) );
 		return;
 	}
-	const std::string szManifestPath{ xv::particles::MANIFEST_PATH };
-	auto parsed = xv::kv1::Parse( m_pFileSystem->ReadText( szManifestPath ).value_or( std::string{} ) );
-	if ( !xv::particles::AddToManifest( parsed.m_Document, pDocument->GetGamePath().toStdString() ) )
+	const std::string szManifestPath{ vt::particles::MANIFEST_PATH };
+	auto parsed = vt::kv1::Parse( m_pFileSystem->ReadText( szManifestPath ).value_or( std::string{} ) );
+	if ( !vt::particles::AddToManifest( parsed.m_Document, pDocument->GetGamePath().toStdString() ) )
 	{
 		QMessageBox::information( this, tr( "Manifest" ), tr( "%1 is already listed." ).arg( pDocument->GetGamePath() ) );
 		return;
 	}
-	if ( const auto target = WriteGameFile( szManifestPath, xv::kv1::Write( parsed.m_Document ), tr( "Manifest" ) ) )
+	if ( const auto target = WriteGameFile( szManifestPath, vt::kv1::Write( parsed.m_Document ), tr( "Manifest" ) ) )
 	{
 		FilesWritten( { *target } );
 		statusBar()->showMessage( tr( "Added %1 to %2" ).arg( pDocument->GetGamePath(), ToQString( *target ) ), 8000 );
@@ -3625,19 +3625,19 @@ void CMainWindow::ChooseMapManifest( CParticleDocument *pDocument )
 //-----------------------------------------------------------------------------
 bool CMainWindow::AddToMapManifest( CParticleDocument *pDocument, const QString &szMap )
 {
-	if ( !m_Game || !xv::sky::IsValidName( szMap.toStdString() ) )
+	if ( !m_Game || !vt::sky::IsValidName( szMap.toStdString() ) )
 	{
 		QMessageBox::information( this, tr( "Manifest" ), m_Game ? tr( "\"%1\" isn't a map name." ).arg( szMap ) : tr( "Manifests belong to a game; open the game first." ) );
 		return false;
 	}
-	const std::string szManifestPath = xv::particles::MapManifestPath( szMap.toStdString() );
-	auto parsed = xv::kv1::Parse( m_pFileSystem->ReadText( szManifestPath ).value_or( std::string{} ) );
-	if ( !xv::particles::AddToManifest( parsed.m_Document, pDocument->GetGamePath().toStdString() ) )
+	const std::string szManifestPath = vt::particles::MapManifestPath( szMap.toStdString() );
+	auto parsed = vt::kv1::Parse( m_pFileSystem->ReadText( szManifestPath ).value_or( std::string{} ) );
+	if ( !vt::particles::AddToManifest( parsed.m_Document, pDocument->GetGamePath().toStdString() ) )
 	{
 		QMessageBox::information( this, tr( "Manifest" ), tr( "%1 is already listed for %2." ).arg( pDocument->GetGamePath(), szMap ) );
 		return false;
 	}
-	if ( const auto target = WriteGameFile( szManifestPath, xv::kv1::Write( parsed.m_Document ), tr( "Manifest" ) ) )
+	if ( const auto target = WriteGameFile( szManifestPath, vt::kv1::Write( parsed.m_Document ), tr( "Manifest" ) ) )
 	{
 		FilesWritten( { *target } );
 		statusBar()->showMessage( tr( "Added %1 to %2" ).arg( pDocument->GetGamePath(), ToQString( *target ) ), 8000 );
@@ -3654,7 +3654,7 @@ bool CMainWindow::AddToMapManifest( CParticleDocument *pDocument, const QString 
 std::optional<fs::path> CMainWindow::WriteGameFile( const std::string &szGamePath, std::string_view szBytes, const QString &szTitle )
 {
 	fs::path target = WriteTarget( QString::fromStdString( szGamePath ) );
-	if ( const xv::vfs::CMount *pMount = m_pFileSystem->Resolve( szGamePath ) )
+	if ( const vt::vfs::CMount *pMount = m_pFileSystem->Resolve( szGamePath ) )
 	{
 		if ( auto disk = pMount->DiskPath( szGamePath ) )
 		{
@@ -3690,7 +3690,7 @@ fs::path CMainWindow::GetWriteFolder() const
 //-----------------------------------------------------------------------------
 fs::path CMainWindow::WriteTarget( const QString &szGamePath ) const
 {
-	return GetWriteFolder() / xv::vfs::FromUtf8( szGamePath.toStdString() );
+	return GetWriteFolder() / vt::vfs::FromUtf8( szGamePath.toStdString() );
 }
 
 //-----------------------------------------------------------------------------
@@ -3756,12 +3756,12 @@ bool CMainWindow::Save( CSoundEditor *pEditor )
 		return false;
 	}
 	// A file with nothing in it yet isn't worth listing.
-	const bool bHasEntries = std::ranges::any_of( pDocument->GetDocument().m_Roots, &xv::kv1::CNode::IsBlock );
+	const bool bHasEntries = std::ranges::any_of( pDocument->GetDocument().m_Roots, &vt::kv1::CNode::IsBlock );
 	if ( m_Game && bHasEntries && !pEditor->GetListedInManifest() && !pEditor->property( "manifestOffered" ).toBool() && CPreferences::Instance().IsManifestReminder() )
 	{
 		pEditor->setProperty( "manifestOffered", true );
 		if ( AskAddToManifest( tr( "%1 is not listed in %2, so the game won't load it.\n\nAdd it now?" )
-					 .arg( pDocument->GetGamePath(), QString::fromUtf8( xv::sound::ManifestPathFor( pDocument->GetKind() ) ) ) ) )
+					 .arg( pDocument->GetGamePath(), QString::fromUtf8( vt::sound::ManifestPathFor( pDocument->GetKind() ) ) ) ) )
 		{
 			AddToManifest( pDocument ); // takes the manifest into the game too
 			return true;
@@ -3778,7 +3778,7 @@ bool CMainWindow::SaveAs( CSoundEditor *pEditor )
 	CSoundDocument *pDocument = pEditor->GetDocument();
 	const fs::path current = !pDocument->GetDiskPath().empty() ? pDocument->GetDiskPath()
 		: m_Game                                               ? WriteTarget( pDocument->GetGamePath() )
-															   : ToPath( QDir::homePath() ) / xv::vfs::FromUtf8( pDocument->GetFileName().toStdString() );
+															   : ToPath( QDir::homePath() ) / vt::vfs::FromUtf8( pDocument->GetFileName().toStdString() );
 	const QString szFile = AskSavePath( current, tr( "Text files (*.txt);;All files (*)" ) );
 	if ( szFile.isEmpty() || !WriteDocument( pEditor, ToPath( szFile ) ) )
 	{
@@ -3816,26 +3816,26 @@ void CMainWindow::AddToManifest( CSoundDocument *pDocument )
 		QMessageBox::information( this, tr( "Manifest" ), tr( "Manifests belong to a game; open the game first." ) );
 		return;
 	}
-	if ( std::ranges::none_of( pDocument->GetDocument().m_Roots, &xv::kv1::CNode::IsBlock ) )
+	if ( std::ranges::none_of( pDocument->GetDocument().m_Roots, &vt::kv1::CNode::IsBlock ) )
 	{
 		QMessageBox::warning( this, tr( "Manifest" ), tr( "%1 has nothing in it yet; add a %2 before listing it in the manifest." ).arg( pDocument->GetGamePath(), QString::fromUtf8( pDocument->GetSchema().m_szEntryNoun.data(), static_cast<qsizetype>( pDocument->GetSchema().m_szEntryNoun.size() ) ) ) );
 		return;
 	}
 	const FileKind_t nKind = pDocument->GetKind();
-	const std::string szManifestPath{ xv::sound::ManifestPathFor( nKind ) };
-	auto parsed = xv::kv1::Parse( m_pFileSystem->ReadText( szManifestPath ).value_or( std::string{} ) );
-	if ( std::ranges::none_of( parsed.m_Document.m_Roots, &xv::kv1::CNode::IsBlock ) )
+	const std::string szManifestPath{ vt::sound::ManifestPathFor( nKind ) };
+	auto parsed = vt::kv1::Parse( m_pFileSystem->ReadText( szManifestPath ).value_or( std::string{} ) );
+	if ( std::ranges::none_of( parsed.m_Document.m_Roots, &vt::kv1::CNode::IsBlock ) )
 	{
-		parsed.m_Document.AppendRoot( xv::kv1::CNode::MakeBlock( nKind == FileKind_t::FILE_KIND_SOUNDSCAPE ? "soundscapes_manifest" : "game_sounds_manifest" ) );
+		parsed.m_Document.AppendRoot( vt::kv1::CNode::MakeBlock( nKind == FileKind_t::FILE_KIND_SOUNDSCAPE ? "soundscapes_manifest" : "game_sounds_manifest" ) );
 	}
-	if ( !xv::sound::AddToManifest( parsed.m_Document, nKind, pDocument->GetGamePath().toStdString() ) )
+	if ( !vt::sound::AddToManifest( parsed.m_Document, nKind, pDocument->GetGamePath().toStdString() ) )
 	{
 		QMessageBox::information( this, tr( "Manifest" ), tr( "%1 is already listed." ).arg( pDocument->GetGamePath() ) );
 		return;
 	}
 
 	// Edit the loose manifest in place; a manifest inside a VPK gets an overriding copy in the write folder.
-	if ( const auto target = WriteGameFile( szManifestPath, xv::kv1::Write( parsed.m_Document ), tr( "Manifest" ) ) )
+	if ( const auto target = WriteGameFile( szManifestPath, vt::kv1::Write( parsed.m_Document ), tr( "Manifest" ) ) )
 	{
 		FilesWritten( { *target } );
 		statusBar()->showMessage( tr( "Added %1 to %2" ).arg( pDocument->GetGamePath(), ToQString( *target ) ), 8000 );
@@ -3868,7 +3868,7 @@ bool CMainWindow::ConfirmClose( CSoundEditor *pEditor )
 bool CMainWindow::ConfirmClose( CSkyEditor *pEditor )
 {
 	const CSkyDocument *pDocument = pEditor->GetDocument();
-	if ( !pDocument->IsModified() || std::ranges::none_of( xv::sky::FACES, [ pDocument ]( xv::sky::Face_t nFace ) { return pDocument->Slot( nFace ).m_pImage != nullptr; } ) )
+	if ( !pDocument->IsModified() || std::ranges::none_of( vt::sky::FACES, [ pDocument ]( vt::sky::Face_t nFace ) { return pDocument->Slot( nFace ).m_pImage != nullptr; } ) )
 	{
 		return true;
 	}
@@ -4133,7 +4133,7 @@ QString CMainWindow::SessionEntryFor( int nIndex ) const
 	if ( auto *pSky = qobject_cast<CSkyEditor *>( pTab ) )
 	{
 		// A sky from files reopens from one of its faces; one from the game, by its name.
-		for ( xv::sky::Face_t nFace : xv::sky::FACES )
+		for ( vt::sky::Face_t nFace : vt::sky::FACES )
 		{
 			const auto &slot = pSky->GetDocument()->Slot( nFace );
 			if ( !slot.m_pImage )
@@ -4243,7 +4243,7 @@ void CMainWindow::RestoreSessionEntry( const QString &szEntry )
 		else
 			OpenDiskFile( szPath );
 	}
-	else if ( !m_Game || ( szKind != u"sky" && !m_pFileSystem->Resolve( xv::vfs::NormalizePath( szPath.toStdString() ) ) ) )
+	else if ( !m_Game || ( szKind != u"sky" && !m_pFileSystem->Resolve( vt::vfs::NormalizePath( szPath.toStdString() ) ) ) )
 	{
 		return;
 	}
@@ -4416,12 +4416,12 @@ CTextureEditor *CMainWindow::GetCurrentTexture() const
 //-----------------------------------------------------------------------------
 CTextureEditor *CMainWindow::TextureEditorFor( const QString &szGamePath ) const
 {
-	const std::string szWanted = xv::vfs::NormalizePath( szGamePath.toStdString() );
+	const std::string szWanted = vt::vfs::NormalizePath( szGamePath.toStdString() );
 	for ( int i = 0; i < m_pTabs->count(); i++ )
 	{
 		if ( auto *pEditor = qobject_cast<CTextureEditor *>( m_pTabs->widget( i ) ) )
 		{
-			if ( pEditor->GetDocument()->GetDiskPath().empty() && xv::vfs::NormalizePath( pEditor->GetDocument()->GetGamePath().toStdString() ) == szWanted )
+			if ( pEditor->GetDocument()->GetDiskPath().empty() && vt::vfs::NormalizePath( pEditor->GetDocument()->GetGamePath().toStdString() ) == szWanted )
 			{
 				return pEditor;
 			}
@@ -4455,9 +4455,9 @@ CTextureEditor *CMainWindow::TextureEditorForDisk( const fs::path &file ) const
 //-----------------------------------------------------------------------------
 CTextureEditor *CMainWindow::OpenTextureFile( const QString &szGamePath, bool bFindMaterial )
 {
-	const std::string szPath = xv::vfs::NormalizePath( szGamePath.toStdString() );
+	const std::string szPath = vt::vfs::NormalizePath( szGamePath.toStdString() );
 	fs::path disk;
-	if ( const xv::vfs::CMount *pMount = m_pFileSystem->Resolve( szPath ) )
+	if ( const vt::vfs::CMount *pMount = m_pFileSystem->Resolve( szPath ) )
 	{
 		disk = pMount->DiskPath( szPath ).value_or( fs::path{} );
 	}
@@ -4521,7 +4521,7 @@ CTextureEditor *CMainWindow::AddTextureEditor( CTextureDocument *pDocument, bool
 		if ( !disk.empty() )
 		{
 			disk.replace_extension( ".vmt" );
-			disk = xv::vfs::FindCaseInsensitive( disk );
+			disk = vt::vfs::FindCaseInsensitive( disk );
 			std::error_code ec;
 			if ( fs::is_regular_file( disk, ec ) )
 			{
@@ -4532,12 +4532,12 @@ CTextureEditor *CMainWindow::AddTextureEditor( CTextureDocument *pDocument, bool
 				}
 			}
 		}
-		else if ( const auto game = m_pFileSystem->ReadText( xv::vfs::NormalizePath( szGamePath.toStdString() ) ) )
+		else if ( const auto game = m_pFileSystem->ReadText( vt::vfs::NormalizePath( szGamePath.toStdString() ) ) )
 		{
 			text = QString::fromStdString( *game );
-			if ( const xv::vfs::CMount *pMount = m_pFileSystem->Resolve( xv::vfs::NormalizePath( szGamePath.toStdString() ) ) )
+			if ( const vt::vfs::CMount *pMount = m_pFileSystem->Resolve( vt::vfs::NormalizePath( szGamePath.toStdString() ) ) )
 			{
-				disk = pMount->DiskPath( xv::vfs::NormalizePath( szGamePath.toStdString() ) ).value_or( fs::path{} );
+				disk = pMount->DiskPath( vt::vfs::NormalizePath( szGamePath.toStdString() ) ).value_or( fs::path{} );
 			}
 		}
 		if ( text )
@@ -4568,11 +4568,11 @@ std::string MaterialsPathOf( const CTextureDocument *pDocument )
 		{
 			if ( QString::fromStdU16String( dir.filename().u16string() ).compare( u"materials", Qt::CaseInsensitive ) == 0 )
 			{
-				return xv::vfs::NormalizePath( "materials/" + xv::vfs::ToUtf8( file.lexically_relative( dir ) ) );
+				return vt::vfs::NormalizePath( "materials/" + vt::vfs::ToUtf8( file.lexically_relative( dir ) ) );
 			}
 		}
 	}
-	const std::string szGame = xv::vfs::NormalizePath( pDocument->GetGamePath().toStdString() );
+	const std::string szGame = vt::vfs::NormalizePath( pDocument->GetGamePath().toStdString() );
 	return szGame.starts_with( "materials/" ) ? szGame : std::string{};
 }
 
@@ -4581,19 +4581,19 @@ std::string MaterialsPathOf( const CTextureDocument *pDocument )
 //-----------------------------------------------------------------------------
 // Purpose: The textures a material in a texture's tab reads: that texture as edited first.
 //-----------------------------------------------------------------------------
-xv::material::Reader_t CMainWindow::ReaderFor( CTextureEditor *pTexture, const fs::path &material )
+vt::material::Reader_t CMainWindow::ReaderFor( CTextureEditor *pTexture, const fs::path &material )
 {
 	const QPointer<CTextureDocument> pDocument = pTexture ? pTexture->GetDocument() : nullptr;
 	return [ this, pDocument, material ]( std::string_view szName ) -> std::optional<std::vector<std::byte>> {
 		if ( pDocument )
 		{
 			const std::string szOwn = MaterialsPathOf( pDocument );
-			if ( !szOwn.empty() && xv::vfs::NormalizePath( szName ) == szOwn )
+			if ( !szOwn.empty() && vt::vfs::NormalizePath( szName ) == szOwn )
 			{
 				return pDocument->GetBytes();
 			}
 		}
-		return material.empty() ? m_pFileSystem->Read( szName ) : xv::material::DiskReader( material, m_Game ? m_pFileSystem.get() : nullptr )( szName );
+		return material.empty() ? m_pFileSystem->Read( szName ) : vt::material::DiskReader( material, m_Game ? m_pFileSystem.get() : nullptr )( szName );
 	};
 }
 
@@ -4604,8 +4604,8 @@ void CMainWindow::SetUpMaterial( CMaterialEditor *pMaterial )
 {
 	pMaterial->GetForm()->SetDetailTypes( [ this ] {
 		std::vector<Choice_t> choices;
-		const auto add = [ & ]( const xv::kv1::CDocument &document ) {
-			for ( const auto &type : xv::detail::Types( document ) )
+		const auto add = [ & ]( const vt::kv1::CDocument &document ) {
+			for ( const auto &type : vt::detail::Types( document ) )
 			{
 				const auto szName = QString::fromStdString( type.m_szName );
 				if ( std::ranges::none_of( choices, [ & ]( const Choice_t &choice ) { return choice.m_szValue.compare( szName, Qt::CaseInsensitive ) == 0; } ) )
@@ -4625,7 +4625,7 @@ void CMainWindow::SetUpMaterial( CMaterialEditor *pMaterial )
 		{
 			if ( const auto text = m_pFileSystem->ReadText( "detail.vbsp" ) )
 			{
-				add( xv::kv1::Parse( *text ).m_Document );
+				add( vt::kv1::Parse( *text ).m_Document );
 			}
 		}
 		return choices;
@@ -4638,7 +4638,7 @@ void CMainWindow::SetUpMaterial( CMaterialEditor *pMaterial )
 			{
 				if ( auto *pDetails = qobject_cast<CDetailEditor *>( m_pTabs->widget( i ) ) )
 				{
-					for ( const auto &type : xv::detail::Types( pDetails->GetDocument()->GetDocument() ) )
+					for ( const auto &type : vt::detail::Types( pDetails->GetDocument()->GetDocument() ) )
 					{
 						if ( QString::fromStdString( type.m_szName ).compare( szName, Qt::CaseInsensitive ) == 0 )
 						{
@@ -4667,15 +4667,15 @@ CMaterialEditor *CMainWindow::PlaceMaterial( CMaterialEditor *pMaterial )
 {
 	SetUpMaterial( pMaterial );
 	// The texture it is drawn with: its base texture, else its normal map.
-	const auto parsed = xv::kv1::Parse( pMaterial->GetText().toStdString() );
-	const auto root = std::ranges::find_if( parsed.m_Document.m_Roots, &xv::kv1::CNode::IsBlock );
+	const auto parsed = vt::kv1::Parse( pMaterial->GetText().toStdString() );
+	const auto root = std::ranges::find_if( parsed.m_Document.m_Roots, &vt::kv1::CNode::IsBlock );
 	std::string szTexture;
 	for ( const char *pszKey : { "$basetexture", "$bumpmap", "$normalmap" } )
 	{
-		const xv::kv1::CNode *pNode = root == parsed.m_Document.m_Roots.end() ? nullptr : root->Find( pszKey );
-		if ( szTexture.empty() && pNode && pNode->IsPair() && xv::material::TextureKind( pNode->GetValue() ) == xv::material::TextureKind_t::TEXTURE_KIND_FILE )
+		const vt::kv1::CNode *pNode = root == parsed.m_Document.m_Roots.end() ? nullptr : root->Find( pszKey );
+		if ( szTexture.empty() && pNode && pNode->IsPair() && vt::material::TextureKind( pNode->GetValue() ) == vt::material::TextureKind_t::TEXTURE_KIND_FILE )
 		{
-			szTexture = xv::material::TexturePath( pNode->GetValue() );
+			szTexture = vt::material::TexturePath( pNode->GetValue() );
 		}
 	}
 	CTextureEditor *pTexture = nullptr;
@@ -4688,7 +4688,7 @@ CMaterialEditor *CMainWindow::PlaceMaterial( CMaterialEditor *pMaterial )
 			if ( QString::fromStdU16String( dir.filename().u16string() ).compare( u"materials", Qt::CaseInsensitive ) == 0 )
 			{
 				std::error_code ec;
-				const fs::path candidate = xv::vfs::FindCaseInsensitive( dir.parent_path() / xv::vfs::FromUtf8( szTexture ) );
+				const fs::path candidate = vt::vfs::FindCaseInsensitive( dir.parent_path() / vt::vfs::FromUtf8( szTexture ) );
 				if ( fs::is_regular_file( candidate, ec ) )
 				{
 					disk = candidate;
@@ -4726,7 +4726,7 @@ CMaterialEditor *CMainWindow::PlaceMaterial( CMaterialEditor *pMaterial )
 	{
 		CMaterialEditor *pHad = pTexture->GetMaterial();
 		std::error_code ec;
-		const bool bSame = pHad && ( !pHad->GetDiskPath().empty() && !pMaterial->GetDiskPath().empty() ? fs::equivalent( pHad->GetDiskPath(), pMaterial->GetDiskPath(), ec ) : xv::vfs::NormalizePath( pHad->GetGamePath().toStdString() ) == xv::vfs::NormalizePath( pMaterial->GetGamePath().toStdString() ) );
+		const bool bSame = pHad && ( !pHad->GetDiskPath().empty() && !pMaterial->GetDiskPath().empty() ? fs::equivalent( pHad->GetDiskPath(), pMaterial->GetDiskPath(), ec ) : vt::vfs::NormalizePath( pHad->GetGamePath().toStdString() ) == vt::vfs::NormalizePath( pMaterial->GetGamePath().toStdString() ) );
 		if ( bSame )
 		{
 			delete pMaterial;
@@ -4831,8 +4831,8 @@ CTextureEditor *CMainWindow::NewTextureFromFiles( const QStringList &files, cons
 		szGamePath = QStringLiteral( "materials/%1" ).arg( szFile.toLower() );
 	}
 	// An empty 1×1 texture to import into, so the editor's own import does the work.
-	const xv::texture::CImage blank{ 1, 1 };
-	auto *pDocument = new CTextureDocument( szGamePath, xv::texture::WriteVtf( blank, { .m_nFormat = xv::texture::VtfFormat_t::BGRA8888, .m_bMipmaps = false, .m_bLowRes = false } ) );
+	const vt::texture::CImage blank{ 1, 1 };
+	auto *pDocument = new CTextureDocument( szGamePath, vt::texture::WriteVtf( blank, { .m_nFormat = vt::texture::VtfFormat_t::BGRA8888, .m_bMipmaps = false, .m_bLowRes = false } ) );
 	CTextureEditor *pEditor = AddTextureEditor( pDocument );
 	if ( !pEditor->ImportFiles( files ) )
 	{
@@ -4921,7 +4921,7 @@ bool CMainWindow::SaveAs( CTextureEditor *pEditor )
 	const fs::path current = !pDocument->GetDiskPath().empty() ? pDocument->GetDiskPath()
 		: !pDocument->GetSuggestedPath().empty()               ? pDocument->GetSuggestedPath()
 		: m_Game                                               ? WriteTarget( pDocument->GetGamePath() )
-															   : ToPath( QDir::homePath() ) / xv::vfs::FromUtf8( pDocument->GetFileName().toStdString() );
+															   : ToPath( QDir::homePath() ) / vt::vfs::FromUtf8( pDocument->GetFileName().toStdString() );
 	const QString szFile = AskSavePath( current, tr( "Textures (*.vtf)" ), nullptr, pDocument->GetSuggestedPath().parent_path() );
 	if ( szFile.isEmpty() || !WriteTexture( pEditor, ToPath( szFile ) ) )
 	{
@@ -5099,7 +5099,7 @@ CMaterialEditor *CMainWindow::GetCurrentMaterial() const
 //-----------------------------------------------------------------------------
 CMaterialEditor *CMainWindow::MaterialEditorFor( const QString &szGamePath, const fs::path &disk ) const
 {
-	const std::string szWanted = xv::vfs::NormalizePath( szGamePath.toStdString() );
+	const std::string szWanted = vt::vfs::NormalizePath( szGamePath.toStdString() );
 	for ( int i = 0; i < m_pTabs->count(); i++ )
 	{
 		auto *pEditor = qobject_cast<CMaterialEditor *>( m_pTabs->widget( i ) );
@@ -5113,7 +5113,7 @@ CMaterialEditor *CMainWindow::MaterialEditorFor( const QString &szGamePath, cons
 		}
 		std::error_code ec;
 		if ( !disk.empty() ? !pEditor->GetDiskPath().empty() && fs::equivalent( pEditor->GetDiskPath(), disk, ec )
-						   : pEditor->GetDiskPath().empty() && !szWanted.empty() && xv::vfs::NormalizePath( pEditor->GetGamePath().toStdString() ) == szWanted )
+						   : pEditor->GetDiskPath().empty() && !szWanted.empty() && vt::vfs::NormalizePath( pEditor->GetGamePath().toStdString() ) == szWanted )
 		{
 			return pEditor;
 		}
@@ -5126,9 +5126,9 @@ CMaterialEditor *CMainWindow::MaterialEditorFor( const QString &szGamePath, cons
 //-----------------------------------------------------------------------------
 CMaterialEditor *CMainWindow::OpenMaterialFile( const QString &szGamePath )
 {
-	const std::string szPath = xv::vfs::NormalizePath( szGamePath.toStdString() );
+	const std::string szPath = vt::vfs::NormalizePath( szGamePath.toStdString() );
 	fs::path disk;
-	if ( const xv::vfs::CMount *pMount = m_pFileSystem->Resolve( szPath ) )
+	if ( const vt::vfs::CMount *pMount = m_pFileSystem->Resolve( szPath ) )
 	{
 		disk = pMount->DiskPath( szPath ).value_or( fs::path{} );
 	}
@@ -5184,23 +5184,23 @@ std::vector<Choice_t> CMainWindow::SurfaceProps() const
 	{
 		return surfaces;
 	}
-	for ( const xv::kv1::CNode &root : xv::kv1::Parse( *manifest ).m_Document.m_Roots )
+	for ( const vt::kv1::CNode &root : vt::kv1::Parse( *manifest ).m_Document.m_Roots )
 	{
-		for ( const xv::kv1::CNode &entry : root.GetChildren() )
+		for ( const vt::kv1::CNode &entry : root.GetChildren() )
 		{
-			if ( !entry.IsPair() || !xv::kv1::EqualsIgnoreCase( entry.GetKey(), "file" ) )
+			if ( !entry.IsPair() || !vt::kv1::EqualsIgnoreCase( entry.GetKey(), "file" ) )
 			{
 				continue;
 			}
-			const auto file = m_pFileSystem->ReadText( xv::vfs::NormalizePath( entry.GetValue() ) );
-			for ( const xv::kv1::CNode &surface : file ? xv::kv1::Parse( *file ).m_Document.m_Roots : std::vector<xv::kv1::CNode>{} )
+			const auto file = m_pFileSystem->ReadText( vt::vfs::NormalizePath( entry.GetValue() ) );
+			for ( const vt::kv1::CNode &surface : file ? vt::kv1::Parse( *file ).m_Document.m_Roots : std::vector<vt::kv1::CNode>{} )
 			{
 				if ( !surface.IsBlock() )
 				{
 					continue;
 				}
 				const QString szName = QString::fromStdString( surface.GetKey() );
-				const xv::kv1::CNode *pBase = surface.Find( "base" );
+				const vt::kv1::CNode *pBase = surface.Find( "base" );
 				const QString szMeaning = pBase && pBase->IsPair() ? tr( "like %1" ).arg( QString::fromStdString( pBase->GetValue() ) ) : QString{};
 				if ( std::ranges::none_of( surfaces, [ &szName ]( const Choice_t &choice ) { return choice.m_szValue.compare( szName, Qt::CaseInsensitive ) == 0; } ) )
 				{
@@ -5225,9 +5225,9 @@ CMaterialEditor *CMainWindow::MakeMaterialFor( CTextureEditor *pTexture )
 	}
 	const CTextureDocument *pDocument = pTexture->GetDocument();
 	const auto &info = pDocument->GetVtf().m_Info;
-	const bool bAlpha = ( info.m_nFlags & ( xv::texture::vtf_flag::ONEBITALPHA | xv::texture::vtf_flag::EIGHTBITALPHA ) ) != 0;
+	const bool bAlpha = ( info.m_nFlags & ( vt::texture::vtf_flag::ONEBITALPHA | vt::texture::vtf_flag::EIGHTBITALPHA ) ) != 0;
 	const std::string szUnderMaterials = MaterialsPathOf( pDocument );
-	CMakeMaterialDialog dialog( szUnderMaterials.empty() ? pDocument->GetGamePath() : QString::fromStdString( szUnderMaterials ), bAlpha, ( info.m_nFlags & xv::texture::vtf_flag::NORMAL ) != 0, SurfaceProps(), this );
+	CMakeMaterialDialog dialog( szUnderMaterials.empty() ? pDocument->GetGamePath() : QString::fromStdString( szUnderMaterials ), bAlpha, ( info.m_nFlags & vt::texture::vtf_flag::NORMAL ) != 0, SurfaceProps(), this );
 	if ( dialog.exec() != QDialog::Accepted )
 	{
 		return nullptr;
@@ -5293,7 +5293,7 @@ bool CMainWindow::SaveAs( CMaterialEditor *pEditor )
 	const fs::path current = !pEditor->GetDiskPath().empty() ? pEditor->GetDiskPath()
 		: !pEditor->GetSuggestedPath().empty()               ? pEditor->GetSuggestedPath()
 		: m_Game                                             ? WriteTarget( pEditor->GetGamePath() )
-															 : ToPath( QDir::homePath() ) / xv::vfs::FromUtf8( pEditor->GetFileName().toStdString() );
+															 : ToPath( QDir::homePath() ) / vt::vfs::FromUtf8( pEditor->GetFileName().toStdString() );
 	const QString szFile = AskSavePath( current, tr( "Materials (*.vmt)" ), nullptr, pEditor->GetSuggestedPath().parent_path() );
 	if ( szFile.isEmpty() || !WriteMaterial( pEditor, ToPath( szFile ) ) )
 	{
@@ -5392,7 +5392,7 @@ CDetailEditor *CMainWindow::GetCurrentDetails() const
 //-----------------------------------------------------------------------------
 CDetailEditor *CMainWindow::OpenDetailFile( const QString &szGamePath )
 {
-	const auto szPath = xv::vfs::NormalizePath( szGamePath.toStdString() );
+	const auto szPath = vt::vfs::NormalizePath( szGamePath.toStdString() );
 	fs::path disk;
 	if ( const auto *pMount = m_pFileSystem->Resolve( szPath ) )
 	{
@@ -5411,7 +5411,7 @@ CDetailEditor *CMainWindow::OpenDetailFile( const QString &szGamePath )
 		QMessageBox::warning( this, tr( "Cannot open" ), tr( "Could not read %1." ).arg( szGamePath ) );
 		return nullptr;
 	}
-	auto *pDocument = new CDetailDocument( QString::fromStdString( szPath ), xv::kv1::Parse( *text ) );
+	auto *pDocument = new CDetailDocument( QString::fromStdString( szPath ), vt::kv1::Parse( *text ) );
 	pDocument->SetDiskPath( disk );
 	return AddDetailEditor( pDocument );
 }
@@ -5424,7 +5424,7 @@ CDetailEditor *CMainWindow::NewDetailFile( QString szName )
 		szName = QStringLiteral( "detail" );
 	if ( !szName.endsWith( u".vbsp", Qt::CaseInsensitive ) )
 		szName += QStringLiteral( ".vbsp" );
-	auto *pDocument = new CDetailDocument( szName, xv::kv1::Parse( "detail\n{\n}\n" ) );
+	auto *pDocument = new CDetailDocument( szName, vt::kv1::Parse( "detail\n{\n}\n" ) );
 	pDocument->MarkUnsaved();
 	return AddDetailEditor( pDocument );
 }
@@ -5445,7 +5445,7 @@ void CMainWindow::SetUpDetails( CDetailEditor *pEditor )
 			const auto bytes = pMaterial->GetText().toUtf8();
 			return std::vector<std::byte>( reinterpret_cast<const std::byte *>( bytes.constData() ), reinterpret_cast<const std::byte *>( bytes.constData() + bytes.size() ) );
 		}
-		return xv::material::DiskReader( disk.empty() ? fs::path{} : disk.parent_path() / "materials" / "detail.vmt", m_Game ? m_pFileSystem.get() : nullptr )( szPath );
+		return vt::material::DiskReader( disk.empty() ? fs::path{} : disk.parent_path() / "materials" / "detail.vmt", m_Game ? m_pFileSystem.get() : nullptr )( szPath );
 	};
 	if ( !m_Game && disk.empty() )
 	{
@@ -5458,9 +5458,9 @@ void CMainWindow::SetUpDetails( CDetailEditor *pEditor )
 		std::error_code ec;
 		for ( fs::recursive_directory_iterator it( disk.parent_path() / "materials", fs::directory_options::skip_permission_denied, ec ), end; it != end && !ec; it.increment( ec ) )
 		{
-			if ( it->is_regular_file( ec ) && QString::fromStdString( xv::vfs::ToUtf8( it->path().extension() ) ).compare( u".vmt", Qt::CaseInsensitive ) == 0 )
+			if ( it->is_regular_file( ec ) && QString::fromStdString( vt::vfs::ToUtf8( it->path().extension() ) ).compare( u".vmt", Qt::CaseInsensitive ) == 0 )
 			{
-				materials.push_back( xv::vfs::NormalizePath( xv::vfs::ToUtf8( it->path().lexically_relative( disk.parent_path() ) ) ) );
+				materials.push_back( vt::vfs::NormalizePath( vt::vfs::ToUtf8( it->path().lexically_relative( disk.parent_path() ) ) ) );
 			}
 		}
 	}
@@ -5489,7 +5489,7 @@ CDetailEditor *CMainWindow::AddDetailEditor( CDetailDocument *pDocument )
 		const auto disk = pEditor->GetDocument()->GetDiskPath();
 		if ( !disk.empty() )
 		{
-			const auto local = xv::vfs::FindCaseInsensitive( disk.parent_path() / xv::vfs::FromUtf8( szPath.toStdString() ) );
+			const auto local = vt::vfs::FindCaseInsensitive( disk.parent_path() / vt::vfs::FromUtf8( szPath.toStdString() ) );
 			std::error_code ec;
 			if ( fs::is_regular_file( local, ec ) )
 			{
@@ -5508,14 +5508,14 @@ CDetailEditor *CMainWindow::AddDetailEditor( CDetailDocument *pDocument )
 			pTextureDocument->SetSuggestedPath( WriteTarget( szTexture ) );
 		}
 		auto *pTexture = AddTextureEditor( pTextureDocument, false );
-		xv::kv1::CDocument document;
-		auto root = xv::kv1::CNode::MakeBlock( "UnlitGeneric" );
-		root.AppendChild( xv::kv1::CNode::MakePair( "$basetexture", szMaterial.toStdString() ) );
-		root.AppendChild( xv::kv1::CNode::MakePair( "$vertexcolor", "1" ) );
-		root.AppendChild( xv::kv1::CNode::MakePair( "$nocull", "1" ) );
-		root.AppendChild( xv::kv1::CNode::MakePair( "$translucent", "1" ) );
+		vt::kv1::CDocument document;
+		auto root = vt::kv1::CNode::MakeBlock( "UnlitGeneric" );
+		root.AppendChild( vt::kv1::CNode::MakePair( "$basetexture", szMaterial.toStdString() ) );
+		root.AppendChild( vt::kv1::CNode::MakePair( "$vertexcolor", "1" ) );
+		root.AppendChild( vt::kv1::CNode::MakePair( "$nocull", "1" ) );
+		root.AppendChild( vt::kv1::CNode::MakePair( "$translucent", "1" ) );
 		document.AppendRoot( std::move( root ) );
-		auto *pMaterial = new CMaterialEditor( QStringLiteral( "materials/%1.vmt" ).arg( szMaterial ), QString::fromStdString( xv::kv1::Write( document ) ), ReaderFor( pTexture, {} ) );
+		auto *pMaterial = new CMaterialEditor( QStringLiteral( "materials/%1.vmt" ).arg( szMaterial ), QString::fromStdString( vt::kv1::Write( document ) ), ReaderFor( pTexture, {} ) );
 		pMaterial->MarkUnsaved();
 		if ( m_Game )
 		{
@@ -5596,7 +5596,7 @@ bool CMainWindow::ConfirmClose( CDetailEditor *pEditor )
 //-----------------------------------------------------------------------------
 // Purpose: Adds a fully loaded read-only studio viewer tab.
 //-----------------------------------------------------------------------------
-CModelEditor *CMainWindow::AddModelEditor( const QString &szPath, xv::material::Reader_t pfnRead, const QString &szOrigin )
+CModelEditor *CMainWindow::AddModelEditor( const QString &szPath, vt::material::Reader_t pfnRead, const QString &szOrigin )
 {
 	CWaitCursor wait( m_pEditorLoading, tr( "Reading the model…" ) );
 	auto *pEditor = new CModelEditor( szPath, std::move( pfnRead ) );
@@ -5619,7 +5619,7 @@ CModelEditor *CMainWindow::AddModelEditor( const QString &szPath, xv::material::
 			for ( fs::path dir = ToPath( pEditor->GetOrigin() ).parent_path(); !dir.empty() && dir != dir.parent_path(); dir = dir.parent_path() )
 				if ( ToQString( dir.filename() ).compare( u"models", Qt::CaseInsensitive ) == 0 )
 				{
-					const auto file = xv::vfs::FindCaseInsensitive( dir.parent_path() / ToPath( szMaterial ) );
+					const auto file = vt::vfs::FindCaseInsensitive( dir.parent_path() / ToPath( szMaterial ) );
 					if ( fs::is_regular_file( file ) )
 					{
 						OpenDiskFile( ToQString( file ) );
@@ -5693,7 +5693,7 @@ bool CMainWindow::SaveAs( CModelEditor *pEditor )
 	const QString &szOrigin = pEditor->GetOrigin();
 	const fs::path current = QFileInfo( szOrigin ).isAbsolute() ? ToPath( szOrigin )
 		: m_Game                                                ? WriteTarget( pEditor->GetPath() )
-																: ToPath( QDir::homePath() ) / xv::vfs::FromUtf8( QFileInfo( pEditor->GetPath() ).fileName().toStdString() );
+																: ToPath( QDir::homePath() ) / vt::vfs::FromUtf8( QFileInfo( pEditor->GetPath() ).fileName().toStdString() );
 	const QString szFile = AskSavePath( current, tr( "Models (*.mdl)" ) );
 	if ( szFile.isEmpty() )
 	{
@@ -5729,8 +5729,8 @@ bool CMainWindow::WriteModel( CModelEditor *pEditor, const fs::path &mdl, bool b
 		const fs::path ani = stem.string() + ".ani";
 		if ( !root.empty() )
 		{
-			const std::string szAni = xv::vfs::NormalizePath( xv::vfs::ToUtf8( ani.lexically_relative( root ) ) );
-			const QString szError = pDocument->Edit( tr( "Rename Animation File" ), [ szAni ]( xv::model::Files_t &files ) { xv::model::SetAnimationFile( files.at( ".mdl" ), szAni ); } );
+			const std::string szAni = vt::vfs::NormalizePath( vt::vfs::ToUtf8( ani.lexically_relative( root ) ) );
+			const QString szError = pDocument->Edit( tr( "Rename Animation File" ), [ szAni ]( vt::model::Files_t &files ) { vt::model::SetAnimationFile( files.at( ".mdl" ), szAni ); } );
 			if ( !szError.isEmpty() )
 			{
 				QMessageBox::critical( this, tr( "Save failed" ), szError );
@@ -5768,7 +5768,7 @@ bool CMainWindow::WriteModel( CModelEditor *pEditor, const fs::path &mdl, bool b
 		fs::path file = stem.string() + szKind;
 		if ( szKind == ".ani" && !bAll )
 		{
-			file = target.parent_path() / xv::vfs::FromUtf8( fs::path( pDocument->PathOf( ".ani" ) ).filename().string() );
+			file = target.parent_path() / vt::vfs::FromUtf8( fs::path( pDocument->PathOf( ".ani" ) ).filename().string() );
 		}
 		const auto &bytes = pDocument->GetFiles().at( szKind );
 		QSaveFile out( ToQString( file ) );
@@ -5830,7 +5830,7 @@ CModelBrowser *CMainWindow::OpenModelBrowser()
 QString CMainWindow::GameModelForCompanion( const QString &szPath ) const
 {
 	return ModelForCompanion( szPath, [ this ]( const QString &szMdl ) {
-		const std::string szGamePath = xv::vfs::NormalizePath( szMdl.toStdString() );
+		const std::string szGamePath = vt::vfs::NormalizePath( szMdl.toStdString() );
 		return m_Game && m_pFileSystem->Resolve( szGamePath ) ? QString::fromStdString( szGamePath ) : QString{};
 	} );
 }
@@ -5841,7 +5841,7 @@ QString CMainWindow::GameModelForCompanion( const QString &szPath ) const
 CModelEditor *CMainWindow::OpenModelFile( const QString &szPath )
 {
 	const bool bDisk = QFileInfo( szPath ).isAbsolute();
-	const QString szOrigin = bDisk ? QFileInfo( szPath ).absoluteFilePath() : QString::fromStdString( xv::vfs::NormalizePath( szPath.toStdString() ) );
+	const QString szOrigin = bDisk ? QFileInfo( szPath ).absoluteFilePath() : QString::fromStdString( vt::vfs::NormalizePath( szPath.toStdString() ) );
 	for ( int i = 0; i < m_pTabs->count(); i++ )
 		if ( auto *p = qobject_cast<CModelEditor *>( m_pTabs->widget( i ) ); p && p->GetOrigin() == szOrigin )
 		{
@@ -5853,7 +5853,7 @@ CModelEditor *CMainWindow::OpenModelFile( const QString &szPath )
 	const fs::path file = ToPath( szOrigin );
 	fs::path root;
 	for ( fs::path dir = file.parent_path(); !dir.empty() && dir != dir.parent_path(); dir = dir.parent_path() )
-		if ( QString::fromStdString( xv::vfs::ToUtf8( dir.filename() ) ).compare( u"models", Qt::CaseInsensitive ) == 0 )
+		if ( QString::fromStdString( vt::vfs::ToUtf8( dir.filename() ) ).compare( u"models", Qt::CaseInsensitive ) == 0 )
 		{
 			root = dir.parent_path();
 			break;
@@ -5861,10 +5861,10 @@ CModelEditor *CMainWindow::OpenModelFile( const QString &szPath )
 	const QString szGamePath = root.empty() ? QFileInfo( szOrigin ).fileName() : ToQString( file.lexically_relative( root ) );
 	return AddModelEditor( szGamePath, [ this, file, root, szGamePath ]( std::string_view szFile ) -> std::optional<std::vector<std::byte>> {
 		fs::path candidate;
-		const std::string szNormalized=xv::vfs::NormalizePath(szFile);
-		if(!root.empty())candidate=root/xv::vfs::FromUtf8(szNormalized);
-		else if(szNormalized.find('/')==std::string::npos)candidate=file.parent_path()/xv::vfs::FromUtf8(szNormalized);
-		if(!candidate.empty())if(auto bytes=ReadDiskFile(ToQString(xv::vfs::FindCaseInsensitive(candidate)))){const auto data=AsBytes(*bytes);return std::vector<std::byte>(data.begin(),data.end());}
+		const std::string szNormalized=vt::vfs::NormalizePath(szFile);
+		if(!root.empty())candidate=root/vt::vfs::FromUtf8(szNormalized);
+		else if(szNormalized.find('/')==std::string::npos)candidate=file.parent_path()/vt::vfs::FromUtf8(szNormalized);
+		if(!candidate.empty())if(auto bytes=ReadDiskFile(ToQString(vt::vfs::FindCaseInsensitive(candidate)))){const auto data=AsBytes(*bytes);return std::vector<std::byte>(data.begin(),data.end());}
 		return m_Game?m_pFileSystem->Read(szFile):std::nullopt; }, szOrigin );
 }
 
@@ -5875,7 +5875,7 @@ CModelEditor *CMainWindow::OpenModelFile( const QString &szPath )
 CMapEditor *CMainWindow::OpenMapFile( const QString &szPath )
 {
 	const bool bDisk = QFileInfo( szPath ).isAbsolute();
-	const QString szOrigin = bDisk ? QFileInfo( szPath ).absoluteFilePath() : QString::fromStdString( xv::vfs::NormalizePath( szPath.toStdString() ) );
+	const QString szOrigin = bDisk ? QFileInfo( szPath ).absoluteFilePath() : QString::fromStdString( vt::vfs::NormalizePath( szPath.toStdString() ) );
 	for ( int i = 0; i < m_pTabs->count(); i++ )
 	{
 		if ( auto *pMap = qobject_cast<CMapEditor *>( m_pTabs->widget( i ) ); pMap && pMap->GetPath() == szOrigin )
@@ -5902,14 +5902,14 @@ CMapEditor *CMainWindow::OpenMapFile( const QString &szPath )
 		if ( szOrigin.endsWith( u".vmm", Qt::CaseInsensitive ) )
 		{
 			std::vector<std::string> problems;
-			const auto maps = xv::map::ReadManifest( std::string_view{ source.m_Text.data(), source.m_Text.size() }, source.m_DiskPath, &problems );
+			const auto maps = vt::map::ReadManifest( std::string_view{ source.m_Text.data(), source.m_Text.size() }, source.m_DiskPath, &problems );
 			if ( std::ranges::none_of( maps, []( const auto &map ) { return !map.m_Path.empty(); } ) )
 			{
 				wait.Finish();
 				QMessageBox::warning( this, tr( "Cannot open" ), tr( "%1 names no submap that is there.\n%2" ).arg( QDir::fromNativeSeparators( szOrigin ), QString::fromStdString( problems.empty() ? std::string{} : problems.front() ) ) );
 				return nullptr;
 			}
-			const std::string szComposed = xv::map::ManifestToVmf( maps, source.m_DiskPath );
+			const std::string szComposed = vt::map::ManifestToVmf( maps, source.m_DiskPath );
 			source.m_Text.assign( szComposed.begin(), szComposed.end() );
 			for ( const std::string &szProblem : problems )
 				statusBar()->showMessage( tr( "%1: %2" ).arg( QFileInfo( szOrigin ).fileName(), QString::fromStdString( szProblem ) ), 10000 );
@@ -5932,9 +5932,9 @@ CMapEditor *CMainWindow::OpenMapFile( const QString &szPath )
 	std::unique_ptr<CMapCompiled> pCompiled;
 	if ( szOrigin.endsWith( u".bsp", Qt::CaseInsensitive ) )
 	{
-		xv::bsp::DecompileReport_t report;
+		vt::bsp::DecompileReport_t report;
 		std::string szError;
-		auto text = xv::bsp::DecompileToVmf( std::as_bytes( std::span( source.m_Text ) ), &report, &szError );
+		auto text = vt::bsp::DecompileToVmf( std::as_bytes( std::span( source.m_Text ) ), &report, &szError );
 		if ( !text )
 		{
 			wait.Finish();
@@ -5943,10 +5943,10 @@ CMapEditor *CMainWindow::OpenMapFile( const QString &szPath )
 		}
 		// Shown as compiled: its own faces and light (bsp/Faces.h), drawn over what is read back.
 		std::string szCompiledError;
-		if ( auto compiled = xv::bsp::ReadCompiledMap( std::as_bytes( std::span( source.m_Text ) ), {}, &szCompiledError ) )
+		if ( auto compiled = vt::bsp::ReadCompiledMap( std::as_bytes( std::span( source.m_Text ) ), {}, &szCompiledError ) )
 		{
 			*text += CMapCompiled::MapText( *compiled );
-			pCompiled = std::make_unique<CMapCompiled>( std::make_shared<const xv::bsp::CompiledMap_t>( std::move( *compiled ) ) );
+			pCompiled = std::make_unique<CMapCompiled>( std::make_shared<const vt::bsp::CompiledMap_t>( std::move( *compiled ) ) );
 		}
 		else
 		{
@@ -5998,7 +5998,7 @@ CStripperEditor *CMainWindow::OpenStripperFile( const QString &szPath )
 	}
 	CWaitCursor wait( m_pEditorLoading, tr( "Reading the Stripper config…" ) );
 	fs::path map;
-	if ( const std::vector<fs::path> maps = xv::bsp::FindStripperMaps( config ); !maps.empty() )
+	if ( const std::vector<fs::path> maps = vt::bsp::FindStripperMaps( config ); !maps.empty() )
 		map = maps.front();
 	else if ( m_Game )
 		map = ToPath( DiskPathForGame( QStringLiteral( "maps/%1.bsp" ).arg( ToQString( config.stem() ) ) ) );
@@ -6028,7 +6028,7 @@ CHudEditor *CMainWindow::OpenHudFile( const QString &szPath, const QString &szHu
 		return OpenHudFile( szDisk, szHudFolder );
 	const QFileInfo info( szPath );
 	const bool bDisk = info.isAbsolute();
-	const QString szName = bDisk ? QDir::fromNativeSeparators( info.absoluteFilePath() ) : QString::fromStdString( xv::vfs::NormalizePath( szPath.toStdString() ) );
+	const QString szName = bDisk ? QDir::fromNativeSeparators( info.absoluteFilePath() ) : QString::fromStdString( vt::vfs::NormalizePath( szPath.toStdString() ) );
 	for ( int i = 0; i < m_pTabs->count(); i++ )
 	{
 		auto *pOpen = qobject_cast<CHudEditor *>( m_pTabs->widget( i ) );
@@ -6092,7 +6092,7 @@ CHudEditor *CMainWindow::OpenHudFile( const QString &szPath, const QString &szHu
 		szSchemeSource = !szDisk.isEmpty() && QFileInfo( szDisk ).isFile() ? QDir::fromNativeSeparators( QFileInfo( szDisk ).absoluteFilePath() ) : szSchemeFile;
 	}
 	if ( scheme )
-		pEditor->SetScheme( xv::hud::CScheme::FromDocument( xv::kv1::Parse( *scheme ).m_Document ), szSchemeSource );
+		pEditor->SetScheme( vt::hud::CScheme::FromDocument( vt::kv1::Parse( *scheme ).m_Document ), szSchemeSource );
 	if ( m_Game || !szHud.isEmpty() )
 	{
 		pEditor->SetFiles( [ this, szHud ]( const std::string &szFile ) -> std::optional<std::vector<std::byte>> {
@@ -6179,7 +6179,7 @@ CSchemeEditor *CMainWindow::OpenSchemeFile( const QString &szPath )
 		return OpenSchemeFile( szDisk );
 	const QFileInfo info( szPath );
 	const bool bDisk = info.isAbsolute();
-	const QString szName = bDisk ? QDir::fromNativeSeparators( info.absoluteFilePath() ) : QString::fromStdString( xv::vfs::NormalizePath( szPath.toStdString() ) );
+	const QString szName = bDisk ? QDir::fromNativeSeparators( info.absoluteFilePath() ) : QString::fromStdString( vt::vfs::NormalizePath( szPath.toStdString() ) );
 	for ( int i = 0; i < m_pTabs->count(); i++ )
 	{
 		auto *pOpen = qobject_cast<CSchemeEditor *>( m_pTabs->widget( i ) );
@@ -6237,7 +6237,7 @@ CDemoViewer *CMainWindow::OpenDemoFile( const QString &szPath )
 		return OpenDemoFile( szDisk );
 	const QFileInfo info( szPath );
 	const bool bDisk = info.isAbsolute();
-	const QString szName = bDisk ? QDir::fromNativeSeparators( info.absoluteFilePath() ) : QString::fromStdString( xv::vfs::NormalizePath( szPath.toStdString() ) );
+	const QString szName = bDisk ? QDir::fromNativeSeparators( info.absoluteFilePath() ) : QString::fromStdString( vt::vfs::NormalizePath( szPath.toStdString() ) );
 	for ( int i = 0; i < m_pTabs->count(); i++ )
 	{
 		auto *pOpen = qobject_cast<CDemoViewer *>( m_pTabs->widget( i ) );
@@ -6248,18 +6248,18 @@ CDemoViewer *CMainWindow::OpenDemoFile( const QString &szPath )
 		}
 	}
 	CWaitCursor wait( m_pEditorLoading, tr( "Reading the demo…" ) );
-	std::optional<xv::demo::CDemo> demo;
-	xv::demo::CPlayers players;
-	std::shared_ptr<const xv::demo::CContents> pContents;
+	std::optional<vt::demo::CDemo> demo;
+	vt::demo::CPlayers players;
+	std::shared_ptr<const vt::demo::CContents> pContents;
 	std::string szError = "could not read the file";
 	// The players and the rest are followed through the packets while the bytes are at hand
 	// (about a second for an hour's demo).
 	const auto read = [ & ]( std::span<const std::byte> bytes ) {
-		demo = xv::demo::CDemo::Parse( bytes, &szError );
+		demo = vt::demo::CDemo::Parse( bytes, &szError );
 		if ( demo )
 		{
-			players = xv::demo::CPlayers::Read( *demo, bytes );
-			pContents = std::make_shared<const xv::demo::CContents>( xv::demo::CContents::Read( *demo, bytes ) );
+			players = vt::demo::CPlayers::Read( *demo, bytes );
+			pContents = std::make_shared<const vt::demo::CContents>( vt::demo::CContents::Read( *demo, bytes ) );
 		}
 	};
 	if ( bDisk )
@@ -6354,7 +6354,7 @@ void CMainWindow::LoadDemoMap( CDemoViewer &viewer, const QString &szMap, const 
 	if ( m_Game && szFile.isEmpty() )
 	{
 		const std::string szPath = szGamePath.toStdString();
-		for ( const xv::vfs::MountRecord_t &record : m_pFileSystem->GetRecords() )
+		for ( const vt::vfs::MountRecord_t &record : m_pFileSystem->GetRecords() )
 		{
 			if ( !record.m_pMount || !record.m_pMount->Contains( szPath ) )
 				continue;
@@ -6376,14 +6376,14 @@ void CMainWindow::LoadDemoMap( CDemoViewer &viewer, const QString &szMap, const 
 		return;
 	}
 	std::size_t nPick = 0;
-	const xv::demo::CContents *pContents = viewer.GetContents();
+	const vt::demo::CContents *pContents = viewer.GetContents();
 	const auto &info = pContents ? pContents->GetServerInfo() : std::nullopt;
 	if ( info && info->m_MapHash != std::array<std::uint8_t, 16>{} && szFile.isEmpty() )
 	{
 		std::optional<std::size_t> match;
 		for ( std::size_t i = 0; i < candidates.size() && !match; i++ )
 		{
-			if ( xv::bsp::MapHash( candidates[ i ].m_Bytes ) == info->m_MapHash )
+			if ( vt::bsp::MapHash( candidates[ i ].m_Bytes ) == info->m_MapHash )
 				match = i;
 		}
 		if ( match )
@@ -6422,7 +6422,7 @@ void CMainWindow::ChooseDemoMap( CDemoViewer &viewer, const QString &szMap, cons
 CMapEditor *CMainWindow::NewMap( const QString &szName )
 {
 	CMapDocument::Source_t source;
-	const std::string szText = xv::map::NewVmf();
+	const std::string szText = vt::map::NewVmf();
 	source.m_Text.assign( szText.begin(), szText.end() );
 	source.m_Game = m_Game;
 	for ( const QString &szFgd : CPreferences::Instance().GetMapPreferences().m_Fgds )

@@ -21,7 +21,7 @@
 
 #include "kv1/Kv1.h"
 
-namespace xv::hud
+namespace vt::hud
 {
 
 // VGUI lays proportional panels out on a 640x480 grid scaled to the screen's height.
@@ -279,4 +279,4 @@ struct MovedPos_t
 // has "proportionalToParent" "1", which measures the panel.
 [[nodiscard]] MovedPos_t MoveTo( const kv1::CNode &element, int nX, int nY, const Screen_t &screen, const Rect_t *pParent = nullptr );
 
-} // namespace xv::hud
+} // namespace vt::hud

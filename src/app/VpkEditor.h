@@ -16,11 +16,11 @@
 
 #include "material/Material.h"
 
-namespace xv::vfs
+namespace vt::vfs
 {
 class CPackage;
 struct PackageEntry_t;
-} // namespace xv::vfs
+} // namespace vt::vfs
 
 class CEntityView;
 class CLoadingView;
@@ -39,11 +39,11 @@ class CVpkEditor : public QWidget
 public:
 	// pPlayer may be null. pfnGame reads files the archive doesn't have (a material's textures)
 	// from the mounted game; it may be empty.
-	CVpkEditor( std::unique_ptr<xv::vfs::CPackage> pPackage, CSoundPlayer *pPlayer, xv::material::Reader_t pfnGame, QWidget *pParent = nullptr );
+	CVpkEditor( std::unique_ptr<vt::vfs::CPackage> pPackage, CSoundPlayer *pPlayer, vt::material::Reader_t pfnGame, QWidget *pParent = nullptr );
 	~CVpkEditor() override;
 
-	[[nodiscard]] const xv::vfs::CPackage &GetPackage() const { return *m_pPackage; }
-	[[nodiscard]] std::shared_ptr<const xv::vfs::CPackage> GetSharedPackage() const { return m_pPackage; }
+	[[nodiscard]] const vt::vfs::CPackage &GetPackage() const { return *m_pPackage; }
+	[[nodiscard]] std::shared_ptr<const vt::vfs::CPackage> GetSharedPackage() const { return m_pPackage; }
 	[[nodiscard]] QString GetFileName() const;
 	// A map's Stripper config edited in its Entities tab: unsaved changes, and saving them.
 	[[nodiscard]] bool IsModified() const;
@@ -51,7 +51,7 @@ public:
 	// The Entities tab; null unless a map is open.
 	[[nodiscard]] CEntityView *GetEntityView() const { return m_pEntities; }
 	// Reads from the archive first, then the game; for editors opened from it.
-	[[nodiscard]] const xv::material::Reader_t &GetReader() const { return m_pfnRead; }
+	[[nodiscard]] const vt::material::Reader_t &GetReader() const { return m_pfnRead; }
 	// Which files have an editor: those get an Open in Editor button and open on double-click.
 	void SetCanOpen( std::function<bool( const QString &szPath )> pfnCanOpen ) { m_pfnCanOpen = std::move( pfnCanOpen ); }
 
@@ -87,11 +87,11 @@ private:
 	void ShowContextMenu( const QPoint &at );
 	[[nodiscard]] QString AskExportFolder();
 	void SetPreviewWidget( QWidget *pView );
-	void PreviewEntry( const xv::vfs::PackageEntry_t &entry );
+	void PreviewEntry( const vt::vfs::PackageEntry_t &entry );
 
-	std::shared_ptr<const xv::vfs::CPackage> m_pPackage;
+	std::shared_ptr<const vt::vfs::CPackage> m_pPackage;
 	CSoundPlayer *m_pPlayer = nullptr;
-	xv::material::Reader_t m_pfnRead; // the archive first, then the game
+	vt::material::Reader_t m_pfnRead; // the archive first, then the game
 	std::function<bool( const QString & )> m_pfnCanOpen;
 	CPackageModel *m_pModel = nullptr;
 	CPackageFilter *m_pFilter = nullptr;

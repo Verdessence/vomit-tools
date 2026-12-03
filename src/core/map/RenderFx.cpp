@@ -12,7 +12,7 @@
 #include "map/VmfValues.h"
 #include "util/Numbers.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -118,4 +118,4 @@ RenderLook_t RenderLookOf( const Entity_t &entity, double flTime, std::uint32_t 
 	return look;
 }
 
-} // namespace xv::map
+} // namespace vt::map

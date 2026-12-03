@@ -9,8 +9,8 @@
 #include <QFileInfo>
 #include <QUndoStack>
 
-using xv::kv1::CNode;
-using xv::sound::NodePath_t;
+using vt::kv1::CNode;
+using vt::sound::NodePath_t;
 
 namespace
 {
@@ -109,7 +109,7 @@ public:
 		}
 		else
 		{
-			doc.InsertRoot( m_nIndex, m_Entry, xv::kv1::Layout_t::LAYOUT_KEEP );
+			doc.InsertRoot( m_nIndex, m_Entry, vt::kv1::Layout_t::LAYOUT_KEEP );
 		}
 		emit m_pDocument->Changed();
 	}
@@ -144,7 +144,7 @@ public:
 
 	void undo() override
 	{
-		m_pDocument->m_Document.InsertRoot( m_nIndex, m_Removed, xv::kv1::Layout_t::LAYOUT_KEEP );
+		m_pDocument->m_Document.InsertRoot( m_nIndex, m_Removed, vt::kv1::Layout_t::LAYOUT_KEEP );
 		emit m_pDocument->Changed();
 	}
 
@@ -157,11 +157,11 @@ private:
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-CSoundDocument::CSoundDocument( QString szGamePath, xv::sound::FileKind_t nKind, xv::kv1::CParseResult parsed, QObject *pParent )
+CSoundDocument::CSoundDocument( QString szGamePath, vt::sound::FileKind_t nKind, vt::kv1::CParseResult parsed, QObject *pParent )
 	: QObject( pParent ),
 	  m_szGamePath( std::move( szGamePath ) ),
 	  m_nKind( nKind ),
-	  m_pSchema( xv::sound::SchemaFor( nKind ) ),
+	  m_pSchema( vt::sound::SchemaFor( nKind ) ),
 	  m_Document( std::move( parsed.m_Document ) ),
 	  m_Diagnostics( std::move( parsed.m_Diagnostics ) ),
 	  m_pUndo( new QUndoStack( this ) )
@@ -213,7 +213,7 @@ bool CSoundDocument::IsModified() const
 //-----------------------------------------------------------------------------
 std::string CSoundDocument::GetSerialize() const
 {
-	return xv::kv1::Write( m_Document );
+	return vt::kv1::Write( m_Document );
 }
 
 //-----------------------------------------------------------------------------
@@ -250,7 +250,7 @@ const CNode *CSoundDocument::Node( const NodePath_t &path ) const
 //-----------------------------------------------------------------------------
 // Purpose: The schema block for the block at path; nullptr for blocks the schema doesn't know.
 //-----------------------------------------------------------------------------
-const xv::sound::BlockDef_t *CSoundDocument::BlockDef( const NodePath_t &path ) const
+const vt::sound::BlockDef_t *CSoundDocument::BlockDef( const NodePath_t &path ) const
 {
 	if ( path.size() == 1 )
 	{
@@ -409,7 +409,7 @@ void CSoundDocument::SetIgnored( const NodePath_t &rule, bool bIgnored )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CSoundDocument::ApplySoloIgnore( std::size_t nRoot, xv::sound::SoundscapePlan_t &plan ) const
+void CSoundDocument::ApplySoloIgnore( std::size_t nRoot, vt::sound::SoundscapePlan_t &plan ) const
 {
 	std::set<std::size_t> soloed;
 	std::set<std::size_t> ignored;
@@ -427,7 +427,7 @@ void CSoundDocument::ApplySoloIgnore( std::size_t nRoot, xv::sound::SoundscapePl
 			ignored.insert( rule[ 1 ] );
 		}
 	}
-	xv::sound::ApplySoloIgnore( plan, ignored, soloed );
+	vt::sound::ApplySoloIgnore( plan, ignored, soloed );
 }
 
 //-----------------------------------------------------------------------------

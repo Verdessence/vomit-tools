@@ -18,7 +18,7 @@
 #include "map/Instance.h"
 #include "util/Numbers.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -377,4 +377,4 @@ void ChangeClass( const CMap &map, const CFgd *pFgd, Entity_t &entity, std::stri
 	SetKeyValue( map, entity, "classname", szClass );
 }
 
-} // namespace xv::map
+} // namespace vt::map

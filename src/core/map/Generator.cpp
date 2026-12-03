@@ -12,7 +12,7 @@
 #include <cmath>
 #include <numbers>
 
-namespace xv::map
+namespace vt::map
 {
 namespace
 {
@@ -355,4 +355,4 @@ std::vector<Solid_t> GenerateBuilding( const CMap &map, BuildingKind_t nKind, co
 	return bMade ? std::move( builder.m_Solids ) : std::vector<Solid_t>{};
 }
 
-} // namespace xv::map
+} // namespace vt::map

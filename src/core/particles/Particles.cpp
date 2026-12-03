@@ -18,7 +18,7 @@
 #include "particles/Builtin.h"
 #include "vfs/Vfs.h"
 
-namespace xv::particles
+namespace vt::particles
 {
 
 using dmx::Attribute_t;
@@ -1628,4 +1628,4 @@ NeededFiles_t NeededFiles( const std::vector<SystemSummary_t> &summaries, const 
 	return needed;
 }
 
-} // namespace xv::particles
+} // namespace vt::particles

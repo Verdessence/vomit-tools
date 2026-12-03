@@ -12,7 +12,7 @@
 #include <limits>
 #include <unordered_map>
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -188,4 +188,4 @@ bool TraceBlocked( const RasterScene_t &scene, bool bToolTextures, bool bNodraw,
 	return false;
 }
 
-} // namespace xv::map
+} // namespace vt::map

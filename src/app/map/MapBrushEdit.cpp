@@ -35,7 +35,7 @@
 #include "map/Clip.h"
 #include "map/BrushOperations.h"
 
-using namespace xv::map;
+using namespace vt::map;
 
 //-----------------------------------------------------------------------------
 // Purpose: Keep mesh tools beside their selection and conversion settings.

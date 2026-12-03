@@ -15,7 +15,7 @@
 #include "map/VmfValues.h"
 #include "util/Numbers.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -250,4 +250,4 @@ StripperImport_t ImportStripper( const CScene &scene, const std::vector<bsp::Str
 	return result;
 }
 
-} // namespace xv::map
+} // namespace vt::map

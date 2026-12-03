@@ -14,7 +14,7 @@
 #include "map/Displacement.h"
 #include "util/Parallel.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -287,4 +287,4 @@ CMapMesh BuildMesh( const CMap &map, std::span<const MeshSolid_t> solids, const 
 	return mesh;
 }
 
-} // namespace xv::map
+} // namespace vt::map

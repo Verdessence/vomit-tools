@@ -13,7 +13,7 @@
 #include "map/Lighting.h"
 #include "util/Parallel.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 //-----------------------------------------------------------------------------
@@ -992,4 +992,4 @@ void RenderView( const RasterScene_t &scene, const CViewCamera &camera, const Ra
 	CRasterizer{ scene, camera, options, out }.Run();
 }
 
-} // namespace xv::map
+} // namespace vt::map

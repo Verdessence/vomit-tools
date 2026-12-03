@@ -12,8 +12,8 @@
 
 #include "ImageFiles.h"
 
-using xv::sky::Edge_t;
-using xv::sky::Face_t;
+using vt::sky::Edge_t;
+using vt::sky::Face_t;
 
 namespace
 {
@@ -57,7 +57,7 @@ QString Heading( Face_t nFace )
 //-----------------------------------------------------------------------------
 QString Name( Face_t nFace )
 {
-	return QString::fromUtf8( xv::sky::Suffix( nFace ) ).toUpper();
+	return QString::fromUtf8( vt::sky::Suffix( nFace ) ).toUpper();
 }
 
 } // namespace
@@ -69,7 +69,7 @@ QString Name( Face_t nFace )
 //          is right,
 //          every seam in game shows two labels naming each other, and "setang 0 0 0" faces RT.
 //-----------------------------------------------------------------------------
-xv::texture::CImage SkyTestPattern( Face_t nFace, int nSize )
+vt::texture::CImage SkyTestPattern( Face_t nFace, int nSize )
 {
 	QImage image( nSize, nSize, QImage::Format_RGBA8888 );
 	image.fill( Background( nFace ) );
@@ -102,17 +102,17 @@ xv::texture::CImage SkyTestPattern( Face_t nFace, int nSize )
 	font.setPixelSize( static_cast<int>( s / 14 ) );
 	painter.setFont( font );
 	const double flBand = s * 0.12;
-	painter.drawText( QRectF( 0, s * 0.02, s, flBand ), Qt::AlignCenter, QStringLiteral( "▲ %1" ).arg( Name( xv::sky::Neighbor( nFace, Edge_t::EDGE_TOP ) ) ) );
-	painter.drawText( QRectF( 0, s * 0.98 - flBand, s, flBand ), Qt::AlignCenter, QStringLiteral( "▼ %1" ).arg( Name( xv::sky::Neighbor( nFace, Edge_t::EDGE_BOTTOM ) ) ) );
+	painter.drawText( QRectF( 0, s * 0.02, s, flBand ), Qt::AlignCenter, QStringLiteral( "▲ %1" ).arg( Name( vt::sky::Neighbor( nFace, Edge_t::EDGE_TOP ) ) ) );
+	painter.drawText( QRectF( 0, s * 0.98 - flBand, s, flBand ), Qt::AlignCenter, QStringLiteral( "▼ %1" ).arg( Name( vt::sky::Neighbor( nFace, Edge_t::EDGE_BOTTOM ) ) ) );
 	painter.save();
 	painter.translate( s * 0.02 + flBand / 2, s / 2 );
 	painter.rotate( -90 );
-	painter.drawText( QRectF( -s / 2, -flBand / 2, s, flBand ), Qt::AlignCenter, QStringLiteral( "▲ %1" ).arg( Name( xv::sky::Neighbor( nFace, Edge_t::EDGE_LEFT ) ) ) );
+	painter.drawText( QRectF( -s / 2, -flBand / 2, s, flBand ), Qt::AlignCenter, QStringLiteral( "▲ %1" ).arg( Name( vt::sky::Neighbor( nFace, Edge_t::EDGE_LEFT ) ) ) );
 	painter.restore();
 	painter.save();
 	painter.translate( s * 0.98 - flBand / 2, s / 2 );
 	painter.rotate( 90 );
-	painter.drawText( QRectF( -s / 2, -flBand / 2, s, flBand ), Qt::AlignCenter, QStringLiteral( "▲ %1" ).arg( Name( xv::sky::Neighbor( nFace, Edge_t::EDGE_RIGHT ) ) ) );
+	painter.drawText( QRectF( -s / 2, -flBand / 2, s, flBand ), Qt::AlignCenter, QStringLiteral( "▲ %1" ).arg( Name( vt::sky::Neighbor( nFace, Edge_t::EDGE_RIGHT ) ) ) );
 	painter.restore();
 
 	// The top-left corner is marked, so a turned or mirrored face shows at a glance.

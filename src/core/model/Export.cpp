@@ -15,7 +15,7 @@
 #include <set>
 #include <sstream>
 #include <stdexcept>
-namespace xv::model
+namespace vt::model
 {
 namespace
 {
@@ -829,4 +829,4 @@ Export_t CollectModelFiles( std::string_view szPath, const Reader_t &read )
 	}
 	return result;
 }
-} // namespace xv::model
+} // namespace vt::model

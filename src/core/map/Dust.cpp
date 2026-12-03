@@ -14,7 +14,7 @@
 #include "map/VmfValues.h"
 #include "util/Numbers.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -219,4 +219,4 @@ void CDust::Layout( Point_t eye, Point_t right, Point_t up, std::uint32_t nMater
 	}
 }
 
-} // namespace xv::map
+} // namespace vt::map

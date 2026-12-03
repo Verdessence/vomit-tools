@@ -56,8 +56,8 @@
 #include "texture/Build.h"
 #include "vfs/Vfs.h"
 
-using namespace xv::detail;
-using xv::kv1::CNode;
+using namespace vt::detail;
+using vt::kv1::CNode;
 
 namespace
 {
@@ -1308,7 +1308,7 @@ QWidget *CDetailEditor::BuildCard( const NodePath_t &path )
 //-----------------------------------------------------------------------------
 // Purpose: Refresh mounted resources and the complete material reference index.
 //-----------------------------------------------------------------------------
-void CDetailEditor::SetContext( xv::material::Reader_t pfnRead, std::vector<std::string> materials, bool bHaveGameFiles )
+void CDetailEditor::SetContext( vt::material::Reader_t pfnRead, std::vector<std::string> materials, bool bHaveGameFiles )
 {
 	m_pfnRead = std::move( pfnRead );
 	m_Context.m_pfnExists = bHaveGameFiles && m_pfnRead ? std::function<bool( std::string_view )>( [ this ]( std::string_view szPath ) { return m_pfnRead( szPath ).has_value(); } ) : std::function<bool( std::string_view )>{};
@@ -1545,7 +1545,7 @@ void CDetailEditor::CopyField( const NodePath_t &field, bool bAll )
 //-----------------------------------------------------------------------------
 namespace
 {
-std::vector<NodePath_t> SpreadTargets( const xv::kv1::CDocument &document, const NodePath_t &block, bool bWholeType )
+std::vector<NodePath_t> SpreadTargets( const vt::kv1::CDocument &document, const NodePath_t &block, bool bWholeType )
 {
 	const auto inside = [ & ]( const NodePath_t &path, std::size_t nDepth ) { return std::equal( block.begin(), block.begin() + static_cast<std::ptrdiff_t>( nDepth ), path.begin() ); };
 	std::vector<NodePath_t> targets;
@@ -1640,7 +1640,7 @@ void CDetailEditor::AddType()
 	}
 	for ( const auto &type : Types( m_pDocument->GetDocument() ) )
 	{
-		if ( xv::kv1::EqualsIgnoreCase( type.m_szName, szName.toStdString() ) )
+		if ( vt::kv1::EqualsIgnoreCase( type.m_szName, szName.toStdString() ) )
 		{
 			SelectType( szName );
 			return;
@@ -1769,7 +1769,7 @@ void CDetailEditor::SetSpriteMaterial( const QString &szMaterial )
 QString CDetailEditor::SpriteMaterialKey() const
 {
 	if ( !m_pDocument->GetDiskPath().empty() )
-		return QDir::cleanPath( QString::fromStdString( xv::vfs::ToUtf8( m_pDocument->GetDiskPath() ) ) );
+		return QDir::cleanPath( QString::fromStdString( vt::vfs::ToUtf8( m_pDocument->GetDiskPath() ) ) );
 	return m_pDocument->GetGamePath().isEmpty() ? QString{} : QStringLiteral( "game:" ) + m_pDocument->GetGamePath().toLower();
 }
 
@@ -1829,10 +1829,10 @@ void CDetailEditor::LoadSheet()
 		const auto bytes = m_pfnRead( "materials/" + szMaterial.toStdString() + ".vmt" );
 		if ( bytes )
 		{
-			const auto material = xv::material::ParseMaterial( std::string_view( reinterpret_cast<const char *>( bytes->data() ), bytes->size() ), m_pfnRead );
+			const auto material = vt::material::ParseMaterial( std::string_view( reinterpret_cast<const char *>( bytes->data() ), bytes->size() ), m_pfnRead );
 			if ( material && !material->Value( "$basetexture" ).empty() )
 			{
-				m_szTexturePath = QString::fromStdString( xv::material::TexturePath( material->Value( "$basetexture" ) ) );
+				m_szTexturePath = QString::fromStdString( vt::material::TexturePath( material->Value( "$basetexture" ) ) );
 				if ( const auto texture = m_pfnRead( m_szTexturePath.toStdString() ) )
 				{
 					if ( auto decoded = DecodeImageFile( m_szTexturePath, *texture ) )
@@ -1846,7 +1846,7 @@ void CDetailEditor::LoadSheet()
 	if ( image.isNull() && m_PackedImages.contains( szMaterial ) )
 	{
 		image = m_PackedImages.at( szMaterial );
-		m_szTexturePath = QString::fromStdString( xv::material::TexturePath( szMaterial.toStdString() ) );
+		m_szTexturePath = QString::fromStdString( vt::material::TexturePath( szMaterial.toStdString() ) );
 	}
 	m_pSheet->SetImage( image );
 	m_pPreview->SetSheet( image );
@@ -2093,9 +2093,9 @@ void CDetailEditor::Check()
 //-----------------------------------------------------------------------------
 // Purpose: Pack pictures into a new texture and add their rectangles in one undo step.
 //-----------------------------------------------------------------------------
-bool CDetailEditor::PackPictures( const NodePath_t &group, const std::map<std::string, xv::texture::CImage> &pictures, const QString &szMaterial, QString *pError )
+bool CDetailEditor::PackPictures( const NodePath_t &group, const std::map<std::string, vt::texture::CImage> &pictures, const QString &szMaterial, QString *pError )
 {
-	const auto szNormalized = QString::fromStdString( xv::vfs::NormalizePath( szMaterial.toStdString() ) );
+	const auto szNormalized = QString::fromStdString( vt::vfs::NormalizePath( szMaterial.toStdString() ) );
 	if ( szNormalized.isEmpty() || szNormalized != szMaterial || szMaterial.startsWith( u'/' ) || szMaterial.contains( u':' ) || szMaterial.contains( u'"' ) || szMaterial.contains( QStringLiteral( ".." ) ) || szMaterial.endsWith( u".vmt" ) || szMaterial.endsWith( u".vtf" ) || szMaterial.startsWith( u"materials/" ) )
 	{
 		if ( pError )
@@ -2120,7 +2120,7 @@ bool CDetailEditor::PackPictures( const NodePath_t &group, const std::map<std::s
 	struct PackedEntry_t
 	{
 		NodePath_t m_Path;
-		xv::texture::CImage m_Image;
+		vt::texture::CImage m_Image;
 	};
 	std::vector<PackedEntry_t> entries;
 	const QImage &sheet = m_pSheet->GetImage();
@@ -2170,8 +2170,8 @@ bool CDetailEditor::PackPictures( const NodePath_t &group, const std::map<std::s
 		(void)szName;
 		entries.push_back( { {}, picture } );
 	}
-	xv::texture::CMks mks;
-	std::map<std::string, xv::texture::CImage> allPictures;
+	vt::texture::CMks mks;
+	std::map<std::string, vt::texture::CImage> allPictures;
 	for ( std::size_t i = 0; i < entries.size(); ++i )
 	{
 		const auto szName = std::to_string( i );
@@ -2179,7 +2179,7 @@ bool CDetailEditor::PackPictures( const NodePath_t &group, const std::map<std::s
 		allPictures.emplace( szName, entries[ i ].m_Image );
 	}
 	std::string szError;
-	const auto packed = xv::texture::PackSheet( mks, allPictures, &szError );
+	const auto packed = vt::texture::PackSheet( mks, allPictures, &szError );
 	if ( !packed )
 	{
 		if ( pError )
@@ -2194,10 +2194,10 @@ bool CDetailEditor::PackPictures( const NodePath_t &group, const std::map<std::s
 	{
 		if ( const auto materialBytes = m_pfnRead( "materials/detail/detailsprites.vmt" ) )
 		{
-			const auto material = xv::material::ParseMaterial( std::string_view( reinterpret_cast<const char *>( materialBytes->data() ), materialBytes->size() ), m_pfnRead );
+			const auto material = vt::material::ParseMaterial( std::string_view( reinterpret_cast<const char *>( materialBytes->data() ), materialBytes->size() ), m_pfnRead );
 			if ( material )
 			{
-				if ( const auto textureBytes = m_pfnRead( xv::material::TexturePath( material->Value( "$basetexture" ) ) ) )
+				if ( const auto textureBytes = m_pfnRead( vt::material::TexturePath( material->Value( "$basetexture" ) ) ) )
 				{
 					if ( const auto image = DecodeImageFile( QStringLiteral( "sheet.vtf" ), *textureBytes ) )
 					{
@@ -2227,16 +2227,16 @@ bool CDetailEditor::PackPictures( const NodePath_t &group, const std::map<std::s
 		}
 		return false;
 	}
-	xv::texture::CImage atlas( nWidth, nHeight );
+	vt::texture::CImage atlas( nWidth, nHeight );
 	for ( int y = 0; y < packed->m_Atlas.m_nHeight; ++y )
 	{
 		std::copy_n( packed->m_Atlas.Pixel( 0, y ), static_cast<std::size_t>( packed->m_Atlas.m_nWidth ) * 4, atlas.Pixel( 0, y ) );
 	}
-	xv::texture::BuildOptions_t options;
-	options.m_nResize = xv::texture::ResizeMode_t::RESIZE_KEEP;
-	options.m_nAlphaFormat = xv::texture::VtfFormat_t::DXT5;
-	const std::vector<xv::texture::SourceImage_t> sources{ { atlas, {} } };
-	const auto bytes = xv::texture::BuildVtf( sources, options, &szError );
+	vt::texture::BuildOptions_t options;
+	options.m_nResize = vt::texture::ResizeMode_t::RESIZE_KEEP;
+	options.m_nAlphaFormat = vt::texture::VtfFormat_t::DXT5;
+	const std::vector<vt::texture::SourceImage_t> sources{ { atlas, {} } };
+	const auto bytes = vt::texture::BuildVtf( sources, options, &szError );
 	if ( bytes.empty() )
 	{
 		if ( pError )
@@ -2247,7 +2247,7 @@ bool CDetailEditor::PackPictures( const NodePath_t &group, const std::map<std::s
 	}
 	const QString szBefore = GetSpriteMaterial();
 	m_PackedImages[ szMaterial ] = ToQImage( atlas );
-	const auto pfnPack = [ & ]( xv::kv1::CDocument &document ) {
+	const auto pfnPack = [ & ]( vt::kv1::CDocument &document ) {
 		auto *pTarget = Node( document, group );
 		for ( std::size_t i = 0; i < entries.size(); ++i )
 		{
@@ -2298,12 +2298,12 @@ void CDetailEditor::ChoosePictures()
 		return;
 	}
 	QString szMaterial = QInputDialog::getText( this, tr( "New sprite material" ), tr( "Material path, without materials/ or .vmt:" ), QLineEdit::Normal, QStringLiteral( "detail/customdetails" ) );
-	szMaterial = QString::fromStdString( xv::vfs::NormalizePath( szMaterial.trimmed().toStdString() ) );
+	szMaterial = QString::fromStdString( vt::vfs::NormalizePath( szMaterial.trimmed().toStdString() ) );
 	if ( szMaterial.isEmpty() || szMaterial.contains( QStringLiteral( ".." ) ) || szMaterial.contains( u'"' ) || szMaterial.startsWith( u'/' ) || szMaterial.contains( u':' ) )
 	{
 		return;
 	}
-	std::map<std::string, xv::texture::CImage> pictures;
+	std::map<std::string, vt::texture::CImage> pictures;
 	for ( const auto &szFile : files )
 	{
 		QString szError;
@@ -2372,7 +2372,7 @@ void CDetailEditor::FillGrounds()
 	std::vector<Choice_t> choices;
 	if ( m_Context.m_Uses )
 	{
-		if ( const auto it = m_Context.m_Uses->find( xv::vfs::NormalizePath( szType.toStdString() ) ); it != m_Context.m_Uses->end() )
+		if ( const auto it = m_Context.m_Uses->find( vt::vfs::NormalizePath( szType.toStdString() ) ); it != m_Context.m_Uses->end() )
 		{
 			for ( const std::string &szFile : it->second )
 			{

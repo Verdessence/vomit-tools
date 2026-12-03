@@ -121,7 +121,7 @@ vomit_tools_add_notice(NAME "libopus (Opus, for demos' Steam voice)" FETCH opus 
         NOTE "Opus's patent licences are listed at https://opus-codec.org/license/.")
 vomit_tools_add_notice(NAME "CELT 0.11.3 (for demos' vaudio_celt voice)" FETCH celt FILE COPYING
         URL "https://downloads.xiph.org/releases/celt/celt-0.11.3.tar.gz" LICENSE "BSD-2-Clause"
-        NOTE "Only its library's sources (libcelt) are built, their global names prefixed with xv_celt011_.")
+        NOTE "Only its library's sources (libcelt) are built, their global names prefixed with vt_celt011_.")
 vomit_tools_add_notice(NAME "stb" FETCH stb FILE ./LICENSE
         URL "https://github.com/nothings/stb/archive/2c980bb59875b0d32144a71867fbdebb2f77cd20.tar.gz" LICENSE "MIT OR Unlicense")
 vomit_tools_add_notice(NAME "tinyexr" FETCH tinyexr FILE ./LICENSE

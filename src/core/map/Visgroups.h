@@ -14,7 +14,7 @@
 #include <string_view>
 #include <vector>
 
-namespace xv::map
+namespace vt::map
 {
 
 class CScene;
@@ -31,4 +31,4 @@ struct AutoVisgroup_t
 // The objects of a group and of every group inside it, sorted.
 [[nodiscard]] std::vector<std::uint32_t> AutoVisgroupMembers( const AutoVisgroup_t &group );
 
-} // namespace xv::map
+} // namespace vt::map

@@ -463,7 +463,7 @@ private:
 	// The first run: the old settings (QSettings) written out as the file.
 	void Migrate();
 
-	xv::conf::CConfig m_Config;
+	vt::conf::CConfig m_Config;
 	QString m_szConfigPath;
 	QStringList m_ConfigProblems;
 	QFileSystemWatcher *m_pWatcher = nullptr;

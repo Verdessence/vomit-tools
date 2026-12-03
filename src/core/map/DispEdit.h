@@ -24,7 +24,7 @@
 #include "map/Map.h"
 #include "map/Scene.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 // A fresh, flat displacement on a four-cornered face at nPower (2 to 4), its start at the
@@ -135,4 +135,4 @@ bool SubdivideDisplacements( const std::vector<DispFace_t> &faces );
 // The faces among those given that carry a displacement.
 [[nodiscard]] std::vector<FaceRef_t> DisplacementFaces( const CScene &scene, const std::vector<FaceRef_t> &faces );
 
-} // namespace xv::map
+} // namespace vt::map

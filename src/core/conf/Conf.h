@@ -30,7 +30,7 @@
 #include <string_view>
 #include <vector>
 
-namespace xv::conf
+namespace vt::conf
 {
 
 // The keywords whose items all count, in order, rather than the last one winning: source
@@ -205,4 +205,4 @@ private:
 // Splits a list value at commas, trimming each part; empty parts are dropped.
 [[nodiscard]] std::vector<std::string> SplitList( std::string_view szValue );
 
-} // namespace xv::conf
+} // namespace vt::conf

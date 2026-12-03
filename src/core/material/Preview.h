@@ -21,7 +21,7 @@
 #include "texture/Vtf.h"
 #include "util/Vec3.h"
 
-namespace xv::material
+namespace vt::material
 {
 
 // One texture a material names, as read for the preview.
@@ -194,4 +194,4 @@ struct MeshFragment_t
 };
 // Uses the same shading as flat and sphere previews, including material masks and normal maps.
 [[nodiscard]] MeshFragment_t ShadeMesh( const Shading_t &shading, const MeshSample_t &surface, const PreviewOptions_t &options );
-} // namespace xv::material
+} // namespace vt::material

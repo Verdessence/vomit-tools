@@ -175,9 +175,9 @@ QVariant ReadString( const QString &szText )
 // Purpose: A value from the file, its type as written. A list of text is a QStringList, as
 //          Qt's ini files give one.
 //-----------------------------------------------------------------------------
-QVariant Read( const xv::conf::Node_t &node )
+QVariant Read( const vt::conf::Node_t &node )
 {
-	using Kind_t = xv::conf::Node_t::Kind_t;
+	using Kind_t = vt::conf::Node_t::Kind_t;
 	switch ( node.m_nKind )
 	{
 		case Kind_t::KIND_NULL: return {};
@@ -203,7 +203,7 @@ QVariant Read( const xv::conf::Node_t &node )
 		{
 			QVariantList items;
 			bool bText = true;
-			for ( const xv::conf::Node_t &item : node.m_Items )
+			for ( const vt::conf::Node_t &item : node.m_Items )
 			{
 				items << Read( item );
 				bText = bText && items.back().typeId() == QMetaType::QString;
@@ -213,7 +213,7 @@ QVariant Read( const xv::conf::Node_t &node )
 		case Kind_t::KIND_TABLE:
 		{
 			QVariantMap map;
-			for ( const xv::conf::Node_t::Slot_t &slot : node.m_Slots )
+			for ( const vt::conf::Node_t::Slot_t &slot : node.m_Slots )
 			{
 				map.insert( QString::fromStdString( slot.m_szName ), Read( slot.m_Value ) );
 			}
@@ -229,15 +229,15 @@ QVariant Read( const xv::conf::Node_t &node )
 //-----------------------------------------------------------------------------
 bool ReadNut( QIODevice &device, QSettings::SettingsMap &map )
 {
-	const xv::conf::CConfFile file( device.readAll().toStdString() );
-	for ( const xv::conf::Statement_t &statement : file.Statements() )
+	const vt::conf::CConfFile file( device.readAll().toStdString() );
+	for ( const vt::conf::Statement_t &statement : file.Statements() )
 	{
-		if ( statement.m_nKind != xv::conf::Statement_t::Kind_t::KIND_ASSIGN || statement.m_Path.size() != 1 || statement.m_Path.front() != "state" ||
-			statement.m_Value.m_nKind != xv::conf::Node_t::Kind_t::KIND_TABLE )
+		if ( statement.m_nKind != vt::conf::Statement_t::Kind_t::KIND_ASSIGN || statement.m_Path.size() != 1 || statement.m_Path.front() != "state" ||
+			statement.m_Value.m_nKind != vt::conf::Node_t::Kind_t::KIND_TABLE )
 		{
 			continue;
 		}
-		for ( const xv::conf::Node_t::Slot_t &slot : statement.m_Value.m_Slots )
+		for ( const vt::conf::Node_t::Slot_t &slot : statement.m_Value.m_Slots )
 		{
 			map.insert( QString::fromStdString( slot.m_szName ), Read( slot.m_Value ) );
 		}

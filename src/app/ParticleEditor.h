@@ -40,21 +40,21 @@ class QToolButton;
 class QTreeWidget;
 class QTreeWidgetItem;
 
-namespace xv::vfs
+namespace vt::vfs
 {
 class CPackage;
 }
 
 struct ParticleGame_t
 {
-	std::shared_ptr<const xv::particles::CSchema> m_pSchema;      // what the game's particle files use; null without a game
+	std::shared_ptr<const vt::particles::CSchema> m_pSchema;      // what the game's particle files use; null without a game
 	std::function<bool( std::string_view szGamePath )> m_pfnFileExists; // unset without a game
 	std::optional<std::vector<std::string>> m_Manifest;          // the files particles_manifest.txt lists
 	QStringList m_Materials;                                      // "effects/fire_cloud1.vmt", for completion
-	xv::particles::FileReader_t m_pfnReadFile;                         // game files, for the preview's materials
-	std::vector<xv::particles::SystemSummary_t> m_Systems;          // every system in the game's particle files
+	vt::particles::FileReader_t m_pfnReadFile;                         // game files, for the preview's materials
+	std::vector<vt::particles::SystemSummary_t> m_Systems;          // every system in the game's particle files
 	QStringList m_Models;                                         // "models/player/ct_gign.mdl", for the preview's model
-	std::optional<xv::vfs::CGameInfo> m_Info;                     // the game, for the texture browser; nullopt without one
+	std::optional<vt::vfs::CGameInfo> m_Info;                     // the game, for the texture browser; nullopt without one
 };
 
 // Editor for one particle file: its systems on the left, the selected system's operators in the
@@ -66,14 +66,14 @@ class CParticleEditor : public QWidget
 
 public:
 	// Takes ownership of document.
-	explicit CParticleEditor( CParticleDocument *pDocument, QWidget *pParent = nullptr, std::shared_ptr<const xv::vfs::CPackage> pPackage = {} );
+	explicit CParticleEditor( CParticleDocument *pDocument, QWidget *pParent = nullptr, std::shared_ptr<const vt::vfs::CPackage> pPackage = {} );
 
 	[[nodiscard]] CParticleDocument *GetDocument() const { return m_pDocument; }
 	void SetGame( ParticleGame_t game );
-	[[nodiscard]] const std::vector<xv::particles::Issue_t> &GetIssues() const { return m_Issues; }
+	[[nodiscard]] const std::vector<vt::particles::Issue_t> &GetIssues() const { return m_Issues; }
 	[[nodiscard]] bool GetListedInManifest() const;
 	// The game's schema plus whatever this file uses: what Add offers and where defaults come from.
-	[[nodiscard]] const xv::particles::CSchema &GetSchema() const { return m_Schema; }
+	[[nodiscard]] const vt::particles::CSchema &GetSchema() const { return m_Schema; }
 	[[nodiscard]] CParticlePreview *GetPreview() const { return m_pPreview; }
 
 	// Selection, by element index. selectElement takes an operator or child link of the current
@@ -88,11 +88,11 @@ public:
 	void DuplicateSystem();
 	void DeleteSystem();
 	void RenameSystem( std::int32_t nSystem, const QString &szName );
-	std::int32_t AddOperator( xv::particles::Category_t nCategory, const QString &szFunction );
+	std::int32_t AddOperator( vt::particles::Category_t nCategory, const QString &szFunction );
 	std::int32_t AddChild( std::int32_t nChild );
 	void RemoveSelected();
 	void MoveSelected( int nDelta );
-	bool SetValue( std::int32_t nElement, const QString &szAttribute, const xv::dmx::Value_t &value );
+	bool SetValue( std::int32_t nElement, const QString &szAttribute, const vt::dmx::Value_t &value );
 	void CopySystems();
 	void PasteSystems();
 	// The grid's moving pictures, a step of seconds on: the selected system's, or every system in
@@ -141,17 +141,17 @@ private:
 	void RebuildGrid();
 	void DrawThumbnails();
 	[[nodiscard]] std::vector<std::int32_t> GetSelectedSystems() const;
-	[[nodiscard]] const xv::particles::AttributeInfo_t *DefaultFor( std::int32_t nElement, const std::string &szAttribute ) const;
-	[[nodiscard]] const xv::particles::BuiltinSetting_t *BuiltinSettingFor( std::int32_t nElement, std::string_view szAttribute ) const;
-	[[nodiscard]] QWidget *ValueEditor( std::int32_t nElement, const xv::dmx::Attribute_t &attribute );
+	[[nodiscard]] const vt::particles::AttributeInfo_t *DefaultFor( std::int32_t nElement, const std::string &szAttribute ) const;
+	[[nodiscard]] const vt::particles::BuiltinSetting_t *BuiltinSettingFor( std::int32_t nElement, std::string_view szAttribute ) const;
+	[[nodiscard]] QWidget *ValueEditor( std::int32_t nElement, const vt::dmx::Attribute_t &attribute );
 	// The simple interface's easier editor for a value, or nullptr to use the regular one.
-	[[nodiscard]] QWidget *SimpleValueEditor( std::int32_t nElement, const xv::dmx::Attribute_t &attribute );
+	[[nodiscard]] QWidget *SimpleValueEditor( std::int32_t nElement, const vt::dmx::Attribute_t &attribute );
 
 	CParticleDocument *m_pDocument;
-	std::shared_ptr<const xv::vfs::CPackage> m_pPackage;
+	std::shared_ptr<const vt::vfs::CPackage> m_pPackage;
 	ParticleGame_t m_Game;
-	xv::particles::CSchema m_Schema;
-	std::vector<xv::particles::Issue_t> m_Issues;
+	vt::particles::CSchema m_Schema;
+	std::vector<vt::particles::Issue_t> m_Issues;
 
 	QLineEdit *m_pFilter = nullptr;
 	QTreeWidget *m_pSystems = nullptr;

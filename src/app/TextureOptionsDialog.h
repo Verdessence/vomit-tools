@@ -28,7 +28,7 @@ class QTreeWidget;
 struct NamedSource_t
 {
 	QString m_szName;
-	xv::texture::SourceImage_t m_Source;
+	vt::texture::SourceImage_t m_Source;
 };
 
 // A flag offered for ticking; a fixed one follows the pictures (ENVMAP follows the faces).
@@ -70,11 +70,11 @@ public:
 
 	// initial gives the starting choices; for an import, pictures named like a sky's faces
 	// (…rt, …lf, …) are put in cube map order and six of them start as a cube map.
-	CTextureOptionsDialog( Mode_t nMode, std::vector<NamedSource_t> sources, const xv::texture::BuildOptions_t &initial, QWidget *pParent = nullptr );
+	CTextureOptionsDialog( Mode_t nMode, std::vector<NamedSource_t> sources, const vt::texture::BuildOptions_t &initial, QWidget *pParent = nullptr );
 
-	[[nodiscard]] xv::texture::BuildOptions_t GetOptions() const;
+	[[nodiscard]] vt::texture::BuildOptions_t GetOptions() const;
 	// The pictures in the order they go in (for a single image, only the first).
-	[[nodiscard]] std::vector<xv::texture::SourceImage_t> GetSources() const;
+	[[nodiscard]] std::vector<vt::texture::SourceImage_t> GetSources() const;
 	[[nodiscard]] Kind_t GetKind() const;
 
 	// For tests: the controls by role.
@@ -83,11 +83,11 @@ public:
 	[[nodiscard]] QComboBox *GetPresetBox() const { return m_pPreset; }
 	[[nodiscard]] QComboBox *GetAlphaFormatBox() const { return m_pAlphaFormat; }
 	// Sets every control from a set of choices.
-	void ApplyOptions( const xv::texture::BuildOptions_t &options );
+	void ApplyOptions( const vt::texture::BuildOptions_t &options );
 
 	// The starting choices for pictures: DXT5 when any has see-through parts, else DXT1; 7.2;
 	// mipmaps, a thumbnail, sized to the nearest power of two.
-	[[nodiscard]] static xv::texture::BuildOptions_t DefaultsFor( const std::vector<NamedSource_t> &sources );
+	[[nodiscard]] static vt::texture::BuildOptions_t DefaultsFor( const std::vector<NamedSource_t> &sources );
 
 private:
 	void Update();
@@ -97,7 +97,7 @@ private:
 
 	Mode_t m_nMode;
 	std::vector<NamedSource_t> m_Sources;
-	xv::texture::BuildOptions_t m_Initial;
+	vt::texture::BuildOptions_t m_Initial;
 	QListWidget *m_pList = nullptr;
 	QComboBox *m_pKind = nullptr;
 	QComboBox *m_pPreset = nullptr;

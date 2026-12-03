@@ -72,7 +72,7 @@ QPlainTextEdit *MakeTextView( const QString &szText )
 class CWaveformView : public QWidget
 {
 public:
-	CWaveformView( std::shared_ptr<const xv::audio::CClip> pClip, QWidget *pParent = nullptr )
+	CWaveformView( std::shared_ptr<const vt::audio::CClip> pClip, QWidget *pParent = nullptr )
 		: QWidget( pParent )
 	{
 		setMinimumHeight( 120 );
@@ -230,10 +230,10 @@ CKeyValuesView::CKeyValuesView( const QString &szPath, std::span<const std::byte
 	: QWidget( pParent )
 {
 	const std::string szText{ reinterpret_cast<const char *>( bytes.data() ), bytes.size() };
-	const auto result = xv::kv1::Parse( szText );
-	const bool bIdentical = xv::kv1::Write( result.m_Document ) == szText;
+	const auto result = vt::kv1::Parse( szText );
+	const bool bIdentical = vt::kv1::Write( result.m_Document ) == szText;
 	const auto nErrors = std::ranges::count_if( result.m_Diagnostics, []( const auto &d ) {
-		return d.m_nSeverity == xv::kv1::Diagnostic_t::Severity_t::SEVERITY_ERROR;
+		return d.m_nSeverity == vt::kv1::Diagnostic_t::Severity_t::SEVERITY_ERROR;
 	} );
 	const auto nWarnings = static_cast<qsizetype>( result.m_Diagnostics.size() ) - nErrors;
 
@@ -248,7 +248,7 @@ CKeyValuesView::CKeyValuesView( const QString &szPath, std::span<const std::byte
 	auto *pDiagnostics = new QListWidget;
 	for ( const auto &d : result.m_Diagnostics )
 	{
-		const QString szSeverity = d.m_nSeverity == xv::kv1::Diagnostic_t::Severity_t::SEVERITY_ERROR ? tr( "error" ) : tr( "warning" );
+		const QString szSeverity = d.m_nSeverity == vt::kv1::Diagnostic_t::Severity_t::SEVERITY_ERROR ? tr( "error" ) : tr( "warning" );
 		auto *pItem = new QListWidgetItem( QStringLiteral( "%1:%2  %3: %4" ).arg( d.m_nLine ).arg( d.m_nColumn ).arg( szSeverity, Qs( d.m_szMessage ) ), pDiagnostics );
 		pItem->setData( Qt::UserRole, static_cast<int>( d.m_nLine ) );
 	}
@@ -281,15 +281,15 @@ CDmxView::CDmxView( const QString &szPath, std::span<const std::byte> bytes, QWi
 	auto *pLayout = new QVBoxLayout( this );
 	pLayout->setContentsMargins( 0, 0, 0, 0 );
 
-	const auto result = xv::dmx::Read( bytes );
+	const auto result = vt::dmx::Read( bytes );
 	if ( !result.m_Document )
 	{
 		pLayout->addWidget( new QLabel( tr( "<b>%1</b> · could not read: %2" ).arg( szPath.toHtmlEscaped(), Qs( result.m_szError ).toHtmlEscaped() ) ) );
 		pLayout->addStretch();
 		return;
 	}
-	const xv::dmx::Document_t &doc = *result.m_Document;
-	const auto written = xv::dmx::WriteBinary( doc );
+	const vt::dmx::Document_t &doc = *result.m_Document;
+	const auto written = vt::dmx::WriteBinary( doc );
 	const bool bIdentical = written && std::ranges::equal( *written, bytes );
 
 	pLayout->addWidget( new QLabel( tr( "<b>%1</b> · binary %2, format %3 %4 · %5 elements · %6" )
@@ -310,7 +310,7 @@ CDmxView::CDmxView( const QString &szPath, std::span<const std::byte> bytes, QWi
 	struct Home_t
 	{
 		std::int32_t m_nElement = -1;
-		const xv::dmx::Attribute_t *m_pAttribute = nullptr;
+		const vt::dmx::Attribute_t *m_pAttribute = nullptr;
 		std::size_t m_nPosition = 0;
 	};
 	std::vector<std::optional<Home_t>> homes( doc.m_Elements.size() );
@@ -324,20 +324,20 @@ CDmxView::CDmxView( const QString &szPath, std::span<const std::byte> bytes, QWi
 	{
 		const std::int32_t nIndex = queue.front();
 		queue.pop_front();
-		for ( const xv::dmx::Attribute_t &attribute : doc.m_Elements[ static_cast<std::size_t>( nIndex ) ].m_Attributes )
+		for ( const vt::dmx::Attribute_t &attribute : doc.m_Elements[ static_cast<std::size_t>( nIndex ) ].m_Attributes )
 		{
-			const auto claim = [ & ]( const xv::dmx::CElementRef &ref, std::size_t nPosition ) {
+			const auto claim = [ & ]( const vt::dmx::CElementRef &ref, std::size_t nPosition ) {
 				if ( ref.m_nIndex >= 0 && !homes[ static_cast<std::size_t>( ref.m_nIndex ) ] )
 				{
 					homes[ static_cast<std::size_t>( ref.m_nIndex ) ] = Home_t{ nIndex, &attribute, nPosition };
 					queue.push_back( ref.m_nIndex );
 				}
 			};
-			if ( const auto *pRef = std::get_if<xv::dmx::CElementRef>( &attribute.m_Value ) )
+			if ( const auto *pRef = std::get_if<vt::dmx::CElementRef>( &attribute.m_Value ) )
 			{
 				claim( *pRef, 0 );
 			}
-			else if ( const auto *pRefs = std::get_if<std::vector<xv::dmx::CElementRef>>( &attribute.m_Value ) )
+			else if ( const auto *pRefs = std::get_if<std::vector<vt::dmx::CElementRef>>( &attribute.m_Value ) )
 			{
 				for ( std::size_t i = 0; i < pRefs->size(); i++ )
 				{
@@ -346,14 +346,14 @@ CDmxView::CDmxView( const QString &szPath, std::span<const std::byte> bytes, QWi
 			}
 		}
 	}
-	const auto isHome = [ &homes ]( std::int32_t nIndex, std::int32_t nOwner, const xv::dmx::Attribute_t &attribute, std::size_t nPosition ) {
+	const auto isHome = [ &homes ]( std::int32_t nIndex, std::int32_t nOwner, const vt::dmx::Attribute_t &attribute, std::size_t nPosition ) {
 		const auto &home = homes[ static_cast<std::size_t>( nIndex ) ];
 		return home && home->m_nElement == nOwner && home->m_pAttribute == &attribute && home->m_nPosition == nPosition;
 	};
 
 	std::function<void( QTreeWidgetItem *, std::int32_t, const QString &, bool )> pfnAddElement;
 	pfnAddElement = [ & ]( QTreeWidgetItem *pItem, std::int32_t nIndex, const QString &szLabel, bool bExpand ) {
-		const xv::dmx::CElement &element = doc.m_Elements[ static_cast<std::size_t>( nIndex ) ];
+		const vt::dmx::CElement &element = doc.m_Elements[ static_cast<std::size_t>( nIndex ) ];
 		pItem->setText( 0, szLabel.isEmpty() ? Qs( element.m_szName ) : QStringLiteral( "%1: %2" ).arg( szLabel, Qs( element.m_szName ) ) );
 		pItem->setText( 1, Qs( element.m_szType ) );
 		if ( !bExpand )
@@ -361,33 +361,33 @@ CDmxView::CDmxView( const QString &szPath, std::span<const std::byte> bytes, QWi
 			pItem->setText( 2, tr( "→ element #%1" ).arg( nIndex ) );
 			return;
 		}
-		for ( const xv::dmx::Attribute_t &attribute : element.m_Attributes )
+		for ( const vt::dmx::Attribute_t &attribute : element.m_Attributes )
 		{
-			const auto *pRef = std::get_if<xv::dmx::CElementRef>( &attribute.m_Value );
+			const auto *pRef = std::get_if<vt::dmx::CElementRef>( &attribute.m_Value );
 			if ( pRef && pRef->m_nIndex >= 0 )
 			{
 				pfnAddElement( new QTreeWidgetItem( pItem ), pRef->m_nIndex, Qs( attribute.m_szName ), isHome( pRef->m_nIndex, nIndex, attribute, 0 ) );
 				continue;
 			}
-			auto *pRow = new QTreeWidgetItem( pItem, { Qs( attribute.m_szName ), Qs( xv::dmx::TypeName( attribute.m_nType ) ) } );
-			const auto *pRefs = std::get_if<std::vector<xv::dmx::CElementRef>>( &attribute.m_Value );
+			auto *pRow = new QTreeWidgetItem( pItem, { Qs( attribute.m_szName ), Qs( vt::dmx::TypeName( attribute.m_nType ) ) } );
+			const auto *pRefs = std::get_if<std::vector<vt::dmx::CElementRef>>( &attribute.m_Value );
 			if ( !pRefs )
 			{
-				pRow->setText( 2, Qs( xv::dmx::ValueText( attribute.m_Value ) ) );
+				pRow->setText( 2, Qs( vt::dmx::ValueText( attribute.m_Value ) ) );
 				continue;
 			}
 			pRow->setText( 2, tr( "%n element(s)", nullptr, static_cast<int>( pRefs->size() ) ) );
 			for ( std::size_t i = 0; i < pRefs->size(); i++ )
 			{
 				const QString szPosition = QStringLiteral( "[%1]" ).arg( i );
-				const xv::dmx::CElementRef &child = ( *pRefs )[ i ];
+				const vt::dmx::CElementRef &child = ( *pRefs )[ i ];
 				if ( child.m_nIndex >= 0 )
 				{
 					pfnAddElement( new QTreeWidgetItem( pRow ), child.m_nIndex, szPosition, isHome( child.m_nIndex, nIndex, attribute, i ) );
 				}
 				else
 				{
-					new QTreeWidgetItem( pRow, { szPosition, QStringLiteral( "element" ), Qs( xv::dmx::ValueText( xv::dmx::Value_t{ child } ) ) } );
+					new QTreeWidgetItem( pRow, { szPosition, QStringLiteral( "element" ), Qs( vt::dmx::ValueText( vt::dmx::Value_t{ child } ) ) } );
 				}
 			}
 		}
@@ -409,7 +409,7 @@ CDmxView::CDmxView( const QString &szPath, std::span<const std::byte> bytes, QWi
 
 	auto *pTabs = new QTabWidget;
 	pTabs->addTab( pTree, tr( "Elements" ) );
-	pTabs->addTab( MakeTextView( Qs( xv::dmx::WriteKeyValues2( doc ) ) ), tr( "keyvalues2" ) );
+	pTabs->addTab( MakeTextView( Qs( vt::dmx::WriteKeyValues2( doc ) ) ), tr( "keyvalues2" ) );
 	pLayout->addWidget( pTabs );
 }
 
@@ -421,8 +421,8 @@ CAudioView::CAudioView( const QString &szPath, const QString &szSource, std::spa
 {
 	std::string szError;
 	// Huge files (music) are decoded only when played, not just for the picture.
-	const auto pClip = bytes.size() <= 64u * 1024 * 1024 ? xv::audio::Decode( bytes, &szError ) : nullptr;
-	const auto info = xv::sound::ReadWavInfo( bytes );
+	const auto pClip = bytes.size() <= 64u * 1024 * 1024 ? vt::audio::Decode( bytes, &szError ) : nullptr;
+	const auto info = vt::sound::ReadWavInfo( bytes );
 
 	QStringList details;
 	if ( info )
@@ -468,7 +468,7 @@ CAudioView::CAudioView( const QString &szPath, const QString &szSource, std::spa
 		// The playhead follows the voice this view started, until it ends or another sound replaces it.
 		struct Playback_t
 		{
-			xv::audio::CEngine::Voice_t m_nVoice = 0;
+			vt::audio::CEngine::Voice_t m_nVoice = 0;
 			bool m_bLoop = false;
 		};
 		const auto pState = std::make_shared<Playback_t>();
@@ -595,7 +595,7 @@ CImageView::CImageView( const QString &szPath, const QString &szSource, std::spa
 //-----------------------------------------------------------------------------
 // Purpose: Picks the view for a path, by extension. player may be null.
 //-----------------------------------------------------------------------------
-QWidget *CreateFileView( const QString &szPath, const QString &szSource, std::span<const std::byte> bytes, CSoundPlayer *pPlayer, QWidget *pParent, const xv::material::Reader_t &pfnRead )
+QWidget *CreateFileView( const QString &szPath, const QString &szSource, std::span<const std::byte> bytes, CSoundPlayer *pPlayer, QWidget *pParent, const vt::material::Reader_t &pfnRead )
 {
 	const QString szSuffix = QFileInfo{ szPath }.suffix().toLower();
 	if ( szSuffix == u"vmt" )

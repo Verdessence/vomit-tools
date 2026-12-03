@@ -15,7 +15,7 @@
 #include "util/Numbers.h"
 #include "util/Parallel.h"
 
-namespace xv::shader
+namespace vt::shader
 {
 
 namespace
@@ -231,4 +231,4 @@ std::optional<texture::CImage> ApplyScreenEffect( const CPixelShader &shader, co
 	return out;
 }
 
-} // namespace xv::shader
+} // namespace vt::shader

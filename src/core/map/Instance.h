@@ -22,7 +22,7 @@
 #include "map/Geometry.h"
 #include "map/Mesh.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 class CScene;
@@ -113,4 +113,4 @@ void AppendPlaced( CMapMesh &out, const CMapMesh &in, const Transform_t &transfo
 // scene.m_InstanceMesh as its func_instance's object. Problems go in scene.m_Problems.
 void LoadInstances( CScene &scene, const SceneOptions_t &options );
 
-} // namespace xv::map
+} // namespace vt::map

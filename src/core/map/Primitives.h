@@ -15,7 +15,7 @@
 #include "map/Geometry.h"
 #include "map/Map.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 // What a new solid's faces get.
@@ -61,4 +61,4 @@ enum class Primitive_t
 // are world units in its projection plane. A transition also gets its water-side list/defaults.
 [[nodiscard]] Entity_t MakeOverlay( const CMap &map, Point_t origin, Point_t normal, int nSide, std::string_view szMaterial, std::array<double, 2> halfSize = { 64, 64 }, bool bTransition = false );
 
-} // namespace xv::map
+} // namespace vt::map

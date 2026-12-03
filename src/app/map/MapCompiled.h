@@ -23,38 +23,38 @@
 class CMapCompiled
 {
 public:
-	explicit CMapCompiled( std::shared_ptr<const xv::bsp::CompiledMap_t> pCompiled );
+	explicit CMapCompiled( std::shared_ptr<const vt::bsp::CompiledMap_t> pCompiled );
 	~CMapCompiled();
 
 	// What goes after the decompiled map's text, with ids from nFirstId up: a brush entity of
 	// small boxes, six materials each, so every material the faces use is in the scene's table
 	// (the decompile may not write them all), whose own object (which draws nothing) is the
 	// one the faces are drawn as. Hidden, it shows in no view.
-	[[nodiscard]] static std::string MapText( const xv::bsp::CompiledMap_t &compiled, int nFirstId = FIRST_ID );
+	[[nodiscard]] static std::string MapText( const vt::bsp::CompiledMap_t &compiled, int nFirstId = FIRST_ID );
 	// Past any id a map file holds.
 	static constexpr int FIRST_ID = 950000000;
 
 	// The scene read from the text with MapText's after it is in: the faces put on its
 	// materials and that entity's object, and its solids to hide.
-	void Build( const xv::map::CScene &scene );
+	void Build( const vt::map::CScene &scene );
 	[[nodiscard]] bool IsBuilt() const { return m_bBuilt; }
 
-	[[nodiscard]] const xv::bsp::CompiledMap_t &GetMap() const { return *m_pCompiled; }
-	[[nodiscard]] const std::shared_ptr<const xv::bsp::CompiledMap_t> &GetSharedMap() const { return m_pCompiled; }
+	[[nodiscard]] const vt::bsp::CompiledMap_t &GetMap() const { return *m_pCompiled; }
+	[[nodiscard]] const std::shared_ptr<const vt::bsp::CompiledMap_t> &GetSharedMap() const { return m_pCompiled; }
 	// Model n's faces on the scene's materials; null for one with none.
-	[[nodiscard]] const std::shared_ptr<const xv::map::CMapMesh> &GetModelMesh( std::size_t nModel ) const;
+	[[nodiscard]] const std::shared_ptr<const vt::map::CMapMesh> &GetModelMesh( std::size_t nModel ) const;
 	[[nodiscard]] std::size_t GetModelCount() const { return m_Meshes.size(); }
 	// The baked light on the world's faces, which also finds where a ray meets them; null
 	// before Build.
-	[[nodiscard]] const xv::bsp::CSurfaceLight *GetSurfaceLight() const { return m_pSurfaceLight.get(); }
+	[[nodiscard]] const vt::bsp::CSurfaceLight *GetSurfaceLight() const { return m_pSurfaceLight.get(); }
 	// The object everything drawn as compiled is: always shown.
 	[[nodiscard]] std::uint32_t GetObject() const { return m_nObject; }
 
 	// A placed mesh and its light, drawn after the world.
 	struct Drawn_t
 	{
-		std::shared_ptr<const xv::map::CMapMesh> m_pMesh;
-		std::shared_ptr<const std::vector<xv::map::LightVertex_t>> m_pLights;
+		std::shared_ptr<const vt::map::CMapMesh> m_pMesh;
+		std::shared_ptr<const std::vector<vt::map::LightVertex_t>> m_pLights;
 	};
 	// The map's brush entities where its entity lump puts them (made once).
 	[[nodiscard]] const std::vector<Drawn_t> &GetLumpPlacements();
@@ -63,14 +63,14 @@ public:
 	// that changes its pose but not its place).
 	struct ModelLight_t
 	{
-		std::optional<xv::bsp::CAmbientLighting::Cube_t> m_Cube;
-		std::optional<xv::CVec3> m_vecBelow;
+		std::optional<vt::bsp::CAmbientLighting::Cube_t> m_Cube;
+		std::optional<vt::CVec3> m_vecBelow;
 	};
-	[[nodiscard]] ModelLight_t ModelLightAt( const xv::map::Box_t &bounds ) const;
+	[[nodiscard]] ModelLight_t ModelLightAt( const vt::map::Box_t &bounds ) const;
 	// A mesh's vertices lit by that light, each by its normal; null when there is none.
-	[[nodiscard]] static std::shared_ptr<const std::vector<xv::map::LightVertex_t>> LightModel( const xv::map::CMapMesh &mesh, const ModelLight_t &light );
+	[[nodiscard]] static std::shared_ptr<const std::vector<vt::map::LightVertex_t>> LightModel( const vt::map::CMapMesh &mesh, const ModelLight_t &light );
 	// A model placed somewhere: lit where it stands from the cubes and the surface under it.
-	[[nodiscard]] std::shared_ptr<const std::vector<xv::map::LightVertex_t>> LightPlaced( const xv::map::CMapMesh &mesh ) const;
+	[[nodiscard]] std::shared_ptr<const std::vector<vt::map::LightVertex_t>> LightPlaced( const vt::map::CMapMesh &mesh ) const;
 
 	// The frame drawn as compiled: the world and the placed meshes (in the entity parts' slot,
 	// which a compiled frame has no other use for), the scene's solids and the objects in
@@ -86,23 +86,23 @@ public:
 	[[nodiscard]] std::size_t GetWorldTriangles() const { return m_nWorldTriangles; }
 
 private:
-	[[nodiscard]] std::shared_ptr<const std::vector<xv::map::LightVertex_t>> CubeLights( const std::shared_ptr<const xv::map::CMapMesh> &pMesh, int nWay ); // a CubeLight_t
+	[[nodiscard]] std::shared_ptr<const std::vector<vt::map::LightVertex_t>> CubeLights( const std::shared_ptr<const vt::map::CMapMesh> &pMesh, int nWay ); // a CubeLight_t
 
-	std::shared_ptr<const xv::bsp::CompiledMap_t> m_pCompiled;
-	std::vector<std::shared_ptr<const xv::map::CMapMesh>> m_Meshes;
+	std::shared_ptr<const vt::bsp::CompiledMap_t> m_pCompiled;
+	std::vector<std::shared_ptr<const vt::map::CMapMesh>> m_Meshes;
 	std::uint32_t m_nObject = 0;
 	std::vector<std::uint32_t> m_Hidden; // sorted
 	bool m_bBuilt = false;
-	std::unique_ptr<const xv::bsp::CSurfaceLight> m_pSurfaceLight; // the world's baked light, looked up at a point
+	std::unique_ptr<const vt::bsp::CSurfaceLight> m_pSurfaceLight; // the world's baked light, looked up at a point
 	std::vector<Drawn_t> m_LumpPlacements;
 	bool m_bLumpPlaced = false;
 	// The scene's props' and overlays' light from the cubes, by mesh (held, so its address
 	// stays its own).
-	std::map<const xv::map::CMapMesh *, Drawn_t> m_CubeLit;
+	std::map<const vt::map::CMapMesh *, Drawn_t> m_CubeLit;
 	// The world as some clusters see it: the last few kept (each is a copy of the world's
 	// vertices, so the card's upload of it is kept too while it is drawn again).
-	[[nodiscard]] std::shared_ptr<const xv::map::CMapMesh> VisibleWorld();
+	[[nodiscard]] std::shared_ptr<const vt::map::CMapMesh> VisibleWorld();
 	std::vector<int> m_Clusters; // sorted
-	std::vector<std::pair<std::vector<int>, std::shared_ptr<const xv::map::CMapMesh>>> m_VisibleWorlds; // newest last
+	std::vector<std::pair<std::vector<int>, std::shared_ptr<const vt::map::CMapMesh>>> m_VisibleWorlds; // newest last
 	std::size_t m_nWorldTriangles = 0;
 };

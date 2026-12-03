@@ -16,7 +16,7 @@
 #include "demo/Contents.h"
 #include "demo/Players.h"
 
-namespace xv::demo
+namespace vt::demo
 {
 
 struct DemoSpray_t
@@ -45,4 +45,4 @@ private:
 // Where the game keeps a logo's VTF, from the game's folder: "download/user_custom/5d/5dea45a1.dat".
 [[nodiscard]] std::string SprayFile( std::uint32_t nLogo );
 
-} // namespace xv::demo
+} // namespace vt::demo

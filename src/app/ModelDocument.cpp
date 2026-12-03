@@ -18,7 +18,7 @@ namespace
 //-----------------------------------------------------------------------------
 // Purpose: Serves the set's own files and nothing else, for checking it reads on its own.
 //-----------------------------------------------------------------------------
-xv::model::Reader_t SetReader( const CModelDocument &document )
+vt::model::Reader_t SetReader( const CModelDocument &document )
 {
 	return [ &document ]( std::string_view szPath ) { return document.Read( szPath ); };
 }
@@ -31,7 +31,7 @@ xv::model::Reader_t SetReader( const CModelDocument &document )
 class CModelChangeCommand : public QUndoCommand
 {
 public:
-	CModelChangeCommand( CModelDocument *pDocument, const QString &szName, xv::model::Change_t change, int nMerge )
+	CModelChangeCommand( CModelDocument *pDocument, const QString &szName, vt::model::Change_t change, int nMerge )
 		: QUndoCommand( szName ),
 		  m_pDocument( pDocument ),
 		  m_Change( std::move( change ) ),
@@ -47,23 +47,23 @@ public:
 	bool mergeWith( const QUndoCommand *pOther ) override
 	{
 		const auto *pNext = static_cast<const CModelChangeCommand *>( pOther );
-		xv::model::Files_t before = m_pDocument->m_Files;
-		xv::model::ApplyChange( before, pNext->m_Change, false );
-		xv::model::ApplyChange( before, m_Change, false );
-		m_Change = xv::model::Diff( before, m_pDocument->m_Files );
+		vt::model::Files_t before = m_pDocument->m_Files;
+		vt::model::ApplyChange( before, pNext->m_Change, false );
+		vt::model::ApplyChange( before, m_Change, false );
+		m_Change = vt::model::Diff( before, m_pDocument->m_Files );
 		return true;
 	}
 
 private:
 	CModelDocument *m_pDocument;
-	xv::model::Change_t m_Change;
+	vt::model::Change_t m_Change;
 	int m_nMerge;
 };
 
 //-----------------------------------------------------------------------------
 // Purpose: Notes whether the set draws and its hull reads, so saving can insist they still do.
 //-----------------------------------------------------------------------------
-CModelDocument::CModelDocument( std::string szMdlPath, xv::model::Files_t files, std::map<std::string, std::string> paths, QObject *pParent )
+CModelDocument::CModelDocument( std::string szMdlPath, vt::model::Files_t files, std::map<std::string, std::string> paths, QObject *pParent )
 	: QObject( pParent ),
 	  m_szMdlPath( std::move( szMdlPath ) ),
 	  m_Files( std::move( files ) ),
@@ -71,8 +71,8 @@ CModelDocument::CModelDocument( std::string szMdlPath, xv::model::Files_t files,
 	  m_pUndo( new QUndoStack( this ) )
 {
 	m_Saved = m_Files;
-	m_bDrewWhenOpened = Has( ".vvd" ) && xv::model::LoadModel( m_szMdlPath, SetReader( *this ) ).has_value();
-	m_bHullReadWhenOpened = Has( ".phy" ) && xv::model::ReadPhysics( m_Files.at( ".phy" ) ).has_value();
+	m_bDrewWhenOpened = Has( ".vvd" ) && vt::model::LoadModel( m_szMdlPath, SetReader( *this ) ).has_value();
+	m_bHullReadWhenOpened = Has( ".phy" ) && vt::model::ReadPhysics( m_Files.at( ".phy" ) ).has_value();
 }
 
 //-----------------------------------------------------------------------------
@@ -129,9 +129,9 @@ void CModelDocument::MarkSaved()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-QString CModelDocument::Edit( const QString &szName, const std::function<void( xv::model::Files_t & )> &pfnEdit, int nMerge )
+QString CModelDocument::Edit( const QString &szName, const std::function<void( vt::model::Files_t & )> &pfnEdit, int nMerge )
 {
-	xv::model::Files_t next = m_Files;
+	vt::model::Files_t next = m_Files;
 	try
 	{
 		pfnEdit( next );
@@ -140,7 +140,7 @@ QString CModelDocument::Edit( const QString &szName, const std::function<void( x
 	{
 		return QString::fromStdString( error.what() );
 	}
-	xv::model::Change_t change = xv::model::Diff( m_Files, next );
+	vt::model::Change_t change = vt::model::Diff( m_Files, next );
 	if ( change.empty() )
 		return {};
 	m_pUndo->push( new CModelChangeCommand( this, szName, std::move( change ), nMerge ) );
@@ -150,10 +150,10 @@ QString CModelDocument::Edit( const QString &szName, const std::function<void( x
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CModelDocument::Apply( const xv::model::Change_t &change, bool bForward )
+void CModelDocument::Apply( const vt::model::Change_t &change, bool bForward )
 {
 	const bool bWasModified = IsModified();
-	xv::model::ApplyChange( m_Files, change, bForward );
+	vt::model::ApplyChange( m_Files, change, bForward );
 	emit Changed();
 	if ( IsModified() != bWasModified )
 		emit ModifiedChanged( !bWasModified );
@@ -165,11 +165,11 @@ void CModelDocument::Apply( const xv::model::Change_t &change, bool bForward )
 QString CModelDocument::Check() const
 {
 	std::string szError;
-	if ( !xv::model::ReadStudio( m_szMdlPath, SetReader( *this ), &szError ) )
+	if ( !vt::model::ReadStudio( m_szMdlPath, SetReader( *this ), &szError ) )
 		return tr( "The edited model no longer reads: %1" ).arg( QString::fromStdString( szError ) );
-	if ( m_bDrewWhenOpened && !xv::model::LoadModel( m_szMdlPath, SetReader( *this ), &szError ) )
+	if ( m_bDrewWhenOpened && !vt::model::LoadModel( m_szMdlPath, SetReader( *this ), &szError ) )
 		return tr( "The edited model no longer draws: %1" ).arg( QString::fromStdString( szError ) );
-	if ( m_bHullReadWhenOpened && !xv::model::ReadPhysics( m_Files.at( ".phy" ), &szError ) )
+	if ( m_bHullReadWhenOpened && !vt::model::ReadPhysics( m_Files.at( ".phy" ), &szError ) )
 		return tr( "The edited collision hull no longer reads: %1" ).arg( QString::fromStdString( szError ) );
 	return {};
 }

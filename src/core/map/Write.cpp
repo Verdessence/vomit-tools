@@ -18,7 +18,7 @@
 #include "util/Numbers.h"
 #include "map/VmfValues.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -1253,4 +1253,4 @@ std::string NewVmf()
 	return szOut;
 }
 
-} // namespace xv::map
+} // namespace vt::map

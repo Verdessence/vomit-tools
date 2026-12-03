@@ -19,7 +19,7 @@
 #include "map/Edit.h"
 #include "map/Scene.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 enum class ProblemKind_t
@@ -92,4 +92,4 @@ struct EntityFilter_t
 // Find Entities: the entities whose targetname is szName exactly (ignoring case).
 [[nodiscard]] std::vector<std::uint32_t> FindEntities( const CScene &scene, std::string_view szName );
 
-} // namespace xv::map
+} // namespace vt::map

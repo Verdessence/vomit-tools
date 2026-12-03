@@ -11,7 +11,7 @@
 #include <cmath>
 #include <format>
 
-namespace xv::shader
+namespace vt::shader
 {
 
 namespace
@@ -609,4 +609,4 @@ std::optional<Vec4_t> CPixelShader::Run( const PixelInputs_t &inputs, const Samp
 	return machine.m_Out;
 }
 
-} // namespace xv::shader
+} // namespace vt::shader

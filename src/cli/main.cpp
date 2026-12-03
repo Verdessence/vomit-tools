@@ -30,7 +30,7 @@ int ShaderCommand( int argc, char **argv );
 int DemoCommand( int argc, char **argv );
 
 namespace fs = std::filesystem;
-using namespace xv::texture;
+using namespace vt::texture;
 
 namespace
 {
@@ -493,7 +493,7 @@ int Create( const Arguments_t &arguments )
 			const SourceImage_t panorama = sources.front();
 			sources.clear();
 			const float flYaw = arguments.Value( "--yaw" ) ? static_cast<float>( std::atof( arguments.Value( "--yaw" )->c_str() ) ) : 0.0f;
-			for ( CFloatImage &face : xv::sky::CubeMapFromPanorama( panorama.m_Light.Empty() ? ToFloat( panorama.m_Image ) : panorama.m_Light, std::atoi( size->c_str() ), flYaw ) )
+			for ( CFloatImage &face : vt::sky::CubeMapFromPanorama( panorama.m_Light.Empty() ? ToFloat( panorama.m_Image ) : panorama.m_Light, std::atoi( size->c_str() ), flYaw ) )
 			{
 				sources.push_back( { ToEightBit( face ), panorama.m_Light.Empty() ? CFloatImage{} : std::move( face ) } );
 			}

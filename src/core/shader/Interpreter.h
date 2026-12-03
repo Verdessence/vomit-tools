@@ -17,7 +17,7 @@
 
 #include "shader/Bytecode.h"
 
-namespace xv::shader
+namespace vt::shader
 {
 
 using Vec4_t = std::array<float, 4>;
@@ -73,4 +73,4 @@ private:
 	std::array<int, 12> m_InputOf{};
 };
 
-} // namespace xv::shader
+} // namespace vt::shader

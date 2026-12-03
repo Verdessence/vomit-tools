@@ -11,7 +11,7 @@
 #include <map>
 #include <set>
 #include <stdexcept>
-namespace xv::model
+namespace vt::model
 {
 namespace
 {
@@ -258,4 +258,4 @@ std::optional<std::vector<Convex_t>> ExtractCutoutHulls( const CModel &model, co
 	}
 	return hulls;
 }
-} // namespace xv::model
+} // namespace vt::model

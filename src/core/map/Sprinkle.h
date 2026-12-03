@@ -24,7 +24,7 @@
 
 #include "map/Edit.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 using SprinkleKeys_t = std::vector<std::pair<std::string, std::string>>;
@@ -119,4 +119,4 @@ private:
 	std::map<Cell_t, Planned_t> m_Cells;
 };
 
-} // namespace xv::map
+} // namespace vt::map

@@ -66,9 +66,9 @@ public:
 	explicit CMapPasteSpecialDialog( QWidget *pParent = nullptr );
 
 	// m_Start left empty; IsStartAtView says whether the editor should fill it in.
-	[[nodiscard]] xv::map::PasteSpecial_t GetValues() const;
+	[[nodiscard]] vt::map::PasteSpecial_t GetValues() const;
 	[[nodiscard]] bool IsStartAtView() const;
-	void SetValues( const xv::map::PasteSpecial_t &how, bool bStartAtView );
+	void SetValues( const vt::map::PasteSpecial_t &how, bool bStartAtView );
 	// Hammer++'s Pivot box: the copies turn about the pivot rather than their own centre.
 	[[nodiscard]] bool IsUsingPivot() const;
 	void SetPivotAvailable( bool bAvailable );

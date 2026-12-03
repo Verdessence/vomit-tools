@@ -65,4 +65,4 @@ public:
 
 // Picks the view for a path, by extension. player may be null; pfnRead reads the files a material
 // names (it may be empty).
-[[nodiscard]] QWidget *CreateFileView( const QString &szPath, const QString &szSource, std::span<const std::byte> bytes, CSoundPlayer *pPlayer = nullptr, QWidget *pParent = nullptr, const xv::material::Reader_t &pfnRead = {} );
+[[nodiscard]] QWidget *CreateFileView( const QString &szPath, const QString &szSource, std::span<const std::byte> bytes, CSoundPlayer *pPlayer = nullptr, QWidget *pParent = nullptr, const vt::material::Reader_t &pfnRead = {} );

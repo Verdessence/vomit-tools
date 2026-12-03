@@ -154,7 +154,7 @@ CMapModelProperties::CMapModelProperties( CMapDocument &document, QWidget *pPare
 //-----------------------------------------------------------------------------
 // Purpose: Refresh the studio files when the map's game mounts are available or change.
 //-----------------------------------------------------------------------------
-void CMapModelProperties::SetFiles( std::shared_ptr<const xv::vfs::CFileSystem> pFiles )
+void CMapModelProperties::SetFiles( std::shared_ptr<const vt::vfs::CFileSystem> pFiles )
 {
 	if ( m_pFiles == pFiles )
 		return;
@@ -180,7 +180,7 @@ bool CMapModelProperties::RefreshSelection()
 			szModel.clear();
 			break;
 		}
-		const std::string szPath = xv::vfs::NormalizePath( pScene->m_Entities[ pScene->GetIndex( nObject ) ].m_szModel );
+		const std::string szPath = vt::vfs::NormalizePath( pScene->m_Entities[ pScene->GetIndex( nObject ) ].m_szModel );
 		if ( !szPath.ends_with( ".mdl" ) || ( !szModel.empty() && szModel != szPath ) )
 		{
 			szModel.clear();
@@ -258,7 +258,7 @@ void CMapModelProperties::ReadModel()
 	m_BodyChoices.clear();
 	while ( m_pBodyGroups->rowCount() )
 		m_pBodyGroups->removeRow( 0 );
-	auto studio = m_pFiles && !m_szModel.empty() ? xv::model::ReadStudio( m_szModel, m_pfnRead ) : std::nullopt;
+	auto studio = m_pFiles && !m_szModel.empty() ? vt::model::ReadStudio( m_szModel, m_pfnRead ) : std::nullopt;
 	m_pPages->setVisible( studio.has_value() );
 	m_pStatus->setVisible( !studio );
 	if ( !studio )
@@ -268,7 +268,7 @@ void CMapModelProperties::ReadModel()
 	}
 	m_szLoadedModel = m_szModel;
 	std::vector<std::string> problems;
-	auto includes = xv::model::LoadIncludes( *studio, m_pfnRead, problems );
+	auto includes = vt::model::LoadIncludes( *studio, m_pfnRead, problems );
 	m_Studios.push_back( std::move( *studio ) );
 	for ( auto &included : includes )
 		m_Studios.push_back( std::move( included ) );
@@ -303,8 +303,8 @@ void CMapModelProperties::ReadModel()
 			const auto &group = m_Studios.front().m_Bodygroups[ g ];
 			const int nBase = group.m_nBase;
 			const int nCount = static_cast<int>( group.m_Models.size() );
-			ApplyKey( "body", tr( "Change Body Group" ), [ nBase, nCount, nPart ]( const xv::map::Entity_t &entity ) {
-				const int nBody = std::max( 0, xv::ParseNumber<int>( entity.GetValue( "body" ) ).value_or( xv::ParseNumber<int>( entity.GetValue( "SetBodyGroup" ) ).value_or( 0 ) ) );
+			ApplyKey( "body", tr( "Change Body Group" ), [ nBase, nCount, nPart ]( const vt::map::Entity_t &entity ) {
+				const int nBody = std::max( 0, vt::ParseNumber<int>( entity.GetValue( "body" ) ).value_or( vt::ParseNumber<int>( entity.GetValue( "SetBodyGroup" ) ).value_or( 0 ) ) );
 				const auto nValue = static_cast<qint64>( nBody ) + static_cast<qint64>( nPart - nBody / nBase % nCount ) * nBase;
 				return std::to_string( std::min<qint64>( nValue, std::numeric_limits<int>::max() ) );
 			} );
@@ -348,7 +348,7 @@ void CMapModelProperties::RefreshValues()
 	{
 		const auto szDefault = pScene->m_Map.m_Entities[ pScene->GetIndex( m_Objects.front() ) ].GetValue( "DefaultAnim" );
 		const bool bSameSequence = !szDefault.empty() && std::ranges::all_of( m_Objects, [ & ]( auto nObject ) {
-			return xv::kv1::EqualsIgnoreCase( pScene->m_Map.m_Entities[ pScene->GetIndex( nObject ) ].GetValue( "DefaultAnim" ), szDefault );
+			return vt::kv1::EqualsIgnoreCase( pScene->m_Map.m_Entities[ pScene->GetIndex( nObject ) ].GetValue( "DefaultAnim" ), szDefault );
 		} );
 		const auto matches = bSameSequence ? m_pSequences->findItems( QString::fromStdString( std::string( szDefault ) ), Qt::MatchFixedString ) : QList<QListWidgetItem *>{};
 		m_pSequences->setCurrentItem( matches.empty() ? nullptr : matches.front() );
@@ -359,10 +359,10 @@ void CMapModelProperties::RefreshValues()
 		return;
 	m_MaterialSelection = selection;
 	m_pMaterials->clear();
-	xv::model::Selection_t options;
+	vt::model::Selection_t options;
 	options.m_nSkin = selection.first;
 	options.m_nBody = selection.second;
-	if ( auto model = xv::model::LoadModel( m_szModel, m_pfnRead, nullptr, options ) )
+	if ( auto model = vt::model::LoadModel( m_szModel, m_pfnRead, nullptr, options ) )
 		for ( const auto &szMaterial : model->m_Materials )
 		{
 			const QString szName = QString::fromStdString( szMaterial );
@@ -393,10 +393,10 @@ void CMapModelProperties::DrawNextSkin()
 //-----------------------------------------------------------------------------
 // Purpose: DefaultAnim is written only for classes which accept a named default sequence.
 //-----------------------------------------------------------------------------
-bool CMapModelProperties::HasDefaultAnimation( const xv::map::Entity_t &entity ) const
+bool CMapModelProperties::HasDefaultAnimation( const vt::map::Entity_t &entity ) const
 {
 	const auto szClass = entity.GetClassname();
-	if ( xv::kv1::EqualsIgnoreCase( szClass, "prop_dynamic" ) || xv::kv1::EqualsIgnoreCase( szClass, "prop_dynamic_override" ) )
+	if ( vt::kv1::EqualsIgnoreCase( szClass, "prop_dynamic" ) || vt::kv1::EqualsIgnoreCase( szClass, "prop_dynamic_override" ) )
 		return true;
 	const auto *pScene = m_Document.GetScene();
 	const auto *pClass = pScene && pScene->m_pFgd ? pScene->m_pFgd->Find( szClass ) : nullptr;
@@ -406,12 +406,12 @@ bool CMapModelProperties::HasDefaultAnimation( const xv::map::Entity_t &entity )
 //-----------------------------------------------------------------------------
 // Purpose: Keep each group change or sequence choice together in the undo stack.
 //-----------------------------------------------------------------------------
-void CMapModelProperties::ApplyKey( std::string_view szKey, const QString &szUndo, const std::function<std::string( const xv::map::Entity_t & )> &pfnValue )
+void CMapModelProperties::ApplyKey( std::string_view szKey, const QString &szUndo, const std::function<std::string( const vt::map::Entity_t & )> &pfnValue )
 {
 	const auto *pScene = m_Document.GetScene();
 	if ( !pScene || m_Document.IsReadOnly() )
 		return;
-	xv::map::MapEdit_t edit;
+	vt::map::MapEdit_t edit;
 	for ( const auto nObject : m_Objects )
 	{
 		const auto nEntity = pScene->GetIndex( nObject );
@@ -422,7 +422,7 @@ void CMapModelProperties::ApplyKey( std::string_view szKey, const QString &szUnd
 		if ( entity.GetValue( szKey ) == szValue )
 			continue;
 		auto changed = entity;
-		xv::map::SetKeyValue( pScene->m_Map, changed, szKey, szValue );
+		vt::map::SetKeyValue( pScene->m_Map, changed, szKey, szValue );
 		edit.m_Entities.emplace_back( nEntity, std::move( changed ) );
 	}
 	if ( !edit.IsEmpty() )
@@ -510,7 +510,7 @@ void CMapModelProperties::InvalidatePose()
 //-----------------------------------------------------------------------------
 // Purpose: Locate the selected sequence in the model or one of its included files.
 //-----------------------------------------------------------------------------
-const xv::model::CStudioFile *CMapModelProperties::GetSequenceFile() const
+const vt::model::CStudioFile *CMapModelProperties::GetSequenceFile() const
 {
 	return m_nFile >= 0 && static_cast<std::size_t>( m_nFile ) < m_Studios.size() && m_nSequence >= 0 ? &m_Studios[ m_nFile ] : nullptr;
 }
@@ -528,7 +528,7 @@ void CMapModelProperties::ApplyPreview( MapFrame_t &frame, const CMapResources &
 		const auto &scene = *frame.m_pScene;
 		m_PosedScene = frame.m_pScene;
 		m_pBaseParts = frame.m_pPropParts;
-		auto pParts = std::make_shared<xv::map::MeshParts_t>( *m_pBaseParts );
+		auto pParts = std::make_shared<vt::map::MeshParts_t>( *m_pBaseParts );
 		std::vector<float> parameters;
 		for ( const auto &parameter : pFile->m_Parameters )
 			parameters.push_back( std::clamp( 0.0f, std::min( parameter.m_flStart, parameter.m_flEnd ), std::max( parameter.m_flStart, parameter.m_flEnd ) ) );
@@ -539,7 +539,7 @@ void CMapModelProperties::ApplyPreview( MapFrame_t &frame, const CMapResources &
 			if ( nObject >= scene.GetObjectCount() || scene.IsSolidObject( nObject ) || scene.IsDeleted( nObject ) )
 				continue;
 			const auto &visual = scene.m_Entities[ scene.GetIndex( nObject ) ];
-			if ( xv::vfs::NormalizePath( visual.m_szModel ) != m_szLoadedModel )
+			if ( vt::vfs::NormalizePath( visual.m_szModel ) != m_szLoadedModel )
 				continue;
 			const auto *pModel = resources.FindPropModel( { m_szLoadedModel, visual.m_nSkin, visual.m_nBody } );
 			if ( !pModel )
@@ -547,16 +547,16 @@ void CMapModelProperties::ApplyPreview( MapFrame_t &frame, const CMapResources &
 				bHasAllModels = false;
 				continue;
 			}
-			const auto pose = xv::model::SampleSequence( *pFile, m_nSequence, static_cast<float>( m_flCycle ), parameters, *pModel->m_pModel );
+			const auto pose = vt::model::SampleSequence( *pFile, m_nSequence, static_cast<float>( m_flCycle ), parameters, *pModel->m_pModel );
 			if ( !pose )
 				continue;
 			auto posed = *pModel;
-			posed.m_pModel = std::make_shared<xv::model::CModel>( xv::model::Deform( *pModel->m_pModel, *pose ) );
+			posed.m_pModel = std::make_shared<vt::model::CModel>( vt::model::Deform( *pModel->m_pModel, *pose ) );
 			auto angles = visual.m_Angles;
 			angles[ 0 ] = visual.m_bInvertPitch ? -angles[ 0 ] : angles[ 0 ];
-			const xv::map::PropPlacement_t placement{ nObject, 0, xv::map::Transform_t::FromAngles( visual.m_Origin, angles, visual.m_flModelScale ) };
-			auto mesh = xv::map::BuildPropMesh( { &posed, 1 }, { &placement, 1 } );
-			( *pParts )[ nObject ] = std::make_shared<xv::map::CMapMesh>( std::move( mesh ) );
+			const vt::map::PropPlacement_t placement{ nObject, 0, vt::map::Transform_t::FromAngles( visual.m_Origin, angles, visual.m_flModelScale ) };
+			auto mesh = vt::map::BuildPropMesh( { &posed, 1 }, { &placement, 1 } );
+			( *pParts )[ nObject ] = std::make_shared<vt::map::CMapMesh>( std::move( mesh ) );
 			bPosed = true;
 		}
 		m_pPreviewParts = bPosed ? std::move( pParts ) : nullptr;

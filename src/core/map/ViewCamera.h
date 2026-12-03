@@ -16,7 +16,7 @@
 
 #include "map/Geometry.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 class CViewCamera
@@ -64,4 +64,4 @@ private:
 	[[nodiscard]] std::array<double, 2> GetFocal() const; // the projection's x and y scale
 };
 
-} // namespace xv::map
+} // namespace vt::map

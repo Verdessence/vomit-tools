@@ -84,14 +84,14 @@ enum class MapEditMode_t
 // along it and the one out of it (unit vectors, square to each other).
 struct MapGridPlane_t
 {
-	xv::map::Point_t m_Origin{};
-	std::array<xv::map::Point_t, 3> m_Axes{ { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } } };
+	vt::map::Point_t m_Origin{};
+	std::array<vt::map::Point_t, 3> m_Axes{ { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } } };
 
 	// Whether its axes are the world's, in any order and either way: a box drawn on it is then
 	// a box along the world's axes too.
 	[[nodiscard]] bool IsAlongWorld() const
 	{
-		for ( const xv::map::Point_t &axis : m_Axes )
+		for ( const vt::map::Point_t &axis : m_Axes )
 		{
 			int nOnes = 0;
 			for ( const double flPart : axis )
@@ -107,17 +107,17 @@ struct MapGridPlane_t
 		return true;
 	}
 	// A point from the plane's own measures (along its axes from its origin), and back.
-	[[nodiscard]] xv::map::Point_t ToWorld( const xv::map::Point_t &local ) const
+	[[nodiscard]] vt::map::Point_t ToWorld( const vt::map::Point_t &local ) const
 	{
-		xv::map::Point_t world = m_Origin;
+		vt::map::Point_t world = m_Origin;
 		for ( std::size_t a = 0; a < 3; a++ )
-			world = xv::map::Add( world, xv::map::Scale( m_Axes[ a ], local[ a ] ) );
+			world = vt::map::Add( world, vt::map::Scale( m_Axes[ a ], local[ a ] ) );
 		return world;
 	}
-	[[nodiscard]] xv::map::Point_t ToLocal( const xv::map::Point_t &world ) const
+	[[nodiscard]] vt::map::Point_t ToLocal( const vt::map::Point_t &world ) const
 	{
-		const xv::map::Point_t from = xv::map::Subtract( world, m_Origin );
-		return { xv::map::Dot( from, m_Axes[ 0 ] ), xv::map::Dot( from, m_Axes[ 1 ] ), xv::map::Dot( from, m_Axes[ 2 ] ) };
+		const vt::map::Point_t from = vt::map::Subtract( world, m_Origin );
+		return { vt::map::Dot( from, m_Axes[ 0 ] ), vt::map::Dot( from, m_Axes[ 1 ] ), vt::map::Dot( from, m_Axes[ 2 ] ) };
 	}
 	bool operator==( const MapGridPlane_t & ) const = default;
 };
@@ -172,7 +172,7 @@ public:
 	// Commands for this view alone; true if handled. The editor gets the ones it doesn't take.
 	virtual bool Run( MapAction_t nAction ) = 0;
 	// Brings box into view (Ctrl+E, Ctrl+Shift+E).
-	virtual void CenterOn( const xv::map::Box_t &box ) = 0;
+	virtual void CenterOn( const vt::map::Box_t &box ) = 0;
 
 protected:
 	bool event( QEvent *pEvent ) override;
@@ -184,7 +184,7 @@ protected:
 	[[nodiscard]] MapKeyContext_t GetKeyContext() const { return Is2DView( GetType() ) ? MapKeyContext_t::MAP_KEY_CONTEXT_2D : MapKeyContext_t::MAP_KEY_CONTEXT_3D; }
 	[[nodiscard]] CMapDocument &GetDocument() const;
 
-	using PortalProjection_t = std::function<std::optional<QLineF>( const xv::map::Point_t &, const xv::map::Point_t & )>;
+	using PortalProjection_t = std::function<std::optional<QLineF>( const vt::map::Point_t &, const vt::map::Point_t & )>;
 	[[nodiscard]] virtual PortalProjection_t PortalProjection() const = 0;
 	void PaintPortals( QPainter &painter ) const;
 	[[nodiscard]] bool PickPortal( QPointF at );

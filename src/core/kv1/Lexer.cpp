@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <cstring>
 
-namespace xv::kv1
+namespace vt::kv1
 {
 
 namespace
@@ -182,4 +182,4 @@ std::pair<std::size_t, std::size_t> CLineTable::LineColumn( std::size_t nOffset 
 	return { nLine, nOffset - m_Starts[ nLine - 1 ] + 1 };
 }
 
-} // namespace xv::kv1
+} // namespace vt::kv1

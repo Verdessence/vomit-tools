@@ -19,9 +19,9 @@ class CModelWorkflow : public QDialog
 {
 	Q_OBJECT
 public:
-	CModelWorkflow( QString szPath, xv::model::Reader_t pfnRead, xv::model::CModel model, xv::model::CStudioFile source, xv::model::Clip_t clip, std::optional<xv::vfs::CGameInfo> game, QWidget *pParent = nullptr );
+	CModelWorkflow( QString szPath, vt::model::Reader_t pfnRead, vt::model::CModel model, vt::model::CStudioFile source, vt::model::Clip_t clip, std::optional<vt::vfs::CGameInfo> game, QWidget *pParent = nullptr );
 	~CModelWorkflow() override;
-	void SetSelection( const xv::model::Selection_t &selection ) { m_Selection = selection; }
+	void SetSelection( const vt::model::Selection_t &selection ) { m_Selection = selection; }
 	// The GMod playermodel tab's project written into szFolder; false (said in the log) when it
 	// couldn't be.
 	bool ExportPlayermodel( const QString &szFolder );
@@ -36,18 +36,18 @@ private:
 	void Finished( bool bSuccess );
 	void SaveBuild();
 	void UpdateTools();
-	[[nodiscard]] xv::model::Export_t Sources();
-	[[nodiscard]] xv::model::Clip_t Clip() const;
-	[[nodiscard]] xv::vfs::CGameInfo Game() const;
-	bool Write( const xv::model::Export_t &files, const QString &szFolder );
+	[[nodiscard]] vt::model::Export_t Sources();
+	[[nodiscard]] vt::model::Clip_t Clip() const;
+	[[nodiscard]] vt::vfs::CGameInfo Game() const;
+	bool Write( const vt::model::Export_t &files, const QString &szFolder );
 	void Log( const QString &szText );
 	QString m_szPath, m_szSaved, m_szResultBsp;
-	xv::model::Reader_t m_pfnRead;
-	xv::model::CModel m_Model;
-	xv::model::Selection_t m_Selection;
-	xv::model::CStudioFile m_Source;
-	xv::model::Clip_t m_Clip;
-	std::optional<xv::vfs::CGameInfo> m_Game;
+	vt::model::Reader_t m_pfnRead;
+	vt::model::CModel m_Model;
+	vt::model::Selection_t m_Selection;
+	vt::model::CStudioFile m_Source;
+	vt::model::Clip_t m_Clip;
+	std::optional<vt::vfs::CGameInfo> m_Game;
 	QLineEdit *m_pGame = nullptr, *m_pCompiler = nullptr, *m_pPacker = nullptr, *m_pQc = nullptr, *m_pMesh = nullptr, *m_pCollision = nullptr, *m_pModelName = nullptr, *m_pMap = nullptr;
 	QLineEdit *m_pPlayerName = nullptr, *m_pPlayerDisplay = nullptr, *m_pPlayerHands = nullptr;
 	QComboBox *m_pPlayerAnimations = nullptr;
@@ -59,6 +59,6 @@ private:
 	QPushButton *m_pBuild = nullptr, *m_pPack = nullptr, *m_pSaveBuild = nullptr, *m_pOpen = nullptr;
 	std::unique_ptr<QTemporaryDir> m_pWork;
 	CSourceToolRunner m_Runner;
-	xv::model::Export_t m_BuildFiles;
+	vt::model::Export_t m_BuildFiles;
 	bool m_bPacking = false;
 };

@@ -21,7 +21,7 @@
 #include "map/Mesh.h"
 #include "model/Model.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 class CScene;
@@ -70,4 +70,4 @@ struct PropList_t
 // they are posed, so a posed copy can be written over them).
 [[nodiscard]] CMapMesh BuildPropMesh( std::span<const PropModel_t> models, std::span<const PropPlacement_t> placements, double flChunkSize = 1024.0, std::vector<std::pair<std::uint32_t, std::uint32_t>> *pSources = nullptr );
 
-} // namespace xv::map
+} // namespace vt::map

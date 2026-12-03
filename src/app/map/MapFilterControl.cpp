@@ -36,7 +36,7 @@ namespace
 //-----------------------------------------------------------------------------
 // Purpose: A small square of a visgroup's colour, as the tree shows it beside the name.
 //-----------------------------------------------------------------------------
-QIcon Swatch( const xv::map::Color_t &color )
+QIcon Swatch( const vt::map::Color_t &color )
 {
 	QPixmap pixmap( 12, 12 );
 	pixmap.fill( QColor( color.m_nR, color.m_nG, color.m_nB ) );
@@ -62,19 +62,19 @@ QTreeWidget *MakeTree( const QString &szName )
 //-----------------------------------------------------------------------------
 // Purpose: A box as the Cordons tab lists it: its lowest corner and its highest.
 //-----------------------------------------------------------------------------
-QString BoxText( const xv::map::Box_t &box )
+QString BoxText( const vt::map::Box_t &box )
 {
-	auto point = []( const xv::map::Point_t &p ) { return QStringLiteral( "%1 %2 %3" ).arg( p[ 0 ], 0, 'g', 8 ).arg( p[ 1 ], 0, 'g', 8 ).arg( p[ 2 ], 0, 'g', 8 ); };
+	auto point = []( const vt::map::Point_t &p ) { return QStringLiteral( "%1 %2 %3" ).arg( p[ 0 ], 0, 'g', 8 ).arg( p[ 1 ], 0, 'g', 8 ).arg( p[ 2 ], 0, 'g', 8 ); };
 	return QStringLiteral( "(%1) – (%2)" ).arg( point( box.m_Mins ), point( box.m_Maxs ) );
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: A name no cordon has: "cordon" (Hammer's one), then "cordon2", "cordon3"...
 //-----------------------------------------------------------------------------
-std::string FreeCordonName( const std::vector<xv::map::Cordon_t> &cordons )
+std::string FreeCordonName( const std::vector<vt::map::Cordon_t> &cordons )
 {
 	std::set<std::string> taken;
-	for ( const xv::map::Cordon_t &cordon : cordons )
+	for ( const vt::map::Cordon_t &cordon : cordons )
 	{
 		taken.insert( std::string{ cordon.m_szName } );
 	}
@@ -207,7 +207,7 @@ CMapFilterControl::CMapFilterControl( CMapDocument &document, QWidget *pParent )
 	connect( m_pDeleteCordon, &QToolButton::clicked, this, &CMapFilterControl::DeleteCordon );
 	connect( m_pCordons, &QTreeWidget::itemChanged, this, &CMapFilterControl::CordonChanged );
 	connect( m_pCordonsOn, &QCheckBox::toggled, this, [ this ]( bool bOn ) {
-		if ( const xv::map::CScene *pScene = m_Document.GetScene(); !m_bUpdating && pScene )
+		if ( const vt::map::CScene *pScene = m_Document.GetScene(); !m_bUpdating && pScene )
 		{
 			EditCordons( pScene->m_Map.m_Cordons, bOn, bOn ? tr( "Cordon On" ) : tr( "Cordon Off" ) );
 		}
@@ -240,12 +240,12 @@ void CMapFilterControl::Rebuild()
 	m_pAuto->clear();
 	m_AutoGroups.clear();
 	const Qt::ItemFlags flags = Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable;
-	if ( const xv::map::CScene *pScene = m_Document.GetScene() )
+	if ( const vt::map::CScene *pScene = m_Document.GetScene() )
 	{
 		// Visgroups nest: each is placed under its parent once all exist.
-		const std::vector<xv::map::Visgroup_t> &visgroups = pScene->m_Map.m_Visgroups;
+		const std::vector<vt::map::Visgroup_t> &visgroups = pScene->m_Map.m_Visgroups;
 		std::vector<QTreeWidgetItem *> items;
-		for ( const xv::map::Visgroup_t &visgroup : visgroups )
+		for ( const vt::map::Visgroup_t &visgroup : visgroups )
 		{
 			auto *pItem = new QTreeWidgetItem( QStringList{ QString::fromUtf8( visgroup.m_szName.data(), static_cast<qsizetype>( visgroup.m_szName.size() ) ) } );
 			pItem->setData( 0, Qt::UserRole, visgroup.m_nId );
@@ -268,7 +268,7 @@ void CMapFilterControl::Rebuild()
 		}
 		m_pUser->expandAll();
 
-		auto add = [ & ]( auto &self, const xv::map::AutoVisgroup_t &group, QTreeWidgetItem *pParent ) -> void {
+		auto add = [ & ]( auto &self, const vt::map::AutoVisgroup_t &group, QTreeWidgetItem *pParent ) -> void {
 			auto *pItem = new QTreeWidgetItem( QStringList{ QString::fromStdString( group.m_szName ) } );
 			pItem->setData( 0, Qt::UserRole, static_cast<int>( m_AutoGroups.size() ) );
 			pItem->setFlags( flags );
@@ -282,7 +282,7 @@ void CMapFilterControl::Rebuild()
 			{
 				m_pAuto->addTopLevelItem( pItem );
 			}
-			for ( const xv::map::AutoVisgroup_t &child : group.m_Children )
+			for ( const vt::map::AutoVisgroup_t &child : group.m_Children )
 			{
 				self( self, child, pItem );
 			}
@@ -303,15 +303,15 @@ void CMapFilterControl::RebuildCordons()
 {
 	m_bUpdating = true;
 	m_pCordons->clear();
-	const xv::map::CScene *pScene = m_Document.GetScene();
-	const std::vector<xv::map::Cordon_t> none;
-	const std::vector<xv::map::Cordon_t> &cordons = pScene ? pScene->m_Map.m_Cordons : none;
-	for ( const xv::map::Cordon_t &cordon : cordons )
+	const vt::map::CScene *pScene = m_Document.GetScene();
+	const std::vector<vt::map::Cordon_t> none;
+	const std::vector<vt::map::Cordon_t> &cordons = pScene ? pScene->m_Map.m_Cordons : none;
+	for ( const vt::map::Cordon_t &cordon : cordons )
 	{
 		auto *pItem = new QTreeWidgetItem( QStringList{ QString::fromUtf8( cordon.m_szName.data(), static_cast<qsizetype>( cordon.m_szName.size() ) ) } );
 		pItem->setFlags( Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable | Qt::ItemIsEditable );
 		pItem->setCheckState( 0, cordon.m_bActive ? Qt::Checked : Qt::Unchecked );
-		for ( const xv::map::Box_t &box : cordon.m_Boxes )
+		for ( const vt::map::Box_t &box : cordon.m_Boxes )
 		{
 			auto *pBox = new QTreeWidgetItem( QStringList{ BoxText( box ) } );
 			pBox->setFlags( Qt::ItemIsEnabled | Qt::ItemIsSelectable );
@@ -348,11 +348,11 @@ void CMapFilterControl::PickCordon( std::size_t nCordon, std::size_t nBox )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapFilterControl::EditCordons( std::vector<xv::map::Cordon_t> cordons, bool bActive, const QString &szName )
+void CMapFilterControl::EditCordons( std::vector<vt::map::Cordon_t> cordons, bool bActive, const QString &szName )
 {
-	if ( const xv::map::CScene *pScene = m_Document.GetScene() )
+	if ( const vt::map::CScene *pScene = m_Document.GetScene() )
 	{
-		m_Document.Edit( xv::map::SetCordons( *pScene, std::move( cordons ), bActive ), szName );
+		m_Document.Edit( vt::map::SetCordons( *pScene, std::move( cordons ), bActive ), szName );
 	}
 }
 
@@ -370,14 +370,14 @@ void CMapFilterControl::CordonChanged( QTreeWidgetItem *pItem )
 	const bool bActive = pItem->checkState( 0 ) == Qt::Checked;
 	const std::string szName = pItem->text( 0 ).trimmed().toStdString();
 	QMetaObject::invokeMethod( this, [ this, nCordon, bActive, szName ] {
-		const xv::map::CScene *pScene = m_Document.GetScene();
+		const vt::map::CScene *pScene = m_Document.GetScene();
 		if ( !pScene || nCordon < 0 || static_cast<std::size_t>( nCordon ) >= pScene->m_Map.m_Cordons.size() )
 		{
 			RebuildCordons();
 			return;
 		}
-		std::vector<xv::map::Cordon_t> cordons = pScene->m_Map.m_Cordons;
-		xv::map::Cordon_t &cordon = cordons[ static_cast<std::size_t>( nCordon ) ];
+		std::vector<vt::map::Cordon_t> cordons = pScene->m_Map.m_Cordons;
+		vt::map::Cordon_t &cordon = cordons[ static_cast<std::size_t>( nCordon ) ];
 		if ( bActive != cordon.m_bActive )
 		{
 			cordon.m_bActive = bActive;
@@ -402,15 +402,15 @@ void CMapFilterControl::NewCordon()
 {
 	// The box being dragged goes in first, which makes another scene.
 	emit CordonEditing();
-	const xv::map::CScene *pScene = m_Document.GetScene();
-	const std::optional<xv::map::Box_t> box = m_pfnNewBox ? m_pfnNewBox() : std::nullopt;
+	const vt::map::CScene *pScene = m_Document.GetScene();
+	const std::optional<vt::map::Box_t> box = m_pfnNewBox ? m_pfnNewBox() : std::nullopt;
 	if ( !pScene || !box )
 	{
 		return;
 	}
-	std::vector<xv::map::Cordon_t> cordons = pScene->m_Map.m_Cordons;
+	std::vector<vt::map::Cordon_t> cordons = pScene->m_Map.m_Cordons;
 	const std::string szName = FreeCordonName( cordons );
-	xv::map::Cordon_t cordon;
+	vt::map::Cordon_t cordon;
 	cordon.m_szName = szName;
 	cordon.m_bActive = true;
 	cordon.m_Boxes.push_back( *box );
@@ -428,13 +428,13 @@ void CMapFilterControl::AddCordonBox()
 {
 	// The box being dragged goes in first, which makes another scene.
 	emit CordonEditing();
-	const xv::map::CScene *pScene = m_Document.GetScene();
-	const std::optional<xv::map::Box_t> box = m_pfnNewBox ? m_pfnNewBox() : std::nullopt;
+	const vt::map::CScene *pScene = m_Document.GetScene();
+	const std::optional<vt::map::Box_t> box = m_pfnNewBox ? m_pfnNewBox() : std::nullopt;
 	if ( !pScene || !box || m_nPickedCordon >= pScene->m_Map.m_Cordons.size() )
 	{
 		return;
 	}
-	std::vector<xv::map::Cordon_t> cordons = pScene->m_Map.m_Cordons;
+	std::vector<vt::map::Cordon_t> cordons = pScene->m_Map.m_Cordons;
 	cordons[ m_nPickedCordon ].m_Boxes.push_back( *box );
 	const std::size_t nCordon = m_nPickedCordon;
 	const std::size_t nBox = cordons[ nCordon ].m_Boxes.size() - 1;
@@ -450,13 +450,13 @@ void CMapFilterControl::DeleteCordon()
 {
 	// The box being dragged goes in first, which makes another scene.
 	emit CordonEditing();
-	const xv::map::CScene *pScene = m_Document.GetScene();
+	const vt::map::CScene *pScene = m_Document.GetScene();
 	if ( !pScene || m_nPickedCordon >= pScene->m_Map.m_Cordons.size() )
 	{
 		return;
 	}
-	std::vector<xv::map::Cordon_t> cordons = pScene->m_Map.m_Cordons;
-	std::vector<xv::map::Box_t> &boxes = cordons[ m_nPickedCordon ].m_Boxes;
+	std::vector<vt::map::Cordon_t> cordons = pScene->m_Map.m_Cordons;
+	std::vector<vt::map::Box_t> &boxes = cordons[ m_nPickedCordon ].m_Boxes;
 	const QTreeWidgetItem *pCurrent = m_pCordons->currentItem();
 	if ( pCurrent && pCurrent->parent() && boxes.size() > 1 && m_nPickedBox < boxes.size() )
 	{
@@ -490,7 +490,7 @@ std::vector<std::uint32_t> CMapFilterControl::MembersOf( const QTreeWidgetItem *
 	{
 		return {};
 	}
-	return xv::map::AutoVisgroupMembers( *m_AutoGroups[ static_cast<std::size_t>( nData ) ] );
+	return vt::map::AutoVisgroupMembers( *m_AutoGroups[ static_cast<std::size_t>( nData ) ] );
 }
 
 //-----------------------------------------------------------------------------
@@ -541,7 +541,7 @@ void CMapFilterControl::ItemChanged( QTreeWidgetItem *pItem )
 //-----------------------------------------------------------------------------
 void CMapFilterControl::ShowVisgroupMenu( QTreeWidgetItem *pItem, const QPoint &globalAt )
 {
-	const xv::map::CScene *pScene = m_Document.GetScene();
+	const vt::map::CScene *pScene = m_Document.GetScene();
 	if ( !pScene )
 		return;
 	const std::vector<std::uint32_t> selection = m_Document.GetSelection();
@@ -556,14 +556,14 @@ void CMapFilterControl::ShowVisgroupMenu( QTreeWidgetItem *pItem, const QPoint &
 		menu.addAction( bShown ? tr( "Hide" ) : tr( "Show" ), this, [ pItem, bShown ] { pItem->setCheckState( 0, bShown ? Qt::Unchecked : Qt::Checked ); } );
 		menu.addSeparator();
 		QAction *pAdd = menu.addAction( tr( "Add Selection to %1" ).arg( szName ), this, [ this, nId, selection, szName ] {
-			if ( const xv::map::CScene *p = m_Document.GetScene() )
-				m_Document.Edit( xv::map::JoinVisgroup( *p, selection, nId ), tr( "Add to %1" ).arg( szName ) );
+			if ( const vt::map::CScene *p = m_Document.GetScene() )
+				m_Document.Edit( vt::map::JoinVisgroup( *p, selection, nId ), tr( "Add to %1" ).arg( szName ) );
 		} );
 		pAdd->setObjectName( QStringLiteral( "mapVisgroupAdd" ) );
 		pAdd->setEnabled( !selection.empty() );
 		QAction *pRemove = menu.addAction( tr( "Remove Selection from %1" ).arg( szName ), this, [ this, nId, selection, szName ] {
-			if ( const xv::map::CScene *p = m_Document.GetScene() )
-				m_Document.Edit( xv::map::LeaveVisgroup( *p, selection, nId ), tr( "Remove from %1" ).arg( szName ) );
+			if ( const vt::map::CScene *p = m_Document.GetScene() )
+				m_Document.Edit( vt::map::LeaveVisgroup( *p, selection, nId ), tr( "Remove from %1" ).arg( szName ) );
 		} );
 		pRemove->setEnabled( !selection.empty() );
 		menu.addSeparator();
@@ -571,12 +571,12 @@ void CMapFilterControl::ShowVisgroupMenu( QTreeWidgetItem *pItem, const QPoint &
 			bool bOk = false;
 			const QString szNew = QInputDialog::getText( this, tr( "Rename Visgroup" ), tr( "Name:" ), QLineEdit::Normal, szName, &bOk ).trimmed();
 			if ( bOk && !szNew.isEmpty() )
-				if ( const xv::map::CScene *p = m_Document.GetScene() )
-					m_Document.Edit( xv::map::RenameVisgroup( *p, nId, szNew.toStdString() ), tr( "Rename Visgroup" ) );
+				if ( const vt::map::CScene *p = m_Document.GetScene() )
+					m_Document.Edit( vt::map::RenameVisgroup( *p, nId, szNew.toStdString() ), tr( "Rename Visgroup" ) );
 		} );
 		menu.addAction( tr( "Delete" ), this, [ this, nId, szName ] {
-				if ( const xv::map::CScene *p = m_Document.GetScene() )
-					m_Document.Edit( xv::map::DeleteVisgroup( *p, nId ), tr( "Delete %1" ).arg( szName ) );
+				if ( const vt::map::CScene *p = m_Document.GetScene() )
+					m_Document.Edit( vt::map::DeleteVisgroup( *p, nId ), tr( "Delete %1" ).arg( szName ) );
 			} )
 			->setObjectName( QStringLiteral( "mapVisgroupDelete" ) );
 		menu.addSeparator();
@@ -585,8 +585,8 @@ void CMapFilterControl::ShowVisgroupMenu( QTreeWidgetItem *pItem, const QPoint &
 		bool bOk = false;
 		const QString szName = QInputDialog::getText( this, tr( "New Visgroup" ), tr( "Name:" ), QLineEdit::Normal, tr( "Visgroup" ), &bOk ).trimmed();
 		if ( bOk && !szName.isEmpty() )
-			if ( const xv::map::CScene *p = m_Document.GetScene() )
-				m_Document.Edit( xv::map::NewVisgroup( *p, szName.toStdString(), selection ), tr( "New Visgroup" ) );
+			if ( const vt::map::CScene *p = m_Document.GetScene() )
+				m_Document.Edit( vt::map::NewVisgroup( *p, szName.toStdString(), selection ), tr( "New Visgroup" ) );
 	} );
 	pNew->setObjectName( QStringLiteral( "mapVisgroupNew" ) );
 	menu.exec( globalAt );

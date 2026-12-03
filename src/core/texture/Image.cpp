@@ -20,7 +20,7 @@
 #include "stb_image_resize2.h"
 #include "stb_image_write.h"
 
-namespace xv::texture
+namespace vt::texture
 {
 
 namespace
@@ -952,4 +952,4 @@ std::uint8_t FromLinear( float flValue )
 	return static_cast<std::uint8_t>( std::lround( c * 255.0f ) );
 }
 
-} // namespace xv::texture
+} // namespace vt::texture

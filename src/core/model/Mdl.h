@@ -6,7 +6,7 @@
 #include "Model.h"
 #include <memory>
 
-namespace xv::model
+namespace vt::model
 {
 struct StudioBone_t
 {
@@ -96,4 +96,4 @@ public:
 [[nodiscard]] std::optional<CStudioFile> ReadStudio( std::string_view szPath, const Reader_t &pfnRead, std::string *pError = nullptr );
 // Includes are bounded and deduplicated, so cyclic include lists cannot recurse forever.
 [[nodiscard]] std::vector<CStudioFile> LoadIncludes( const CStudioFile &file, const Reader_t &pfnRead, std::vector<std::string> &problems );
-} // namespace xv::model
+} // namespace vt::model

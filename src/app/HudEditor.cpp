@@ -89,7 +89,7 @@ QString AspectName( int nWide, int nTall )
 //-----------------------------------------------------------------------------
 // Purpose: Qt's colour for a HUD one.
 //-----------------------------------------------------------------------------
-QColor ToQColor( const xv::hud::Color_t &color )
+QColor ToQColor( const vt::hud::Color_t &color )
 {
 	return QColor( color.m_nR, color.m_nG, color.m_nB, color.m_nA );
 }
@@ -97,7 +97,7 @@ QColor ToQColor( const xv::hud::Color_t &color )
 //-----------------------------------------------------------------------------
 // Purpose: A small square of a colour, for the scheme's lists.
 //-----------------------------------------------------------------------------
-QIcon Swatch( const xv::hud::Color_t &color )
+QIcon Swatch( const vt::hud::Color_t &color )
 {
 	QPixmap pixmap( 14, 14 );
 	pixmap.fill( Qt::transparent );
@@ -282,7 +282,7 @@ QPointF CHudCanvas::ToScreen( QPointF at ) const
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-QRectF CHudCanvas::ToWidget( const xv::hud::Rect_t &rect ) const
+QRectF CHudCanvas::ToWidget( const vt::hud::Rect_t &rect ) const
 {
 	const QRectF screen = GetScreenRect();
 	const double flZoom = GetZoom();
@@ -342,7 +342,7 @@ void CHudCanvas::paintEvent( QPaintEvent *pEvent )
 		const auto &element = elements[ i ];
 		if ( ( !element.m_bVisible && !bHidden ) || !m_Editor.IsShown( i ) )
 			continue;
-		xv::hud::Rect_t rect = element.m_Rect;
+		vt::hud::Rect_t rect = element.m_Rect;
 		if ( i == m_Editor.GetSelected() && m_DragFrom )
 		{
 			rect.m_nX += m_DragOffset.x();
@@ -393,7 +393,7 @@ void CHudCanvas::paintEvent( QPaintEvent *pEvent )
 
 	if ( const int nSelected = m_Editor.GetSelected(); nSelected >= 0 && nSelected < static_cast<int>( elements.size() ) )
 	{
-		xv::hud::Rect_t rect = elements[ nSelected ].m_Rect;
+		vt::hud::Rect_t rect = elements[ nSelected ].m_Rect;
 		if ( m_DragFrom )
 		{
 			rect.m_nX += m_DragOffset.x();
@@ -403,14 +403,14 @@ void CHudCanvas::paintEvent( QPaintEvent *pEvent )
 		painter.setPen( QPen( QColor( 255, 200, 0 ), 2 ) );
 		painter.drawRect( box );
 		// A line from the point the position is measured from, so "c-50" and "r40" read at a glance.
-		const xv::kv1::CNode *pRoot = xv::hud::LayoutRoot( m_Editor.GetDocument() );
+		const vt::kv1::CNode *pRoot = vt::hud::LayoutRoot( m_Editor.GetDocument() );
 		if ( pRoot && elements[ nSelected ].m_nIndex < pRoot->GetChildren().size() )
 		{
 			const auto &node = pRoot->Child( elements[ nSelected ].m_nIndex );
-			const auto x = xv::hud::ParseCoord( xv::hud::GetKey( node, "xpos" ).value_or( "0" ) );
-			const auto y = xv::hud::ParseCoord( xv::hud::GetKey( node, "ypos" ).value_or( "0" ) );
-			auto from = [ & ]( xv::hud::Anchor_t nAnchor, double flStart, double flLength ) {
-				return nAnchor == xv::hud::Anchor_t::ANCHOR_CENTER ? flStart + flLength / 2 : nAnchor == xv::hud::Anchor_t::ANCHOR_END ? flStart + flLength
+			const auto x = vt::hud::ParseCoord( vt::hud::GetKey( node, "xpos" ).value_or( "0" ) );
+			const auto y = vt::hud::ParseCoord( vt::hud::GetKey( node, "ypos" ).value_or( "0" ) );
+			auto from = [ & ]( vt::hud::Anchor_t nAnchor, double flStart, double flLength ) {
+				return nAnchor == vt::hud::Anchor_t::ANCHOR_CENTER ? flStart + flLength / 2 : nAnchor == vt::hud::Anchor_t::ANCHOR_END ? flStart + flLength
 																																	   : flStart;
 			};
 			painter.setPen( QPen( QColor( 255, 200, 0, 160 ), 1, Qt::DashLine ) );
@@ -443,20 +443,20 @@ void CHudCanvas::paintEvent( QPaintEvent *pEvent )
 //          and for the well-known panels a sample of what they show (an icon, digits, a
 //          caption) where the layout places each.
 //-----------------------------------------------------------------------------
-bool CHudCanvas::PaintRendered( QPainter &painter, const xv::hud::Element_t &element, const QRectF &box, double flZoom ) const
+bool CHudCanvas::PaintRendered( QPainter &painter, const vt::hud::Element_t &element, const QRectF &box, double flZoom ) const
 {
-	const xv::hud::CScheme &scheme = m_Editor.GetScheme();
+	const vt::hud::CScheme &scheme = m_Editor.GetScheme();
 	const double flScale = m_Editor.GetScreen().GetScale();
 	bool bDrawn = false;
 	if ( box.width() <= 0.0 || box.height() <= 0.0 )
 		return false;
 	// Half-Life 2's panels are in Counter-Strike's layout too, and never shown there.
-	if ( m_Editor.IsCounterStrike() && ( xv::kv1::EqualsIgnoreCase( element.m_szName, "HudSuit" ) || xv::kv1::EqualsIgnoreCase( element.m_szName, "HudAmmoSecondary" ) ) )
+	if ( m_Editor.IsCounterStrike() && ( vt::kv1::EqualsIgnoreCase( element.m_szName, "HudSuit" ) || vt::kv1::EqualsIgnoreCase( element.m_szName, "HudAmmoSecondary" ) ) )
 		return false;
 
 	// A control's colours it doesn't name itself are the scheme's for its kind:
 	// "Button.BgColor", "RichText.TextColor".
-	const auto ofControl = [ & ]( std::initializer_list<const char *> suffixes ) -> std::optional<xv::hud::Color_t> {
+	const auto ofControl = [ & ]( std::initializer_list<const char *> suffixes ) -> std::optional<vt::hud::Color_t> {
 		for ( const char *pszSuffix : suffixes )
 		{
 			if ( const auto color = element.m_szControl.empty() ? std::nullopt : scheme.Resolve( element.m_szControl + "." + pszSuffix ) )
@@ -466,7 +466,7 @@ bool CHudCanvas::PaintRendered( QPainter &painter, const xv::hud::Element_t &ele
 	};
 	// A panel that says how its background is painted has the scheme's when it names none; a
 	// dialog has its frame's.
-	std::optional<xv::hud::Color_t> background = element.m_BgColor;
+	std::optional<vt::hud::Color_t> background = element.m_BgColor;
 	if ( !background )
 		background = ofControl( { "BgColor" } );
 	if ( !background && element.m_bDialog )
@@ -476,7 +476,7 @@ bool CHudCanvas::PaintRendered( QPainter &painter, const xv::hud::Element_t &ele
 	// Panels over much of the screen (scoreboards, menus: the game shows them now and then)
 	// would bury the rest: no fill unless picked. That is the HUD's panels; a panel file's
 	// controls are all part of the one thing it shows.
-	const xv::hud::Screen_t &screen = m_Editor.GetScreen();
+	const vt::hud::Screen_t &screen = m_Editor.GetScreen();
 	const double flCover = static_cast<double>( element.m_Rect.m_nWide ) * element.m_Rect.m_nTall / ( static_cast<double>( screen.m_nWide ) * screen.m_nTall );
 	const bool bPicked = !m_Editor.IsLive() && &element == &m_Editor.GetElements()[ static_cast<std::size_t>( std::max( m_Editor.GetSelected(), 0 ) ) ] && m_Editor.GetSelected() >= 0;
 	const bool bButton = QString::fromStdString( element.m_szControl ).contains( QStringLiteral( "button" ), Qt::CaseInsensitive );
@@ -485,7 +485,7 @@ bool CHudCanvas::PaintRendered( QPainter &painter, const xv::hud::Element_t &ele
 		// The game's full-screen menus (team, class, buy) paint a backdrop of their own that
 		// no file tells of: a rounded dark panel a little inside the dialog, split under its
 		// title. Measured off the game: 20 units in, the split at 71 to 74.
-		const xv::hud::Color_t dark = scheme.Resolve( "BgColor" ).value_or( xv::hud::Color_t{ 0, 0, 0, 196 } );
+		const vt::hud::Color_t dark = scheme.Resolve( "BgColor" ).value_or( vt::hud::Color_t{ 0, 0, 0, 196 } );
 		const double flUnit = flScale * flZoom;
 		const QRectF panel = box.adjusted( 20 * flUnit, 20 * flUnit, -20 * flUnit, -20 * flUnit );
 		if ( dark.m_nA > 0 && panel.height() > 80 * flUnit )
@@ -534,7 +534,7 @@ bool CHudCanvas::PaintRendered( QPainter &painter, const xv::hud::Element_t &ele
 	// hudanimations.txt leaves it at, else the scheme's Panel.FgColor (the game's panels all
 	// start from it), FgColor, and for a scheme that blanks those, its orange. The caption
 	// and the icon have colours of their own when the layout names them.
-	std::optional<xv::hud::Color_t> text = element.m_FgColor;
+	std::optional<vt::hud::Color_t> text = element.m_FgColor;
 	if ( !element.m_szControl.empty() )
 	{
 		if ( !text )
@@ -554,9 +554,9 @@ bool CHudCanvas::PaintRendered( QPainter &painter, const xv::hud::Element_t &ele
 				text = scheme.Resolve( pszName );
 		}
 		if ( !text || text->m_nA == 0 )
-			text = xv::hud::Color_t{ 255, 176, 0, 255 };
+			text = vt::hud::Color_t{ 255, 176, 0, 255 };
 	}
-	const QColor foreground = ToQColor( text.value_or( xv::hud::Color_t{ 255, 176, 0, 255 } ) );
+	const QColor foreground = ToQColor( text.value_or( vt::hud::Color_t{ 255, 176, 0, 255 } ) );
 	if ( bButton && foreground.alpha() > 0 )
 	{
 		// A button's outline, in its text's colour.
@@ -564,7 +564,7 @@ bool CHudCanvas::PaintRendered( QPainter &painter, const xv::hud::Element_t &ele
 		painter.drawRect( box.adjusted( 0.5, 0.5, -0.5, -0.5 ) );
 		bDrawn = true;
 	}
-	std::optional<xv::hud::Color_t> caption = element.m_TextColor;
+	std::optional<vt::hud::Color_t> caption = element.m_TextColor;
 	if ( !caption )
 		caption = m_Editor.AnimatedColor( element.m_szName, "TextColor" );
 	const QColor captionColor = caption && caption->m_nA > 0 ? ToQColor( *caption ) : foreground;
@@ -583,7 +583,7 @@ bool CHudCanvas::PaintRendered( QPainter &painter, const xv::hud::Element_t &ele
 		bDrawn = true;
 	};
 	const auto iconAt = [ & ]( std::pair<int, int> at, std::string_view szName ) {
-		const xv::hud::Icon_t *pIcon = m_Editor.IconFor( szName );
+		const vt::hud::Icon_t *pIcon = m_Editor.IconFor( szName );
 		if ( !pIcon )
 			return;
 		if ( !pIcon->m_szFont.empty() )
@@ -598,7 +598,7 @@ bool CHudCanvas::PaintRendered( QPainter &painter, const xv::hud::Element_t &ele
 			bDrawn = true;
 		}
 	};
-	if ( xv::kv1::EqualsIgnoreCase( element.m_szName, "HudCrosshair" ) )
+	if ( vt::kv1::EqualsIgnoreCase( element.m_szName, "HudCrosshair" ) )
 	{
 		// Where the crosshair is: a small cross at its middle.
 		const double flArm = 5.0 * flScale * flZoom;
@@ -608,8 +608,8 @@ bool CHudCanvas::PaintRendered( QPainter &painter, const xv::hud::Element_t &ele
 		bDrawn = true;
 	}
 	// Live, what the moment shows in place of the sample.
-	xv::hud::Sample_t live;
-	const xv::hud::Sample_t *pSample = xv::hud::SampleFor( element.m_szName );
+	vt::hud::Sample_t live;
+	const vt::hud::Sample_t *pSample = vt::hud::SampleFor( element.m_szName );
 	if ( const CHudEditor::LiveValues_t *pLive = m_Editor.IsLive() ? m_Editor.LiveFor( element.m_szName ) : nullptr )
 	{
 		live = { pLive->m_szIcon, pLive->m_szDigits, pLive->m_szIcon2, pLive->m_szDigits2, pLive->m_szLabel };
@@ -681,7 +681,7 @@ void CHudCanvas::PaintGame( QPainter &painter, const QRectF &screen, double flZo
 	painter.setClipRect( screen, Qt::IntersectClip );
 	for ( const int i : order )
 	{
-		const xv::hud::Element_t &element = elements[ static_cast<std::size_t>( i ) ];
+		const vt::hud::Element_t &element = elements[ static_cast<std::size_t>( i ) ];
 		if ( m_Editor.IsLive() ? !m_Editor.LiveFor( element.m_szName ) : !element.m_bVisible || !m_Editor.IsShown( i ) )
 			continue;
 		const QRectF box( screen.left() + element.m_Rect.m_nX * flZoom, screen.top() + element.m_Rect.m_nY * flZoom, element.m_Rect.m_nWide * flZoom, element.m_Rect.m_nTall * flZoom );
@@ -836,7 +836,7 @@ CHudEditor::CHudEditor( const QString &szName, const std::string &szText, const 
 	  m_szName( szName ),
 	  m_Disk( disk ),
 	  m_bFromGame( bFromGame ),
-	  m_Document( xv::kv1::Parse( szText ).m_Document )
+	  m_Document( vt::kv1::Parse( szText ).m_Document )
 {
 	setObjectName( QStringLiteral( "hudEditor" ) );
 	m_pUndo = new QUndoStack( this );
@@ -878,7 +878,7 @@ CHudEditor::CHudEditor( const QString &szName, const std::string &szText, const 
 	m_pSnap->setChecked( QSettings{}.value( QStringLiteral( "hudSnap" ), true ).toBool() );
 	connect( m_pSnap, &QCheckBox::toggled, this, []( bool bOn ) { QSettings{}.setValue( QStringLiteral( "hudSnap" ), bOn ); } );
 	pBar->addWidget( m_pSnap );
-	m_bGameMenu = xv::hud::IsGameMenu( m_Document );
+	m_bGameMenu = vt::hud::IsGameMenu( m_Document );
 	m_pInGame = new QCheckBox( tr( "In game" ) );
 	m_pInGame->setObjectName( QStringLiteral( "hudInGame" ) );
 	m_pInGame->setToolTip( tr( "The main menu as it is with a map loaded: the items marked OnlyInGame show too" ) );
@@ -1042,7 +1042,7 @@ CHudEditor::CHudEditor( const QString &szName, const std::string &szText, const 
 //-----------------------------------------------------------------------------
 // Purpose: The scheme, for the colours and fonts elements name, and its own panel.
 //-----------------------------------------------------------------------------
-void CHudEditor::SetScheme( xv::hud::CScheme scheme, const QString &szSource )
+void CHudEditor::SetScheme( vt::hud::CScheme scheme, const QString &szSource )
 {
 	m_Scheme = std::move( scheme );
 	m_szSchemeSource = szSource;
@@ -1064,7 +1064,7 @@ void CHudEditor::SetFiles( ReadFile_t pfnRead )
 	if ( m_pfnRead )
 	{
 		if ( const auto bytes = m_pfnRead( "scripts/hudanimations.txt" ) )
-			m_Animations = xv::hud::ReadAnimations( TextOf( *bytes ) );
+			m_Animations = vt::hud::ReadAnimations( TextOf( *bytes ) );
 		static std::set<std::string> s_Loaded;
 		for ( const std::string &szFile : m_Scheme.GetFontFiles() )
 		{
@@ -1082,7 +1082,7 @@ void CHudEditor::SetFiles( ReadFile_t pfnRead )
 		{
 			if ( const auto bytes = m_pfnRead( pszFile ) )
 			{
-				for ( auto &[ szName, icon ] : xv::hud::ReadIcons( xv::kv1::Parse( TextOf( *bytes ) ).m_Document ) )
+				for ( auto &[ szName, icon ] : vt::hud::ReadIcons( vt::kv1::Parse( TextOf( *bytes ) ).m_Document ) )
 					m_Icons[ szName ] = std::move( icon );
 			}
 		}
@@ -1122,7 +1122,7 @@ void CHudEditor::SetShown( int nElement, bool bShown )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-std::optional<xv::hud::Color_t> CHudEditor::AnimatedColor( std::string_view szElement, std::string_view szProperty ) const
+std::optional<vt::hud::Color_t> CHudEditor::AnimatedColor( std::string_view szElement, std::string_view szProperty ) const
 {
 	const auto lower = []( std::string_view sz ) { return QString::fromUtf8( sz.data(), static_cast<qsizetype>( sz.size() ) ).toLower().toStdString(); };
 	const auto panel = m_Animations.find( lower( szElement ) );
@@ -1160,7 +1160,7 @@ QString CHudEditor::GetVariable( const QString &szName ) const
 //-----------------------------------------------------------------------------
 QString CHudEditor::TextFor( const std::string &szText ) const
 {
-	return QString::fromStdString( xv::hud::ReplaceVariables( Localize( szText ).toStdString(), m_Variables ) );
+	return QString::fromStdString( vt::hud::ReplaceVariables( Localize( szText ).toStdString(), m_Variables ) );
 }
 
 //-----------------------------------------------------------------------------
@@ -1170,12 +1170,12 @@ QString CHudEditor::TextFor( const std::string &szText ) const
 std::set<std::string> CHudEditor::SchemeNamesUsedBy( int nElement ) const
 {
 	std::set<std::string> names;
-	const xv::kv1::CNode *pRoot = xv::hud::LayoutRoot( m_Document );
+	const vt::kv1::CNode *pRoot = vt::hud::LayoutRoot( m_Document );
 	if ( nElement < 0 || nElement >= static_cast<int>( m_Elements.size() ) || !pRoot )
 		return names;
 	const auto lower = []( const std::string &sz ) { return QString::fromStdString( sz ).toLower().toStdString(); };
-	const xv::hud::Element_t &element = m_Elements[ nElement ];
-	for ( const xv::kv1::CNode &child : pRoot->Child( element.m_nIndex ).GetChildren() )
+	const vt::hud::Element_t &element = m_Elements[ nElement ];
+	for ( const vt::kv1::CNode &child : pRoot->Child( element.m_nIndex ).GetChildren() )
 	{
 		if ( child.IsPair() )
 			names.insert( lower( child.GetValue() ) );
@@ -1201,7 +1201,7 @@ std::set<std::string> CHudEditor::SchemeNamesUsedBy( int nElement ) const
 		names.insert( "bgcolor" );
 	if ( !element.m_szLabel.empty() && element.m_szFont.empty() )
 		names.insert( "default" );
-	if ( const xv::hud::Sample_t *pSample = xv::hud::SampleFor( element.m_szName ) )
+	if ( const vt::hud::Sample_t *pSample = vt::hud::SampleFor( element.m_szName ) )
 	{
 		if ( element.m_Digit && element.m_szNumberFont.empty() )
 			names.insert( "hudnumbers" );
@@ -1209,7 +1209,7 @@ std::set<std::string> CHudEditor::SchemeNamesUsedBy( int nElement ) const
 			names.insert( "default" );
 		for ( const std::string_view szIcon : { pSample->m_szIcon, pSample->m_szIcon2 } )
 		{
-			if ( const xv::hud::Icon_t *pIcon = IconFor( szIcon ); pIcon && !pIcon->m_szFont.empty() )
+			if ( const vt::hud::Icon_t *pIcon = IconFor( szIcon ); pIcon && !pIcon->m_szFont.empty() )
 				names.insert( lower( pIcon->m_szFont ) );
 		}
 	}
@@ -1222,7 +1222,7 @@ std::set<std::string> CHudEditor::SchemeNamesUsedBy( int nElement ) const
 	std::map<std::string, std::string> values;
 	for ( const auto *pList : { &m_Scheme.GetColors(), &m_Scheme.GetSettings() } )
 	{
-		for ( const xv::hud::SchemeValue_t &value : *pList )
+		for ( const vt::hud::SchemeValue_t &value : *pList )
 			values[ lower( value.m_szName ) ] = lower( value.m_szValue );
 	}
 	for ( int nStep = 0; nStep < 8; nStep++ )
@@ -1269,13 +1269,13 @@ QPoint CHudEditor::SnapOffset( int nElement, QPoint offset, int nReach, std::vec
 	std::vector<int> linesY{ 0, m_Screen.m_nTall / 2, m_Screen.m_nTall };
 	for ( int i = 0; i < static_cast<int>( m_Elements.size() ); i++ )
 	{
-		const xv::hud::Element_t &other = m_Elements[ i ];
+		const vt::hud::Element_t &other = m_Elements[ i ];
 		if ( i == nElement || !IsShown( i ) || ( !other.m_bVisible && !IsShowingHidden() ) || other.m_Rect.m_nWide <= 0 || other.m_Rect.m_nTall <= 0 )
 			continue;
 		linesX.insert( linesX.end(), { other.m_Rect.m_nX, other.m_Rect.m_nX + other.m_Rect.m_nWide / 2, other.m_Rect.m_nX + other.m_Rect.m_nWide } );
 		linesY.insert( linesY.end(), { other.m_Rect.m_nY, other.m_Rect.m_nY + other.m_Rect.m_nTall / 2, other.m_Rect.m_nY + other.m_Rect.m_nTall } );
 	}
-	const xv::hud::Rect_t &rect = m_Elements[ nElement ].m_Rect;
+	const vt::hud::Rect_t &rect = m_Elements[ nElement ].m_Rect;
 	const auto snap = [ nReach ]( int nStart, int nLength, int nOffset, const std::vector<int> &lines, std::vector<int> *pGuides ) {
 		int nBest = nReach + 1;
 		int nPull = 0;
@@ -1418,7 +1418,7 @@ void CHudEditor::StorePickable()
 QFont CHudEditor::FontFor( std::string_view szName, double flZoom, bool *pAdditive ) const
 {
 	QFont font = this->font();
-	const std::optional<xv::hud::Font_t> scheme = m_Scheme.ResolveFont( szName, m_Screen );
+	const std::optional<vt::hud::Font_t> scheme = m_Scheme.ResolveFont( szName, m_Screen );
 	const double flTall = std::max( 4.0, ( scheme && scheme->m_nPixels > 0 ? scheme->m_nPixels : 12.0 * m_Screen.GetScale() ) * flZoom );
 	if ( scheme )
 	{
@@ -1460,10 +1460,10 @@ QImage CHudEditor::ImageFor( const std::string &szImage ) const
 		std::string szTexture = szName;
 		if ( const auto material = m_pfnRead( szName + ".vmt" ) )
 		{
-			const xv::kv1::CDocument document = xv::kv1::Parse( TextOf( *material ) ).m_Document;
-			for ( const xv::kv1::CNode &root : document.m_Roots )
+			const vt::kv1::CDocument document = vt::kv1::Parse( TextOf( *material ) ).m_Document;
+			for ( const vt::kv1::CNode &root : document.m_Roots )
 			{
-				if ( const auto szBase = root.IsBlock() ? xv::hud::GetKey( root, "$basetexture" ) : std::nullopt )
+				if ( const auto szBase = root.IsBlock() ? vt::hud::GetKey( root, "$basetexture" ) : std::nullopt )
 					szTexture = CleanGamePath( "materials/" + *szBase );
 			}
 		}
@@ -1482,7 +1482,7 @@ QImage CHudEditor::ImageFor( const std::string &szImage ) const
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-const xv::hud::Icon_t *CHudEditor::IconFor( std::string_view szName ) const
+const vt::hud::Icon_t *CHudEditor::IconFor( std::string_view szName ) const
 {
 	const auto found = m_Icons.find( QString::fromUtf8( szName.data(), static_cast<qsizetype>( szName.size() ) ).toLower().toStdString() );
 	return found != m_Icons.end() ? &found->second : nullptr;
@@ -1503,7 +1503,7 @@ QString CHudEditor::Localize( const std::string &szText ) const
 		{
 			if ( const auto bytes = m_pfnRead ? m_pfnRead( pszFile ) : std::nullopt )
 			{
-				for ( auto &[ szToken, szValue ] : xv::hud::ReadTokens( xv::kv1::Parse( TextOf( *bytes ) ).m_Document ) )
+				for ( auto &[ szToken, szValue ] : vt::hud::ReadTokens( vt::kv1::Parse( TextOf( *bytes ) ).m_Document ) )
 					( *m_Tokens )[ szToken ] = std::move( szValue );
 			}
 		}
@@ -1515,7 +1515,7 @@ QString CHudEditor::Localize( const std::string &szText ) const
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CHudEditor::SetScreen( const xv::hud::Screen_t &screen )
+void CHudEditor::SetScreen( const vt::hud::Screen_t &screen )
 {
 	m_Screen = screen;
 	const int nIndex = m_pResolution->findData( QSize( screen.m_nWide, screen.m_nTall ) );
@@ -1560,7 +1560,7 @@ void CHudEditor::PaintScreen( QPainter &painter, const QRectF &target ) const
 //-----------------------------------------------------------------------------
 std::string CHudEditor::GetText() const
 {
-	return xv::kv1::Write( m_Document );
+	return vt::kv1::Write( m_Document );
 }
 
 //-----------------------------------------------------------------------------
@@ -1623,18 +1623,18 @@ void CHudEditor::SetValue( int nElement, const QString &szKey, const QString &sz
 {
 	if ( nElement < 0 || nElement >= static_cast<int>( m_Elements.size() ) )
 		return;
-	xv::kv1::CDocument document = m_Document;
-	xv::kv1::CNode *pRoot = xv::hud::LayoutRoot( document );
+	vt::kv1::CDocument document = m_Document;
+	vt::kv1::CNode *pRoot = vt::hud::LayoutRoot( document );
 	if ( !pRoot )
 		return;
-	xv::kv1::CNode &block = pRoot->Child( m_Elements[ nElement ].m_nIndex );
+	vt::kv1::CNode &block = pRoot->Child( m_Elements[ nElement ].m_nIndex );
 	const std::string szK = szKey.toStdString();
 	const std::string szV = szValue.toStdString();
-	xv::kv1::CNode *pPair = nullptr;
+	vt::kv1::CNode *pPair = nullptr;
 	for ( std::size_t i = 0; i < block.GetChildren().size(); i++ )
 	{
-		xv::kv1::CNode &child = block.Child( i );
-		if ( child.IsPair() && xv::kv1::EqualsIgnoreCase( child.GetKey(), szK ) && !child.GetCondition() )
+		vt::kv1::CNode &child = block.Child( i );
+		if ( child.IsPair() && vt::kv1::EqualsIgnoreCase( child.GetKey(), szK ) && !child.GetCondition() )
 			pPair = &child;
 	}
 	if ( pPair )
@@ -1644,9 +1644,9 @@ void CHudEditor::SetValue( int nElement, const QString &szKey, const QString &sz
 	}
 	else
 	{
-		block.AppendChild( xv::kv1::CNode::MakePair( szK, szV ) );
+		block.AppendChild( vt::kv1::CNode::MakePair( szK, szV ) );
 	}
-	const std::string szText = xv::kv1::Write( document );
+	const std::string szText = vt::kv1::Write( document );
 	Edit( szText, tr( "Set %1" ).arg( szKey ) );
 }
 
@@ -1657,31 +1657,31 @@ void CHudEditor::MoveElement( int nElement, QPoint at )
 {
 	if ( nElement < 0 || nElement >= static_cast<int>( m_Elements.size() ) )
 		return;
-	xv::kv1::CDocument document = m_Document;
-	xv::kv1::CNode *pRoot = xv::hud::LayoutRoot( document );
+	vt::kv1::CDocument document = m_Document;
+	vt::kv1::CNode *pRoot = vt::hud::LayoutRoot( document );
 	if ( !pRoot )
 		return;
 	// A menu's items are placed by the menu; a panel file's controls are in its dialog.
 	if ( m_Elements[ nElement ].m_bMenuItem )
 		return;
-	xv::kv1::CNode &block = pRoot->Child( m_Elements[ nElement ].m_nIndex );
-	const xv::hud::Rect_t *pParent = nElement > 0 && m_Elements.front().m_bDialog ? &m_Elements.front().m_Rect : nullptr;
-	const auto moved = xv::hud::MoveTo( block, at.x(), at.y(), m_Screen, pParent );
+	vt::kv1::CNode &block = pRoot->Child( m_Elements[ nElement ].m_nIndex );
+	const vt::hud::Rect_t *pParent = nElement > 0 && m_Elements.front().m_bDialog ? &m_Elements.front().m_Rect : nullptr;
+	const auto moved = vt::hud::MoveTo( block, at.x(), at.y(), m_Screen, pParent );
 	auto set = [ & ]( const char *pszKey, const std::string &szValue ) {
-		xv::kv1::CNode *pPair = nullptr;
+		vt::kv1::CNode *pPair = nullptr;
 		for ( std::size_t i = 0; i < block.GetChildren().size(); i++ )
 		{
-			if ( block.Child( i ).IsPair() && xv::kv1::EqualsIgnoreCase( block.Child( i ).GetKey(), pszKey ) && !block.Child( i ).GetCondition() )
+			if ( block.Child( i ).IsPair() && vt::kv1::EqualsIgnoreCase( block.Child( i ).GetKey(), pszKey ) && !block.Child( i ).GetCondition() )
 				pPair = &block.Child( i );
 		}
 		if ( pPair )
 			pPair->SetValue( szValue );
 		else
-			block.AppendChild( xv::kv1::CNode::MakePair( pszKey, szValue ) );
+			block.AppendChild( vt::kv1::CNode::MakePair( pszKey, szValue ) );
 	};
 	set( "xpos", moved.m_szX );
 	set( "ypos", moved.m_szY );
-	const std::string szText = xv::kv1::Write( document );
+	const std::string szText = vt::kv1::Write( document );
 	Edit( szText, tr( "Move %1" ).arg( QString::fromStdString( m_Elements[ nElement ].m_szName ) ) );
 }
 
@@ -1702,7 +1702,7 @@ void CHudEditor::Edit( const std::string &szText, const QString &szWhat )
 void CHudEditor::ApplyText( const std::string &szText )
 {
 	const std::optional<std::size_t> selectedBlock = m_nSelected >= 0 ? std::optional<std::size_t>( m_Elements[ m_nSelected ].m_nIndex ) : std::nullopt;
-	m_Document = xv::kv1::Parse( szText ).m_Document;
+	m_Document = vt::kv1::Parse( szText ).m_Document;
 	Rebuild();
 	if ( selectedBlock )
 	{
@@ -1723,9 +1723,9 @@ void CHudEditor::ApplyText( const std::string &szText )
 //-----------------------------------------------------------------------------
 void CHudEditor::Rebuild()
 {
-	const xv::hud::CScheme *pScheme = m_Scheme.GetCount() ? &m_Scheme : nullptr;
-	m_Elements = m_bGameMenu ? xv::hud::LayOutGameMenu( m_Document, m_Screen, pScheme, m_pInGame->isChecked() ) : xv::hud::LayOut( m_Document, m_Screen, pScheme );
-	m_bCounterStrike = std::ranges::any_of( m_Elements, []( const xv::hud::Element_t &element ) { return xv::kv1::EqualsIgnoreCase( element.m_szName, "HudArmor" ); } );
+	const vt::hud::CScheme *pScheme = m_Scheme.GetCount() ? &m_Scheme : nullptr;
+	m_Elements = m_bGameMenu ? vt::hud::LayOutGameMenu( m_Document, m_Screen, pScheme, m_pInGame->isChecked() ) : vt::hud::LayOut( m_Document, m_Screen, pScheme );
+	m_bCounterStrike = std::ranges::any_of( m_Elements, []( const vt::hud::Element_t &element ) { return vt::kv1::EqualsIgnoreCase( element.m_szName, "HudArmor" ); } );
 	if ( m_nSelected >= static_cast<int>( m_Elements.size() ) )
 		m_nSelected = -1;
 	const auto nHidden = std::ranges::count_if( m_Elements, []( const auto &element ) { return !element.m_bVisible; } );
@@ -1810,9 +1810,9 @@ void CHudEditor::FillScheme()
 		if ( pFirst )
 			pTree->scrollToItem( pFirst, QAbstractItemView::PositionAtCenter );
 	};
-	const auto fillValues = [ & ]( QTreeWidget *pTree, const std::vector<xv::hud::SchemeValue_t> &values ) {
+	const auto fillValues = [ & ]( QTreeWidget *pTree, const std::vector<vt::hud::SchemeValue_t> &values ) {
 		pTree->clear();
-		for ( const xv::hud::SchemeValue_t &value : values )
+		for ( const vt::hud::SchemeValue_t &value : values )
 		{
 			if ( !matches( value.m_szName, value.m_szValue ) || ( bUsedOnly && !isUsed( value.m_szName ) ) )
 				continue;
@@ -1830,13 +1830,13 @@ void CHudEditor::FillScheme()
 	finish( m_pSchemeSettings, tr( "Settings" ) );
 
 	m_pSchemeFonts->clear();
-	for ( const xv::hud::SchemeFont_t &font : m_Scheme.GetFonts() )
+	for ( const vt::hud::SchemeFont_t &font : m_Scheme.GetFonts() )
 	{
-		if ( !matches( font.m_szName, {} ) && std::ranges::none_of( font.m_Entries, [ & ]( const xv::hud::FontEntry_t &entry ) { return matches( entry.m_szFace, {} ); } ) )
+		if ( !matches( font.m_szName, {} ) && std::ranges::none_of( font.m_Entries, [ & ]( const vt::hud::FontEntry_t &entry ) { return matches( entry.m_szFace, {} ); } ) )
 			continue;
 		if ( bUsedOnly && !isUsed( font.m_szName ) )
 			continue;
-		const std::optional<xv::hud::Font_t> now = m_Scheme.ResolveFont( font.m_szName, m_Screen );
+		const std::optional<vt::hud::Font_t> now = m_Scheme.ResolveFont( font.m_szName, m_Screen );
 		auto *pItem = new QTreeWidgetItem( m_pSchemeFonts, { QString::fromStdString( font.m_szName ), now ? tr( "%1, %2 px" ).arg( QString::fromStdString( now->m_szFace ) ).arg( now->m_nPixels ) : tr( "none for this screen" ) } );
 		if ( now )
 		{
@@ -1849,7 +1849,7 @@ void CHudEditor::FillScheme()
 		}
 		if ( isUsed( font.m_szName ) )
 			mark( pItem );
-		for ( const xv::hud::FontEntry_t &entry : font.m_Entries )
+		for ( const vt::hud::FontEntry_t &entry : font.m_Entries )
 		{
 			QStringList what{ tr( "tall %1" ).arg( entry.m_nTall ) };
 			if ( entry.m_nWeight > 0 )
@@ -1871,12 +1871,12 @@ void CHudEditor::FillScheme()
 	finish( m_pSchemeFonts, tr( "Fonts" ) );
 
 	m_pSchemeBorders->clear();
-	for ( const xv::hud::SchemeBorder_t &border : m_Scheme.GetBorders() )
+	for ( const vt::hud::SchemeBorder_t &border : m_Scheme.GetBorders() )
 	{
 		if ( !matches( border.m_szName, {} ) || ( bUsedOnly && !isUsed( border.m_szName ) ) )
 			continue;
 		auto *pItem = new QTreeWidgetItem( m_pSchemeBorders, { QString::fromStdString( border.m_szName ), tr( "%n key(s)", nullptr, static_cast<int>( border.m_Keys.size() ) ) } );
-		for ( const xv::hud::SchemeValue_t &key : border.m_Keys )
+		for ( const vt::hud::SchemeValue_t &key : border.m_Keys )
 		{
 			auto *pKey = new QTreeWidgetItem( pItem, { QString::fromStdString( key.m_szName ), QString::fromStdString( key.m_szValue ) } );
 			if ( const auto color = m_Scheme.Resolve( key.m_szValue ); color && key.m_szName.ends_with( "color" ) )
@@ -1902,13 +1902,13 @@ void CHudEditor::FillVariables()
 {
 	m_bFilling = true;
 	std::vector<std::string> names;
-	for ( const xv::hud::Element_t &element : m_Elements )
+	for ( const vt::hud::Element_t &element : m_Elements )
 	{
 		if ( element.m_szLabel.empty() )
 			continue;
-		for ( const std::string &szName : xv::hud::FindVariables( Localize( element.m_szLabel ).toStdString() ) )
+		for ( const std::string &szName : vt::hud::FindVariables( Localize( element.m_szLabel ).toStdString() ) )
 		{
-			if ( std::ranges::none_of( names, [ & ]( const std::string &szHave ) { return xv::kv1::EqualsIgnoreCase( szHave, szName ); } ) )
+			if ( std::ranges::none_of( names, [ & ]( const std::string &szHave ) { return vt::kv1::EqualsIgnoreCase( szHave, szName ); } ) )
 				names.push_back( szName );
 		}
 	}
@@ -1953,11 +1953,11 @@ void CHudEditor::FillSheet()
 {
 	m_bFilling = true;
 	m_pSheet->setRowCount( 0 );
-	const xv::kv1::CNode *pRoot = xv::hud::LayoutRoot( m_Document );
+	const vt::kv1::CNode *pRoot = vt::hud::LayoutRoot( m_Document );
 	if ( m_nSelected >= 0 && pRoot )
 	{
-		const xv::kv1::CNode &block = pRoot->Child( m_Elements[ m_nSelected ].m_nIndex );
-		for ( const xv::kv1::CNode &child : block.GetChildren() )
+		const vt::kv1::CNode &block = pRoot->Child( m_Elements[ m_nSelected ].m_nIndex );
+		for ( const vt::kv1::CNode &child : block.GetChildren() )
 		{
 			if ( !child.IsPair() )
 				continue;
@@ -2079,8 +2079,8 @@ bool CHudEditor::WriteTo( const std::filesystem::path &file )
 //-----------------------------------------------------------------------------
 bool CHudEditor::IsHudLayout( const std::filesystem::path &file, std::string_view szText )
 {
-	if ( !xv::kv1::EqualsIgnoreCase( xv::vfs::ToUtf8( file.extension() ), ".res" ) )
+	if ( !vt::kv1::EqualsIgnoreCase( vt::vfs::ToUtf8( file.extension() ), ".res" ) )
 		return false;
-	const xv::kv1::CDocument document = xv::kv1::Parse( szText ).m_Document;
-	return xv::hud::IsLayout( document ) || xv::hud::IsGameMenu( document );
+	const vt::kv1::CDocument document = vt::kv1::Parse( szText ).m_Document;
+	return vt::hud::IsLayout( document ) || vt::hud::IsGameMenu( document );
 }

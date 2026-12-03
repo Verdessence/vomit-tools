@@ -30,7 +30,7 @@
 #include "map/Scene.h"
 #include "util/Vec3.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 enum class LightType_t
@@ -331,4 +331,4 @@ public:
 [[nodiscard]] std::uint16_t FloatToHalf( float fl );
 [[nodiscard]] float HalfToFloat( std::uint16_t nHalf );
 
-} // namespace xv::map
+} // namespace vt::map

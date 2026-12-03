@@ -51,9 +51,9 @@
 #include "texture/Exr.h"
 #include "texture/Vtf.h"
 
-using xv::sky::Face_t;
-using xv::sky::HdrFormat_t;
-using xv::texture::COrientation;
+using vt::sky::Face_t;
+using vt::sky::HdrFormat_t;
+using vt::texture::COrientation;
 using Severity_t = CSkyEditor::Issue_t::Severity_t;
 
 namespace
@@ -67,7 +67,7 @@ constexpr float SEAM_LIMIT = 12.0f; // stock skies stay under 2 on their sides
 //-----------------------------------------------------------------------------
 QString FaceName( Face_t nFace )
 {
-	return QString::fromUtf8( xv::sky::Suffix( nFace ) );
+	return QString::fromUtf8( vt::sky::Suffix( nFace ) );
 }
 
 //-----------------------------------------------------------------------------
@@ -90,7 +90,7 @@ QString Direction( Face_t nFace )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-QString DescribeFix( const xv::sky::OrientationFix_t &fix )
+QString DescribeFix( const vt::sky::OrientationFix_t &fix )
 {
 	QString szTurn;
 	switch ( fix.m_nQuarterTurns )
@@ -335,12 +335,12 @@ CSkyEditor::CSkyEditor( CSkyDocument *pDocument, QWidget *pParent )
 	pToolbar->addSeparator();
 
 	m_pFormat = new QComboBox;
-	m_pFormat->addItem( tr( "Uncompressed (BGR888)" ), static_cast<int>( xv::texture::VtfFormat_t::BGR888 ) );
-	m_pFormat->addItem( tr( "Compressed (DXT1)" ), static_cast<int>( xv::texture::VtfFormat_t::DXT1 ) );
+	m_pFormat->addItem( tr( "Uncompressed (BGR888)" ), static_cast<int>( vt::texture::VtfFormat_t::BGR888 ) );
+	m_pFormat->addItem( tr( "Compressed (DXT1)" ), static_cast<int>( vt::texture::VtfFormat_t::DXT1 ) );
 	m_pFormat->setToolTip( tr( "Uncompressed keeps smooth gradients smooth; DXT1 is a sixth of the size but can band" ) );
 	m_pFormat->setCurrentIndex( m_pFormat->findData( static_cast<int>( m_pDocument->GetFormat() ) ) );
 	connect( m_pFormat, &QComboBox::currentIndexChanged, this, [ this ] {
-		m_pDocument->SetFormat( static_cast<xv::texture::VtfFormat_t>( m_pFormat->currentData().toInt() ) );
+		m_pDocument->SetFormat( static_cast<vt::texture::VtfFormat_t>( m_pFormat->currentData().toInt() ) );
 	} );
 	pToolbar->addWidget( m_pFormat );
 
@@ -420,7 +420,7 @@ CSkyEditor::CSkyEditor( CSkyDocument *pDocument, QWidget *pParent )
 			} } );
 		pSlot->m_pfnShowMaterial = [ this ]( Face_t f ) { emit MaterialRequested( m_pDocument->Slot( f ).m_szMaterial ); };
 		pSlot->m_pfnEditMaterial = [ this ]( Face_t f ) { emit EditMaterialRequested( m_pDocument->Slot( f ).m_szMaterial ); };
-		m_Slots[ xv::sky::IndexOf( face ) ] = pSlot;
+		m_Slots[ vt::sky::IndexOf( face ) ] = pSlot;
 		pGrid->addWidget( pSlot, row, column );
 	}
 	for ( int i = 0; i < 4; i++ )
@@ -512,10 +512,10 @@ QStringList CSkyEditor::LoadFiles( const QStringList &given )
 {
 	QStringList paths = given;
 	// One face dropped into an empty sky brings the rest of its sky along.
-	const bool bEmpty = std::ranges::none_of( xv::sky::FACES, [ this ]( Face_t nFace ) { return m_pDocument->Slot( nFace ).m_pImage != nullptr; } );
+	const bool bEmpty = std::ranges::none_of( vt::sky::FACES, [ this ]( Face_t nFace ) { return m_pDocument->Slot( nFace ).m_pImage != nullptr; } );
 	if ( paths.size() == 1 && bEmpty )
 	{
-		if ( const auto files = xv::sky::FindSkyFiles( ToPath( paths.front() ) ); files && files->Count() > 1 )
+		if ( const auto files = vt::sky::FindSkyFiles( ToPath( paths.front() ) ); files && files->Count() > 1 )
 		{
 			paths.clear();
 			for ( const auto &file : files->m_Faces )
@@ -525,7 +525,7 @@ QStringList CSkyEditor::LoadFiles( const QStringList &given )
 					paths << ToQString( file );
 				}
 			}
-			if ( m_pDocument->GetName().isEmpty() && xv::sky::IsValidName( files->m_szName ) )
+			if ( m_pDocument->GetName().isEmpty() && vt::sky::IsValidName( files->m_szName ) )
 			{
 				m_pDocument->SetName( QString::fromStdString( files->m_szName ) );
 			}
@@ -538,7 +538,7 @@ QStringList CSkyEditor::LoadFiles( const QStringList &given )
 	for ( const QString &szPath : paths )
 	{
 		const QString szName = QFileInfo{ szPath }.fileName();
-		const auto face = xv::sky::FaceFromFileName( szName.toStdString() );
+		const auto face = vt::sky::FaceFromFileName( szName.toStdString() );
 		if ( !face )
 		{
 			problems << tr( "%1: the name doesn't end in rt, bk, lf, ft, up or dn, so drop it onto its face instead" ).arg( szName );
@@ -551,7 +551,7 @@ QStringList CSkyEditor::LoadFiles( const QStringList &given )
 			problems << tr( "%1: %2" ).arg( szName, szError );
 			continue;
 		}
-		changes[ xv::sky::IndexOf( *face ) ] = CSkyDocument::Slot_t{ std::make_shared<const xv::texture::CImage>( std::move( *image ) ), szPath, {}, {}, {}, {} };
+		changes[ vt::sky::IndexOf( *face ) ] = CSkyDocument::Slot_t{ std::make_shared<const vt::texture::CImage>( std::move( *image ) ), szPath, {}, {}, {}, {} };
 	}
 	if ( std::ranges::any_of( changes, []( const auto &change ) { return change.has_value(); } ) )
 	{
@@ -580,7 +580,7 @@ bool CSkyEditor::LoadFace( Face_t nFace, const QString &szPath )
 		QMessageBox::warning( this, tr( "Load Image" ), tr( "Could not read %1:\n%2" ).arg( QDir::fromNativeSeparators( szPath ), szError ) );
 		return false;
 	}
-	m_pDocument->SetSlot( nFace, { std::make_shared<const xv::texture::CImage>( std::move( *image ) ), szPath, {}, {}, {}, {} }, tr( "Set %1" ).arg( FaceName( nFace ) ) );
+	m_pDocument->SetSlot( nFace, { std::make_shared<const vt::texture::CImage>( std::move( *image ) ), szPath, {}, {}, {}, {} }, tr( "Set %1" ).arg( FaceName( nFace ) ) );
 	return true;
 }
 
@@ -590,9 +590,9 @@ bool CSkyEditor::LoadFace( Face_t nFace, const QString &szPath )
 void CSkyEditor::UseTestPattern( int nSize )
 {
 	std::array<std::optional<CSkyDocument::Slot_t>, 6> changes;
-	for ( Face_t nFace : xv::sky::FACES )
+	for ( Face_t nFace : vt::sky::FACES )
 	{
-		changes[ xv::sky::IndexOf( nFace ) ] = CSkyDocument::Slot_t{ std::make_shared<const xv::texture::CImage>( SkyTestPattern( nFace, nSize ) ), TestPatternSource(), {}, {}, {}, {} };
+		changes[ vt::sky::IndexOf( nFace ) ] = CSkyDocument::Slot_t{ std::make_shared<const vt::texture::CImage>( SkyTestPattern( nFace, nSize ) ), TestPatternSource(), {}, {}, {}, {} };
 	}
 	m_pDocument->SetSlots( changes, tr( "Test Pattern" ) );
 	if ( m_pDocument->GetName().isEmpty() )
@@ -605,7 +605,7 @@ void CSkyEditor::UseTestPattern( int nSize )
 // Purpose: Makes all six faces from a panorama, as one undo step. Light values (.hdr, .exr, .pfm)
 //          are kept with each face for the HDR set; 8-bit pictures give the faces only.
 //-----------------------------------------------------------------------------
-bool CSkyEditor::ImportPanorama( const QString &szGiven, const xv::sky::PanoramaImport_t *pOptions )
+bool CSkyEditor::ImportPanorama( const QString &szGiven, const vt::sky::PanoramaImport_t *pOptions )
 {
 	QString szPath = szGiven;
 	if ( szPath.isEmpty() )
@@ -631,13 +631,13 @@ bool CSkyEditor::ImportPanorama( const QString &szGiven, const xv::sky::Panorama
 	const QByteArray data = file.readAll();
 	const std::span<const std::byte> bytes{ reinterpret_cast<const std::byte *>( data.constData() ), static_cast<std::size_t>( data.size() ) };
 	std::string szError;
-	std::optional<xv::texture::CFloatImage> panorama = xv::texture::IsExr( bytes ) ? xv::texture::LoadExr( bytes, &szError ) : xv::texture::LoadFloatImage( bytes );
+	std::optional<vt::texture::CFloatImage> panorama = vt::texture::IsExr( bytes ) ? vt::texture::LoadExr( bytes, &szError ) : vt::texture::LoadFloatImage( bytes );
 	const bool bHdr = panorama.has_value();
 	if ( !panorama && szError.empty() )
 	{
-		if ( auto image = xv::texture::LoadImage( bytes, &szError ) )
+		if ( auto image = vt::texture::LoadImage( bytes, &szError ) )
 		{
-			panorama = xv::texture::ToFloat( *image );
+			panorama = vt::texture::ToFloat( *image );
 		}
 	}
 	read.Finish();
@@ -655,11 +655,11 @@ bool CSkyEditor::ImportPanorama( const QString &szGiven, const xv::sky::Panorama
 		return false;
 	}
 
-	xv::sky::PanoramaSky_t sky;
+	vt::sky::PanoramaSky_t sky;
 	if ( pOptions )
 	{
 		CWaitCursor build( &loading, tr( "Building the skybox faces…" ) );
-		sky = xv::sky::SkyFromPanorama( *panorama, *pOptions, bHdr );
+		sky = vt::sky::SkyFromPanorama( *panorama, *pOptions, bHdr );
 	}
 	else
 	{
@@ -678,13 +678,13 @@ bool CSkyEditor::ImportPanorama( const QString &szGiven, const xv::sky::Panorama
 	}
 
 	std::array<std::optional<CSkyDocument::Slot_t>, 6> changes;
-	for ( Face_t nFace : xv::sky::FACES )
+	for ( Face_t nFace : vt::sky::FACES )
 	{
-		const std::size_t i = xv::sky::IndexOf( nFace );
-		CSkyDocument::Slot_t slot{ std::make_shared<const xv::texture::CImage>( std::move( sky.m_Faces[ i ] ) ), szPath, {}, {}, {}, {} };
+		const std::size_t i = vt::sky::IndexOf( nFace );
+		CSkyDocument::Slot_t slot{ std::make_shared<const vt::texture::CImage>( std::move( sky.m_Faces[ i ] ) ), szPath, {}, {}, {}, {} };
 		if ( bHdr )
 		{
-			slot.m_pHdr = std::make_shared<const xv::texture::CFloatImage>( std::move( sky.m_HdrFaces[ i ] ) );
+			slot.m_pHdr = std::make_shared<const vt::texture::CFloatImage>( std::move( sky.m_HdrFaces[ i ] ) );
 		}
 		changes[ i ] = std::move( slot );
 	}
@@ -701,7 +701,7 @@ bool CSkyEditor::ImportPanorama( const QString &szGiven, const xv::sky::Panorama
 			}
 		}
 		szName.truncate( 60 );
-		if ( xv::sky::IsValidName( szName.toStdString() ) )
+		if ( vt::sky::IsValidName( szName.toStdString() ) )
 		{
 			m_pDocument->SetName( szName );
 		}
@@ -712,7 +712,7 @@ bool CSkyEditor::ImportPanorama( const QString &szGiven, const xv::sky::Panorama
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CSkyEditor::ApplyFix( const xv::sky::OrientationFix_t &fix )
+void CSkyEditor::ApplyFix( const vt::sky::OrientationFix_t &fix )
 {
 	m_pDocument->Orient( fix.m_nFace, { fix.m_nQuarterTurns, fix.m_bMirror }, tr( "Fix %1" ).arg( FaceName( fix.m_nFace ) ) );
 }
@@ -796,16 +796,16 @@ void CSkyEditor::Relint()
 	{
 		m_Issues.push_back( { Severity_t::SEVERITY_ERROR, tr( "Name the sky. Maps use the name as their skyname, and the files become materials/skybox/<name>rt.vtf and so on." ), {} } );
 	}
-	else if ( !xv::sky::IsValidName( szName.toStdString() ) )
+	else if ( !vt::sky::IsValidName( szName.toStdString() ) )
 	{
 		m_Issues.push_back( { Severity_t::SEVERITY_ERROR, tr( "Sky names may only use lowercase letters, digits, '_', '-' and '.'." ), {} } );
 	}
 
 	// Faces may differ in size (Valve's own skies pair 4x4 bottoms with 512 sides), but each must
 	// be a square with power-of-two sides. Half-height stock faces are made square on export.
-	const xv::sky::CCube &cube = m_pDocument->GetCube();
+	const vt::sky::CCube &cube = m_pDocument->GetCube();
 	QStringList missing;
-	for ( Face_t nFace : xv::sky::FACES )
+	for ( Face_t nFace : vt::sky::FACES )
 	{
 		const auto &image = cube.Face( nFace );
 		if ( image.Empty() )
@@ -813,8 +813,8 @@ void CSkyEditor::Relint()
 			missing << FaceName( nFace );
 			continue;
 		}
-		const bool bUsable = image.m_nWidth == image.m_nHeight && xv::texture::IsPowerOfTwo( image.m_nWidth );
-		if ( m_pDocument->size() == 0 && !bUsable && cube.m_Transforms[ xv::sky::IndexOf( nFace ) ].IsIdentity() )
+		const bool bUsable = image.m_nWidth == image.m_nHeight && vt::texture::IsPowerOfTwo( image.m_nWidth );
+		if ( m_pDocument->size() == 0 && !bUsable && cube.m_Transforms[ vt::sky::IndexOf( nFace ) ].IsIdentity() )
 		{
 			m_Issues.push_back( { Severity_t::SEVERITY_ERROR, tr( "%1 is %2×%3, but the game needs square faces with power-of-two sides. Pick a face size to resize it." ).arg( FaceName( nFace ) ).arg( image.m_nWidth ).arg( image.m_nHeight ), {} } );
 		}
@@ -826,15 +826,15 @@ void CSkyEditor::Relint()
 
 	// How the faces meet. Turned up/down faces can be fixed; other mismatches only reported. The
 	// test pattern's faces aren't meant to meet, so it isn't checked.
-	const bool bTestPattern = std::ranges::all_of( xv::sky::FACES, [ this ]( Face_t nFace ) { return m_pDocument->Slot( nFace ).m_szSource == TestPatternSource(); } );
+	const bool bTestPattern = std::ranges::all_of( vt::sky::FACES, [ this ]( Face_t nFace ) { return m_pDocument->Slot( nFace ).m_szSource == TestPatternSource(); } );
 	std::set<Face_t> fixable;
-	for ( const auto &fix : bTestPattern ? std::vector<xv::sky::OrientationFix_t>{} : xv::sky::SuggestOrientation( cube ) )
+	for ( const auto &fix : bTestPattern ? std::vector<vt::sky::OrientationFix_t>{} : vt::sky::SuggestOrientation( cube ) )
 	{
 		fixable.insert( fix.m_nFace );
 		m_Issues.push_back( { Severity_t::SEVERITY_WARNING, tr( "%1 looks turned: %2 makes its edges meet the sides (difference %3 → %4). Double-click to fix." ).arg( FaceName( fix.m_nFace ), DescribeFix( fix ) ).arg( std::lround( fix.m_flBefore ) ).arg( std::lround( fix.m_flAfter ) ), fix } );
 	}
 	float flWorstBottom = 0.0f;
-	for ( const auto &seam : bTestPattern ? std::vector<xv::sky::Seam_t>{} : xv::sky::Seams( cube ) )
+	for ( const auto &seam : bTestPattern ? std::vector<vt::sky::Seam_t>{} : vt::sky::Seams( cube ) )
 	{
 		if ( fixable.contains( seam.m_nA ) || fixable.contains( seam.m_nB ) || seam.m_flDifference < SEAM_LIMIT )
 		{
@@ -860,7 +860,7 @@ void CSkyEditor::Relint()
 					flBrightest = i % 4 == 3 ? flBrightest : std::max( flBrightest, face.m_Pixels[ i ] );
 				}
 			}
-			if ( flBrightest > xv::texture::COMPRESSED_HDR_RANGE )
+			if ( flBrightest > vt::texture::COMPRESSED_HDR_RANGE )
 			{
 				m_Issues.push_back( { Severity_t::SEVERITY_INFO, tr( "The brightest light values reach %1, over the 8 compressed HDR keeps, and are cut off there (usually just the sun's disc). Float keeps them." ).arg( static_cast<double>( flBrightest ), 0, 'f', 1 ), {} } );
 			}
@@ -909,7 +909,7 @@ void CSkyEditor::UpdateSizeEstimate()
 		return;
 	}
 	const double flPixels = static_cast<double>( nSide ) * nSide * ( m_pDocument->GetMipmaps() ? 4.0 / 3.0 : 1.0 );
-	const double flPerFace = flPixels * ( m_pDocument->GetFormat() == xv::texture::VtfFormat_t::DXT1 ? 0.5 : 3.0 );
+	const double flPerFace = flPixels * ( m_pDocument->GetFormat() == vt::texture::VtfFormat_t::DXT1 ? 0.5 : 3.0 );
 	const HdrFormat_t nHdr = m_pDocument->GetExportOptions().m_nHdr;
 	const double flHdrPerFace = flPixels * ( nHdr == HdrFormat_t::HDR_FORMAT_FLOAT ? 8.0 : nHdr == HdrFormat_t::HDR_FORMAT_COMPRESSED ? 4.0
 																																	  : 0.0 );

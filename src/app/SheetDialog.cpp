@@ -36,7 +36,7 @@
 #include "TextureOptionsDialog.h"
 #include "TexturePresets.h"
 
-using namespace xv::texture;
+using namespace vt::texture;
 
 namespace
 {

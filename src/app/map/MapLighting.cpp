@@ -33,7 +33,7 @@ constexpr int MAX_CACHE_FILES = 12;
 // Purpose: What a bake read, in one number: the same for two bakes that would come out the
 //          same.
 //-----------------------------------------------------------------------------
-std::uint64_t Fingerprint( const xv::map::CLighting &lighting )
+std::uint64_t Fingerprint( const vt::map::CLighting &lighting )
 {
 	std::uint64_t nHash = 0xcbf29ce484222325ull;
 	const auto add = [ &nHash ]( std::uint64_t nValue ) { nHash = ( nHash ^ nValue ) * 0x100000001b3ull; };
@@ -42,7 +42,7 @@ std::uint64_t Fingerprint( const xv::map::CLighting &lighting )
 	add( lighting.m_nInstanceHash );
 	// By what was read of each face, in an order that doesn't go by the solids' numbers.
 	std::uint64_t nFaces = 0;
-	for ( const xv::map::CLighting::BakedFace_t &face : lighting.m_Baked )
+	for ( const vt::map::CLighting::BakedFace_t &face : lighting.m_Baked )
 	{
 		nFaces += face.m_nHash * 0x9e3779b97f4a7c15ull;
 	}
@@ -80,7 +80,7 @@ CMapLighting::~CMapLighting()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapLighting::Bake( std::shared_ptr<const xv::map::CScene> pScene, std::shared_ptr<const std::vector<xv::map::LightMaterial_t>> pMaterials, const xv::map::LightingOptions_t &options, xv::map::LightingExtras_t extras, Start_t nStart, bool bSettled )
+void CMapLighting::Bake( std::shared_ptr<const vt::map::CScene> pScene, std::shared_ptr<const std::vector<vt::map::LightMaterial_t>> pMaterials, const vt::map::LightingOptions_t &options, vt::map::LightingExtras_t extras, Start_t nStart, bool bSettled )
 {
 	if ( !pScene )
 	{
@@ -149,7 +149,7 @@ std::filesystem::path CMapLighting::CacheFileFor( const std::filesystem::path &m
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CMapLighting::SetRadSources( std::optional<xv::vfs::CGameInfo> game, std::filesystem::path map )
+void CMapLighting::SetRadSources( std::optional<vt::vfs::CGameInfo> game, std::filesystem::path map )
 {
 	m_Game = std::move( game );
 	m_Map = std::move( map );
@@ -209,7 +209,7 @@ void CMapLighting::Run()
 			m_bCancel = false;
 		}
 		const int nGeneration = request.m_nGeneration;
-		xv::map::LightingOptions_t options = request.m_Options;
+		vt::map::LightingOptions_t options = request.m_Options;
 		// The RAD files: the game's lights.rad (as the game's own search paths find it, its VPKs
 		// included), then the map's <map>.rad, whose rules win.
 		const std::filesystem::path gameDir = request.m_Game ? request.m_Game->m_File : std::filesystem::path{};
@@ -218,11 +218,11 @@ void CMapLighting::Run()
 			m_Rad = {};
 			if ( request.m_Game )
 			{
-				xv::vfs::CFileSystem files;
+				vt::vfs::CFileSystem files;
 				files.Mount( *request.m_Game );
 				if ( const auto text = files.Read( "lights.rad" ) )
 				{
-					xv::map::ParseRadFile( std::string_view( reinterpret_cast<const char *>( text->data() ), text->size() ), m_Rad );
+					vt::map::ParseRadFile( std::string_view( reinterpret_cast<const char *>( text->data() ), text->size() ), m_Rad );
 				}
 			}
 			if ( !request.m_Map.empty() )
@@ -233,7 +233,7 @@ void CMapLighting::Run()
 				if ( file.open( QIODevice::ReadOnly ) )
 				{
 					const QByteArray text = file.readAll();
-					xv::map::ParseRadFile( std::string_view( text.constData(), static_cast<std::size_t>( text.size() ) ), m_Rad );
+					vt::map::ParseRadFile( std::string_view( text.constData(), static_cast<std::size_t>( text.size() ) ), m_Rad );
 				}
 			}
 			m_RadGame = gameDir;
@@ -272,7 +272,7 @@ void CMapLighting::Run()
 		};
 		// The direct light alone first, so a big map shows something while its light bounces;
 		// after an edit, the chunks lit so far, now and then.
-		options.m_pfnPartial = [ this, nGeneration ]( std::shared_ptr<const xv::map::CLighting> pPartial ) {
+		options.m_pfnPartial = [ this, nGeneration ]( std::shared_ptr<const vt::map::CLighting> pPartial ) {
 			QMetaObject::invokeMethod(
 				this, [ this, nGeneration, pPartial = std::move( pPartial ) ]() mutable {
 					if ( nGeneration != m_nGeneration )
@@ -292,13 +292,13 @@ void CMapLighting::Run()
 		};
 		QElapsedTimer timer;
 		timer.start();
-		const std::vector<xv::map::LightMaterial_t> none;
-		std::shared_ptr<const xv::map::CLighting> pLighting = xv::map::BakeLighting( *request.m_pScene, request.m_pMaterials ? std::span<const xv::map::LightMaterial_t>{ *request.m_pMaterials } : std::span<const xv::map::LightMaterial_t>{ none }, options, request.m_Extras );
+		const std::vector<vt::map::LightMaterial_t> none;
+		std::shared_ptr<const vt::map::CLighting> pLighting = vt::map::BakeLighting( *request.m_pScene, request.m_pMaterials ? std::span<const vt::map::LightMaterial_t>{ *request.m_pMaterials } : std::span<const vt::map::LightMaterial_t>{ none }, options, request.m_Extras );
 		const double flMs = static_cast<double>( timer.nsecsElapsed() ) / 1e6;
 		if ( pLighting )
 		{
 			QStringList stages;
-			for ( const xv::map::BakeStage_t &stage : pLighting->m_Stages )
+			for ( const vt::map::BakeStage_t &stage : pLighting->m_Stages )
 				stages << QStringLiteral( "%1 %2 ms" ).arg( QString::fromStdString( stage.m_szName ) ).arg( stage.m_flMs, 0, 'f', 0 );
 			DebugLog() << "lighting baked in" << qRound( flMs ) << "ms" << ( pLighting->m_bFromEarlier ? "(an earlier bake, as it was)" : "" ) << ( options.m_pPrevious ? "from the bake before:" : ":" ) << pLighting->m_nRelitFaces << "faces lit," << pLighting->m_nKeptFaces << "kept;" << pLighting->m_nLuxels << "luxels," << pLighting->m_nTriangles << "triangles," << pLighting->m_nLights << "lights;" << stages.join( QStringLiteral( ", " ) );
 		}
@@ -317,7 +317,7 @@ void CMapLighting::Run()
 		request = {};
 		options.m_pPrevious.reset();
 		options.m_Cache.clear();
-		xv::ReleaseFreedMemory();
+		vt::ReleaseFreedMemory();
 		if ( !pLighting )
 		{
 			continue;
@@ -374,7 +374,7 @@ void CMapLighting::ReadCacheFile( const std::filesystem::path &file )
 		return;
 	}
 	const QByteArray bytes = qUncompress( in.readAll() );
-	m_pFromFile = xv::map::ReadLighting( std::span<const std::uint8_t>{ reinterpret_cast<const std::uint8_t *>( bytes.constData() ), static_cast<std::size_t>( bytes.size() ) } );
+	m_pFromFile = vt::map::ReadLighting( std::span<const std::uint8_t>{ reinterpret_cast<const std::uint8_t *>( bytes.constData() ), static_cast<std::size_t>( bytes.size() ) } );
 	if ( m_pFromFile )
 	{
 		m_nOnDisk = Fingerprint( *m_pFromFile );
@@ -386,7 +386,7 @@ void CMapLighting::ReadCacheFile( const std::filesystem::path &file )
 // Purpose: Writes a finished bake for the map's next opening (compressed lightly: an atlas is
 //          mostly smooth or empty), and keeps the folder to the newest few maps.
 //-----------------------------------------------------------------------------
-void CMapLighting::WriteCacheFile( const std::filesystem::path &file, const xv::map::CLighting &lighting )
+void CMapLighting::WriteCacheFile( const std::filesystem::path &file, const vt::map::CLighting &lighting )
 {
 	const QString szFile = QString::fromStdU16String( file.u16string() );
 	const QFileInfo info( szFile );
@@ -396,7 +396,7 @@ void CMapLighting::WriteCacheFile( const std::filesystem::path &file, const xv::
 	}
 	QByteArray packed;
 	{
-		const std::vector<std::uint8_t> bytes = xv::map::WriteLighting( lighting );
+		const std::vector<std::uint8_t> bytes = vt::map::WriteLighting( lighting );
 		// qCompress takes an int's worth: a bigger atlas goes unkept.
 		if ( bytes.size() > static_cast<std::size_t>( std::numeric_limits<int>::max() ) - 64 )
 		{

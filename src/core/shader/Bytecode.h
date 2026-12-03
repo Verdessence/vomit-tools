@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 
-namespace xv::shader
+namespace vt::shader
 {
 
 // Opcodes, as numbered in the token stream.
@@ -228,4 +228,4 @@ struct ProgramUse_t
 [[nodiscard]] std::string Disassemble( const Program_t &program );
 [[nodiscard]] std::string_view OpcodeName( Opcode_t nOpcode );
 
-} // namespace xv::shader
+} // namespace vt::shader

@@ -14,7 +14,7 @@
 
 #include "../sound/Wav.h"
 
-namespace xv::audio
+namespace vt::audio
 {
 
 namespace
@@ -417,4 +417,4 @@ std::size_t CEngine::Render( std::span<float> out )
 	return static_cast<std::size_t>( nRead );
 }
 
-} // namespace xv::audio
+} // namespace vt::audio

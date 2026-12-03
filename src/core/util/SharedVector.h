@@ -19,7 +19,7 @@
 #include <utility>
 #include <vector>
 
-namespace xv
+namespace vt
 {
 
 template <typename T>
@@ -158,4 +158,4 @@ private:
 	std::vector<std::shared_ptr<T>> m_Items;
 };
 
-} // namespace xv
+} // namespace vt

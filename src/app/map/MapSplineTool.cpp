@@ -34,7 +34,7 @@
 #include "map/MaterialBrowser.h"
 #include "map/Trace.h"
 
-using namespace xv::map;
+using namespace vt::map;
 
 namespace
 {
@@ -311,7 +311,7 @@ void CMapSplineTool::WritePanel()
 //-----------------------------------------------------------------------------
 void CMapSplineTool::BrowseMaterial()
 {
-	const std::optional<xv::vfs::CGameInfo> &game = m_Editor.GetDocument().GetGame();
+	const std::optional<vt::vfs::CGameInfo> &game = m_Editor.GetDocument().GetGame();
 	if ( !game )
 	{
 		emit m_Editor.StatusMessage( tr( "Open a game to browse its textures" ) );
@@ -701,7 +701,7 @@ void CMapSplineTool::DeleteSpline()
 	{
 		return;
 	}
-	MapEdit_t edit = xv::map::DeleteSpline( *pScene, m_Spline.m_nId );
+	MapEdit_t edit = vt::map::DeleteSpline( *pScene, m_Spline.m_nId );
 	m_Spline = Spline_t{};
 	ClearPicked();
 	ReadPanel();

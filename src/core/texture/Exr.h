@@ -14,7 +14,7 @@
 
 #include "texture/Image.h"
 
-namespace xv::texture
+namespace vt::texture
 {
 
 // Whether the bytes start like an OpenEXR file.
@@ -24,4 +24,4 @@ namespace xv::texture
 // refused.
 [[nodiscard]] std::optional<CFloatImage> LoadExr( std::span<const std::byte> data, std::string *pError = nullptr );
 
-} // namespace xv::texture
+} // namespace vt::texture

@@ -45,7 +45,7 @@ int ShaderCommand( int argc, char **argv )
 	const std::string szBytes{ std::istreambuf_iterator<char>( in ), std::istreambuf_iterator<char>() };
 	const std::vector<std::byte> bytes( reinterpret_cast<const std::byte *>( szBytes.data() ), reinterpret_cast<const std::byte *>( szBytes.data() ) + szBytes.size() );
 	std::string szError;
-	const auto file = xv::shader::ReadVcs( bytes, &szError );
+	const auto file = vt::shader::ReadVcs( bytes, &szError );
 	if ( !file )
 	{
 		std::fprintf( stderr, "%s: %s\n", argv[ 0 ], szError.c_str() );
@@ -56,25 +56,25 @@ int ShaderCommand( int argc, char **argv )
 		return 0;
 	if ( argc > 1 && std::string_view( argv[ 1 ] ) == "--list" )
 	{
-		for ( const xv::shader::VcsCombo_t &combo : file->m_Combos )
+		for ( const vt::shader::VcsCombo_t &combo : file->m_Combos )
 		{
-			const auto program = xv::shader::ReadBytecode( combo.m_Tokens );
+			const auto program = vt::shader::ReadBytecode( combo.m_Tokens );
 			std::printf( "%u %u: %s, %zu instructions\n", combo.m_nStatic, combo.m_nDynamic, program ? program->Profile().c_str() : "unreadable", program ? program->m_Instructions.size() : 0 );
 		}
 		return 0;
 	}
-	const xv::shader::VcsCombo_t *pCombo = argc > 2 ? file->Find( static_cast<std::uint32_t>( std::strtoul( argv[ 1 ], nullptr, 10 ) ), static_cast<std::uint32_t>( std::strtoul( argv[ 2 ], nullptr, 10 ) ) ) : &file->m_Combos.front();
+	const vt::shader::VcsCombo_t *pCombo = argc > 2 ? file->Find( static_cast<std::uint32_t>( std::strtoul( argv[ 1 ], nullptr, 10 ) ), static_cast<std::uint32_t>( std::strtoul( argv[ 2 ], nullptr, 10 ) ) ) : &file->m_Combos.front();
 	if ( !pCombo )
 	{
 		std::fprintf( stderr, "no combo %s %s\n", argv[ 1 ], argv[ 2 ] );
 		return 1;
 	}
-	const auto program = xv::shader::ReadBytecode( pCombo->m_Tokens, &szError );
+	const auto program = vt::shader::ReadBytecode( pCombo->m_Tokens, &szError );
 	if ( !program )
 	{
 		std::fprintf( stderr, "combo %u %u: %s\n", pCombo->m_nStatic, pCombo->m_nDynamic, szError.c_str() );
 		return 1;
 	}
-	std::printf( "combo %u %u\n%s", pCombo->m_nStatic, pCombo->m_nDynamic, xv::shader::Disassemble( *program ).c_str() );
+	std::printf( "combo %u %u\n%s", pCombo->m_nStatic, pCombo->m_nDynamic, vt::shader::Disassemble( *program ).c_str() );
 	return 0;
 }

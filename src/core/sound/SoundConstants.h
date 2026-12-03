@@ -11,7 +11,7 @@
 #include <span>
 #include <string_view>
 
-namespace xv::sound
+namespace vt::sound
 {
 
 struct Constant_t
@@ -50,4 +50,4 @@ struct PathFlag_t
 // "*)weapons/ak47/ak47-1.wav" -> "weapons/ak47/ak47-1.wav"
 [[nodiscard]] std::string_view StripPathFlags( std::string_view szWave );
 
-} // namespace xv::sound
+} // namespace vt::sound

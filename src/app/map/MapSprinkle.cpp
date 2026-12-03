@@ -40,10 +40,10 @@ CMapSprinklePanel::CMapSprinklePanel( QWidget *pParent )
 
 	m_pMode = new QComboBox;
 	m_pMode->setObjectName( QStringLiteral( "mapSprinkleMode" ) );
-	m_pMode->addItem( tr( "Additive" ), static_cast<int>( xv::map::SprinkleMode_t::SPRINKLE_MODE_ADDITIVE ) );
-	m_pMode->addItem( tr( "Subtractive" ), static_cast<int>( xv::map::SprinkleMode_t::SPRINKLE_MODE_SUBTRACTIVE ) );
-	m_pMode->addItem( tr( "Replace" ), static_cast<int>( xv::map::SprinkleMode_t::SPRINKLE_MODE_REPLACE ) );
-	m_pMode->addItem( tr( "Overwrite" ), static_cast<int>( xv::map::SprinkleMode_t::SPRINKLE_MODE_OVERWRITE ) );
+	m_pMode->addItem( tr( "Additive" ), static_cast<int>( vt::map::SprinkleMode_t::SPRINKLE_MODE_ADDITIVE ) );
+	m_pMode->addItem( tr( "Subtractive" ), static_cast<int>( vt::map::SprinkleMode_t::SPRINKLE_MODE_SUBTRACTIVE ) );
+	m_pMode->addItem( tr( "Replace" ), static_cast<int>( vt::map::SprinkleMode_t::SPRINKLE_MODE_REPLACE ) );
+	m_pMode->addItem( tr( "Overwrite" ), static_cast<int>( vt::map::SprinkleMode_t::SPRINKLE_MODE_OVERWRITE ) );
 	m_pMode->setToolTip( tr( "Ctrl while painting takes away instead" ) );
 	pForm->addRow( tr( "Mode" ), m_pMode );
 
@@ -125,8 +125,8 @@ void CMapSprinklePanel::Load( const std::optional<std::filesystem::path> &gameDi
 	m_Types.clear();
 	if ( gameDir )
 	{
-		const auto folders = xv::map::SprinkleFolders( *gameDir );
-		m_Types = xv::map::FindSprinkleTypes( folders, &errors );
+		const auto folders = vt::map::SprinkleFolders( *gameDir );
+		m_Types = vt::map::FindSprinkleTypes( folders, &errors );
 	}
 	{
 		const QSignalBlocker blocker( m_pType );
@@ -155,7 +155,7 @@ void CMapSprinklePanel::Load( const std::optional<std::filesystem::path> &gameDi
 //-----------------------------------------------------------------------------
 void CMapSprinklePanel::TypeChanged()
 {
-	if ( const xv::map::SprinkleType_t *pType = GetType(); pType && m_pDefinitionGrid->isChecked() )
+	if ( const vt::map::SprinkleType_t *pType = GetType(); pType && m_pDefinitionGrid->isChecked() )
 	{
 		m_pGridX->setValue( pType->m_Grid[ 0 ] );
 		m_pGridY->setValue( pType->m_Grid[ 1 ] );
@@ -165,7 +165,7 @@ void CMapSprinklePanel::TypeChanged()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-const xv::map::SprinkleType_t *CMapSprinklePanel::GetType() const
+const vt::map::SprinkleType_t *CMapSprinklePanel::GetType() const
 {
 	const int n = m_pType->currentIndex();
 	return n >= 0 && n < static_cast<int>( m_Types.size() ) ? &m_Types[ static_cast<std::size_t>( n ) ] : nullptr;
@@ -174,10 +174,10 @@ const xv::map::SprinkleType_t *CMapSprinklePanel::GetType() const
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-xv::map::SprinkleOptions_t CMapSprinklePanel::GetOptions( std::uint32_t nSeed ) const
+vt::map::SprinkleOptions_t CMapSprinklePanel::GetOptions( std::uint32_t nSeed ) const
 {
-	xv::map::SprinkleOptions_t options;
-	options.m_nMode = static_cast<xv::map::SprinkleMode_t>( m_pMode->currentData().toInt() );
+	vt::map::SprinkleOptions_t options;
+	options.m_nMode = static_cast<vt::map::SprinkleMode_t>( m_pMode->currentData().toInt() );
 	options.m_flDensity = m_pDensity->value() / 100.0;
 	if ( !m_pDefinitionGrid->isChecked() )
 		options.m_Grid = std::array<double, 2>{ m_pGridX->value(), m_pGridY->value() };

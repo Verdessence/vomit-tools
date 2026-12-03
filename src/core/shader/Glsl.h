@@ -21,7 +21,7 @@
 
 #include "shader/Bytecode.h"
 
-namespace xv::shader
+namespace vt::shader
 {
 
 constexpr int GLSL_CONSTANTS = 224;
@@ -30,4 +30,4 @@ constexpr int GLSL_CONSTANTS = 224;
 // subroutines).
 [[nodiscard]] std::optional<std::string> TranslateToGlsl( const Program_t &program, std::string *pError = nullptr );
 
-} // namespace xv::shader
+} // namespace vt::shader

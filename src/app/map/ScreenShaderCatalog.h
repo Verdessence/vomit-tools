@@ -17,7 +17,7 @@
 #include <QString>
 #include <QStringList>
 
-namespace xv::vfs
+namespace vt::vfs
 {
 struct CGameInfo;
 }
@@ -36,7 +36,7 @@ struct ScreenCatalog_t
 };
 
 // Reads the catalog for a game (stopping early, with what it has, when bStop turns true).
-[[nodiscard]] ScreenCatalog_t ReadScreenCatalog( const xv::vfs::CGameInfo &game, const std::atomic<bool> &bStop );
+[[nodiscard]] ScreenCatalog_t ReadScreenCatalog( const vt::vfs::CGameInfo &game, const std::atomic<bool> &bStop );
 // The catalog for a game, read on a thread the first time and kept for the run: pfnDone gets it
 // on the main thread (at once when it was read before). pReceiver's going away drops the call.
-void RequestScreenCatalog( const xv::vfs::CGameInfo &game, const class QObject *pReceiver, std::function<void( std::shared_ptr<const ScreenCatalog_t> )> pfnDone );
+void RequestScreenCatalog( const vt::vfs::CGameInfo &game, const class QObject *pReceiver, std::function<void( std::shared_ptr<const ScreenCatalog_t> )> pfnDone );

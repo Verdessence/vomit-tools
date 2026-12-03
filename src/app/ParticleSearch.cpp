@@ -70,7 +70,7 @@ CParticleSearch::CParticleSearch( Source_t pfnSource, QWidget *pParent )
 //-----------------------------------------------------------------------------
 void CParticleSearch::showEvent( QShowEvent *pEvent )
 {
-	m_Systems = m_pfnSource ? m_pfnSource() : std::vector<xv::particles::SystemSummary_t>{};
+	m_Systems = m_pfnSource ? m_pfnSource() : std::vector<vt::particles::SystemSummary_t>{};
 	update();
 	m_pQuery->setFocus();
 	m_pQuery->selectAll();
@@ -115,7 +115,7 @@ void CParticleSearch::update()
 		m_pSummary->setText( tr( "%n system(s) to search", nullptr, static_cast<int>( m_Systems.size() ) ) );
 		return;
 	}
-	const auto hits = xv::particles::Search( m_Systems, szQuery.toStdString() );
+	const auto hits = vt::particles::Search( m_Systems, szQuery.toStdString() );
 	for ( std::size_t i = 0; i < hits.size() && i < MAX_RESULTS; i++ )
 	{
 		const auto &hit = hits[ i ];

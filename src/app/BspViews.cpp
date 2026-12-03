@@ -202,7 +202,7 @@ public:
 class CStripperWords
 {
 public:
-	explicit CStripperWords( const std::vector<xv::bsp::Entity_t> &entities )
+	explicit CStripperWords( const std::vector<vt::bsp::Entity_t> &entities )
 	{
 		// Counted by key in any case (Stripper matches keys so), shown as the map first spells them.
 		std::unordered_map<QString, std::pair<QString, int>> keys;
@@ -340,10 +340,10 @@ const CStripperWords &CEntityView::Words()
 //-----------------------------------------------------------------------------
 CodeCompletion_t CEntityView::CompleteConfig( const QTextCursor &cursor )
 {
-	using Kind_t = xv::bsp::StripperCursor_t::Kind_t;
+	using Kind_t = vt::bsp::StripperCursor_t::Kind_t;
 	const QString szBefore = m_pConfigText->toPlainText().left( cursor.position() );
 	const QByteArray bytes = szBefore.toUtf8();
-	const xv::bsp::StripperCursor_t at = xv::bsp::StripperCursorAt( std::string_view( bytes.constData(), static_cast<std::size_t>( bytes.size() ) ) );
+	const vt::bsp::StripperCursor_t at = vt::bsp::StripperCursorAt( std::string_view( bytes.constData(), static_cast<std::size_t>( bytes.size() ) ) );
 	CodeCompletion_t completion;
 	const QString szTyped = QString::fromUtf8( bytes.mid( static_cast<qsizetype>( at.m_nStart ) ) );
 	completion.m_nStart = cursor.position() - static_cast<int>( szTyped.size() );
@@ -447,16 +447,16 @@ QString CEntityView::DescribeConfig( const QTextCursor &cursor )
 	const std::string szKey = strings[ nKey ].toStdString();
 	if ( nIn == nKey || nKey + 1 >= strings.size() )
 	{
-		const auto nHave = std::ranges::count_if( entities, [ &szKey ]( const xv::bsp::Entity_t &entity ) {
-			xv::bsp::Entity_t match;
+		const auto nHave = std::ranges::count_if( entities, [ &szKey ]( const vt::bsp::Entity_t &entity ) {
+			vt::bsp::Entity_t match;
 			match.m_KeyValues.emplace_back( szKey, "/.*/" );
-			return xv::bsp::StripperMatches( match, entity );
+			return vt::bsp::StripperMatches( match, entity );
 		} );
 		return tr( "Entities in the map with the key \"%1\": %2" ).arg( strings[ nKey ] ).arg( nHave );
 	}
-	xv::bsp::Entity_t match;
+	vt::bsp::Entity_t match;
 	match.m_KeyValues.emplace_back( szKey, strings[ nKey + 1 ].toStdString() );
-	const auto nMatch = std::ranges::count_if( entities, [ &match ]( const xv::bsp::Entity_t &entity ) { return xv::bsp::StripperMatches( match, entity ); } );
+	const auto nMatch = std::ranges::count_if( entities, [ &match ]( const vt::bsp::Entity_t &entity ) { return vt::bsp::StripperMatches( match, entity ); } );
 	return nMatch == 0 ? tr( "No entity in the map has \"%1\" \"%2\"." ).arg( strings[ nKey ], strings[ nKey + 1 ] )
 					   : tr( "Entities in the map with \"%1\" \"%2\": %3" ).arg( strings[ nKey ], strings[ nKey + 1 ] ).arg( nMatch );
 }
@@ -464,11 +464,11 @@ QString CEntityView::DescribeConfig( const QTextCursor &cursor )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-CEntityView::CEntityView( const xv::bsp::CBsp &bsp, const std::filesystem::path &map, QWidget *pParent )
+CEntityView::CEntityView( const vt::bsp::CBsp &bsp, const std::filesystem::path &map, QWidget *pParent )
 	: QWidget( pParent ),
 	  m_Bsp( bsp ),
-	  m_Configs( xv::bsp::FindStripperConfigs( map ) ),
-	  m_ConfigPath( xv::bsp::StripperMapConfigPath( map ) )
+	  m_Configs( vt::bsp::FindStripperConfigs( map ) ),
+	  m_ConfigPath( vt::bsp::StripperMapConfigPath( map ) )
 {
 	m_pSearch = new QLineEdit;
 	m_pSearch->setPlaceholderText( tr( "Search entities… (class, name, or any key or value)" ) );
@@ -668,12 +668,12 @@ void CEntityView::SetStripperConfigs( std::vector<std::filesystem::path> configs
 			std::ifstream in( file, std::ios::binary );
 			szText.assign( std::istreambuf_iterator<char>( in ), std::istreambuf_iterator<char>() );
 		}
-		const std::string szName = xv::vfs::ToUtf8( file.filename() ) + ( m_bConfigModified && file == m_ConfigPath ? " (unsaved)" : "" );
-		m_Parsed.push_back( xv::bsp::ParseStripper( szText, szName ) );
+		const std::string szName = vt::vfs::ToUtf8( file.filename() ) + ( m_bConfigModified && file == m_ConfigPath ? " (unsaved)" : "" );
+		m_Parsed.push_back( vt::bsp::ParseStripper( szText, szName ) );
 		if ( file == m_ConfigPath )
 		{
 			// The problems of the config in the editor, marked on their lines.
-			const xv::bsp::StripperConfig_t &parsed = m_Parsed.back();
+			const vt::bsp::StripperConfig_t &parsed = m_Parsed.back();
 			std::vector<CodeDiagnostic_t> diagnostics;
 			for ( std::size_t i = 0; i < parsed.m_Problems.size() && i < parsed.m_ProblemLines.size(); i++ )
 			{
@@ -717,12 +717,12 @@ void CEntityView::SetStripperConfigs( std::vector<std::filesystem::path> configs
 //-----------------------------------------------------------------------------
 void CEntityView::Rebuild()
 {
-	using Status_t = xv::bsp::StrippedEntity_t::Status_t;
+	using Status_t = vt::bsp::StrippedEntity_t::Status_t;
 	const bool bStripper = m_pStripper->isChecked() && !m_Parsed.empty();
 	const auto &entities = m_Bsp.GetEntities();
 	if ( bStripper )
 	{
-		m_Shown = xv::bsp::ApplyStripper( entities, m_Parsed );
+		m_Shown = vt::bsp::ApplyStripper( entities, m_Parsed );
 	}
 	else
 	{
@@ -804,7 +804,7 @@ void CEntityView::Rebuild()
 	QList<QTreeWidgetItem *> problems;
 	for ( std::size_t nConfig = 0; nConfig < m_Parsed.size() && nConfig < m_Configs.size(); nConfig++ )
 	{
-		const xv::bsp::StripperConfig_t &config = m_Parsed[ nConfig ];
+		const vt::bsp::StripperConfig_t &config = m_Parsed[ nConfig ];
 		const QString szPath = QString::fromStdU16String( m_Configs[ nConfig ].generic_u16string() );
 		for ( std::size_t i = 0; i < config.m_Problems.size(); i++ )
 		{
@@ -1015,12 +1015,12 @@ void CEntityView::ShowListMenu( const QPoint &at )
 		return;
 	}
 	const auto &shown = m_Shown[ static_cast<std::size_t>( pItem->data( ENTITY_COLUMN_INDEX, ROLE_SHOWN_INDEX ).toInt() ) ];
-	const xv::bsp::Entity_t entity = shown.m_Entity;
+	const vt::bsp::Entity_t entity = shown.m_Entity;
 	QMenu menu( this );
-	const bool bCanWrite = !m_bConfigReadOnly && !m_ConfigPath.empty() && shown.m_nStatus != xv::bsp::StrippedEntity_t::Status_t::STATUS_REMOVED;
-	QAction *pRemove = menu.addAction( tr( "Remove With Stripper" ), this, [ this, entity ] { AppendToConfig( xv::bsp::StripperFilterFor( entity ) ); } );
-	QAction *pChange = menu.addAction( tr( "Change With Stripper" ), this, [ this, entity ] { AppendToConfig( xv::bsp::StripperModifyFor( entity ) ); } );
-	QAction *pCopy = menu.addAction( tr( "Add a Copy With Stripper" ), this, [ this, entity ] { AppendToConfig( xv::bsp::StripperAddFor( entity ) ); } );
+	const bool bCanWrite = !m_bConfigReadOnly && !m_ConfigPath.empty() && shown.m_nStatus != vt::bsp::StrippedEntity_t::Status_t::STATUS_REMOVED;
+	QAction *pRemove = menu.addAction( tr( "Remove With Stripper" ), this, [ this, entity ] { AppendToConfig( vt::bsp::StripperFilterFor( entity ) ); } );
+	QAction *pChange = menu.addAction( tr( "Change With Stripper" ), this, [ this, entity ] { AppendToConfig( vt::bsp::StripperModifyFor( entity ) ); } );
+	QAction *pCopy = menu.addAction( tr( "Add a Copy With Stripper" ), this, [ this, entity ] { AppendToConfig( vt::bsp::StripperAddFor( entity ) ); } );
 	for ( QAction *pAction : { pRemove, pChange, pCopy } )
 	{
 		pAction->setEnabled( bCanWrite );
@@ -1146,7 +1146,7 @@ void CEntityView::ShowKeyValues( int nShown )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-CLumpView::CLumpView( const xv::bsp::CBsp &bsp, QWidget *pParent )
+CLumpView::CLumpView( const vt::bsp::CBsp &bsp, QWidget *pParent )
 	: QWidget( pParent )
 {
 	auto *pTree = new QTreeWidget;
@@ -1161,7 +1161,7 @@ CLumpView::CLumpView( const xv::bsp::CBsp &bsp, QWidget *pParent )
 		auto *pItem = new CNumberItem( pTree );
 		pItem->setText( LUMP_COLUMN_INDEX, QString::number( lump.m_nIndex ) );
 		pItem->setData( LUMP_COLUMN_INDEX, Qt::UserRole, lump.m_nIndex );
-		pItem->setText( LUMP_COLUMN_NAME, QString::fromStdString( xv::bsp::LumpName( lump.m_nIndex ) ) );
+		pItem->setText( LUMP_COLUMN_NAME, QString::fromStdString( vt::bsp::LumpName( lump.m_nIndex ) ) );
 		pItem->setText( LUMP_COLUMN_SIZE, QLocale{}.formattedDataSize( lump.m_nLength ) );
 		pItem->setData( LUMP_COLUMN_SIZE, Qt::UserRole, static_cast<qlonglong>( lump.m_nLength ) );
 		pItem->setText( LUMP_COLUMN_OFFSET, lump.m_nLength ? QString::number( lump.m_nOffset ) : QString{} );
@@ -1191,7 +1191,7 @@ CLumpView::CLumpView( const xv::bsp::CBsp &bsp, QWidget *pParent )
 
 	auto *pLayout = new QVBoxLayout( this );
 	pLayout->setContentsMargins( 6, 6, 6, 0 );
-	pLayout->addWidget( new QLabel( tr( "BSP version %1, map revision %2. %3 of %4 lumps hold data." ).arg( bsp.GetVersion() ).arg( bsp.GetRevision() ).arg( nUsed ).arg( xv::bsp::LUMP_COUNT ) ) );
+	pLayout->addWidget( new QLabel( tr( "BSP version %1, map revision %2. %3 of %4 lumps hold data." ).arg( bsp.GetVersion() ).arg( bsp.GetRevision() ).arg( nUsed ).arg( vt::bsp::LUMP_COUNT ) ) );
 	pLayout->addWidget( pTree, 1 );
 }
 

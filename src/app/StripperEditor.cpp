@@ -57,7 +57,7 @@ void CStripperEditor::SetMap( const std::filesystem::path &map )
 	if ( !map.empty() )
 	{
 		std::string szError;
-		if ( std::optional<xv::bsp::CBsp> bsp = xv::bsp::CBsp::Load( map, &szError ) )
+		if ( std::optional<vt::bsp::CBsp> bsp = vt::bsp::CBsp::Load( map, &szError ) )
 		{
 			m_Bsp = std::move( *bsp );
 			m_Map = map;
@@ -152,14 +152,14 @@ bool CStripperEditor::Save()
 //-----------------------------------------------------------------------------
 bool CStripperEditor::IsStripperConfig( const std::filesystem::path &file, std::string_view szText )
 {
-	if ( !xv::kv1::EqualsIgnoreCase( xv::vfs::ToUtf8( file.extension() ), ".cfg" ) )
+	if ( !vt::kv1::EqualsIgnoreCase( vt::vfs::ToUtf8( file.extension() ), ".cfg" ) )
 		return false;
 	for ( std::filesystem::path folder = file.parent_path(); !folder.empty() && folder != folder.parent_path(); folder = folder.parent_path() )
 	{
-		if ( xv::kv1::EqualsIgnoreCase( xv::vfs::ToUtf8( folder.filename() ), "stripper" ) && xv::kv1::EqualsIgnoreCase( xv::vfs::ToUtf8( folder.parent_path().filename() ), "addons" ) )
+		if ( vt::kv1::EqualsIgnoreCase( vt::vfs::ToUtf8( folder.filename() ), "stripper" ) && vt::kv1::EqualsIgnoreCase( vt::vfs::ToUtf8( folder.parent_path().filename() ), "addons" ) )
 			return true;
 	}
-	return !xv::bsp::ParseStripper( szText, "" ).m_Rules.empty();
+	return !vt::bsp::ParseStripper( szText, "" ).m_Rules.empty();
 }
 
 //-----------------------------------------------------------------------------

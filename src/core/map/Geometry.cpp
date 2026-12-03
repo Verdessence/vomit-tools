@@ -8,7 +8,7 @@
 
 #include <algorithm>
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -284,4 +284,4 @@ std::array<double, 2> TextureCoord( Point_t p, const TextureAxis_t &u, const Tex
 	return { texel[ 0 ] / std::max( nWidth, 1 ), texel[ 1 ] / std::max( nHeight, 1 ) };
 }
 
-} // namespace xv::map
+} // namespace vt::map

@@ -19,7 +19,7 @@
 #include "map/Map.h"
 #include "map/Scene.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 // A side on plane, as a VMF writes one: three points with (p0 - p1) x (p2 - p1) along the
@@ -74,4 +74,4 @@ struct CarveOptions_t
 // wall takes the solid's place).
 [[nodiscard]] MapEdit_t HollowObjects( const CScene &scene, const std::vector<std::uint32_t> &objects, double flWallWidth, std::vector<std::uint32_t> *pAdded );
 
-} // namespace xv::map
+} // namespace vt::map

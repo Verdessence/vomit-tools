@@ -39,8 +39,8 @@
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
-namespace particles = xv::particles;
-using xv::CVec3;
+namespace particles = vt::particles;
+using vt::CVec3;
 
 namespace
 {
@@ -243,12 +243,12 @@ protected:
 			CVec3 vecNormal = view.GetForward();
 			if ( bVertical )
 			{
-				vecNormal = xv::Normalized( CVec3{ vecNormal.m_flX, vecNormal.m_flY, 0 } );
+				vecNormal = vt::Normalized( CVec3{ vecNormal.m_flX, vecNormal.m_flY, 0 } );
 			}
-			const float flFacing = xv::Dot( vecRay, vecNormal );
+			const float flFacing = vt::Dot( vecRay, vecNormal );
 			if ( std::abs( flFacing ) > 1e-4f )
 			{
-				const float t = xv::Dot( vecFrom - vecEye, vecNormal ) / flFacing;
+				const float t = vt::Dot( vecFrom - vecEye, vecNormal ) / flFacing;
 				if ( t > 0.0f )
 				{
 					CVec3 vecTo = vecEye + vecRay * t;
@@ -264,8 +264,8 @@ protected:
 		{
 			// Move the point looked at, by as much as the mouse moved at its distance.
 			const CVec3 vecForward = camera.GetForward();
-			const CVec3 vecRight = xv::Normalized( xv::Cross( vecForward, { 0, 0, 1 } ) );
-			const CVec3 vecUp = xv::Cross( vecRight, vecForward );
+			const CVec3 vecRight = vt::Normalized( vt::Cross( vecForward, { 0, 0, 1 } ) );
+			const CVec3 vecUp = vt::Cross( vecRight, vecForward );
 			const float flPerPixel = 1.0f / m_pPreview->GetCanvasCamera().Scale( camera.m_flDistance );
 			camera.m_vecTarget += ( vecRight * static_cast<float>( -delta.x() ) + vecUp * static_cast<float>( delta.y() ) ) * flPerPixel;
 		}
@@ -535,7 +535,7 @@ void CParticlePreview::SetReader( particles::FileReader_t pfnReader )
 //          where it
 //          was, so edits show at once.
 //-----------------------------------------------------------------------------
-void CParticlePreview::SetDocument( const xv::dmx::Document_t &document )
+void CParticlePreview::SetDocument( const vt::dmx::Document_t &document )
 {
 	m_pLibrary = std::make_shared<const particles::CLibrary>( particles::Compile( document ) );
 	m_PlayingThumbnails.clear(); // they start over with the new systems
@@ -930,7 +930,7 @@ QImage CParticlePreview::Frame()
 	particles::CCamera camera = m_Camera;
 	camera.m_nWidth = std::clamp( m_pCanvas->width(), 64, MAX_RENDER_WIDTH );
 	camera.m_nHeight = std::max( 48, camera.m_nWidth * std::max( 1, m_pCanvas->height() ) / std::max( 1, m_pCanvas->width() ) );
-	xv::texture::CImage out;
+	vt::texture::CImage out;
 	if ( m_pSimulation )
 	{
 		particles::Render( *m_pSimulation, camera, [ this ]( std::size_t i ) { return Sprite( i ); }, out,
@@ -938,7 +938,7 @@ QImage CParticlePreview::Frame()
 	}
 	else
 	{
-		out = xv::texture::CImage( camera.m_nWidth, camera.m_nHeight );
+		out = vt::texture::CImage( camera.m_nWidth, camera.m_nHeight );
 	}
 	return QImage( out.m_Pixels.data(), out.m_nWidth, out.m_nHeight, out.m_nWidth * 4, QImage::Format_RGBA8888 ).copy();
 }
@@ -1084,7 +1084,7 @@ std::vector<QImage> CParticlePreview::DrawThumbnails( const std::vector<std::pai
 	{
 		if ( shots[ i ].first )
 		{
-			xv::texture::CImage out;
+			vt::texture::CImage out;
 			particles::Render( *shots[ i ].first, shots[ i ].second, [ this ]( std::size_t n ) { return Sprite( n ); }, out, { .m_bGrid = false, .m_pfnModelSprites = {} } );
 			images[ i ] = QImage( out.m_Pixels.data(), out.m_nWidth, out.m_nHeight, out.m_nWidth * 4, QImage::Format_RGBA8888 ).copy();
 		}
@@ -1139,7 +1139,7 @@ void CParticlePreview::PaintOverlays( QPainter &painter )
 	// The model's attachments, where control points can be put (with Bounds on).
 	if ( m_pModel && m_pBounds->isChecked() )
 	{
-		const xv::model::CTransform toWorld = m_pSimulation->ModelToWorld();
+		const vt::model::CTransform toWorld = m_pSimulation->ModelToWorld();
 		painter.setPen( QColor( 170, 230, 170, 200 ) );
 		for ( std::size_t i = 0; i < m_pModel->m_Attachments.size(); i++ )
 		{
@@ -1367,7 +1367,7 @@ void CParticlePreview::PaintShapes( QPainter &painter, const particles::CCamera 
 			else if ( op.m_szFunction == "Position on Model Random" && m_pModel && op.Integer( "control_point_number" ) == m_nModelPoint )
 			{
 				// The hitboxes the particles start in, each turned with its bone.
-				const xv::model::CTransform toWorld = m_pSimulation->ModelToWorld();
+				const vt::model::CTransform toWorld = m_pSimulation->ModelToWorld();
 				for ( std::size_t nBox = 0; nBox < m_pModel->m_Hitboxes.size(); nBox++ )
 				{
 					const auto corner = [ & ]( int i ) { return toWorld.Apply( m_pModel->HitboxPoint( nBox, { ( i & 1 ) ? 1.0f : 0.0f, ( i & 2 ) ? 1.0f : 0.0f, ( i & 4 ) ? 1.0f : 0.0f } ) ); };
@@ -1472,11 +1472,11 @@ void CParticlePreview::SetModelList( QStringList models )
 //-----------------------------------------------------------------------------
 bool CParticlePreview::SetModel( const QString &szPath, int nControlPoint, QString *pError )
 {
-	std::shared_ptr<const xv::model::CModel> pModel;
+	std::shared_ptr<const vt::model::CModel> pModel;
 	if ( !szPath.isEmpty() )
 	{
 		std::string szError;
-		auto loaded = m_pfnReader ? xv::model::LoadModel( szPath.toStdString(), m_pfnReader, &szError ) : std::nullopt;
+		auto loaded = m_pfnReader ? vt::model::LoadModel( szPath.toStdString(), m_pfnReader, &szError ) : std::nullopt;
 		if ( !loaded )
 		{
 			if ( pError )
@@ -1485,7 +1485,7 @@ bool CParticlePreview::SetModel( const QString &szPath, int nControlPoint, QStri
 			}
 			return false;
 		}
-		pModel = std::make_shared<const xv::model::CModel>( std::move( *loaded ) );
+		pModel = std::make_shared<const vt::model::CModel>( std::move( *loaded ) );
 	}
 	m_pModel = std::move( pModel );
 	m_szModelPath = m_pModel ? szPath : QString{};
@@ -1530,8 +1530,8 @@ void CParticlePreview::FollowModel()
 	{
 		return;
 	}
-	const xv::model::CTransform toWorld = xv::model::CTransform::Translation( m_ControlPoints[ static_cast<std::size_t>( m_nModelPoint ) ] ) *
-		xv::model::CTransform::Rotation( m_ModelAngles[ 0 ], m_ModelAngles[ 1 ], m_ModelAngles[ 2 ] );
+	const vt::model::CTransform toWorld = vt::model::CTransform::Translation( m_ControlPoints[ static_cast<std::size_t>( m_nModelPoint ) ] ) *
+		vt::model::CTransform::Rotation( m_ModelAngles[ 0 ], m_ModelAngles[ 1 ], m_ModelAngles[ 2 ] );
 	for ( const auto &[ nPoint, nAttachment ] : m_Attached )
 	{
 		const CVec3 vecAt = toWorld.Apply( m_pModel->AttachmentToModel( static_cast<std::size_t>( nAttachment ) ).GetOrigin() );
@@ -1642,7 +1642,7 @@ bool CParticlePreview::IsOnModel( QPointF at ) const
 		return false;
 	}
 	const particles::CCamera camera = GetCanvasCamera();
-	const xv::model::CTransform toWorld = m_pSimulation->ModelToWorld();
+	const vt::model::CTransform toWorld = m_pSimulation->ModelToWorld();
 	std::optional<QRectF> area;
 	for ( int i = 0; i < 8; i++ )
 	{

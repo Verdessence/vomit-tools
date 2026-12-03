@@ -16,7 +16,7 @@
 
 #include "Binary.h"
 
-namespace xv::model
+namespace vt::model
 {
 
 namespace
@@ -1195,4 +1195,4 @@ void RecomputeNormals( Files_t &files, float flHardAngle )
 	files.swap( out );
 }
 
-} // namespace xv::model
+} // namespace vt::model

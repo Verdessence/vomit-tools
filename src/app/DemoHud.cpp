@@ -17,7 +17,7 @@
 #include "hud/Hud.h"
 #include "kv1/Kv1.h"
 
-using namespace xv::demo;
+using namespace vt::demo;
 
 namespace
 {
@@ -310,13 +310,13 @@ void CDemoHud::SetFiles( CHudEditor::ReadFile_t pfnRead )
 	{
 		if ( const auto bytes = m_pfnRead( pszFile ) )
 		{
-			for ( auto &[ szToken, szValue ] : xv::hud::ReadTokens( xv::kv1::Parse( TextOf( *bytes ) ).m_Document ) )
+			for ( auto &[ szToken, szValue ] : vt::hud::ReadTokens( vt::kv1::Parse( TextOf( *bytes ) ).m_Document ) )
 				m_Tokens[ szToken ] = std::move( szValue );
 		}
 	}
-	std::optional<xv::hud::CScheme> scheme;
+	std::optional<vt::hud::CScheme> scheme;
 	if ( const auto schemeFile = m_pfnRead( "resource/clientscheme.res" ) )
-		scheme = xv::hud::CScheme::FromDocument( xv::kv1::Parse( TextOf( *schemeFile ) ).m_Document );
+		scheme = vt::hud::CScheme::FromDocument( vt::kv1::Parse( TextOf( *schemeFile ) ).m_Document );
 	const auto open = [ & ]( const char *pszFile, const QString &szName ) -> std::unique_ptr<CHudEditor> {
 		const auto text = m_pfnRead( pszFile );
 		if ( !text )
@@ -558,7 +558,7 @@ void CDemoHud::PaintKills( QPainter &painter, const QRect &rect, const CFeed &fe
 		const auto iconFor = [ & ]( const std::string &szName ) -> std::pair<QFont, QString> {
 			if ( m_pLayout )
 			{
-				if ( const xv::hud::Icon_t *pIcon = m_pLayout->IconFor( szName ); pIcon && !pIcon->m_szFont.empty() )
+				if ( const vt::hud::Icon_t *pIcon = m_pLayout->IconFor( szName ); pIcon && !pIcon->m_szFont.empty() )
 					return { m_pLayout->FontFor( pIcon->m_szFont, 1.0 ), Utf8( pIcon->m_szCharacter ) };
 			}
 			return { nameFont, {} };
@@ -716,19 +716,19 @@ void CDemoHud::PaintScoreboard( QPainter &painter, const QRect &rect, const Demo
 	m_pScoreboard->PaintScreen( painter, QRectF( rect ) );
 
 	const double flZoom = rect.height() / static_cast<double>( m_pScoreboard->GetScreen().m_nTall );
-	const auto find = [ & ]( const std::string &szName ) -> const xv::hud::Element_t * {
-		for ( const xv::hud::Element_t &element : m_pScoreboard->GetElements() )
+	const auto find = [ & ]( const std::string &szName ) -> const vt::hud::Element_t * {
+		for ( const vt::hud::Element_t &element : m_pScoreboard->GetElements() )
 		{
-			if ( xv::kv1::EqualsIgnoreCase( element.m_szName, szName ) )
+			if ( vt::kv1::EqualsIgnoreCase( element.m_szName, szName ) )
 				return &element;
 		}
 		return nullptr;
 	};
-	const auto boxOf = [ & ]( const xv::hud::Element_t &element ) {
+	const auto boxOf = [ & ]( const vt::hud::Element_t &element ) {
 		return QRectF( rect.left() + element.m_Rect.m_nX * flZoom, rect.top() + element.m_Rect.m_nY * flZoom, element.m_Rect.m_nWide * flZoom, element.m_Rect.m_nTall * flZoom );
 	};
 	// The server's name, which the game writes into its label itself.
-	if ( const xv::hud::Element_t *pServer = find( "ServerNameLabel" ); pServer && pServer->m_bVisible )
+	if ( const vt::hud::Element_t *pServer = find( "ServerNameLabel" ); pServer && pServer->m_bVisible )
 	{
 		painter.setFont( m_pScoreboard->FontFor( pServer->m_szFont.empty() ? "Default" : pServer->m_szFont, flZoom ) );
 		painter.setPen( pServer->m_FgColor ? QColor( pServer->m_FgColor->m_nR, pServer->m_FgColor->m_nG, pServer->m_FgColor->m_nB, pServer->m_FgColor->m_nA ) : QColor( 255, 255, 255 ) );
@@ -747,11 +747,11 @@ void CDemoHud::PaintScoreboard( QPainter &painter, const QRect &rect, const Demo
 	for ( const int nTeam : { 2, 3 } )
 	{
 		const std::string szPrefix = nTeam == 3 ? "CT" : "T";
-		const xv::hud::Element_t *pName = find( szPrefix + "PlayerName0" );
+		const vt::hud::Element_t *pName = find( szPrefix + "PlayerName0" );
 		if ( !pName )
 			continue;
-		const xv::hud::Element_t *pArea = find( szPrefix + "PlayerArea" );
-		const xv::hud::Element_t *pHeading = find( szPrefix + "PlayerLabel" );
+		const vt::hud::Element_t *pArea = find( szPrefix + "PlayerArea" );
+		const vt::hud::Element_t *pHeading = find( szPrefix + "PlayerLabel" );
 		const QColor teamColor = pHeading && pHeading->m_FgColor ? QColor( pHeading->m_FgColor->m_nR, pHeading->m_FgColor->m_nG, pHeading->m_FgColor->m_nB ) : DemoTeamColor( nTeam );
 		const double flRow = std::max( 1.0, pName->m_Rect.m_nTall * flZoom );
 		const double flBottom = pArea ? boxOf( *pArea ).bottom() : rect.bottom();
@@ -766,7 +766,7 @@ void CDemoHud::PaintScoreboard( QPainter &painter, const QRect &rect, const Demo
 			if ( !row.m_bAlive )
 				color.setAlphaF( 0.45f );
 			const auto cell = [ & ]( const char *pszColumn, const QString &szText, Qt::Alignment nAlign ) {
-				const xv::hud::Element_t *pCell = find( szPrefix + pszColumn + "0" );
+				const vt::hud::Element_t *pCell = find( szPrefix + pszColumn + "0" );
 				if ( !pCell || szText.isEmpty() )
 					return;
 				const QRectF box = boxOf( *pCell ).translated( 0, flDown );

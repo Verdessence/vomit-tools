@@ -73,9 +73,9 @@ void CDemoWorld::IndexViewModels( std::set<std::pair<std::string, int>> &templat
 			continue;
 		m_ViewModels.push_back( &life );
 		std::set<int> skins{ 0 };
-		for ( const auto &key : life.m_Fields[ xv::demo::ENTITY_FIELD_EXTRA_1 ] )
+		for ( const auto &key : life.m_Fields[ vt::demo::ENTITY_FIELD_EXTRA_1 ] )
 			skins.insert( static_cast<int>( key.m_flValue[ 0 ] ) );
-		for ( const auto &key : life.m_Fields[ xv::demo::ENTITY_FIELD_MODEL ] )
+		for ( const auto &key : life.m_Fields[ vt::demo::ENTITY_FIELD_MODEL ] )
 		{
 			if ( const auto szView = ViewModelName( contents.ModelName( static_cast<int>( key.m_flValue[ 0 ] ) ) ); !szView.empty() )
 			{
@@ -127,7 +127,7 @@ CDemoWorld::ViewModelPose_t CDemoWorld::ViewModelAt( int nPlayer, double flTick 
 		if ( !pView->IsThere( nTick ) || pContents->StatOf( *pView, "m_nViewModelIndex", nTick ).value_or( 0 ) != 0 )
 			continue;
 		const auto owner = pContents->StatOf( *pView, "m_hOwner", nTick );
-		if ( !owner || ( static_cast<std::uint32_t>( *owner ) & xv::demo::ENTITY_HANDLE_INDEX_MASK ) != static_cast<unsigned>( nPlayer ) )
+		if ( !owner || ( static_cast<std::uint32_t>( *owner ) & vt::demo::ENTITY_HANDLE_INDEX_MASK ) != static_cast<unsigned>( nPlayer ) )
 			continue;
 		const auto state = pContents->StateOf( *pView, flTick );
 		if ( !state || !state->IsDrawn() )
@@ -139,7 +139,7 @@ CDemoWorld::ViewModelPose_t CDemoWorld::ViewModelAt( int nPlayer, double flTick 
 		pose.m_nSequence = static_cast<int>( state->m_flExtra[ 0 ] );
 		if ( const auto timing = m_Figures.SequenceTiming( pose.m_szModel, pose.m_nSequence ) )
 		{
-			int nFrom = LastKeyTick( pView->m_Fields[ xv::demo::ENTITY_FIELD_EXTRA_0 ], nTick, pView->m_nFrom );
+			int nFrom = LastKeyTick( pView->m_Fields[ vt::demo::ENTITY_FIELD_EXTRA_0 ], nTick, pView->m_nFrom );
 			for ( const auto szParity : { "m_nAnimationParity", "m_nNewSequenceParity" } )
 			{
 				const int nParity = pContents->FindStat( pView->m_nClass, szParity );
@@ -153,17 +153,17 @@ CDemoWorld::ViewModelPose_t CDemoWorld::ViewModelAt( int nPlayer, double flTick 
 	}
 	if ( !pLife || pContents->GetExtras( pLife->m_nClass )[ 0 ] != "m_hActiveWeapon" )
 		return {};
-	const auto nHandle = static_cast<std::uint32_t>( pLife->ValueAt( xv::demo::ENTITY_FIELD_EXTRA_0, nTick )[ 0 ] );
+	const auto nHandle = static_cast<std::uint32_t>( pLife->ValueAt( vt::demo::ENTITY_FIELD_EXTRA_0, nTick )[ 0 ] );
 	const auto *pWeapon = HandleLife( nHandle, nTick );
 	if ( !pWeapon )
 		return {};
-	pose.m_szModel = ViewModelName( pContents->ModelName( static_cast<int>( pWeapon->ValueAt( xv::demo::ENTITY_FIELD_MODEL, nTick )[ 0 ] ) ) );
+	pose.m_szModel = ViewModelName( pContents->ModelName( static_cast<int>( pWeapon->ValueAt( vt::demo::ENTITY_FIELD_MODEL, nTick )[ 0 ] ) ) );
 	if ( pose.m_szModel.empty() && pContents->GetExtras( pWeapon->m_nClass )[ 0 ] == "m_iWorldModelIndex" )
-		pose.m_szModel = ViewModelName( pContents->ModelName( static_cast<int>( pWeapon->ValueAt( xv::demo::ENTITY_FIELD_EXTRA_0, nTick )[ 0 ] ) ) );
+		pose.m_szModel = ViewModelName( pContents->ModelName( static_cast<int>( pWeapon->ValueAt( vt::demo::ENTITY_FIELD_EXTRA_0, nTick )[ 0 ] ) ) );
 	if ( pose.m_szModel.empty() )
 		return {};
 
-	const int nEquipped = LastKeyTick( pLife->m_Fields[ xv::demo::ENTITY_FIELD_EXTRA_0 ], nTick, pWeapon->m_nFrom );
+	const int nEquipped = LastKeyTick( pLife->m_Fields[ vt::demo::ENTITY_FIELD_EXTRA_0 ], nTick, pWeapon->m_nFrom );
 	int nAction = nEquipped;
 	auto action = nEquipped > 0 ? ViewModelAction_t::VIEW_MODEL_ACTION_DRAW : ViewModelAction_t::VIEW_MODEL_ACTION_IDLE;
 	const auto *pIdentity = player ? player->m_pIdentity : nullptr;
@@ -212,7 +212,7 @@ CDemoWorld::ViewModelPose_t CDemoWorld::ViewModelAt( int nPlayer, double flTick 
 // Purpose: Draw only the held model into a transparent pass with its own projection and depth.
 //          World lighting is sampled in the player's cell, with normals turned to match aim.
 //-----------------------------------------------------------------------------
-QImage CDemoWorld::RenderViewModel( const xv::map::CViewCamera &worldCamera )
+QImage CDemoWorld::RenderViewModel( const vt::map::CViewCamera &worldCamera )
 {
 	if ( !m_bViewModel || !IsDrawingCompiled() || !m_pResources )
 		return {};
@@ -220,7 +220,7 @@ QImage CDemoWorld::RenderViewModel( const xv::map::CViewCamera &worldCamera )
 	const auto pose = ViewModelAt( nPlayer, m_Viewer.GetPlayTick() );
 	if ( pose.m_szModel.empty() )
 		return {};
-	xv::map::PropKey_t key{ pose.m_szModel, pose.m_nSkin };
+	vt::map::PropKey_t key{ pose.m_szModel, pose.m_nSkin };
 	const auto *pModel = m_pResources->FindPropModel( key );
 	if ( !pModel && key.m_nSkin != 0 )
 	{
@@ -236,41 +236,41 @@ QImage CDemoWorld::RenderViewModel( const xv::map::CViewCamera &worldCamera )
 		auto &pDefault = m_ViewModelDefaults[ key ];
 		if ( !pDefault )
 		{
-			const xv::map::PropPlacement_t place{};
-			pDefault = std::make_shared<const xv::map::CMapMesh>( xv::map::BuildPropMesh( { pModel, 1 }, { &place, 1 } ) );
+			const vt::map::PropPlacement_t place{};
+			pDefault = std::make_shared<const vt::map::CMapMesh>( vt::map::BuildPropMesh( { pModel, 1 }, { &place, 1 } ) );
 		}
 		pMesh = pDefault;
 	}
 	if ( pMesh->m_Indices.empty() )
 		return {};
-	xv::map::RasterScene_t scene;
+	vt::map::RasterScene_t scene;
 	scene.m_Meshes = { pMesh.get() };
 	scene.m_Materials = *materials;
-	xv::map::RasterOptions_t options;
+	vt::map::RasterOptions_t options;
 	options.m_bTransparent = true;
 	options.m_bSelectionEdges = false;
 	options.m_Background = { 0, 0, 0 };
-	options.m_Shade.m_nMode = m_bFullbright ? xv::map::RasterMode_t::RASTER_MODE_TEXTURED : xv::map::RasterMode_t::RASTER_MODE_LIGHTING;
+	options.m_Shade.m_nMode = m_bFullbright ? vt::map::RasterMode_t::RASTER_MODE_TEXTURED : vt::map::RasterMode_t::RASTER_MODE_LIGHTING;
 
-	std::shared_ptr<const std::vector<xv::map::LightVertex_t>> lights;
+	std::shared_ptr<const std::vector<vt::map::LightVertex_t>> lights;
 	if ( !m_bFullbright )
 	{
 		const auto player = m_Viewer.GetPlayers().At( nPlayer, m_Viewer.GetPlayTick() );
-		const auto &light = FigureLightAt( nPlayer, player ? player->m_vecOrigin : xv::map::ToVec3( worldCamera.m_Eye ) );
+		const auto &light = FigureLightAt( nPlayer, player ? player->m_vecOrigin : vt::map::ToVec3( worldCamera.m_Eye ) );
 		if ( light.m_Cube || light.m_vecBelow )
 		{
-			xv::map::CMapMesh normals;
+			vt::map::CMapMesh normals;
 			normals.m_Vertices = pMesh->m_Vertices;
-			const auto turn = xv::map::Transform_t::FromAngles( {}, { worldCamera.m_flPitch, worldCamera.m_flYaw, 0 } );
+			const auto turn = vt::map::Transform_t::FromAngles( {}, { worldCamera.m_flPitch, worldCamera.m_flYaw, 0 } );
 			for ( auto &vertex : normals.m_Vertices )
-				vertex.m_vecNormal = xv::map::ToVec3( turn.Rotate( xv::map::ToPoint( vertex.m_vecNormal ) ) );
+				vertex.m_vecNormal = vt::map::ToVec3( turn.Rotate( vt::map::ToPoint( vertex.m_vecNormal ) ) );
 			lights = CMapCompiled::LightModel( normals, light );
 			scene.m_MeshLights = { *lights };
 		}
 		options.m_Shade.m_bLightHdr = m_pCompiled->GetMap().m_bHdr;
 		options.m_Shade.m_flLightScale = options.m_Shade.m_bLightHdr ? m_flExposure : 1.0f;
 	}
-	xv::map::CViewCamera camera;
+	vt::map::CViewCamera camera;
 	camera.m_flYaw = 0;
 	camera.m_flNear = 1;
 	camera.m_flFar = 256;
@@ -279,8 +279,8 @@ QImage CDemoWorld::RenderViewModel( const xv::map::CViewCamera &worldCamera )
 	camera.m_nHeight = std::max( 1, static_cast<int>( worldCamera.m_nHeight * flScale ) );
 	const double flAspect = static_cast<double>( worldCamera.m_nWidth ) / worldCamera.m_nHeight;
 	camera.m_flFov = 2.0 * std::atan( std::tan( 27.0 * std::numbers::pi / 180.0 ) * flAspect / ( 4.0 / 3.0 ) ) * 180.0 / std::numbers::pi;
-	xv::texture::CImage image;
-	xv::map::RenderView( scene, camera, options, image );
+	vt::texture::CImage image;
+	vt::map::RenderView( scene, camera, options, image );
 	return ToQImage( image );
 }
 

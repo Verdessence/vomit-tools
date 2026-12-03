@@ -36,7 +36,7 @@ class QPainter;
 
 // A HUD message where its x and y put it in rect, each letter in its colour seconds after it
 // began, in font.
-void DemoPaintHudText( QPainter &painter, const QRect &rect, const xv::demo::HudText_t &text, double flSeconds, const QFont &font );
+void DemoPaintHudText( QPainter &painter, const QRect &rect, const vt::demo::HudText_t &text, double flSeconds, const QFont &font );
 // The game's font for HUD messages (Trebuchet MS, 24 units tall, heavy) for a screen rect
 // tall, when the scheme isn't at hand.
 [[nodiscard]] QFont DemoHudTextFont( int nTall );
@@ -133,7 +133,7 @@ public:
 
 	// Everything over the picture, for one player at a moment. pfnName names a player's
 	// entity at the moment; pfnTeam gives its team.
-	void Paint( QPainter &painter, const QRect &rect, const xv::demo::CFeed &feed, const DemoHudMoment_t &moment, const std::function<QString( int )> &pfnName, const std::function<int( int )> &pfnTeam );
+	void Paint( QPainter &painter, const QRect &rect, const vt::demo::CFeed &feed, const DemoHudMoment_t &moment, const std::function<QString( int )> &pfnName, const std::function<int( int )> &pfnTeam );
 	// The scoreboard over rect: laid out by the game's resource/ui/scoreboard.res when it has
 	// one (its backdrop, headings and labels; the players in rows down from its first row's
 	// cells, CTPlayerName0 and the others), else plainly. Each team's players by score, then
@@ -143,10 +143,10 @@ public:
 
 private:
 	[[nodiscard]] QFont FontFor( std::initializer_list<const char *> names, double flScale ) const;
-	void PaintHudTexts( QPainter &painter, const QRect &rect, const xv::demo::CFeed &feed, double flTick, double flScale ) const;
-	void PaintChat( QPainter &painter, const QRect &rect, const xv::demo::CFeed &feed, const DemoHudMoment_t &moment, double flScale, const std::function<int( int )> &pfnTeam ) const;
-	void PaintKills( QPainter &painter, const QRect &rect, const xv::demo::CFeed &feed, double flTick, double flScale, const std::function<QString( int )> &pfnName, const std::function<int( int )> &pfnTeam ) const;
-	void PaintBoxes( QPainter &painter, const QRect &rect, const xv::demo::CFeed &feed, const DemoHudMoment_t &moment, double flScale ) const;
+	void PaintHudTexts( QPainter &painter, const QRect &rect, const vt::demo::CFeed &feed, double flTick, double flScale ) const;
+	void PaintChat( QPainter &painter, const QRect &rect, const vt::demo::CFeed &feed, const DemoHudMoment_t &moment, double flScale, const std::function<int( int )> &pfnTeam ) const;
+	void PaintKills( QPainter &painter, const QRect &rect, const vt::demo::CFeed &feed, double flTick, double flScale, const std::function<QString( int )> &pfnName, const std::function<int( int )> &pfnTeam ) const;
+	void PaintBoxes( QPainter &painter, const QRect &rect, const vt::demo::CFeed &feed, const DemoHudMoment_t &moment, double flScale ) const;
 	void PaintPlainHud( QPainter &painter, const QRect &rect, const DemoHudMoment_t &moment, double flScale ) const;
 	void PaintPlainScoreboard( QPainter &painter, const QRect &rect, const DemoScoreboard_t &board, double flScale ) const;
 	// A variable of the scoreboard's labels, set only when it changes (setting one redoes the

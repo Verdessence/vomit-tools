@@ -20,12 +20,12 @@
 
 #include "util/Vec3.h"
 
-namespace xv::vfs
+namespace vt::vfs
 {
 class CFileSystem;
 }
 
-namespace xv::material
+namespace vt::material
 {
 
 struct Parameter_t
@@ -120,4 +120,4 @@ private:
 	bool m_bAnimated = false;
 };
 
-} // namespace xv::material
+} // namespace vt::material

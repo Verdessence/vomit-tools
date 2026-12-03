@@ -16,7 +16,7 @@
 #include "Phy.h"
 #include "kv1/Kv1.h"
 
-namespace xv::model
+namespace vt::model
 {
 
 namespace
@@ -323,4 +323,4 @@ Export_t ExportPlayermodel( std::string_view szPath, const Reader_t &pfnRead, co
 	return result;
 }
 
-} // namespace xv::model
+} // namespace vt::model

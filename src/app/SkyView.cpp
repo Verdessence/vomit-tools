@@ -25,7 +25,7 @@
 #include "SkyRenderer.h"
 #endif
 
-using xv::sky::Face_t;
+using vt::sky::Face_t;
 
 namespace
 {
@@ -186,13 +186,13 @@ void CSkyView::Redraw()
 //-----------------------------------------------------------------------------
 bool CSkyView::HasFaces() const
 {
-	return m_pCube && !std::ranges::all_of( m_pCube->m_Faces, &xv::texture::CImage::Empty );
+	return m_pCube && !std::ranges::all_of( m_pCube->m_Faces, &vt::texture::CImage::Empty );
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: The cube is not owned; call Refresh() after it changes. nullptr shows nothing.
 //-----------------------------------------------------------------------------
-void CSkyView::SetCube( const xv::sky::CCube *pCube )
+void CSkyView::SetCube( const vt::sky::CCube *pCube )
 {
 	m_pCube = pCube;
 	m_nGeneration++;
@@ -213,7 +213,7 @@ void CSkyView::Refresh()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CSkyView::SetAngles( xv::sky::Angles_t angles )
+void CSkyView::SetAngles( vt::sky::Angles_t angles )
 {
 	m_Angles = { std::clamp( angles.m_flPitch, -89.0f, 89.0f ), WrapYaw( angles.m_flYaw ) };
 	Redraw();
@@ -277,8 +277,8 @@ void CSkyView::paintEvent( QPaintEvent * )
 	painter.fillRect( rect(), QColor( 24, 24, 28 ) );
 	if ( HasFaces() )
 	{
-		const xv::sky::CView view{ m_Angles, m_flFov, width(), height() };
-		xv::sky::Render( *m_pCube, view, m_Frame, m_bEdges, m_Moved ? &*m_Moved : nullptr );
+		const vt::sky::CView view{ m_Angles, m_flFov, width(), height() };
+		vt::sky::Render( *m_pCube, view, m_Frame, m_bEdges, m_Moved ? &*m_Moved : nullptr );
 		const QImage image( m_Frame.m_Pixels.data(), m_Frame.m_nWidth, m_Frame.m_nHeight, m_Frame.m_nWidth * 4, QImage::Format_RGBA8888 );
 		painter.drawImage( 0, 0, image );
 	}
@@ -310,18 +310,18 @@ void CSkyView::PaintOverlay( QPainter &painter )
 		painter.drawText( rect(), Qt::AlignCenter, tr( "Add face images to see the sky here." ) );
 		return;
 	}
-	const xv::sky::CView view{ m_Angles, m_flFov, width(), height() };
+	const vt::sky::CView view{ m_Angles, m_flFov, width(), height() };
 	painter.setRenderHint( QPainter::Antialiasing );
 	if ( m_bLabels )
 	{
 		QFont font = this->font();
 		font.setBold( true );
 		font.setPixelSize( std::clamp( height() / 14, 12, 40 ) );
-		for ( Face_t nFace : xv::sky::FACES )
+		for ( Face_t nFace : vt::sky::FACES )
 		{
-			if ( const auto point = view.ToScreen( xv::sky::Basis( nFace ).m_vecNormal ) )
+			if ( const auto point = view.ToScreen( vt::sky::Basis( nFace ).m_vecNormal ) )
 			{
-				OutlinedText( painter, { ( *point )[ 0 ], ( *point )[ 1 ] }, QString::fromUtf8( xv::sky::Suffix( nFace ) ).toUpper(), font, QColor( 255, 255, 255, 220 ) );
+				OutlinedText( painter, { ( *point )[ 0 ], ( *point )[ 1 ] }, QString::fromUtf8( vt::sky::Suffix( nFace ) ).toUpper(), font, QColor( 255, 255, 255, 220 ) );
 			}
 		}
 	}
@@ -408,7 +408,7 @@ void CSkyView::contextMenuEvent( QContextMenuEvent *pEvent )
 	QMenu menu( this );
 	menu.addAction( tr( "Copy \"%1\"" ).arg( GetSetangCommand() ), this, [ this ] { QApplication::clipboard()->setText( GetSetangCommand() ); } );
 	menu.addSeparator();
-	const std::array<std::pair<QString, xv::sky::Angles_t>, 6> looks{ {
+	const std::array<std::pair<QString, vt::sky::Angles_t>, 6> looks{ {
 		{ tr( "Look at rt (east, yaw 0)" ), { 0, 0 } },
 		{ tr( "Look at bk (north, yaw 90)" ), { 0, 90 } },
 		{ tr( "Look at lf (west, yaw 180)" ), { 0, 180 } },

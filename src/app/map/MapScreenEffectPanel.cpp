@@ -54,7 +54,7 @@ QString Number( double fl )
 //          the reveal cursor, the tint (each channel's complement, a byte each) and the first two
 //          parameter widths; c2 the next two, then 21 runtime glyphs, three 8-bit cells a float.
 //-----------------------------------------------------------------------------
-QStringList FontLineConstants( const std::array<xv::shader::Vec4_t, 4> &c )
+QStringList FontLineConstants( const std::array<vt::shader::Vec4_t, 4> &c )
 {
 	const auto floorOf = []( float fl ) { return static_cast<long long>( std::floor( fl ) ); };
 	QStringList lines;
@@ -371,7 +371,7 @@ void CMapScreenEffectPanel::ItemPicked( QTreeWidgetItem *pItem )
 //-----------------------------------------------------------------------------
 void CMapScreenEffectPanel::Refresh()
 {
-	const xv::map::CScene *pScene = m_Editor.GetDocument().GetScene();
+	const vt::map::CScene *pScene = m_Editor.GetDocument().GetScene();
 	QStringList named;
 	const auto add = [ &named ]( QString szName ) {
 		szName = szName.trimmed();
@@ -386,12 +386,12 @@ void CMapScreenEffectPanel::Refresh()
 	static const QRegularExpression COMMAND( QStringLiteral( "r_screenoverlay\\s+\"?([^\\s\";:,]+)" ), QRegularExpression::CaseInsensitiveOption );
 	for ( std::size_t e = 0; pScene && e < pScene->m_Map.m_Entities.size(); e++ )
 	{
-		const xv::map::Entity_t &entity = pScene->m_Map.m_Entities[ e ];
+		const vt::map::Entity_t &entity = pScene->m_Map.m_Entities[ e ];
 		if ( entity.m_bDeleted )
 			continue;
 		const bool bOverlay = entity.GetClassname() == "env_screenoverlay";
 		const bool bModify = entity.GetClassname() == "material_modify_control";
-		for ( const xv::map::EntityKey_t &key : entity.m_Keys )
+		for ( const vt::map::EntityKey_t &key : entity.m_Keys )
 		{
 			if ( key.m_bDeleted )
 				continue;
@@ -403,7 +403,7 @@ void CMapScreenEffectPanel::Refresh()
 				add( it.next().captured( 1 ) );
 		}
 		// Outputs that send the command (a point_clientcommand's Command input).
-		for ( const xv::map::Connection_t &connection : entity.m_Connections )
+		for ( const vt::map::Connection_t &connection : entity.m_Connections )
 		{
 			const QString szParameter = QString::fromUtf8( connection.m_szParameter.data(), static_cast<qsizetype>( connection.m_szParameter.size() ) );
 			for ( auto it = COMMAND.globalMatch( szParameter ); it.hasNext(); )
@@ -447,7 +447,7 @@ void CMapScreenEffectPanel::EffectChanged()
 	else
 		szStatus = tr( "%1 (%2)" ).arg( pEffect->GetShaderPath(), pEffect->GetProfile() );
 	m_pStatus->setText( szStatus );
-	const xv::shader::ScreenEffect_t now = pEffect ? pEffect->At( m_Editor.GetScreenEffectTime() ) : xv::shader::ScreenEffect_t{};
+	const vt::shader::ScreenEffect_t now = pEffect ? pEffect->At( m_Editor.GetScreenEffectTime() ) : vt::shader::ScreenEffect_t{};
 	for ( std::size_t c = 0; c < 4; c++ )
 	{
 		for ( std::size_t i = 0; i < 4; i++ )
@@ -471,12 +471,12 @@ void CMapScreenEffectPanel::ConstantsEdited()
 	const auto &pEffect = m_Editor.GetScreenEffect();
 	if ( m_bFilling || !pEffect )
 		return;
-	std::array<std::optional<xv::shader::Vec4_t>, 4> overrides = pEffect->GetOverrides();
+	std::array<std::optional<vt::shader::Vec4_t>, 4> overrides = pEffect->GetOverrides();
 	for ( std::size_t c = 0; c < 4; c++ )
 	{
 		if ( std::ranges::find( m_Constants[ c ], qobject_cast<QDoubleSpinBox *>( sender() ) ) == m_Constants[ c ].end() )
 			continue;
-		overrides[ c ] = xv::shader::Vec4_t{ static_cast<float>( m_Constants[ c ][ 0 ]->value() ), static_cast<float>( m_Constants[ c ][ 1 ]->value() ), static_cast<float>( m_Constants[ c ][ 2 ]->value() ), static_cast<float>( m_Constants[ c ][ 3 ]->value() ) };
+		overrides[ c ] = vt::shader::Vec4_t{ static_cast<float>( m_Constants[ c ][ 0 ]->value() ), static_cast<float>( m_Constants[ c ][ 1 ]->value() ), static_cast<float>( m_Constants[ c ][ 2 ]->value() ), static_cast<float>( m_Constants[ c ][ 3 ]->value() ) };
 	}
 	m_Editor.SetScreenEffectOverrides( overrides );
 }
@@ -494,13 +494,13 @@ void CMapScreenEffectPanel::MeasureSoftware()
 		return;
 	// Small and once: a heavy shader (Verd's font line) costs seconds a full frame in software.
 	constexpr int WIDTH = 64, HEIGHT = 36, RUNS = 1;
-	xv::texture::CImage frame( WIDTH, HEIGHT );
+	vt::texture::CImage frame( WIDTH, HEIGHT );
 	for ( std::size_t i = 0; i < frame.m_Pixels.size(); i++ )
 		frame.m_Pixels[ i ] = static_cast<std::uint8_t>( ( i * 37 ) & 0xFF );
 	const auto start = std::chrono::steady_clock::now();
 	for ( int n = 0; n < RUNS; n++ )
 	{
-		xv::texture::CImage copy = frame;
+		vt::texture::CImage copy = frame;
 		pEffect->Apply( copy, m_Editor.GetScreenEffectTime() );
 	}
 	const double flMs = std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now() - start ).count() / RUNS;
@@ -522,9 +522,9 @@ void CMapScreenEffectPanel::UpdateStatistics()
 	}
 	if ( m_szMeasured != pEffect->GetMaterial() + u'|' + pEffect->GetShaderPath() )
 		MeasureSoftware();
-	const xv::shader::ScreenEffect_t now = pEffect->At( m_Editor.GetScreenEffectTime() );
-	const xv::shader::Program_t &program = pEffect->GetShader()->GetProgram();
-	const xv::shader::ProgramUse_t use = xv::shader::DescribeUse( program );
+	const vt::shader::ScreenEffect_t now = pEffect->At( m_Editor.GetScreenEffectTime() );
+	const vt::shader::Program_t &program = pEffect->GetShader()->GetProgram();
+	const vt::shader::ProgramUse_t use = vt::shader::DescribeUse( program );
 	QStringList lines;
 	lines << tr( "<b>Now</b> (t = %1 s)" ).arg( m_Editor.GetScreenEffectTime(), 0, 'f', 2 );
 	for ( std::size_t c = 0; c < 4; c++ )
@@ -535,7 +535,7 @@ void CMapScreenEffectPanel::UpdateStatistics()
 	lines << QString{} << tr( "<b>Shader</b> %1: %2 instructions, %3 of them texture reads; %4 temporaries" ).arg( QString::fromStdString( program.Profile() ) ).arg( use.m_nInstructions ).arg( use.m_nTextureReads ).arg( use.m_nTemps );
 	for ( const int nRegister : use.m_Constants )
 	{
-		const xv::shader::Constant_t *pConstant = program.FindConstant( 2, nRegister );
+		const vt::shader::Constant_t *pConstant = program.FindConstant( 2, nRegister );
 		const QString szName = pConstant ? QString::fromStdString( pConstant->m_szName ).toHtmlEscaped() : QString{};
 		QString szWhat;
 		if ( nRegister >= 0 && nRegister < 4 )
@@ -543,7 +543,7 @@ void CMapScreenEffectPanel::UpdateStatistics()
 		else if ( nRegister >= 4 && nRegister < 8 )
 		{
 			const int nSampler = nRegister - 4;
-			const xv::texture::CImage &texture = pEffect->GetTexture( nSampler );
+			const vt::texture::CImage &texture = pEffect->GetTexture( nSampler );
 			szWhat = pEffect->IsFrameSampler( nSampler ) ? tr( "1/size of s%1, the frame" ).arg( nSampler ) : texture.Empty() ? tr( "1/size of s%1 (none)" ).arg( nSampler )
 																															  : tr( "1/size of s%1: %2 by %3" ).arg( nSampler ).arg( texture.m_nWidth ).arg( texture.m_nHeight );
 		}
@@ -554,14 +554,14 @@ void CMapScreenEffectPanel::UpdateStatistics()
 	constexpr std::array<const char *, 4> PARAMETERS{ "$basetexture", "$texture1", "$texture2", "$texture3" };
 	for ( const int nSampler : use.m_Samplers )
 	{
-		const xv::shader::Constant_t *pSampler = program.FindConstant( 3, nSampler );
+		const vt::shader::Constant_t *pSampler = program.FindConstant( 3, nSampler );
 		const QString szName = pSampler ? QString::fromStdString( pSampler->m_szName ).toHtmlEscaped() : QString{};
 		QString szWhat;
 		if ( nSampler >= 4 )
 			szWhat = tr( "not bound (black)" );
 		else if ( pEffect->IsFrameSampler( nSampler ) )
 			szWhat = tr( "%1: the frame" ).arg( QLatin1String( PARAMETERS[ static_cast<std::size_t>( nSampler ) ] ) );
-		else if ( const xv::texture::CImage &texture = pEffect->GetTexture( nSampler ); texture.Empty() )
+		else if ( const vt::texture::CImage &texture = pEffect->GetTexture( nSampler ); texture.Empty() )
 			szWhat = tr( "%1: none (black)" ).arg( QLatin1String( PARAMETERS[ static_cast<std::size_t>( nSampler ) ] ) );
 		else
 			szWhat = tr( "%1 %2: %3 by %4" ).arg( QLatin1String( PARAMETERS[ static_cast<std::size_t>( nSampler ) ] ), QString::fromStdString( now.m_Textures[ static_cast<std::size_t>( nSampler ) ] ).toHtmlEscaped() ).arg( texture.m_nWidth ).arg( texture.m_nHeight );

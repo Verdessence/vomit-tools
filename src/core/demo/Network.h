@@ -29,7 +29,7 @@
 
 #include "Bits.h"
 
-namespace xv::demo
+namespace vt::demo
 {
 
 // The network protocol whose messages this reads.
@@ -274,4 +274,4 @@ private:
 	std::vector<std::uint32_t> m_Versions; // m_Entities' own
 };
 
-} // namespace xv::demo
+} // namespace vt::demo

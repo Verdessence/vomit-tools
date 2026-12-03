@@ -14,7 +14,7 @@
 
 #include "map/Brushes.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -344,4 +344,4 @@ std::vector<FaceRef_t> FacesOf( const CScene &scene, const std::vector<std::uint
 	return faces;
 }
 
-} // namespace xv::map
+} // namespace vt::map

@@ -15,7 +15,7 @@
 #include <string>
 #include "util/Vec3.h"
 
-namespace xv::model
+namespace vt::model
 {
 class CBinary
 {
@@ -106,4 +106,4 @@ public:
 private:
 	std::span<const std::byte> m_Bytes;
 };
-} // namespace xv::model
+} // namespace vt::model

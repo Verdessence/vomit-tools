@@ -65,7 +65,7 @@
 #include "texture/Build.h"
 #include "texture/Sheet.h"
 
-using namespace xv::texture;
+using namespace vt::texture;
 
 namespace
 {
@@ -134,13 +134,13 @@ void ApplyChannels( CImage &image, const bool ( &on )[ 4 ] )
 }
 
 // Where each face goes in the cross, as the sky editor lays it out (rt in the middle).
-constexpr std::array<std::tuple<xv::sky::Face_t, int, int>, 6> CROSS_PLACES{ {
-	{ xv::sky::Face_t::FACE_UP, 1, 0 },
-	{ xv::sky::Face_t::FACE_BK, 0, 1 },
-	{ xv::sky::Face_t::FACE_RT, 1, 1 },
-	{ xv::sky::Face_t::FACE_FT, 2, 1 },
-	{ xv::sky::Face_t::FACE_LF, 3, 1 },
-	{ xv::sky::Face_t::FACE_DN, 1, 2 },
+constexpr std::array<std::tuple<vt::sky::Face_t, int, int>, 6> CROSS_PLACES{ {
+	{ vt::sky::Face_t::FACE_UP, 1, 0 },
+	{ vt::sky::Face_t::FACE_BK, 0, 1 },
+	{ vt::sky::Face_t::FACE_RT, 1, 1 },
+	{ vt::sky::Face_t::FACE_FT, 2, 1 },
+	{ vt::sky::Face_t::FACE_LF, 3, 1 },
+	{ vt::sky::Face_t::FACE_DN, 1, 2 },
 } };
 
 } // namespace
@@ -504,7 +504,7 @@ CTextureEditor::CTextureEditor( CTextureDocument *pDocument, QWidget *pParent )
 	connect( m_pBackdrop, &QComboBox::currentIndexChanged, this, &CTextureEditor::UpdateView );
 	connect( m_pShape, &QComboBox::currentIndexChanged, this, &CTextureEditor::UpdateView );
 	// The light follows a right-drag, drawn smaller while it moves.
-	m_pCanvas->m_pfnLight = [ this ]( xv::CVec3 vecLight ) {
+	m_pCanvas->m_pfnLight = [ this ]( vt::CVec3 vecLight ) {
 		if ( IsShowingAsMaterial() )
 		{
 			m_vecLight = vecLight;
@@ -639,7 +639,7 @@ void CTextureEditor::FillInfo()
 	const CVtf &vtf = m_pDocument->GetVtf();
 	const VtfInfo_t &info = vtf.m_Info;
 	const bool bSimple = CInterfaceMode::Instance().IsSimple();
-	const xv::particles::CNames &names = ParticleNames();
+	const vt::particles::CNames &names = ParticleNames();
 	const auto moreFlags = m_pInfo->findItems( tr( "More Flags" ), Qt::MatchExactly | Qt::MatchRecursive, 0 );
 	const bool bMoreExpanded = !moreFlags.isEmpty() && moreFlags.front()->isExpanded();
 	m_bFilling = true;
@@ -715,7 +715,7 @@ void CTextureEditor::FillInfo()
 		for ( const VtfResource_t &resource : vtf.m_Resources )
 		{
 			const std::string szHex = TagHex( resource.m_Tag );
-			const xv::particles::PlainName_t plain = names.Texture( "res:" + szHex );
+			const vt::particles::PlainName_t plain = names.Texture( "res:" + szHex );
 			QString szValue;
 			if ( resource.m_nFlags & VtfResource_t::NO_DATA )
 			{
@@ -774,7 +774,7 @@ void CTextureEditor::FillInfo()
 		pMoreFlags = row( pFlags, tr( "More Flags" ), {} );
 	for ( const ListedFlag_t &flag : ListedFlags( info.m_nFlags, true ) )
 	{
-		const xv::particles::PlainName_t plain = names.Texture( "flag:" + std::string{ flag.m_szName } );
+		const vt::particles::PlainName_t plain = names.Texture( "flag:" + std::string{ flag.m_szName } );
 		constexpr std::uint32_t COMMON = vtf_flag::POINTSAMPLE | vtf_flag::TRILINEAR | vtf_flag::CLAMPS | vtf_flag::CLAMPT | vtf_flag::NOMIP | vtf_flag::NORMAL;
 		QTreeWidgetItem *pParent = pMoreFlags && !( ( COMMON | info.m_nFlags ) & flag.m_nBit ) ? pMoreFlags : pFlags;
 		QTreeWidgetItem *pFlag = row( pParent, bSimple ? Qs( plain.m_szName ) : Qs( flag.m_szName ), {}, ( bSimple ? Qs( flag.m_szName ) : Qs( plain.m_szName ) ) + u'\n' + Qs( plain.m_szMeaning ) );
@@ -819,7 +819,7 @@ void CTextureEditor::UpdateView()
 		const int nFull = std::clamp( bBall ? 512 : std::max( info.m_nWidth, info.m_nHeight ), 64, bBall ? 512 : 1024 );
 		const int nSide = m_pPlayTimer->isActive() || m_bLightMoving ? std::min( nFull, 256 ) : nFull;
 		const CMaterialView *pPreview = m_pMaterial->GetPreview();
-		CImage drawn = pPreview ? pPreview->RenderPicture( nSide, bBall ? xv::material::Shape_t::SHAPE_SPHERE : xv::material::Shape_t::SHAPE_FLAT, static_cast<xv::material::Backdrop_t>( m_pBackdrop->currentIndex() ), m_flMaterialTime, m_vecLight ) : CImage{};
+		CImage drawn = pPreview ? pPreview->RenderPicture( nSide, bBall ? vt::material::Shape_t::SHAPE_SPHERE : vt::material::Shape_t::SHAPE_FLAT, static_cast<vt::material::Backdrop_t>( m_pBackdrop->currentIndex() ), m_flMaterialTime, m_vecLight ) : CImage{};
 		if ( drawn.Empty() )
 		{
 			m_Shown = {};
@@ -856,7 +856,7 @@ void CTextureEditor::UpdateView()
 		shown = CImage{ nWidth * 4, nHeight * 3 };
 		for ( const auto &[ nFace, nColumn, nRow ] : CROSS_PLACES )
 		{
-			const auto face = xv::sky::CubeMapFace( vtf, nFace, nullptr, nMip, m_pFrame->value() - 1 );
+			const auto face = vt::sky::CubeMapFace( vtf, nFace, nullptr, nMip, m_pFrame->value() - 1 );
 			for ( int y = 0; face && y < std::min( face->m_nHeight, nHeight ); y++ )
 			{
 				std::memcpy( shown.Pixel( nColumn * nWidth, nRow * nHeight + y ), face->Pixel( 0, y ), static_cast<std::size_t>( std::min( face->m_nWidth, nWidth ) ) * 4 );

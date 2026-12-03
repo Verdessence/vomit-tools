@@ -11,7 +11,7 @@
 #include <cmath>
 #include <utility>
 
-namespace xv::texture
+namespace vt::texture
 {
 
 //-----------------------------------------------------------------------------
@@ -501,4 +501,4 @@ std::vector<std::byte> BuildSpray( std::span<const SourceImage_t> sources, std::
 	return {};
 }
 
-} // namespace xv::texture
+} // namespace vt::texture

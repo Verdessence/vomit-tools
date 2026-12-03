@@ -12,7 +12,7 @@
 #include "../kv1/Kv1.h"
 #include "../util/Numbers.h"
 
-namespace xv::sound
+namespace vt::sound
 {
 
 namespace
@@ -250,4 +250,4 @@ std::string_view StripPathFlags( std::string_view szWave )
 	return szWave;
 }
 
-} // namespace xv::sound
+} // namespace vt::sound

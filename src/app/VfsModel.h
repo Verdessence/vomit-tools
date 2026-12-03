@@ -15,11 +15,11 @@
 #include <QCollator>
 #include <QSortFilterProxyModel>
 
-namespace xv::vfs
+namespace vt::vfs
 {
 class CFileSystem;
 class CMount;
-} // namespace xv::vfs
+} // namespace vt::vfs
 
 // The game tree's sorting and search: folders always above files, names in natural order
 // ("map2" before "map10"), sizes by their bytes.
@@ -60,13 +60,13 @@ public:
 	explicit CVfsModel( QObject *pParent = nullptr );
 	~CVfsModel() override;
 
-	void Rebuild( const xv::vfs::CFileSystem &fileSystem );
+	void Rebuild( const vt::vfs::CFileSystem &fileSystem );
 	// Empty, before the mounts its files point at go (a remount clears them first).
 	void Clear();
 	[[nodiscard]] int GetFileCount() const { return m_nFileCount; }
 	[[nodiscard]] QModelIndex IndexForPath( const std::string &szPath ) const;
 	// Adds one file (or changes the mount an existing one is read from), keeping the rest of the tree.
-	void AddFile( const std::string &szPath, const xv::vfs::CMount *pMount );
+	void AddFile( const std::string &szPath, const vt::vfs::CMount *pMount );
 
 	[[nodiscard]] QModelIndex index( int nRow, int nColumn, const QModelIndex &parent = {} ) const override;
 	[[nodiscard]] QModelIndex parent( const QModelIndex &child ) const override;
@@ -80,7 +80,7 @@ private:
 	{
 		QString m_szName;
 		std::string m_szPath; // full normalized path; empty for folders
-		const xv::vfs::CMount *m_pMount = nullptr;
+		const vt::vfs::CMount *m_pMount = nullptr;
 		Node_t *m_pParent = nullptr;
 		int m_nRow = 0;
 		std::vector<std::unique_ptr<Node_t>> m_Children;

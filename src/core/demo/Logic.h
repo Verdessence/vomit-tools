@@ -25,7 +25,7 @@
 #include "demo/Players.h"
 #include "map/Geometry.h"
 
-namespace xv::demo
+namespace vt::demo
 {
 
 enum class LogicChange_t : std::uint8_t
@@ -92,4 +92,4 @@ struct LogicMap_t
 // An input fits a change: Open moves, Kill makes go, Disable hides... (lower case or not).
 [[nodiscard]] bool InputFits( std::string_view szInput, LogicChange_t nChange );
 
-} // namespace xv::demo
+} // namespace vt::demo

@@ -27,7 +27,7 @@
 #include "map/Scene.h"
 #include "model/Mdl.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 struct PhysicsSettings_t
@@ -141,4 +141,4 @@ private:
 	std::unique_ptr<Impl_t> m_pImpl;
 };
 
-} // namespace xv::map
+} // namespace vt::map

@@ -12,7 +12,7 @@
 #include <QPainter>
 #include <algorithm>
 #include <cmath>
-using namespace xv::map;
+using namespace vt::map;
 
 //-----------------------------------------------------------------------------
 // Purpose: Collect grid-snapped polygon corners in one orthographic plane before creating a brush.

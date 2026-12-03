@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace xv::map
+namespace vt::map
 {
 
 //-----------------------------------------------------------------------------
@@ -239,4 +239,4 @@ std::shared_ptr<const CFgd> LoadFgds( const std::vector<std::filesystem::path> &
 	return pFgd;
 }
 
-} // namespace xv::map
+} // namespace vt::map

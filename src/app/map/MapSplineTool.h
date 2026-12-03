@@ -53,22 +53,22 @@ public:
 	[[nodiscard]] bool WantsKey( const QKeyEvent &key ) const;
 
 	// The path as it stands (its id is the spline's when editing one, else 0).
-	[[nodiscard]] const xv::map::Spline_t &GetSpline() const { return m_Spline; }
+	[[nodiscard]] const vt::map::Spline_t &GetSpline() const { return m_Spline; }
 	[[nodiscard]] bool IsEditing() const { return m_Spline.m_nId != 0; }
 	// The picked points (the last one picked is the one whose handle shows).
 	[[nodiscard]] const std::set<std::size_t> &GetPicked() const { return m_Picked; }
 	void Pick( std::size_t nPoint, bool bAdd );
 	// A point at the end of the path, and one between two, as clicks make them.
-	void AddPoint( const xv::map::Point_t &point );
-	void InsertPoint( std::size_t nAfter, const xv::map::Point_t &point );
-	void MovePoint( std::size_t nPoint, const xv::map::Point_t &point );
+	void AddPoint( const vt::map::Point_t &point );
+	void InsertPoint( std::size_t nAfter, const vt::map::Point_t &point );
+	void MovePoint( std::size_t nPoint, const vt::map::Point_t &point );
 	void RemovePoint( std::size_t nPoint );
 	// The picked points moved, turned or scaled together (one rebuild of an edited spline).
-	void TransformPicked( const xv::map::Transform_t &transform );
+	void TransformPicked( const vt::map::Transform_t &transform );
 	// A point's handle: its own (across the ground), or none for the curve's own.
-	void SetHandle( std::size_t nPoint, std::optional<xv::map::Point_t> handle );
+	void SetHandle( std::size_t nPoint, std::optional<vt::map::Point_t> handle );
 	// Where a point's handle reaches: its own, else the curve's own way out of it.
-	[[nodiscard]] xv::map::Point_t HandleOf( std::size_t nPoint ) const;
+	[[nodiscard]] vt::map::Point_t HandleOf( std::size_t nPoint ) const;
 	// A new path's points back as they were before the last change, and forward again.
 	bool Undo();
 	bool Redo();
@@ -93,20 +93,20 @@ private:
 	void Remember();
 	void ClearPicked();
 	void BrowseMaterial();
-	[[nodiscard]] std::optional<QPointF> Project( CMapView &view, const xv::map::Point_t &point ) const;
+	[[nodiscard]] std::optional<QPointF> Project( CMapView &view, const vt::map::Point_t &point ) const;
 	// Where a click puts a point: on a surface in 3D (on a displacement, snapped across the
 	// ground and traced down onto it), on the grid in 2D (the hidden axis from the nearest
 	// point, or 0).
-	[[nodiscard]] std::optional<xv::map::Point_t> PointerPoint( CMapView &view, QPointF at, bool bSnap, std::optional<std::size_t> nKeepFrom ) const;
+	[[nodiscard]] std::optional<vt::map::Point_t> PointerPoint( CMapView &view, QPointF at, bool bSnap, std::optional<std::size_t> nKeepFrom ) const;
 	// The pointer on the level of a height (a handle's end is dragged across the ground).
-	[[nodiscard]] std::optional<xv::map::Point_t> GroundPoint( CMapView &view, QPointF at, double flHeight ) const;
+	[[nodiscard]] std::optional<vt::map::Point_t> GroundPoint( CMapView &view, QPointF at, double flHeight ) const;
 	// The point whose handle is under the pointer, if any.
 	[[nodiscard]] std::optional<std::size_t> PointAt( CMapView &view, QPointF at ) const;
 	// The picked point's handle end under the pointer: the point and which end (1 ahead, -1
 	// behind).
 	[[nodiscard]] std::optional<std::pair<std::size_t, int>> HandleEndAt( CMapView &view, QPointF at ) const;
 	// The point the pointer is over on the curve's middle, and after which point it would go.
-	[[nodiscard]] std::optional<std::pair<std::size_t, xv::map::Point_t>> CurveAt( CMapView &view, QPointF at ) const;
+	[[nodiscard]] std::optional<std::pair<std::size_t, vt::map::Point_t>> CurveAt( CMapView &view, QPointF at ) const;
 	// A typed move, turn or scale of the picked points (Brush Edit's keys).
 	void BeginModal( CMapView &view, MapGizmoMode_t nMode );
 	void PreviewModal( CMapView &view, Qt::KeyboardModifiers modifiers );
@@ -114,7 +114,7 @@ private:
 	bool HandleModalEvent( CMapView &view, QEvent *pEvent );
 
 	CMapEditor &m_Editor;
-	xv::map::Spline_t m_Spline;
+	vt::map::Spline_t m_Spline;
 	std::optional<std::size_t> m_nSelected; // the last picked: its handle shows
 	std::set<std::size_t> m_Picked;
 	std::optional<std::size_t> m_nDragging;
@@ -123,13 +123,13 @@ private:
 	bool m_bActive = false;
 	bool m_bPanelUpdating = false;
 	// A new path's points before each change, and those undone.
-	std::vector<std::vector<xv::map::SplinePoint_t>> m_Undo;
-	std::vector<std::vector<xv::map::SplinePoint_t>> m_Redo;
+	std::vector<std::vector<vt::map::SplinePoint_t>> m_Undo;
+	std::vector<std::vector<vt::map::SplinePoint_t>> m_Redo;
 	// A typed transform under way: the points as it started, and the view it was started in.
 	std::optional<CMapModalTransform> m_Modal;
-	std::vector<xv::map::SplinePoint_t> m_ModalFrom;
+	std::vector<vt::map::SplinePoint_t> m_ModalFrom;
 	CMapView *m_pModalView = nullptr;
-	xv::map::Transform_t m_ModalTransform;
+	vt::map::Transform_t m_ModalTransform;
 
 	QDoubleSpinBox *m_pWidth = nullptr;
 	QDoubleSpinBox *m_pPieceLength = nullptr;

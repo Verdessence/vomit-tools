@@ -32,14 +32,14 @@ class CBuildingPreview : public QWidget
 
 public:
 	explicit CBuildingPreview( QWidget *pParent = nullptr );
-	void SetShapes( std::vector<xv::map::SolidGeometry_t> shapes, const xv::map::Box_t &box );
+	void SetShapes( std::vector<vt::map::SolidGeometry_t> shapes, const vt::map::Box_t &box );
 
 protected:
 	void paintEvent( QPaintEvent *pEvent ) override;
 
 private:
-	std::vector<xv::map::SolidGeometry_t> m_Shapes;
-	xv::map::Box_t m_Box;
+	std::vector<vt::map::SolidGeometry_t> m_Shapes;
+	vt::map::Box_t m_Box;
 };
 
 class CMapBuildingPanel : public QWidget
@@ -49,10 +49,10 @@ class CMapBuildingPanel : public QWidget
 public:
 	explicit CMapBuildingPanel( QWidget *pParent = nullptr );
 
-	[[nodiscard]] xv::map::BuildingKind_t GetKind() const;
-	[[nodiscard]] xv::map::Box_t GetBox() const;
-	void SetBox( const xv::map::Box_t &box );
-	[[nodiscard]] xv::map::BuildingParams_t GetParams() const;
+	[[nodiscard]] vt::map::BuildingKind_t GetKind() const;
+	[[nodiscard]] vt::map::Box_t GetBox() const;
+	void SetBox( const vt::map::Box_t &box );
+	[[nodiscard]] vt::map::BuildingParams_t GetParams() const;
 
 signals:
 	// Create was pressed, with numbers that make brushes.

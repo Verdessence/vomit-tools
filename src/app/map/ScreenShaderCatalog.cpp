@@ -66,12 +66,12 @@ Cache_t &Cache()
 // Purpose: Every VMT under materials/ (the models' too: a screen effect may live anywhere),
 //          those whose shader is screenspace_general kept with their pixel shader.
 //-----------------------------------------------------------------------------
-ScreenCatalog_t ReadScreenCatalog( const xv::vfs::CGameInfo &game, const std::atomic<bool> &bStop )
+ScreenCatalog_t ReadScreenCatalog( const vt::vfs::CGameInfo &game, const std::atomic<bool> &bStop )
 {
 	ScreenCatalog_t catalog;
-	xv::vfs::CFileSystem fileSystem;
+	vt::vfs::CFileSystem fileSystem;
 	fileSystem.Mount( game );
-	const xv::material::Reader_t read = [ &fileSystem ]( std::string_view szPath ) { return fileSystem.Read( szPath ); };
+	const vt::material::Reader_t read = [ &fileSystem ]( std::string_view szPath ) { return fileSystem.Read( szPath ); };
 	std::vector<std::string> materials = fileSystem.Find( "materials", ".vmt", true );
 	std::ranges::sort( materials );
 	for ( const std::string &szPath : materials )
@@ -81,18 +81,18 @@ ScreenCatalog_t ReadScreenCatalog( const xv::vfs::CGameInfo &game, const std::at
 		const std::optional<std::string> text = fileSystem.ReadText( szPath );
 		if ( !text || !MayBeScreenEffect( *text ) )
 			continue;
-		const std::optional<xv::material::CMaterial> material = xv::material::ParseMaterial( *text, read );
-		if ( !material || !xv::shader::IsScreenEffect( *material ) )
+		const std::optional<vt::material::CMaterial> material = vt::material::ParseMaterial( *text, read );
+		if ( !material || !vt::shader::IsScreenEffect( *material ) )
 			continue;
 		ScreenMaterial_t entry;
 		QString szName = QString::fromStdString( szPath ).mid( 10 ); // past "materials/"
 		szName.chop( 4 );
 		entry.m_szMaterial = szName;
-		const xv::shader::ScreenEffect_t effect = xv::shader::ReadScreenEffect( *material );
+		const vt::shader::ScreenEffect_t effect = vt::shader::ReadScreenEffect( *material );
 		entry.m_szPixelShader = QString::fromStdString( effect.m_szPixelShader );
 		if ( !effect.m_szPixelShader.empty() )
 		{
-			for ( const std::string &szShader : xv::shader::PixelShaderPaths( effect.m_szPixelShader ) )
+			for ( const std::string &szShader : vt::shader::PixelShaderPaths( effect.m_szPixelShader ) )
 			{
 				if ( fileSystem.Resolve( szShader ) )
 				{
@@ -114,7 +114,7 @@ ScreenCatalog_t ReadScreenCatalog( const xv::vfs::CGameInfo &game, const std::at
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void RequestScreenCatalog( const xv::vfs::CGameInfo &game, const QObject *pReceiver, std::function<void( std::shared_ptr<const ScreenCatalog_t> )> pfnDone )
+void RequestScreenCatalog( const vt::vfs::CGameInfo &game, const QObject *pReceiver, std::function<void( std::shared_ptr<const ScreenCatalog_t> )> pfnDone )
 {
 	Cache_t &cache = Cache();
 	const std::string szKey = game.m_File.string();

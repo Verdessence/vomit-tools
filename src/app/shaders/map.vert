@@ -10,7 +10,7 @@ layout(location = 2) in vec2 texel;
 layout(location = 3) in vec2 luxel;
 layout(location = 4) in float blend;
 layout(location = 5) in uint object;
-layout(location = 6) in vec4 light; // how the lighting preview lights it: xv::map::LightVertex_t
+layout(location = 6) in vec4 light; // how the lighting preview lights it: vt::map::LightVertex_t
 
 layout(location = 0) out vec2 v_texel;
 layout(location = 1) out vec2 v_luxel;

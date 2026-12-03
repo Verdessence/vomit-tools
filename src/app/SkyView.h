@@ -26,11 +26,11 @@ public:
 	explicit CSkyView( QWidget *pParent = nullptr );
 
 	// The cube is not owned; call Refresh() after it changes. nullptr shows nothing.
-	void SetCube( const xv::sky::CCube *pCube );
+	void SetCube( const vt::sky::CCube *pCube );
 	void Refresh();
 
-	[[nodiscard]] xv::sky::Angles_t GetAngles() const { return m_Angles; }
-	void SetAngles( xv::sky::Angles_t angles );
+	[[nodiscard]] vt::sky::Angles_t GetAngles() const { return m_Angles; }
+	void SetAngles( vt::sky::Angles_t angles );
 	[[nodiscard]] float GetFov() const { return m_flFov; }
 	void SetFov( float flFov );
 	void SetShowLabels( bool bShow );
@@ -38,7 +38,7 @@ public:
 	// "setang 0 90 0": the console command (sv_cheats 1) for the same view in game.
 	[[nodiscard]] QString GetSetangCommand() const;
 	// The faces as their materials' proxies have moved them now, when the sky scrolls.
-	[[nodiscard]] const std::optional<xv::sky::SkyTransforms_t> &GetMoved() const { return m_Moved; }
+	[[nodiscard]] const std::optional<vt::sky::SkyTransforms_t> &GetMoved() const { return m_Moved; }
 
 signals:
 	void ViewChanged();
@@ -67,17 +67,17 @@ private:
 	void UpdateMotion();
 	void Move();
 
-	const xv::sky::CCube *m_pCube = nullptr;
+	const vt::sky::CCube *m_pCube = nullptr;
 	int m_nGeneration = 0; // counts changes to the cube, so the graphics card's copy follows
 	QWidget *m_pGpu = nullptr;
 	QWidget *m_pOverlay = nullptr;
-	xv::sky::Angles_t m_Angles;
+	vt::sky::Angles_t m_Angles;
 	float m_flFov = 90.0f;
 	bool m_bLabels = true;
 	bool m_bEdges = false;
 	QPoint m_LastMouse;
-	xv::texture::CImage m_Frame;
+	vt::texture::CImage m_Frame;
 	QTimer *m_pMotionTimer = nullptr;
 	QElapsedTimer m_MotionClock;
-	std::optional<xv::sky::SkyTransforms_t> m_Moved;
+	std::optional<vt::sky::SkyTransforms_t> m_Moved;
 };

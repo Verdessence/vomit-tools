@@ -437,9 +437,9 @@ void CMapProperties::Refresh()
 		if ( nRow < m_Sheet.m_Rows.size() )
 			szCurrent = FromStd( m_Sheet.m_Rows[ nRow ].m_szKey );
 	}
-	const xv::map::CScene *pScene = m_Document.GetScene();
-	m_Sheet = !pScene ? xv::map::PropertySheet_t{} : m_bWorld ? xv::map::DescribeWorld( *pScene, IsSmartEdit() )
-															  : xv::map::DescribeSelection( *pScene, m_Document.GetSelection(), IsSmartEdit() );
+	const vt::map::CScene *pScene = m_Document.GetScene();
+	m_Sheet = !pScene ? vt::map::PropertySheet_t{} : m_bWorld ? vt::map::DescribeWorld( *pScene, IsSmartEdit() )
+															  : vt::map::DescribeSelection( *pScene, m_Document.GetSelection(), IsSmartEdit() );
 	m_bFilling = true;
 	const bool bEntities = m_Sheet.m_nEntities > 0;
 	if ( !bEntities )
@@ -455,9 +455,9 @@ void CMapProperties::Refresh()
 	m_pClass->setReadOnly( !bEntities || m_bWorld );
 	// Every class the game data knows, offered as one is typed.
 	QStringList classes;
-	for ( const auto &[ szLower, fgdClass ] : pScene && pScene->m_pFgd ? pScene->m_pFgd->GetClasses() : std::map<std::string, xv::map::FgdClass_t>{} )
+	for ( const auto &[ szLower, fgdClass ] : pScene && pScene->m_pFgd ? pScene->m_pFgd->GetClasses() : std::map<std::string, vt::map::FgdClass_t>{} )
 	{
-		if ( fgdClass.m_nKind != xv::map::FgdClassKind_t::FGD_CLASS_KIND_BASE )
+		if ( fgdClass.m_nKind != vt::map::FgdClassKind_t::FGD_CLASS_KIND_BASE )
 		{
 			classes << FromStd( fgdClass.m_szName );
 		}
@@ -472,7 +472,7 @@ void CMapProperties::Refresh()
 	m_pKeys->setHeaderLabels( IsSmartEdit() ? QStringList{ tr( "Property Name" ), tr( "Value" ) } : QStringList{ tr( "Key" ), tr( "Value" ) } );
 	for ( std::size_t i = 0; i < m_Sheet.m_Rows.size(); i++ )
 	{
-		const xv::map::PropertyRow_t &row = m_Sheet.m_Rows[ i ];
+		const vt::map::PropertyRow_t &row = m_Sheet.m_Rows[ i ];
 		auto *pItem = new QTreeWidgetItem( QStringList{ FromStd( row.m_szName ), FromStd( row.m_szShown ) } );
 		pItem->setData( 0, ROLE_ROW, static_cast<qulonglong>( i ) );
 		pItem->setData( 1, ROLE_ROW, static_cast<qulonglong>( i ) );
@@ -510,23 +510,23 @@ void CMapProperties::Refresh()
 	m_pRemoveKey->setEnabled( bEntities );
 
 	m_pFlags->clear();
-	for ( const xv::map::PropertyFlag_t &flag : m_Sheet.m_Flags )
+	for ( const vt::map::PropertyFlag_t &flag : m_Sheet.m_Flags )
 	{
 		auto *pItem = new QTreeWidgetItem( QStringList{ FromStd( flag.m_szName ) } );
 		pItem->setFlags( Qt::ItemIsEnabled | Qt::ItemIsUserCheckable | Qt::ItemIsSelectable );
-		pItem->setCheckState( 0, flag.m_nState == xv::map::PropertyFlagState_t::PROPERTY_FLAG_STATE_ON ? Qt::Checked : flag.m_nState == xv::map::PropertyFlagState_t::PROPERTY_FLAG_STATE_MIXED ? Qt::PartiallyChecked
+		pItem->setCheckState( 0, flag.m_nState == vt::map::PropertyFlagState_t::PROPERTY_FLAG_STATE_ON ? Qt::Checked : flag.m_nState == vt::map::PropertyFlagState_t::PROPERTY_FLAG_STATE_MIXED ? Qt::PartiallyChecked
 																																																: Qt::Unchecked );
 		pItem->setData( 0, ROLE_ROW, flag.m_nBit );
 		pItem->setToolTip( 0, QString::number( flag.m_nBit ) );
 		m_pFlags->addTopLevelItem( pItem );
 	}
-	const std::vector<xv::map::FaceRef_t> displacements = pScene && !m_bWorld ? xv::map::DisplacementFaces( *pScene, xv::map::FacesOf( *pScene, m_Document.GetSelection() ) ) : std::vector<xv::map::FaceRef_t>{};
+	const std::vector<vt::map::FaceRef_t> displacements = pScene && !m_bWorld ? vt::map::DisplacementFaces( *pScene, vt::map::FacesOf( *pScene, m_Document.GetSelection() ) ) : std::vector<vt::map::FaceRef_t>{};
 	if ( !displacements.empty() )
 	{
-		for ( const auto &[ nBit, szName ] : std::vector<std::pair<int, QString>>{ { xv::map::DISP_FLAG_NO_PHYSICS, tr( "Displacement: No Physics Collision" ) }, { xv::map::DISP_FLAG_NO_HULL, tr( "Displacement: No Hull Collision" ) }, { xv::map::DISP_FLAG_NO_RAY, tr( "Displacement: No Ray Collision" ) } } )
+		for ( const auto &[ nBit, szName ] : std::vector<std::pair<int, QString>>{ { vt::map::DISP_FLAG_NO_PHYSICS, tr( "Displacement: No Physics Collision" ) }, { vt::map::DISP_FLAG_NO_HULL, tr( "Displacement: No Hull Collision" ) }, { vt::map::DISP_FLAG_NO_RAY, tr( "Displacement: No Ray Collision" ) } } )
 		{
 			std::size_t nOn = 0;
-			for ( const xv::map::FaceRef_t &face : displacements )
+			for ( const vt::map::FaceRef_t &face : displacements )
 			{
 				nOn += ( pScene->m_Map.m_Solids[ face.m_nSolid ].m_Sides[ face.m_nSide ].m_pDisp->m_nFlags & nBit ) != 0;
 			}
@@ -541,11 +541,11 @@ void CMapProperties::Refresh()
 	}
 	m_pTabs->setTabEnabled( 1, m_pFlags->topLevelItemCount() > 0 );
 
-	auto fill = [ this ]( QTreeWidget *pList, const std::vector<xv::map::PropertyConnection_t> &rows, bool bInputs ) {
+	auto fill = [ this ]( QTreeWidget *pList, const std::vector<vt::map::PropertyConnection_t> &rows, bool bInputs ) {
 		pList->clear();
 		for ( std::size_t i = 0; i < rows.size(); i++ )
 		{
-			const xv::map::PropertyConnection_t &row = rows[ i ];
+			const vt::map::PropertyConnection_t &row = rows[ i ];
 			const QString szDelay = QString::number( row.m_flDelay, 'f', 2 );
 			const QString szOnce = row.m_bOnce ? tr( "Yes" ) : tr( "No" );
 			QStringList columns = bInputs ? QStringList{ FromStd( row.m_szEntity ), FromStd( row.m_szOutput ), FromStd( row.m_szInput ), FromStd( row.m_szParameter ), szDelay, szOnce }
@@ -597,7 +597,7 @@ void CMapProperties::BrowseKey( std::size_t nRow )
 {
 	if ( nRow >= m_Sheet.m_Rows.size() )
 		return;
-	const xv::map::PropertyRow_t &row = m_Sheet.m_Rows[ nRow ];
+	const vt::map::PropertyRow_t &row = m_Sheet.m_Rows[ nRow ];
 	const QString szCurrent = FromStd( row.m_szValue );
 	std::optional<QString> picked;
 	if ( IsColorType( row.m_szType ) )
@@ -650,9 +650,9 @@ void CMapProperties::SetSoundPlaying( bool bPlaying )
 //-----------------------------------------------------------------------------
 // Purpose: Some FGDs describe ambient_generic's message as a string.
 //-----------------------------------------------------------------------------
-bool CMapProperties::IsSoundKey( const xv::map::PropertyRow_t &row ) const
+bool CMapProperties::IsSoundKey( const vt::map::PropertyRow_t &row ) const
 {
-	return row.m_szType == "sound" || ( xv::kv1::EqualsIgnoreCase( row.m_szKey, "message" ) && xv::kv1::EqualsIgnoreCase( m_Sheet.m_szClass, "ambient_generic" ) );
+	return row.m_szType == "sound" || ( vt::kv1::EqualsIgnoreCase( row.m_szKey, "message" ) && vt::kv1::EqualsIgnoreCase( m_Sheet.m_szClass, "ambient_generic" ) );
 }
 
 //-----------------------------------------------------------------------------
@@ -663,16 +663,16 @@ void CMapProperties::PreviewSound( const QString &szName )
 	if ( !m_pfnPlaySound || szName.isEmpty() )
 		return;
 	std::optional<double> pitch, volume;
-	if ( xv::kv1::EqualsIgnoreCase( m_Sheet.m_szClass, "ambient_generic" ) )
+	if ( vt::kv1::EqualsIgnoreCase( m_Sheet.m_szClass, "ambient_generic" ) )
 	{
 		for ( const auto &row : m_Sheet.m_Rows )
 		{
 			if ( row.m_bDiffers )
 				continue;
-			if ( xv::kv1::EqualsIgnoreCase( row.m_szKey, "pitch" ) )
-				pitch = xv::ParseNumber<double>( row.m_szValue );
-			else if ( xv::kv1::EqualsIgnoreCase( row.m_szKey, "health" ) )
-				volume = xv::ParseNumber<double>( row.m_szValue );
+			if ( vt::kv1::EqualsIgnoreCase( row.m_szKey, "pitch" ) )
+				pitch = vt::ParseNumber<double>( row.m_szValue );
+			else if ( vt::kv1::EqualsIgnoreCase( row.m_szKey, "health" ) )
+				volume = vt::ParseNumber<double>( row.m_szValue );
 		}
 		if ( volume )
 			volume = *volume / 10.0;
@@ -695,7 +695,7 @@ void CMapProperties::ShowHelp()
 	m_pPlaySound->setText( bPlaying ? tr( "Stop Sound" ) : tr( "Play Sound" ) );
 	if ( i < m_Sheet.m_Rows.size() )
 	{
-		const xv::map::PropertyRow_t &row = m_Sheet.m_Rows[ i ];
+		const vt::map::PropertyRow_t &row = m_Sheet.m_Rows[ i ];
 		m_pBrowseInstance->setVisible( row.m_szKey == "file" && m_Sheet.m_szClass == "func_instance" );
 		const bool bSound = IsSoundKey( row );
 		const bool bColor = IsColorType( row.m_szType );
@@ -786,7 +786,7 @@ void CMapProperties::SetFacePickKey( const QString &szKey )
 //-----------------------------------------------------------------------------
 void CMapProperties::Mark( const QTreeWidget *pList )
 {
-	const xv::map::CScene *pScene = m_Document.GetScene();
+	const vt::map::CScene *pScene = m_Document.GetScene();
 	const QTreeWidgetItem *pItem = pList->currentItem();
 	if ( !pScene || !pItem )
 	{
@@ -804,7 +804,7 @@ void CMapProperties::Mark( const QTreeWidget *pList )
 		for ( std::size_t e = 0; e < pScene->m_Map.m_Entities.size(); e++ )
 		{
 			const std::string_view szName = pScene->m_Map.m_Entities[ e ].GetValue( "targetname" );
-			if ( !szName.empty() && xv::map::TargetMatches( szTarget, szName ) )
+			if ( !szName.empty() && vt::map::TargetMatches( szTarget, szName ) )
 			{
 				const std::vector<std::uint32_t> more = m_Document.Expand( pScene->EntityObject( e ) );
 				objects.insert( objects.end(), more.begin(), more.end() );
@@ -834,15 +834,15 @@ void CMapProperties::FocusKeys()
 // Purpose: Made once the list is done with its editor: the list is filled again from the map
 //          as the edit goes through, which mustn't happen under the editor's feet.
 //-----------------------------------------------------------------------------
-void CMapProperties::Apply( const QString &szName, std::function<xv::map::MapEdit_t( const xv::map::CScene & )> pfnEdit )
+void CMapProperties::Apply( const QString &szName, std::function<vt::map::MapEdit_t( const vt::map::CScene & )> pfnEdit )
 {
 	QTimer::singleShot( 0, this, [ this, szName, pfnEdit = std::move( pfnEdit ) ] {
-		const xv::map::CScene *pScene = m_Document.GetScene();
+		const vt::map::CScene *pScene = m_Document.GetScene();
 		if ( !pScene )
 		{
 			return;
 		}
-		xv::map::MapEdit_t edit = pfnEdit( *pScene );
+		vt::map::MapEdit_t edit = pfnEdit( *pScene );
 		if ( !edit.IsEmpty() )
 		{
 			m_Document.Edit( std::move( edit ), szName );
@@ -853,9 +853,9 @@ void CMapProperties::Apply( const QString &szName, std::function<xv::map::MapEdi
 //-----------------------------------------------------------------------------
 // Purpose: The selected entities changed by pfnEdit, or the world when the panel shows it.
 //-----------------------------------------------------------------------------
-xv::map::MapEdit_t CMapProperties::EditShown( const xv::map::CScene &scene, const std::vector<std::uint32_t> &selection, const std::function<void( xv::map::Entity_t & )> &pfnEdit ) const
+vt::map::MapEdit_t CMapProperties::EditShown( const vt::map::CScene &scene, const std::vector<std::uint32_t> &selection, const std::function<void( vt::map::Entity_t & )> &pfnEdit ) const
 {
-	return m_bWorld ? xv::map::EditWorld( scene, pfnEdit ) : xv::map::EditEntities( scene, selection, pfnEdit );
+	return m_bWorld ? vt::map::EditWorld( scene, pfnEdit ) : vt::map::EditEntities( scene, selection, pfnEdit );
 }
 
 //-----------------------------------------------------------------------------
@@ -863,19 +863,19 @@ xv::map::MapEdit_t CMapProperties::EditShown( const xv::map::CScene &scene, cons
 //-----------------------------------------------------------------------------
 bool CMapProperties::TargetExists( const std::string &szTarget ) const
 {
-	const xv::map::CScene *pScene = m_Document.GetScene();
+	const vt::map::CScene *pScene = m_Document.GetScene();
 	if ( !pScene || szTarget.empty() )
 	{
 		return true;
 	}
-	for ( const xv::map::Entity_t &entity : pScene->m_Map.m_Entities )
+	for ( const vt::map::Entity_t &entity : pScene->m_Map.m_Entities )
 	{
 		if ( entity.m_bDeleted )
 		{
 			continue;
 		}
 		const std::string_view szName = entity.GetValue( "targetname" );
-		if ( ( !szName.empty() && xv::map::TargetMatches( szTarget, szName ) ) || xv::kv1::EqualsIgnoreCase( entity.GetClassname(), szTarget ) )
+		if ( ( !szName.empty() && vt::map::TargetMatches( szTarget, szName ) ) || vt::kv1::EqualsIgnoreCase( entity.GetClassname(), szTarget ) )
 		{
 			return true;
 		}
@@ -893,26 +893,26 @@ void CMapProperties::CommitKey( std::size_t nRow, const std::string &szValue )
 	{
 		return;
 	}
-	const xv::map::PropertyRow_t &row = m_Sheet.m_Rows[ nRow ];
+	const vt::map::PropertyRow_t &row = m_Sheet.m_Rows[ nRow ];
 	if ( !row.m_bDiffers && szValue == row.m_szValue )
 	{
 		return;
 	}
 	const std::string szKey = row.m_szKey;
 	const bool bRemove = szValue.empty() && !row.m_szType.empty();
-	Apply( tr( "Change %1" ).arg( FromStd( szKey ) ), [ this, szKey, szValue, bRemove, selection = m_Document.GetSelection() ]( const xv::map::CScene &scene ) {
-		return EditShown( scene, selection, [ & ]( xv::map::Entity_t &entity ) {
+	Apply( tr( "Change %1" ).arg( FromStd( szKey ) ), [ this, szKey, szValue, bRemove, selection = m_Document.GetSelection() ]( const vt::map::CScene &scene ) {
+		return EditShown( scene, selection, [ & ]( vt::map::Entity_t &entity ) {
 			if ( szKey.starts_with( '$' ) )
 			{
-				(void)xv::map::SetInstanceParameter( scene.m_Map, entity, szKey, szValue );
+				(void)vt::map::SetInstanceParameter( scene.m_Map, entity, szKey, szValue );
 			}
 			else if ( bRemove )
 			{
-				xv::map::RemoveKey( entity, szKey );
+				vt::map::RemoveKey( entity, szKey );
 			}
 			else
 			{
-				xv::map::SetKeyValue( scene.m_Map, entity, szKey, szValue );
+				vt::map::SetKeyValue( scene.m_Map, entity, szKey, szValue );
 			}
 		} );
 	} );
@@ -929,10 +929,10 @@ void CMapProperties::RenameKey( std::size_t nRow, const std::string &szKey )
 	}
 	const std::string szOld = m_Sheet.m_Rows[ nRow ].m_szKey;
 	const std::string szValue = m_Sheet.m_Rows[ nRow ].m_szValue;
-	Apply( tr( "Rename %1" ).arg( FromStd( szOld ) ), [ this, szOld, szKey, szValue, selection = m_Document.GetSelection() ]( const xv::map::CScene &scene ) {
-		return EditShown( scene, selection, [ & ]( xv::map::Entity_t &entity ) {
-			xv::map::RemoveKey( entity, szOld );
-			xv::map::SetKeyValue( scene.m_Map, entity, szKey, szValue );
+	Apply( tr( "Rename %1" ).arg( FromStd( szOld ) ), [ this, szOld, szKey, szValue, selection = m_Document.GetSelection() ]( const vt::map::CScene &scene ) {
+		return EditShown( scene, selection, [ & ]( vt::map::Entity_t &entity ) {
+			vt::map::RemoveKey( entity, szOld );
+			vt::map::SetKeyValue( scene.m_Map, entity, szKey, szValue );
 		} );
 	} );
 }
@@ -942,12 +942,12 @@ void CMapProperties::RenameKey( std::size_t nRow, const std::string &szKey )
 //-----------------------------------------------------------------------------
 void CMapProperties::CommitClass( const std::string &szClass )
 {
-	if ( m_Sheet.m_nEntities == 0 || szClass.empty() || xv::kv1::EqualsIgnoreCase( szClass, m_Sheet.m_szClass ) )
+	if ( m_Sheet.m_nEntities == 0 || szClass.empty() || vt::kv1::EqualsIgnoreCase( szClass, m_Sheet.m_szClass ) )
 	{
 		return;
 	}
-	Apply( tr( "Change Class" ), [ this, szClass, selection = m_Document.GetSelection() ]( const xv::map::CScene &scene ) {
-		return EditShown( scene, selection, [ & ]( xv::map::Entity_t &entity ) { xv::map::ChangeClass( scene.m_Map, scene.m_pFgd.get(), entity, szClass ); } );
+	Apply( tr( "Change Class" ), [ this, szClass, selection = m_Document.GetSelection() ]( const vt::map::CScene &scene ) {
+		return EditShown( scene, selection, [ & ]( vt::map::Entity_t &entity ) { vt::map::ChangeClass( scene.m_Map, scene.m_pFgd.get(), entity, szClass ); } );
 	} );
 }
 
@@ -958,12 +958,12 @@ void CMapProperties::CommitClass( const std::string &szClass )
 void CMapProperties::AddKey()
 {
 	std::string szKey = "newkey";
-	for ( int n = 2; std::ranges::any_of( m_Sheet.m_Rows, [ & ]( const xv::map::PropertyRow_t &row ) { return row.m_szKey == szKey; } ); n++ )
+	for ( int n = 2; std::ranges::any_of( m_Sheet.m_Rows, [ & ]( const vt::map::PropertyRow_t &row ) { return row.m_szKey == szKey; } ); n++ )
 	{
 		szKey = "newkey" + std::to_string( n );
 	}
-	Apply( tr( "Add Key" ), [ this, szKey, selection = m_Document.GetSelection() ]( const xv::map::CScene &scene ) {
-		return EditShown( scene, selection, [ & ]( xv::map::Entity_t &entity ) { xv::map::SetKeyValue( scene.m_Map, entity, szKey, "" ); } );
+	Apply( tr( "Add Key" ), [ this, szKey, selection = m_Document.GetSelection() ]( const vt::map::CScene &scene ) {
+		return EditShown( scene, selection, [ & ]( vt::map::Entity_t &entity ) { vt::map::SetKeyValue( scene.m_Map, entity, szKey, "" ); } );
 	} );
 }
 
@@ -980,11 +980,11 @@ void CMapProperties::RemoveKey()
 //-----------------------------------------------------------------------------
 std::optional<std::string> CMapProperties::GetKeyDefault( std::size_t nRow ) const
 {
-	const xv::map::CScene *pScene = m_Document.GetScene();
+	const vt::map::CScene *pScene = m_Document.GetScene();
 	if ( !pScene || !pScene->m_pFgd || nRow >= m_Sheet.m_Rows.size() || m_Sheet.m_szClass.empty() )
 		return std::nullopt;
-	const xv::map::FgdClass_t *pClass = pScene->m_pFgd->Find( m_Sheet.m_szClass );
-	const xv::map::FgdKey_t *pKey = pClass ? pClass->FindKey( m_Sheet.m_Rows[ nRow ].m_szKey ) : nullptr;
+	const vt::map::FgdClass_t *pClass = pScene->m_pFgd->Find( m_Sheet.m_szClass );
+	const vt::map::FgdKey_t *pKey = pClass ? pClass->FindKey( m_Sheet.m_Rows[ nRow ].m_szKey ) : nullptr;
 	if ( !pKey )
 		return std::nullopt;
 	return pKey->m_szDefault;
@@ -1004,7 +1004,7 @@ void CMapProperties::ShowKeyMenu( std::optional<std::size_t> nRow, const QPoint 
 	menu.setObjectName( QStringLiteral( "mapKeyMenu" ) );
 	if ( nRow )
 	{
-		const xv::map::PropertyRow_t &row = m_Sheet.m_Rows[ *nRow ];
+		const vt::map::PropertyRow_t &row = m_Sheet.m_Rows[ *nRow ];
 		const std::optional<std::string> szDefault = GetKeyDefault( *nRow );
 		const std::size_t n = *nRow;
 		QAction *pReset = menu.addAction( szDefault ? tr( "Reset to Default (%1)" ).arg( FromStd( szDefault->empty() ? std::string{ "empty" } : *szDefault ) ) : tr( "Reset to Default" ), this, [ this, n, szDefault ] { CommitKey( n, *szDefault ); } );
@@ -1020,7 +1020,7 @@ void CMapProperties::ShowKeyMenu( std::optional<std::size_t> nRow, const QPoint 
 	}
 	menu.addAction( tr( "Copy All Keys" ), this, [ this ] {
 			QString szText;
-			for ( const xv::map::PropertyRow_t &row : m_Sheet.m_Rows )
+			for ( const vt::map::PropertyRow_t &row : m_Sheet.m_Rows )
 			{
 				if ( !row.m_bDefault && !row.m_bDiffers )
 					szText += QStringLiteral( "\"%1\" \"%2\"\n" ).arg( FromStd( row.m_szKey ), FromStd( row.m_szValue ) );
@@ -1043,8 +1043,8 @@ void CMapProperties::RemoveKeyAt( std::optional<std::size_t> nRowAt )
 		return;
 	}
 	const std::string szKey = m_Sheet.m_Rows[ nRow ].m_szKey;
-	Apply( tr( "Remove %1" ).arg( FromStd( szKey ) ), [ this, szKey, selection = m_Document.GetSelection() ]( const xv::map::CScene &scene ) {
-		return EditShown( scene, selection, [ & ]( xv::map::Entity_t &entity ) { xv::map::RemoveKey( entity, szKey ); } );
+	Apply( tr( "Remove %1" ).arg( FromStd( szKey ) ), [ this, szKey, selection = m_Document.GetSelection() ]( const vt::map::CScene &scene ) {
+		return EditShown( scene, selection, [ & ]( vt::map::Entity_t &entity ) { vt::map::RemoveKey( entity, szKey ); } );
 	} );
 }
 
@@ -1061,10 +1061,10 @@ void CMapProperties::FlagChanged( QTreeWidgetItem *pItem )
 	const bool bOn = pItem->checkState( 0 ) == Qt::Checked;
 	if ( pItem->data( 0, ROLE_DISPLACEMENT ).toBool() )
 	{
-		Apply( tr( "Displacement Flags" ), [ nBit, bOn, selection = m_Document.GetSelection() ]( const xv::map::CScene &scene ) {
-			return xv::map::EditDisplacements( scene, xv::map::DisplacementFaces( scene, xv::map::FacesOf( scene, selection ) ), [ nBit, bOn ]( std::vector<xv::map::DispFace_t> &faces ) {
+		Apply( tr( "Displacement Flags" ), [ nBit, bOn, selection = m_Document.GetSelection() ]( const vt::map::CScene &scene ) {
+			return vt::map::EditDisplacements( scene, vt::map::DisplacementFaces( scene, vt::map::FacesOf( scene, selection ) ), [ nBit, bOn ]( std::vector<vt::map::DispFace_t> &faces ) {
 				bool bChanged = false;
-				for ( xv::map::DispFace_t &face : faces )
+				for ( vt::map::DispFace_t &face : faces )
 				{
 					const int nWas = face.m_pDisp->m_nFlags;
 					face.m_pDisp->m_nFlags = bOn ? nWas | static_cast<int>( nBit ) : nWas & ~static_cast<int>( nBit );
@@ -1075,8 +1075,8 @@ void CMapProperties::FlagChanged( QTreeWidgetItem *pItem )
 		} );
 		return;
 	}
-	Apply( tr( "Change Flags" ), [ this, nBit, bOn, nDefault = m_Sheet.m_nFlagsDefault, selection = m_Document.GetSelection() ]( const xv::map::CScene &scene ) {
-		return EditShown( scene, selection, [ & ]( xv::map::Entity_t &entity ) { xv::map::SetSpawnFlag( scene.m_Map, entity, nBit, bOn, nDefault ); } );
+	Apply( tr( "Change Flags" ), [ this, nBit, bOn, nDefault = m_Sheet.m_nFlagsDefault, selection = m_Document.GetSelection() ]( const vt::map::CScene &scene ) {
+		return EditShown( scene, selection, [ & ]( vt::map::Entity_t &entity ) { vt::map::SetSpawnFlag( scene.m_Map, entity, nBit, bOn, nDefault ); } );
 	} );
 }
 
@@ -1085,17 +1085,17 @@ void CMapProperties::FlagChanged( QTreeWidgetItem *pItem )
 //          Their text goes into the map's store, which every scene shares, so the views into
 //          it hold until the edit is made.
 //-----------------------------------------------------------------------------
-std::vector<xv::map::Connection_t> CMapProperties::OutputsOf( std::uint32_t nObject ) const
+std::vector<vt::map::Connection_t> CMapProperties::OutputsOf( std::uint32_t nObject ) const
 {
-	std::vector<xv::map::Connection_t> outputs;
-	const xv::map::CScene *pScene = m_Document.GetScene();
+	std::vector<vt::map::Connection_t> outputs;
+	const vt::map::CScene *pScene = m_Document.GetScene();
 	if ( !pScene )
 	{
 		return outputs;
 	}
 	auto store = [ & ]( const QString &sz ) { return pScene->m_Map.Store( sz.toStdString() ); };
-	const int nEntity = nObject == xv::map::WORLD_OBJECT ? -1 : pScene->GetObjectEntity( nObject );
-	const xv::map::Entity_t &owner = nEntity >= 0 ? pScene->m_Map.m_Entities[ static_cast<std::size_t>( nEntity ) ] : pScene->m_Map.m_World;
+	const int nEntity = nObject == vt::map::WORLD_OBJECT ? -1 : pScene->GetObjectEntity( nObject );
+	const vt::map::Entity_t &owner = nEntity >= 0 ? pScene->m_Map.m_Entities[ static_cast<std::size_t>( nEntity ) ] : pScene->m_Map.m_World;
 	const char chSeparator = owner.m_Connections.empty() ? '\x1b' : owner.m_Connections.front().m_chSeparator;
 	for ( int i = 0; i < m_pOutputs->topLevelItemCount(); i++ )
 	{
@@ -1104,7 +1104,7 @@ std::vector<xv::map::Connection_t> CMapProperties::OutputsOf( std::uint32_t nObj
 		{
 			continue;
 		}
-		xv::map::Connection_t out;
+		vt::map::Connection_t out;
 		out.m_szOutput = store( pItem->text( 0 ) );
 		out.m_szTarget = store( pItem->text( 1 ) );
 		out.m_szInput = store( pItem->text( 2 ) );
@@ -1132,7 +1132,7 @@ void CMapProperties::CommitOutput( std::size_t nRow, int nColumn, const std::str
 	m_bFilling = true;
 	if ( nColumn == 5 )
 	{
-		const bool bOnce = szValue == "1" || xv::kv1::EqualsIgnoreCase( szValue, "yes" ) || xv::kv1::EqualsIgnoreCase( szValue, "true" );
+		const bool bOnce = szValue == "1" || vt::kv1::EqualsIgnoreCase( szValue, "yes" ) || vt::kv1::EqualsIgnoreCase( szValue, "true" );
 		pItem->setData( 5, ROLE_VALUE, bOnce ? QStringLiteral( "1" ) : QStringLiteral( "0" ) );
 		pItem->setText( 5, bOnce ? tr( "Yes" ) : tr( "No" ) );
 	}
@@ -1142,9 +1142,9 @@ void CMapProperties::CommitOutput( std::size_t nRow, int nColumn, const std::str
 	}
 	m_bFilling = false;
 	const std::uint32_t nObject = m_Sheet.m_Outputs[ nRow ].m_nObject;
-	Apply( tr( "Change Output" ), [ this, nObject, outputs = OutputsOf( nObject ) ]( const xv::map::CScene &scene ) {
-		std::vector<xv::map::Connection_t> copy = outputs;
-		return EditShown( scene, { nObject }, [ & ]( xv::map::Entity_t &entity ) { xv::map::SetConnections( scene.m_Map, entity, copy ); } );
+	Apply( tr( "Change Output" ), [ this, nObject, outputs = OutputsOf( nObject ) ]( const vt::map::CScene &scene ) {
+		std::vector<vt::map::Connection_t> copy = outputs;
+		return EditShown( scene, { nObject }, [ & ]( vt::map::Entity_t &entity ) { vt::map::SetConnections( scene.m_Map, entity, copy ); } );
 	} );
 }
 
@@ -1154,12 +1154,12 @@ void CMapProperties::CommitOutput( std::size_t nRow, int nColumn, const std::str
 //-----------------------------------------------------------------------------
 void CMapProperties::AddOutput()
 {
-	const xv::map::CScene *pScene = m_Document.GetScene();
+	const vt::map::CScene *pScene = m_Document.GetScene();
 	if ( !pScene || m_Sheet.m_nEntities == 0 )
 	{
 		return;
 	}
-	std::uint32_t nObject = xv::map::WORLD_OBJECT;
+	std::uint32_t nObject = vt::map::WORLD_OBJECT;
 	bool bFound = m_bWorld;
 	for ( const std::uint32_t n : m_bWorld ? std::vector<std::uint32_t>{} : m_Document.GetSelection() )
 	{
@@ -1174,15 +1174,15 @@ void CMapProperties::AddOutput()
 	{
 		return;
 	}
-	std::vector<xv::map::Connection_t> outputs = OutputsOf( nObject );
-	xv::map::Connection_t out;
+	std::vector<vt::map::Connection_t> outputs = OutputsOf( nObject );
+	vt::map::Connection_t out;
 	out.m_szOutput = m_Sheet.m_OutputNames.empty() ? std::string_view{} : std::string_view{ m_Sheet.m_OutputNames.front() };
 	out.m_nTimes = -1;
 	out.m_chSeparator = outputs.empty() ? '\x1b' : outputs.front().m_chSeparator;
 	outputs.push_back( out );
-	Apply( tr( "Add Output" ), [ this, nObject, outputs ]( const xv::map::CScene &scene ) {
-		std::vector<xv::map::Connection_t> copy = outputs;
-		return EditShown( scene, { nObject }, [ & ]( xv::map::Entity_t &entity ) { xv::map::SetConnections( scene.m_Map, entity, copy ); } );
+	Apply( tr( "Add Output" ), [ this, nObject, outputs ]( const vt::map::CScene &scene ) {
+		std::vector<vt::map::Connection_t> copy = outputs;
+		return EditShown( scene, { nObject }, [ & ]( vt::map::Entity_t &entity ) { vt::map::SetConnections( scene.m_Map, entity, copy ); } );
 	} );
 }
 
@@ -1200,9 +1200,9 @@ void CMapProperties::RemoveOutput()
 	m_bFilling = true;
 	delete pItem;
 	m_bFilling = false;
-	Apply( tr( "Delete Output" ), [ this, nObject, outputs = OutputsOf( nObject ) ]( const xv::map::CScene &scene ) {
-		std::vector<xv::map::Connection_t> copy = outputs;
-		return EditShown( scene, { nObject }, [ & ]( xv::map::Entity_t &entity ) { xv::map::SetConnections( scene.m_Map, entity, copy ); } );
+	Apply( tr( "Delete Output" ), [ this, nObject, outputs = OutputsOf( nObject ) ]( const vt::map::CScene &scene ) {
+		std::vector<vt::map::Connection_t> copy = outputs;
+		return EditShown( scene, { nObject }, [ & ]( vt::map::Entity_t &entity ) { vt::map::SetConnections( scene.m_Map, entity, copy ); } );
 	} );
 }
 
@@ -1216,8 +1216,8 @@ void CMapProperties::CommitComments()
 	{
 		return;
 	}
-	Apply( tr( "Change Comments" ), [ this, szComments, selection = m_Document.GetSelection() ]( const xv::map::CScene &scene ) {
-		return EditShown( scene, selection, [ & ]( xv::map::Entity_t &entity ) { xv::map::SetComments( scene.m_Map, entity, szComments ); } );
+	Apply( tr( "Change Comments" ), [ this, szComments, selection = m_Document.GetSelection() ]( const vt::map::CScene &scene ) {
+		return EditShown( scene, selection, [ & ]( vt::map::Entity_t &entity ) { vt::map::SetComments( scene.m_Map, entity, szComments ); } );
 	} );
 }
 
@@ -1252,7 +1252,7 @@ std::vector<std::pair<std::string, std::string>> CMapProperties::GetKeyChoices( 
 std::vector<std::pair<std::string, std::string>> CMapProperties::GetOutputChoices( std::size_t nRow, int nColumn ) const
 {
 	std::vector<std::pair<std::string, std::string>> choices;
-	const xv::map::CScene *pScene = m_Document.GetScene();
+	const vt::map::CScene *pScene = m_Document.GetScene();
 	if ( nRow >= m_Sheet.m_Outputs.size() || !pScene )
 	{
 		return choices;
@@ -1269,17 +1269,17 @@ std::vector<std::pair<std::string, std::string>> CMapProperties::GetOutputChoice
 		{
 			// The inputs of whatever the target names (the first entity that answers to it).
 			const std::string &szTarget = m_Sheet.m_Outputs[ nRow ].m_szEntity;
-			for ( const xv::map::Entity_t &entity : pScene->m_Map.m_Entities )
+			for ( const vt::map::Entity_t &entity : pScene->m_Map.m_Entities )
 			{
 				const std::string_view szName = entity.GetValue( "targetname" );
-				const bool bNamed = !szName.empty() && xv::map::TargetMatches( szTarget, szName );
-				if ( entity.m_bDeleted || !( bNamed || xv::kv1::EqualsIgnoreCase( entity.GetClassname(), szTarget ) ) )
+				const bool bNamed = !szName.empty() && vt::map::TargetMatches( szTarget, szName );
+				if ( entity.m_bDeleted || !( bNamed || vt::kv1::EqualsIgnoreCase( entity.GetClassname(), szTarget ) ) )
 				{
 					continue;
 				}
-				if ( const xv::map::FgdClass_t *pClass = pScene->m_pFgd ? pScene->m_pFgd->Find( entity.GetClassname() ) : nullptr )
+				if ( const vt::map::FgdClass_t *pClass = pScene->m_pFgd ? pScene->m_pFgd->Find( entity.GetClassname() ) : nullptr )
 				{
-					for ( const xv::map::FgdIo_t &input : pClass->m_Inputs )
+					for ( const vt::map::FgdIo_t &input : pClass->m_Inputs )
 					{
 						choices.emplace_back( input.m_szName, input.m_szName );
 					}

@@ -11,5 +11,5 @@
 #include "material/Parameters.h"
 #include "particles/Names.h"
 
-[[nodiscard]] const xv::particles::CNames &ParticleNames();
-[[nodiscard]] const xv::material::CParameterTable &MaterialParameters();
+[[nodiscard]] const vt::particles::CNames &ParticleNames();
+[[nodiscard]] const vt::material::CParameterTable &MaterialParameters();

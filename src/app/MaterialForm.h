@@ -113,10 +113,10 @@ signals:
 
 private:
 	void Fill();
-	void AddItems( QTreeWidgetItem *pParent, const xv::kv1::CNode &node, std::vector<int> path );
+	void AddItems( QTreeWidgetItem *pParent, const vt::kv1::CNode &node, std::vector<int> path );
 	void ShowMenu( const QPoint &at );
 	// Writes the edited document as the text and says so; refills the list after.
-	void Apply( const xv::kv1::CDocument &document, const std::vector<int> &select = {} );
+	void Apply( const vt::kv1::CDocument &document, const std::vector<int> &select = {} );
 	[[nodiscard]] int RootIndex() const;
 	[[nodiscard]] std::vector<int> PathOf( const QTreeWidgetItem *pItem ) const;
 	[[nodiscard]] QTreeWidgetItem *ItemAt( const std::vector<int> &path ) const;
@@ -125,7 +125,7 @@ private:
 	void PickColour( QTreeWidgetItem *pItem );
 
 	QString m_szText;
-	xv::kv1::CParseResult m_Parsed;
+	vt::kv1::CParseResult m_Parsed;
 	QTreeWidget *m_pTree = nullptr;
 	QLabel *m_pBlocked = nullptr;
 	std::function<std::vector<Choice_t>()> m_pfnDetailTypes;

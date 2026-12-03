@@ -12,7 +12,7 @@
 #include <malloc.h>
 #endif
 
-namespace xv
+namespace vt
 {
 
 //-----------------------------------------------------------------------------
@@ -39,4 +39,4 @@ void TuneAllocator()
 #endif
 }
 
-} // namespace xv
+} // namespace vt

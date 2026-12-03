@@ -34,12 +34,12 @@ public:
 			return KIO::ThumbnailResult::fail();
 		}
 		const QByteArray data = file.readAll();
-		const auto vtf = xv::texture::ReadVtf( std::span{ reinterpret_cast<const std::byte *>( data.constData() ), static_cast<std::size_t>( data.size() ) } );
+		const auto vtf = vt::texture::ReadVtf( std::span{ reinterpret_cast<const std::byte *>( data.constData() ), static_cast<std::size_t>( data.size() ) } );
 		if ( !vtf )
 		{
 			return KIO::ThumbnailResult::fail();
 		}
-		const xv::texture::VtfInfo_t &info = vtf->m_Info;
+		const vt::texture::VtfInfo_t &info = vtf->m_Info;
 		const int nWanted = std::max( request.targetSize().width(), request.targetSize().height() );
 		int nMip = 0;
 		while ( nMip + 1 < info.m_nMipCount && std::max( info.m_nWidth, info.m_nHeight ) >> ( nMip + 1 ) >= nWanted )

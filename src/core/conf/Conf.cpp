@@ -13,7 +13,7 @@
 #include <iterator>
 #include <system_error>
 
-namespace xv::conf
+namespace vt::conf
 {
 
 namespace
@@ -1426,4 +1426,4 @@ std::vector<std::string> SplitList( std::string_view szValue )
 	return parts;
 }
 
-} // namespace xv::conf
+} // namespace vt::conf

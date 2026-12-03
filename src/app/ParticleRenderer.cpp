@@ -12,7 +12,7 @@
 
 #include <rhi/qrhi.h>
 
-namespace particles = xv::particles;
+namespace particles = vt::particles;
 
 namespace
 {

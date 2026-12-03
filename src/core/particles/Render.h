@@ -24,7 +24,7 @@
 #include "texture/Sheet.h"
 #include "util/Vec3.h"
 
-namespace xv::particles
+namespace vt::particles
 {
 
 // Sprite sheets live with textures (texture/Sheet.h); the preview reads them from there.
@@ -178,4 +178,4 @@ void Render( const CSimulation &simulation, const CCamera &camera, const SpriteL
 // given (back to front), each tested against the meshes' depth at its centre's depth.
 void RenderScene( const CCamera &camera, std::span<const ScreenMesh_t> meshes, std::span<const ScreenQuad_t> quads, texture::CImage &out, const RenderOptions_t &options = {} );
 
-} // namespace xv::particles
+} // namespace vt::particles

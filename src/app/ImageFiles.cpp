@@ -35,26 +35,26 @@ bool IsVtf( const QString &szName )
 bool IsImageFile( const QString &szName )
 {
 	const QString szSuffix = QFileInfo{ szName }.suffix().toLower();
-	return szSuffix == u"vtf" || xv::texture::IsImageExtension( szSuffix.toStdString() );
+	return szSuffix == u"vtf" || vt::texture::IsImageExtension( szSuffix.toStdString() );
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: name decides VTF or not; the content decides the rest.
 //-----------------------------------------------------------------------------
-std::optional<xv::texture::CImage> DecodeImageFile( const QString &szName, std::span<const std::byte> data, QString *pError )
+std::optional<vt::texture::CImage> DecodeImageFile( const QString &szName, std::span<const std::byte> data, QString *pError )
 {
 	std::string szProblem;
-	std::optional<xv::texture::CImage> image;
+	std::optional<vt::texture::CImage> image;
 	if ( IsVtf( szName ) )
 	{
-		if ( const auto vtf = xv::texture::ReadVtf( data, &szProblem ) )
+		if ( const auto vtf = vt::texture::ReadVtf( data, &szProblem ) )
 		{
 			image = vtf->Decode( 0, 0, 0, &szProblem );
 		}
 	}
 	else
 	{
-		image = xv::texture::LoadImage( data, &szProblem );
+		image = vt::texture::LoadImage( data, &szProblem );
 	}
 	if ( !image && pError )
 	{
@@ -66,7 +66,7 @@ std::optional<xv::texture::CImage> DecodeImageFile( const QString &szName, std::
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-std::optional<xv::texture::CImage> ReadImageFile( const QString &szPath, QString *pError )
+std::optional<vt::texture::CImage> ReadImageFile( const QString &szPath, QString *pError )
 {
 	QFile file{ szPath };
 	if ( !file.open( QIODevice::ReadOnly ) )
@@ -90,18 +90,18 @@ QString DescribeImageFile( const QString &szName, std::span<const std::byte> dat
 	if ( IsVtf( szName ) )
 	{
 		std::string szError;
-		const auto vtf = xv::texture::ReadVtf( data, &szError );
+		const auto vtf = vt::texture::ReadVtf( data, &szError );
 		if ( !vtf )
 		{
 			return QString::fromStdString( szError );
 		}
 		const auto &info = vtf->m_Info;
 		QStringList flags;
-		for ( const std::string &szFlag : xv::texture::FlagNames( info.m_nFlags ) )
+		for ( const std::string &szFlag : vt::texture::FlagNames( info.m_nFlags ) )
 		{
 			flags << QString::fromStdString( szFlag );
 		}
-		QString szText = QStringLiteral( "%1×%2 · %3 · VTF %4.%5 · %6" ).arg( info.m_nWidth ).arg( info.m_nHeight ).arg( QString::fromUtf8( xv::texture::FormatName( info.m_nFormat ) ) ).arg( info.m_nVersionMajor ).arg( info.m_nVersionMinor ).arg( info.m_nMipCount == 1 ? QStringLiteral( "no mipmaps" ) : QStringLiteral( "%1 mipmaps" ).arg( info.m_nMipCount ) );
+		QString szText = QStringLiteral( "%1×%2 · %3 · VTF %4.%5 · %6" ).arg( info.m_nWidth ).arg( info.m_nHeight ).arg( QString::fromUtf8( vt::texture::FormatName( info.m_nFormat ) ) ).arg( info.m_nVersionMajor ).arg( info.m_nVersionMinor ).arg( info.m_nMipCount == 1 ? QStringLiteral( "no mipmaps" ) : QStringLiteral( "%1 mipmaps" ).arg( info.m_nMipCount ) );
 		if ( info.m_nFrames > 1 )
 		{
 			szText += QStringLiteral( " · %1 frames" ).arg( info.m_nFrames );
@@ -116,14 +116,14 @@ QString DescribeImageFile( const QString &szName, std::span<const std::byte> dat
 		}
 		return szText;
 	}
-	const auto image = xv::texture::LoadImage( data );
+	const auto image = vt::texture::LoadImage( data );
 	return image ? QStringLiteral( "%1×%2" ).arg( image->m_nWidth ).arg( image->m_nHeight ) : QStringLiteral( "not an image this app can read" );
 }
 
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-QImage ToQImage( const xv::texture::CImage &image )
+QImage ToQImage( const vt::texture::CImage &image )
 {
 	QImage out( image.m_nWidth, image.m_nHeight, QImage::Format_RGBA8888 );
 	for ( int y = 0; y < image.m_nHeight; y++ )
@@ -136,10 +136,10 @@ QImage ToQImage( const xv::texture::CImage &image )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-xv::texture::CImage FromQImage( const QImage &image )
+vt::texture::CImage FromQImage( const QImage &image )
 {
 	const QImage rgba = image.convertToFormat( QImage::Format_RGBA8888 );
-	xv::texture::CImage out{ rgba.width(), rgba.height() };
+	vt::texture::CImage out{ rgba.width(), rgba.height() };
 	for ( int y = 0; y < rgba.height(); y++ )
 	{
 		std::memcpy( out.Pixel( 0, y ), rgba.constScanLine( y ), static_cast<std::size_t>( rgba.width() ) * 4 );

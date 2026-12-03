@@ -24,7 +24,7 @@
 #include <QWheelEvent>
 #include <algorithm>
 #include <cmath>
-using namespace xv::map;
+using namespace vt::map;
 
 namespace
 {

@@ -13,7 +13,7 @@
 #include "map/Scene.h"
 #include "util/Numbers.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -195,4 +195,4 @@ CViewCamera SkyboxCamera( const CViewCamera &camera, const Skybox3D_t &sky )
 	return out;
 }
 
-} // namespace xv::map
+} // namespace vt::map

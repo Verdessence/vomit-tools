@@ -87,7 +87,7 @@ public:
 	// szPath is the file on disk, or its path in the game when bFromGame; empty for a new map.
 	CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent = nullptr );
 	~CMapEditor() override;
-	void SetAudioOutput( xv::audio::CEngine::Output_t nOutput ) { m_nAudioOutput = nOutput; }
+	void SetAudioOutput( vt::audio::CEngine::Output_t nOutput ) { m_nAudioOutput = nOutput; }
 
 	void Load( CMapDocument::Source_t source );
 	[[nodiscard]] CMapDocument &GetDocument() { return *m_pDocument; }
@@ -149,10 +149,10 @@ public:
 	[[nodiscard]] CMapProperties &GetProperties() { return *m_pProperties; }
 	void ApplyModelPreview( MapFrame_t &frame );
 	// Where the 3D camera is, for the 2D views to draw it (the first 3D pane's).
-	[[nodiscard]] std::optional<xv::map::CViewCamera> GetCamera() const;
+	[[nodiscard]] std::optional<vt::map::CViewCamera> GetCamera() const;
 	// Where the camera was when this map was last closed, unless the file was saved since
 	// (Hammer then wrote its own camera into it); the 3D views start there.
-	[[nodiscard]] const std::optional<xv::map::CViewCamera> &GetRememberedCamera() const { return m_RememberedCamera; }
+	[[nodiscard]] const std::optional<vt::map::CViewCamera> &GetRememberedCamera() const { return m_RememberedCamera; }
 
 	// What the views report and ask for.
 	bool RunAction( MapAction_t nAction, CMapView *pFrom );
@@ -162,53 +162,53 @@ public:
 	void ShowZoom( double flZoom );
 	void CameraMoved( CMapView *pView );
 	// The selection moved by offset (units), or copied there (bClone); one step to undo.
-	void MoveSelection( xv::map::Point_t offset, bool bClone );
+	void MoveSelection( vt::map::Point_t offset, bool bClone );
 	// The selection transformed (turned, stretched, sheared), with the locks; one step to undo,
 	// named szName in Edit > Undo.
-	void TransformSelection( const xv::map::Transform_t &transform, const QString &szName );
+	void TransformSelection( const vt::map::Transform_t &transform, const QString &szName );
 	// Hammer++'s pivot (Ctrl+P): the point the selection turns about, its centre until dragged
 	// somewhere in a 2D view; it stays where it was put as the selection moves (Verd: Hammer++'s
 	// is independent of the brushes), and goes back to the centre when something else is
 	// selected. None while it is off or nothing is selected.
-	[[nodiscard]] std::optional<xv::map::Point_t> GetPivot() const;
-	void SetPivot( const xv::map::Point_t &at );
+	[[nodiscard]] std::optional<vt::map::Point_t> GetPivot() const;
+	void SetPivot( const vt::map::Point_t &at );
 
 	// The block tool's box, dragged in a 2D view and shown in every view; Enter makes it a block.
 	// The box being made, along the world's axes: what the 2D views show and size. None while
 	// the box stands on a turned plane (GetBlockBox and GetNewBoxPlane have that one).
-	[[nodiscard]] const std::optional<xv::map::Box_t> &GetNewBox() const { return m_NewBoxPlane ? m_NoBox : m_NewBox; }
+	[[nodiscard]] const std::optional<vt::map::Box_t> &GetNewBox() const { return m_NewBoxPlane ? m_NoBox : m_NewBox; }
 	// The box whichever way it stands: in its plane's own measures when it has a plane.
-	[[nodiscard]] const std::optional<xv::map::Box_t> &GetBlockBox() const { return m_NewBox; }
+	[[nodiscard]] const std::optional<vt::map::Box_t> &GetBlockBox() const { return m_NewBox; }
 	[[nodiscard]] const std::optional<MapGridPlane_t> &GetNewBoxPlane() const { return m_NewBoxPlane; }
-	void SetNewBox( std::optional<xv::map::Box_t> box, std::optional<MapGridPlane_t> plane = std::nullopt );
+	void SetNewBox( std::optional<vt::map::Box_t> box, std::optional<MapGridPlane_t> plane = std::nullopt );
 	// The box sized or moved, on the plane it has.
-	void SetBlockBox( std::optional<xv::map::Box_t> box ) { SetNewBox( std::move( box ), std::optional<MapGridPlane_t>{ m_NewBoxPlane } ); }
+	void SetBlockBox( std::optional<vt::map::Box_t> box ) { SetNewBox( std::move( box ), std::optional<MapGridPlane_t>{ m_NewBoxPlane } ); }
 	// How far a new box reaches along an axis its 2D view doesn't show: as far as the box there
 	// already, else the selection, else the last block made.
 	[[nodiscard]] std::pair<double, double> GetNewBoxDepth( int nAxis ) const;
 	// The box made a block with the current texture, and selected.
 	void CreateBlock();
 	// The entity tool's marker, placed in a 2D view; Enter puts an entity there.
-	[[nodiscard]] const std::optional<xv::map::Point_t> &GetEntityMarker() const { return m_EntityMarker; }
-	void SetEntityMarker( std::optional<xv::map::Point_t> at );
+	[[nodiscard]] const std::optional<vt::map::Point_t> &GetEntityMarker() const { return m_EntityMarker; }
+	void SetEntityMarker( std::optional<vt::map::Point_t> at );
 	// A new entity of the entity tool's class at origin, selected.
-	void SetCameras( std::vector<xv::map::Camera_t> cameras, int nActive, const QString &szName );
+	void SetCameras( std::vector<vt::map::Camera_t> cameras, int nActive, const QString &szName );
 	void StepCamera( int nDirection );
 	void DeleteCamera();
 	void CreatePrefab();
 	bool SavePrefab( const QString &szPath, QString *pError = nullptr ) const;
-	void PlacePrefab( const xv::map::Point_t &at );
+	void PlacePrefab( const vt::map::Point_t &at );
 	void EditInstance();
 	void CollapseInstances( bool bAll );
-	void PlaceOverlay( const xv::map::Point_t &origin, const xv::map::Point_t &normal, xv::map::FaceRef_t face );
-	void AssignOverlayFace( xv::map::FaceRef_t face, const QString &szKey, bool bToggle, bool bReplace );
+	void PlaceOverlay( const vt::map::Point_t &origin, const vt::map::Point_t &normal, vt::map::FaceRef_t face );
+	void AssignOverlayFace( vt::map::FaceRef_t face, const QString &szKey, bool bToggle, bool bReplace );
 	void SetFacePickKey( const QString &szKey );
 	[[nodiscard]] const QString &GetFacePickKey() const { return m_szFacePickKey; }
-	void PlaceDecal( const xv::map::Point_t &origin );
-	void PlaceEntity( const xv::map::Point_t &origin );
+	void PlaceDecal( const vt::map::Point_t &origin );
+	void PlaceEntity( const vt::map::Point_t &origin );
 	// The same, standing on a surface (a click in 3D): its box touches the surface at point, on
 	// the side normal faces.
-	void PlaceEntityOn( const xv::map::Point_t &point, const xv::map::Point_t &normal );
+	void PlaceEntityOn( const vt::map::Point_t &point, const vt::map::Point_t &normal );
 	// What new blocks' faces get, and the class the entity tool places.
 	// Map > Map Properties: the world's keys (the sky) in their panel.
 	void ShowMapProperties();
@@ -228,25 +228,25 @@ public:
 	// is nAxis); Hammer's three modes; Enter cuts the selection.
 	struct ClipLine_t
 	{
-		xv::map::Point_t m_From;
-		xv::map::Point_t m_To;
+		vt::map::Point_t m_From;
+		vt::map::Point_t m_To;
 		int m_nAxis = 2;
-		std::optional<xv::map::Point_t> m_Third;
-		std::optional<xv::map::Point_t> m_NormalAxis;
+		std::optional<vt::map::Point_t> m_Third;
+		std::optional<vt::map::Point_t> m_NormalAxis;
 		bool m_bThreePoints = false;
 	};
 	[[nodiscard]] const std::optional<ClipLine_t> &GetClipLine() const { return m_ClipLine; }
 	void SetClipLine( std::optional<ClipLine_t> line );
-	[[nodiscard]] xv::map::ClipKeep_t GetClipMode() const { return m_nClipMode; }
-	void SetClipMode( xv::map::ClipKeep_t nMode );
+	[[nodiscard]] vt::map::ClipKeep_t GetClipMode() const { return m_nClipMode; }
+	void SetClipMode( vt::map::ClipKeep_t nMode );
 	// The plane the line means, and the selection as the cut would leave it (for the views).
-	[[nodiscard]] std::optional<xv::map::Plane_t> GetClipPlane() const;
-	[[nodiscard]] std::shared_ptr<const xv::map::CScene> GetClipPreview() const { return m_pClipPreview; }
+	[[nodiscard]] std::optional<vt::map::Plane_t> GetClipPlane() const;
+	[[nodiscard]] std::shared_ptr<const vt::map::CScene> GetClipPreview() const { return m_pClipPreview; }
 	void ApplyClip();
 	// Carve (Ctrl+Shift+C) with the selection; Make Hollow (the Map menu) with a wall width.
 	void MergeBrushes();
-	bool CreatePolygon( const std::vector<xv::map::Point_t> &points, int nAxis, double flDepth );
-	bool ConfirmVertexMerge( const std::vector<xv::map::BrushPart_t> &parts, const xv::map::Transform_t &transform );
+	bool CreatePolygon( const std::vector<vt::map::Point_t> &points, int nAxis, double flDepth );
+	bool ConfirmVertexMerge( const std::vector<vt::map::BrushPart_t> &parts, const vt::map::Transform_t &transform );
 	void Carve();
 	void MakeHollow();
 	void MakeHollow( double flWallWidth );
@@ -264,12 +264,12 @@ public:
 	// Paste Special (Ctrl+Shift+V) and what it applies; bStartAtView puts the first copy's centre
 	// at the active 2D view's centre.
 	void ShowPasteSpecialDialog();
-	void PasteSpecial( xv::map::PasteSpecial_t how, bool bStartAtView );
+	void PasteSpecial( vt::map::PasteSpecial_t how, bool bStartAtView );
 	// Replace Textures (Ctrl+Shift+R) and what it does: the faces found replaced, or marked
 	// (selected, with the texture tool) when bMarkOnly; among the selection or everything shown
 	// (and hidden too). Returns how many faces.
 	void ShowReplaceTextures( bool bCurrentAsNew = false );
-	std::size_t ReplaceTextures( const xv::map::ReplaceTextures_t &how, bool bMarkOnly, bool bSelectedOnly, bool bHiddenToo );
+	std::size_t ReplaceTextures( const vt::map::ReplaceTextures_t &how, bool bMarkOnly, bool bSelectedOnly, bool bHiddenToo );
 	// The Entity Report and Check for Problems (Alt+P) windows, one of each, beside the views.
 	CMapEntityReport *ShowEntityReport();
 	CMapCheckPanel *ShowCheckForProblems();
@@ -283,16 +283,16 @@ public:
 	// a move of them as one undo step.
 	[[nodiscard]] MapVertexMode_t GetVertexMode() const { return m_nVertexMode; }
 	void SetVertexMode( MapVertexMode_t nMode );
-	[[nodiscard]] const std::vector<xv::map::VertexRef_t> &GetVertexHandles() const { return m_VertexHandles; }
-	void SetVertexHandles( std::vector<xv::map::VertexRef_t> handles );
-	void ToggleVertexHandle( const xv::map::VertexRef_t &handle );
-	void MoveVertexHandles( const xv::map::Point_t &offset );
+	[[nodiscard]] const std::vector<vt::map::VertexRef_t> &GetVertexHandles() const { return m_VertexHandles; }
+	void SetVertexHandles( std::vector<vt::map::VertexRef_t> handles );
+	void ToggleVertexHandle( const vt::map::VertexRef_t &handle );
+	void MoveVertexHandles( const vt::map::Point_t &offset );
 	// The selected solids' corners and edges, by object.
-	[[nodiscard]] std::vector<std::pair<std::uint32_t, xv::map::SolidVertices_t>> GetSelectedVertices() const;
+	[[nodiscard]] std::vector<std::pair<std::uint32_t, vt::map::SolidVertices_t>> GetSelectedVertices() const;
 	// Hammer++'s cordons: the box picked in the Filter Control's Cordons tab (the one Edit Cordon
 	// Bounds drags), whether the cordon is on, the tool's box committed into the picked cordon (a
 	// first cordon made when there is none), and Toggle Cordon State.
-	[[nodiscard]] std::optional<xv::map::Box_t> GetCordonBox() const;
+	[[nodiscard]] std::optional<vt::map::Box_t> GetCordonBox() const;
 	[[nodiscard]] bool IsCordonActive() const;
 	void CommitCordon();
 	void ToggleCordon();
@@ -303,31 +303,31 @@ public:
 	void GroupSelection( bool bGroup );
 	// Selects the object with Hammer's id and centres the views on it; centres them on a point.
 	bool GoToObjectId( int nId );
-	void CenterViewsOn( const xv::map::Point_t &point );
+	void CenterViewsOn( const vt::map::Point_t &point );
 	[[nodiscard]] QString GetCurrentMaterial() const;
 	void SetCurrentMaterial( const QString &szMaterial );
 	// Picks the current texture from the game's materials (the texture browser).
 	void BrowseMaterial();
 	[[nodiscard]] QString GetEntityClass() const;
 
-	[[nodiscard]] const std::vector<xv::map::FaceRef_t> &GetHighlightedSides() const { return m_HighlightedSides; }
+	[[nodiscard]] const std::vector<vt::map::FaceRef_t> &GetHighlightedSides() const { return m_HighlightedSides; }
 	[[nodiscard]] bool IsSecondarySides() const { return m_bSecondarySides; }
 	[[nodiscard]] bool IsFaceMaskHidden() const { return m_bHideFaceMask; }
 	// The Texture Application tool's faces.
-	[[nodiscard]] const std::vector<xv::map::FaceRef_t> &GetSelectedFaces() const { return m_SelectedFaces; }
-	void SetSelectedFaces( std::vector<xv::map::FaceRef_t> faces, bool bLiftFirst = false );
-	void ToggleFace( const xv::map::FaceRef_t &face );
+	[[nodiscard]] const std::vector<vt::map::FaceRef_t> &GetSelectedFaces() const { return m_SelectedFaces; }
+	void SetSelectedFaces( std::vector<vt::map::FaceRef_t> faces, bool bLiftFirst = false );
+	void ToggleFace( const vt::map::FaceRef_t &face );
 	// One step to undo: pfnEdit gets each selected face's side, its plane's normal and its points.
-	void EditSelectedFaces( const QString &szName, const std::function<void( xv::map::Side_t &, const xv::map::Point_t &, const std::vector<xv::map::Point_t> & )> &pfnEdit );
+	void EditSelectedFaces( const QString &szName, const std::function<void( vt::map::Side_t &, const vt::map::Point_t &, const std::vector<vt::map::Point_t> & )> &pfnEdit );
 	// Shift+T: the current texture (and, bValues, the sheet's values) onto the selected faces, or
 	// every face of the selected objects when no face is.
 	void ApplyCurrentTexture( bool bValues );
 	// A click on a face with the texture tool, in the sheet's mode (Lift, Select, Apply...).
-	void ClickFace( const xv::map::FaceRef_t &face, Qt::KeyboardModifiers modifiers );
-	void ApplyToFace( const xv::map::FaceRef_t &face, bool bValues );
+	void ClickFace( const vt::map::FaceRef_t &face, Qt::KeyboardModifiers modifiers );
+	void ApplyToFace( const vt::map::FaceRef_t &face, bool bValues );
 	// The select tool's right-click menu in a view, at a screen point: the object under the
 	// cursor (selected first when it isn't) or the selection, and in 3D the face hit.
-	void ShowObjectMenu( CMapView *pView, QPoint globalAt, std::optional<std::uint32_t> nObject, std::optional<xv::map::FaceRef_t> face = std::nullopt );
+	void ShowObjectMenu( CMapView *pView, QPoint globalAt, std::optional<std::uint32_t> nObject, std::optional<vt::map::FaceRef_t> face = std::nullopt );
 	// Every shown entity of a class, selected.
 	void SelectClass( const QString &szClass );
 	// The Recent panel's model onto the selected entities (copied, with none).
@@ -336,7 +336,7 @@ public:
 	// What Object Properties' Browse lists for a key type ("sound", "particlesystem"); materials,
 	// sprites and models have browsers of their own.
 	[[nodiscard]] QStringList KeyNames( const std::string &szType );
-	void LoadPropertySounds( std::shared_ptr<const xv::vfs::CFileSystem> pFiles );
+	void LoadPropertySounds( std::shared_ptr<const vt::vfs::CFileSystem> pFiles );
 	void PlayPropertySound( const QString &szSound, std::optional<double> pitch, std::optional<double> volume );
 	void StopPropertySound();
 	[[nodiscard]] CMapFaceEdit &GetFaceEdit() { return *m_pFaceEdit; }
@@ -367,9 +367,9 @@ public:
 	// Face Edit's window while it is in one of its own (its panel's Own Window), else nothing.
 	[[nodiscard]] QWidget *GetFaceEditWindow() const;
 	// The displacements a brush paints: the selected faces', else the one under the mouse.
-	[[nodiscard]] std::vector<xv::map::FaceRef_t> GetPaintFaces( const std::optional<xv::map::FaceRef_t> &under ) const;
+	[[nodiscard]] std::vector<vt::map::FaceRef_t> GetPaintFaces( const std::optional<vt::map::FaceRef_t> &under ) const;
 	// A stroke's result (the painted copies, from pScene) made one undo step.
-	void CommitDisplacements( const xv::map::CScene &scene, const std::vector<std::pair<xv::map::FaceRef_t, xv::map::DispInfo_t>> &painted, const QString &szName );
+	void CommitDisplacements( const vt::map::CScene &scene, const std::vector<std::pair<vt::map::FaceRef_t, vt::map::DispInfo_t>> &painted, const QString &szName );
 	// A material's texture size in texels (128 by 128 until it is read, as for a missing one).
 	[[nodiscard]] std::array<int, 2> GetMaterialSize( std::uint32_t nMaterial ) const;
 	// A 3D view changed how it draws (the card's drawing failed): software needs the textures decoded.
@@ -400,7 +400,7 @@ public:
 	[[nodiscard]] QString GetSessionEntry() const override;
 	[[nodiscard]] bool IsFromGame() const override { return m_bFromGame; }
 	void StopWork() override;
-	void GameChanged( const xv::vfs::CGameInfo *pGame ) override;
+	void GameChanged( const vt::vfs::CGameInfo *pGame ) override;
 	[[nodiscard]] QUndoStack *GetUndoStack() const override;
 	bool ConfirmClose() override;
 	bool Save() override;
@@ -462,21 +462,21 @@ private:
 	// entity's object), each outermost group in Groups mode, each world solid otherwise.
 	[[nodiscard]] std::vector<std::vector<std::uint32_t>> SelectionUnits() const;
 	// The box round a unit as drawn: a prop's model where it is loaded.
-	[[nodiscard]] xv::map::Box_t UnitBounds( const std::vector<std::uint32_t> &unit ) const;
+	[[nodiscard]] vt::map::Box_t UnitBounds( const std::vector<std::uint32_t> &unit ) const;
 	// One undo step moving each unit by its own offset.
-	void MoveUnits( const std::vector<std::vector<std::uint32_t>> &units, const std::vector<xv::map::Point_t> &offsets, const QString &szName );
+	void MoveUnits( const std::vector<std::vector<std::uint32_t>> &units, const std::vector<vt::map::Point_t> &offsets, const QString &szName );
 	void ShowProperties();
 	// Object Properties brought forward when the selection takes an entity it hadn't.
 	void FollowSelectionWithProperties();
 	void TakePreferences();
 	// The faces the Displacement tab works on, and one of its edits applied under a name.
-	[[nodiscard]] std::vector<xv::map::FaceRef_t> GetFaceTargets() const;
-	void EditDisplacementFaces( const QString &szName, const std::function<bool( std::vector<xv::map::DispFace_t> & )> &pfnEdit, const QString &szNothing );
+	[[nodiscard]] std::vector<vt::map::FaceRef_t> GetFaceTargets() const;
+	void EditDisplacementFaces( const QString &szName, const std::function<bool( std::vector<vt::map::DispFace_t> & )> &pfnEdit, const QString &szNothing );
 	[[nodiscard]] bool NeedsDecodedTextures() const;
 	void StartResources();
 	// The camera kept between runs, per map file.
 	void RememberCamera() const;
-	[[nodiscard]] std::optional<xv::map::CViewCamera> RecallCamera() const;
+	[[nodiscard]] std::optional<vt::map::CViewCamera> RecallCamera() const;
 	[[nodiscard]] QString GetCameraKey() const;
 	[[nodiscard]] QString GetFileName() const;
 	void PreferencesChanged();
@@ -502,7 +502,7 @@ private:
 	QTimer *m_pLightingTimer = nullptr;
 	// What the last bake asked for was made from: the scene, the materials read (once they all
 	// are), and the preferences that change a bake.
-	std::shared_ptr<const xv::map::CScene> m_pLightingScene;
+	std::shared_ptr<const vt::map::CScene> m_pLightingScene;
 	const void *m_pLightingMaterials = nullptr;
 	std::array<int, 8> m_LightingPreferences{};
 	bool m_bLightingWhole = true; // the next bake lights everything, not only what an edit changed
@@ -534,29 +534,29 @@ private:
 	MapGizmoMode_t m_nGizmoMode = MapGizmoMode_t::MAP_GIZMO_MODE_TRANSLATE;
 	bool m_bGizmoLocal = false;
 	bool m_bWorldGridEdit = false; // the 3D views' gizmo is on the world grid
-	std::optional<xv::map::Point_t> m_Pivot;        // where it was dragged to
+	std::optional<vt::map::Point_t> m_Pivot;        // where it was dragged to
 	std::vector<std::uint32_t> m_PivotSelection;  // for this selection
-	std::optional<xv::map::CViewCamera> m_RememberedCamera;
+	std::optional<vt::map::CViewCamera> m_RememberedCamera;
 	CMapView *m_pActiveView = nullptr;
-	std::optional<xv::map::Box_t> m_NewBox;
-	std::optional<xv::map::Box_t> m_ParkedBox; // the block tool's, while another tool is in use
+	std::optional<vt::map::Box_t> m_NewBox;
+	std::optional<vt::map::Box_t> m_ParkedBox; // the block tool's, while another tool is in use
 	std::optional<MapGridPlane_t> m_NewBoxPlane;    // the turned plane the box stands on, if any
 	std::optional<MapGridPlane_t> m_ParkedBoxPlane; // and the parked box's
-	std::optional<xv::map::Box_t> m_NoBox;          // what GetNewBox gives for a turned box
-	xv::map::Box_t m_LastBox{ { 0, 0, 0 }, { 64, 64, 64 } };
-	std::optional<xv::map::Point_t> m_EntityMarker;
+	std::optional<vt::map::Box_t> m_NoBox;          // what GetNewBox gives for a turned box
+	vt::map::Box_t m_LastBox{ { 0, 0, 0 }, { 64, 64, 64 } };
+	std::optional<vt::map::Point_t> m_EntityMarker;
 	std::optional<ClipLine_t> m_ClipLine;
-	xv::map::ClipKeep_t m_nClipMode = xv::map::ClipKeep_t::CLIP_KEEP_FRONT;
-	std::shared_ptr<const xv::map::CScene> m_pClipPreview; // the selection cut, drawn in white
+	vt::map::ClipKeep_t m_nClipMode = vt::map::ClipKeep_t::CLIP_KEEP_FRONT;
+	std::shared_ptr<const vt::map::CScene> m_pClipPreview; // the selection cut, drawn in white
 	QLineEdit *m_pMaterial = nullptr;
 	QComboBox *m_pRecentMaterials = nullptr;
 	bool m_bHideFaceMask = false;
-	std::vector<xv::map::FaceRef_t> m_HighlightedSides;
+	std::vector<vt::map::FaceRef_t> m_HighlightedSides;
 	bool m_bSecondarySides = false;
 	QString m_szFacePickKey;
-	std::vector<xv::map::Camera_t> m_LastCameras;
+	std::vector<vt::map::Camera_t> m_LastCameras;
 	int m_nLastActiveCamera = -1;
-	std::vector<xv::map::PrefabLibrary_t> m_PrefabLibraries;
+	std::vector<vt::map::PrefabLibrary_t> m_PrefabLibraries;
 	QComboBox *m_pObjectCategory = nullptr;
 	QComboBox *m_pPrefabLibrary = nullptr;
 	QComboBox *m_pPrefabObjects = nullptr;
@@ -564,7 +564,7 @@ private:
 	QComboBox *m_pOverlayKind = nullptr;
 	QComboBox *m_pEntityClass = nullptr;
 	MapVertexMode_t m_nVertexMode = MapVertexMode_t::MAP_VERTEX_MODE_BOTH;
-	std::vector<xv::map::VertexRef_t> m_VertexHandles;
+	std::vector<vt::map::VertexRef_t> m_VertexHandles;
 	QPointer<CMapEntityReport> m_pEntityReport;
 	CMapCheckPanel *m_pCheck = nullptr;
 	QComboBox *m_pPrimitive = nullptr; // the block tool's shape (Hammer's Objects box)
@@ -579,7 +579,7 @@ private:
 	std::size_t m_nCordonPick = 0;
 	std::size_t m_nCordonBoxPick = 0;
 	// The map's cordons with the picked box set to box.
-	[[nodiscard]] std::vector<xv::map::Cordon_t> CordonsWithBox( const xv::map::Box_t &box ) const;
+	[[nodiscard]] std::vector<vt::map::Cordon_t> CordonsWithBox( const vt::map::Box_t &box ) const;
 
 	std::array<CMapPane *, 4> m_Panes{};
 	CMapQuadSplitter *m_pSplitter = nullptr;
@@ -602,7 +602,7 @@ private:
 	CMapProperties *m_pWorldProperties = nullptr; // Map Properties: the world's keys
 	QWidget *m_pFaceEditHolder = nullptr; // Face Edit's panel, when it isn't in its window
 	CPanelColumn *m_pPanels = nullptr;    // the side's panels below the Filter Control
-	std::vector<xv::map::FaceRef_t> m_SelectedFaces;
+	std::vector<vt::map::FaceRef_t> m_SelectedFaces;
 	CLoadingView *m_pLoading = nullptr;
 	QActionGroup *m_pTools = nullptr;
 	CMapToolHost *m_pToolHost = nullptr;
@@ -618,8 +618,8 @@ private:
 	QLabel *m_pStatusGame = nullptr;
 	std::map<std::string, QStringList> m_KeyNames; // KeyNames' lists, for the mount they came from
 	const void *m_pKeyNamesFor = nullptr;
-	xv::audio::CEngine::Output_t m_nAudioOutput = xv::audio::CEngine::Output_t::OUTPUT_DEVICE;
-	std::shared_ptr<const xv::vfs::CFileSystem> m_pSoundFiles;
+	vt::audio::CEngine::Output_t m_nAudioOutput = vt::audio::CEngine::Output_t::OUTPUT_DEVICE;
+	std::shared_ptr<const vt::vfs::CFileSystem> m_pSoundFiles;
 	std::unique_ptr<class CSoundPlayer> m_pPropertySound;
-	std::map<std::string, xv::kv1::CNode> m_SoundScripts;
+	std::map<std::string, vt::kv1::CNode> m_SoundScripts;
 };

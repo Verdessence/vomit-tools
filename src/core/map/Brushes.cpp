@@ -13,7 +13,7 @@
 
 #include "util/Parallel.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -314,7 +314,7 @@ SolidGeometry_t BuildSolid( const Solid_t &solid, const BrushOptions_t &options 
 	std::vector<std::optional<FaceGeometry_t>> &built = scratch.m_Built;
 	built.assign( planes.size(), std::nullopt );
 	std::atomic<std::uint32_t> nProblems{ 0 };
-	xv::ParallelFor( planes.size(), planes.size() > MANY_SIDES ? 32 : planes.size(), [ & ]( std::size_t nBegin, std::size_t nEnd ) {
+	vt::ParallelFor( planes.size(), planes.size() > MANY_SIDES ? 32 : planes.size(), [ & ]( std::size_t nBegin, std::size_t nEnd ) {
 		BrushScratch_t &own = Scratch();
 		std::uint32_t nFound = 0;
 		for ( std::size_t i = nBegin; i < nEnd; i++ )
@@ -377,4 +377,4 @@ std::vector<SolidGeometry_t> BuildSolids( const CMap &map, const BrushOptions_t 
 	return solids;
 }
 
-} // namespace xv::map
+} // namespace vt::map

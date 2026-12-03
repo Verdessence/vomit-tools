@@ -17,7 +17,7 @@
 #include "dmx/Dmx.h"
 #include "particles/Particles.h"
 
-namespace xv::particles
+namespace vt::particles
 {
 
 // What a setting holds, beyond its type.
@@ -73,4 +73,4 @@ struct BuiltinFunction_t
 // Whether a particle field holds three numbers (position, colour...) rather than one.
 [[nodiscard]] bool IsVectorField( int nField );
 
-} // namespace xv::particles
+} // namespace vt::particles

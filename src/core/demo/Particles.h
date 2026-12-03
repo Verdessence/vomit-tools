@@ -18,7 +18,7 @@
 #include "demo/Contents.h"
 #include "util/Vec3.h"
 
-namespace xv::demo
+namespace vt::demo
 {
 
 struct DemoParticles_t
@@ -35,4 +35,4 @@ struct DemoParticles_t
 // Every system on at nTick, and the effects dispatched in the nDispatchTicks before it.
 [[nodiscard]] std::vector<DemoParticles_t> ParticlesAt( const CContents &contents, int nTick, int nDispatchTicks );
 
-} // namespace xv::demo
+} // namespace vt::demo

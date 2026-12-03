@@ -34,8 +34,8 @@
 #include "SoundIndex.h"
 #include "SoundPlayer.h"
 
-using xv::sound::Issue_t;
-using xv::sound::NodePath_t;
+using vt::sound::Issue_t;
+using vt::sound::NodePath_t;
 
 namespace
 {
@@ -126,7 +126,7 @@ CSoundEditor::CSoundEditor( CSoundDocument *pDocument, const CSoundIndex &index,
 		} );
 		pPlay->setShortcut( QKeySequence{ Qt::CTRL | Qt::Key_Return } );
 		pPlay->setShortcutContext( Qt::WidgetWithChildrenShortcut );
-		pPlay->setToolTip( m_pDocument->GetKind() == xv::sound::FileKind_t::FILE_KIND_SOUNDSCAPE
+		pPlay->setToolTip( m_pDocument->GetKind() == vt::sound::FileKind_t::FILE_KIND_SOUNDSCAPE
 				? tr( "Play the selected soundscape (%1). Positions and distance falloff are heard with Listen on; DSP isn't simulated." ).arg( pPlay->shortcut().toString( QKeySequence::NativeText ) )
 				: tr( "Play the selected sound with its volume, pitch and random picks (%1)" ).arg( pPlay->shortcut().toString( QKeySequence::NativeText ) ) );
 		QAction *pStop = pToolbar->addAction( tr( "■ Stop" ), m_pPlayer, &CSoundPlayer::Stop );
@@ -135,7 +135,7 @@ CSoundEditor::CSoundEditor( CSoundDocument *pDocument, const CSoundIndex &index,
 		pStop->setToolTip( tr( "Stop all sounds (%1)" ).arg( pStop->shortcut().toString( QKeySequence::NativeText ) ) );
 		addAction( pPlay );
 		addAction( pStop );
-		if ( m_pDocument->GetKind() == xv::sound::FileKind_t::FILE_KIND_SOUNDSCAPE )
+		if ( m_pDocument->GetKind() == vt::sound::FileKind_t::FILE_KIND_SOUNDSCAPE )
 		{
 			m_pListenAction = pToolbar->addAction( tr( "Listen" ) );
 			m_pListenAction->setObjectName( QStringLiteral( "listenAction" ) );
@@ -149,7 +149,7 @@ CSoundEditor::CSoundEditor( CSoundDocument *pDocument, const CSoundIndex &index,
 	m_pDelete = pToolbar->addAction( tr( "Delete" ), this, &CSoundEditor::DeleteEntry );
 	pToolbar->addSeparator();
 	m_pAddToManifest = pToolbar->addAction( tr( "Add to Manifest" ), this, [ this ] { emit AddToManifestRequested( m_pDocument ); } );
-	m_pAddToManifest->setToolTip( tr( "List this file in %1 so the game loads it" ).arg( Qs( xv::sound::ManifestPathFor( m_pDocument->GetKind() ) ) ) );
+	m_pAddToManifest->setToolTip( tr( "List this file in %1 so the game loads it" ).arg( Qs( vt::sound::ManifestPathFor( m_pDocument->GetKind() ) ) ) );
 	auto *pSpacer = new QWidget;
 	pSpacer->setSizePolicy( QSizePolicy::Expanding, QSizePolicy::Preferred );
 	pToolbar->addWidget( pSpacer );
@@ -272,7 +272,7 @@ CSoundEditor::CSoundEditor( CSoundDocument *pDocument, const CSoundIndex &index,
 	connect( m_pEntries, &QListWidget::itemDoubleClicked, this, [ this ] {
 		if ( m_pCard )
 		{
-			if ( const xv::kv1::CNode *pNode = m_pDocument->Node( { *m_Current } ) )
+			if ( const vt::kv1::CNode *pNode = m_pDocument->Node( { *m_Current } ) )
 			{
 				bool bOk = false;
 				const QString szName = QInputDialog::getText( this, tr( "Rename" ), tr( "Name:" ), QLineEdit::Normal, Qs( pNode->GetKey() ), &bOk );
@@ -316,7 +316,7 @@ void CSoundEditor::ShowUsedPositions()
 	if ( m_Current && *m_Current < roots.size() && roots[ *m_Current ].IsBlock() )
 	{
 		const auto lookup = [ this ]( std::string_view szName ) { return m_Index.FindSoundscape( szName, m_pDocument ); };
-		for ( const auto &rule : xv::sound::PlanSoundscape( roots[ *m_Current ], lookup ).m_Rules )
+		for ( const auto &rule : vt::sound::PlanSoundscape( roots[ *m_Current ], lookup ).m_Rules )
 		{
 			if ( rule.m_Position )
 			{
@@ -386,7 +386,7 @@ void CSoundEditor::Lint()
 {
 	const auto context = m_Index.LintContext( *m_pDocument );
 	m_bListedInManifest = context.m_ListedInManifest.value_or( true );
-	m_Issues = xv::sound::Lint( m_pDocument->GetDocument(), m_pDocument->GetKind(), context );
+	m_Issues = vt::sound::Lint( m_pDocument->GetDocument(), m_pDocument->GetKind(), context );
 	m_pAddToManifest->setEnabled( !m_bListedInManifest );
 	ShowIssueList();
 }
@@ -400,7 +400,7 @@ void CSoundEditor::ShowIssueList()
 	int counts[ 3 ] = {};
 	for ( const auto &diagnostic : m_pDocument->GetParseDiagnostics() )
 	{
-		const auto nSeverity = diagnostic.m_nSeverity == xv::kv1::Diagnostic_t::Severity_t::SEVERITY_ERROR ? Issue_t::Severity_t::SEVERITY_ERROR : Issue_t::Severity_t::SEVERITY_WARNING;
+		const auto nSeverity = diagnostic.m_nSeverity == vt::kv1::Diagnostic_t::Severity_t::SEVERITY_ERROR ? Issue_t::Severity_t::SEVERITY_ERROR : Issue_t::Severity_t::SEVERITY_WARNING;
 		auto *pItem = new QListWidgetItem( SeverityIcon( nSeverity ), tr( "Line %1: %2 (as loaded)" ).arg( diagnostic.m_nLine ).arg( Qs( diagnostic.m_szMessage ) ), m_pIssueList );
 		pItem->setData( Qt::UserRole, PathToVariant( {} ) );
 		counts[ static_cast<int>( nSeverity ) ]++;
@@ -414,7 +414,7 @@ void CSoundEditor::ShowIssueList()
 			for ( const std::size_t nIndex : issue.m_Path )
 			{
 				prefix.push_back( nIndex );
-				if ( const xv::kv1::CNode *pNode = m_pDocument->Node( prefix ) )
+				if ( const vt::kv1::CNode *pNode = m_pDocument->Node( prefix ) )
 				{
 					szWhere += ( szWhere.isEmpty() ? QString{} : QStringLiteral( " › " ) ) + Qs( pNode->GetKey() );
 				}
@@ -593,7 +593,7 @@ void CSoundEditor::DuplicateEntry()
 	{
 		return;
 	}
-	xv::kv1::CNode copy = m_pDocument->GetDocument().m_Roots[ *m_Current ];
+	vt::kv1::CNode copy = m_pDocument->GetDocument().m_Roots[ *m_Current ];
 	const QString szName = Qs( copy.GetKey() ) + QStringLiteral( "_copy" );
 	copy.SetKey( szName.toStdString() );
 	m_pDocument->InsertEntry( *m_Current + 1, std::move( copy ), tr( "Duplicate as %1" ).arg( szName ) );
@@ -617,8 +617,8 @@ void CSoundEditor::CopyEntry()
 //-----------------------------------------------------------------------------
 void CSoundEditor::PasteEntries()
 {
-	std::vector<xv::kv1::CNode> nodes = PastedNodes();
-	std::erase_if( nodes, []( const xv::kv1::CNode &node ) { return !node.IsBlock(); } );
+	std::vector<vt::kv1::CNode> nodes = PastedNodes();
+	std::erase_if( nodes, []( const vt::kv1::CNode &node ) { return !node.IsBlock(); } );
 	if ( nodes.empty() )
 	{
 		if ( CanPasteNodes() )
@@ -628,11 +628,11 @@ void CSoundEditor::PasteEntries()
 		return;
 	}
 	const auto taken = [ this ]( const std::string &szName ) {
-		return std::ranges::any_of( m_pDocument->GetDocument().m_Roots, [ &szName ]( const xv::kv1::CNode &root ) { return xv::kv1::EqualsIgnoreCase( root.GetKey(), szName ); } );
+		return std::ranges::any_of( m_pDocument->GetDocument().m_Roots, [ &szName ]( const vt::kv1::CNode &root ) { return vt::kv1::EqualsIgnoreCase( root.GetKey(), szName ); } );
 	};
 	std::size_t nIndex = m_Current ? *m_Current + 1 : m_pDocument->GetDocument().m_Roots.size();
 	m_pDocument->GetUndoStack()->beginMacro( tr( "Paste %n entry(s)", nullptr, static_cast<int>( nodes.size() ) ) );
-	for ( xv::kv1::CNode &node : nodes )
+	for ( vt::kv1::CNode &node : nodes )
 	{
 		std::string szName = node.GetKey();
 		while ( taken( szName ) )

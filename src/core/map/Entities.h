@@ -17,7 +17,7 @@
 #include "map/Geometry.h"
 #include "map/Map.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 // Hammer's colour for entities whose class gives none.
@@ -60,4 +60,4 @@ struct EntityVisual_t
 // "p y r" or "x y z"; nullopt unless three numbers.
 [[nodiscard]] std::optional<std::array<double, 3>> ParseTriple( std::string_view szText );
 
-} // namespace xv::map
+} // namespace vt::map

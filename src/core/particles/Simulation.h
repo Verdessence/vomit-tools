@@ -25,7 +25,7 @@
 #include "particles/Particles.h"
 #include "util/Vec3.h"
 
-namespace xv::particles
+namespace vt::particles
 {
 
 // Names as the game compares them: without regard to case.
@@ -254,4 +254,4 @@ private:
 // A value from 0 to 1 that is fixed for one particle and one use (the operator and what for).
 [[nodiscard]] float ParticleRandom( std::uint32_t nParticle, std::size_t nOp, std::uint32_t nSalt );
 
-} // namespace xv::particles
+} // namespace vt::particles

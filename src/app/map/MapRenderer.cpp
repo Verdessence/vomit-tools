@@ -87,17 +87,17 @@ struct SkyViewUniforms_t
 	float m_Options[ 4 ]; // mat_monitorgamma / 2.2 (0: none), the alpha written
 };
 
-static_assert( sizeof( xv::map::MeshVertex_t ) == 48, "map.vert reads the vertex layout as it is" );
-static_assert( sizeof( xv::map::LightVertex_t ) == 16, "map.vert reads the light as it is" );
+static_assert( sizeof( vt::map::MeshVertex_t ) == 48, "map.vert reads the vertex layout as it is" );
+static_assert( sizeof( vt::map::LightVertex_t ) == 16, "map.vert reads the light as it is" );
 
 //-----------------------------------------------------------------------------
 // Purpose: A material's uniforms, as map.frag reads them (and mapline.vert, for the edges: only
 //          the selection's, and whether they are a models' mesh's).
 //-----------------------------------------------------------------------------
-MaterialUniforms_t MaterialUniforms( const xv::map::RasterMaterial_t *pMaterial, bool bSelectionOnly, bool bModels = false, bool bReflection = false )
+MaterialUniforms_t MaterialUniforms( const vt::map::RasterMaterial_t *pMaterial, bool bSelectionOnly, bool bModels = false, bool bReflection = false )
 {
 	MaterialUniforms_t u{};
-	const xv::map::ShadeMaterial_t shade = pMaterial ? pMaterial->m_Shade : xv::map::ShadeMaterial_t{};
+	const vt::map::ShadeMaterial_t shade = pMaterial ? pMaterial->m_Shade : vt::map::ShadeMaterial_t{};
 	u.m_Color[ 0 ] = shade.m_vecColor.m_flX;
 	u.m_Color[ 1 ] = shade.m_vecColor.m_flY;
 	u.m_Color[ 2 ] = shade.m_vecColor.m_flZ;
@@ -161,7 +161,7 @@ MaterialUniforms_t MaterialUniforms( const xv::map::RasterMaterial_t *pMaterial,
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-bool IsSeeThrough( const xv::map::RasterMaterial_t *pMaterial )
+bool IsSeeThrough( const vt::map::RasterMaterial_t *pMaterial )
 {
 	return pMaterial && !pMaterial->m_bObjectColor && ( pMaterial->m_Shade.m_bTranslucent || pMaterial->m_Shade.m_bAdditive || pMaterial->m_Shade.m_flAlpha < 1.0f || pMaterial->m_Shade.m_bRefract );
 }
@@ -170,20 +170,20 @@ bool IsSeeThrough( const xv::map::RasterMaterial_t *pMaterial )
 // Purpose: map.frag's sky block for the sky uploaded: each face's layout and its transform, as
 //          moved when the sky scrolls.
 //-----------------------------------------------------------------------------
-SkyUniforms_t MakeSkyUniforms( const xv::sky::CCube *pSky, const xv::sky::SkyTransforms_t *pTransforms, const std::array<std::unique_ptr<QRhiTexture>, 6> &faces, bool bEnvAtlas )
+SkyUniforms_t MakeSkyUniforms( const vt::sky::CCube *pSky, const vt::sky::SkyTransforms_t *pTransforms, const std::array<std::unique_ptr<QRhiTexture>, 6> &faces, bool bEnvAtlas )
 {
 	SkyUniforms_t uniforms{};
-	for ( const xv::sky::Face_t nFace : xv::sky::FACES )
+	for ( const vt::sky::Face_t nFace : vt::sky::FACES )
 	{
-		const std::size_t i = xv::sky::IndexOf( nFace );
-		const xv::sky::FaceBasis_t &basis = xv::sky::Basis( nFace );
+		const std::size_t i = vt::sky::IndexOf( nFace );
+		const vt::sky::FaceBasis_t &basis = vt::sky::Basis( nFace );
 		uniforms.m_FaceRight[ i ][ 0 ] = basis.m_vecRight.m_flX;
 		uniforms.m_FaceRight[ i ][ 1 ] = basis.m_vecRight.m_flY;
 		uniforms.m_FaceRight[ i ][ 2 ] = basis.m_vecRight.m_flZ;
 		uniforms.m_FaceUp[ i ][ 0 ] = basis.m_vecUp.m_flX;
 		uniforms.m_FaceUp[ i ][ 1 ] = basis.m_vecUp.m_flY;
 		uniforms.m_FaceUp[ i ][ 2 ] = basis.m_vecUp.m_flZ;
-		xv::sky::CUvTransform t;
+		vt::sky::CUvTransform t;
 		if ( pSky )
 		{
 			t = pTransforms ? ( *pTransforms )[ i ] : pSky->m_Transforms[ i ];
@@ -349,17 +349,17 @@ void CMapRenderer::ResetPipelines()
 //-----------------------------------------------------------------------------
 void CMapRenderer::UploadMeshes( const MapFrame_t &frame, QRhiResourceUpdateBatch *pUpdates )
 {
-	const std::vector<const xv::map::CMapMesh *> meshes = frame.MakeScene().m_Meshes;
+	const std::vector<const vt::map::CMapMesh *> meshes = frame.MakeScene().m_Meshes;
 	std::vector<Mesh_t> retained = std::move( m_Meshes );
 	m_Meshes.resize( meshes.size() );
-	std::unordered_map<const xv::map::CMapMesh *, std::size_t> retainedIndex;
+	std::unordered_map<const vt::map::CMapMesh *, std::size_t> retainedIndex;
 	retainedIndex.reserve( retained.size() );
 	for ( std::size_t i = 0; i < retained.size(); ++i )
 		retainedIndex.emplace( retained[ i ].m_pFor, i );
 	for ( std::size_t i = 0; i < meshes.size(); i++ )
 	{
 		Mesh_t &mesh = m_Meshes[ i ];
-		const xv::map::CMapMesh *pMesh = meshes[ i ];
+		const vt::map::CMapMesh *pMesh = meshes[ i ];
 		const auto it = retainedIndex.find( pMesh );
 		if ( it != retainedIndex.end() )
 			mesh = std::move( retained[ it->second ] );
@@ -379,7 +379,7 @@ void CMapRenderer::UploadMeshes( const MapFrame_t &frame, QRhiResourceUpdateBatc
 			pBuffer->create();
 			pUpdates->uploadStaticBuffer( pBuffer.get(), pData );
 		};
-		upload( mesh.m_pVertices, QRhiBuffer::VertexBuffer, pMesh->m_Vertices.data(), pMesh->m_Vertices.size() * sizeof( xv::map::MeshVertex_t ) );
+		upload( mesh.m_pVertices, QRhiBuffer::VertexBuffer, pMesh->m_Vertices.data(), pMesh->m_Vertices.size() * sizeof( vt::map::MeshVertex_t ) );
 		upload( mesh.m_pIndices, QRhiBuffer::IndexBuffer, pMesh->m_Indices.data(), pMesh->m_Indices.size() * sizeof( std::uint32_t ) );
 		upload( mesh.m_pLines, QRhiBuffer::IndexBuffer, pMesh->m_Lines.data(), pMesh->m_Lines.size() * sizeof( std::uint32_t ) );
 	}
@@ -388,8 +388,8 @@ void CMapRenderer::UploadMeshes( const MapFrame_t &frame, QRhiResourceUpdateBatc
 	for ( std::size_t i = 0; i < meshes.size(); i++ )
 	{
 		Mesh_t &mesh = m_Meshes[ i ];
-		const xv::map::CMapMesh *pMesh = meshes[ i ];
-		std::shared_ptr<const std::vector<xv::map::LightVertex_t>> pLights;
+		const vt::map::CMapMesh *pMesh = meshes[ i ];
+		std::shared_ptr<const std::vector<vt::map::LightVertex_t>> pLights;
 		if ( frame.m_pMeshLights )
 		{
 			if ( const auto it = frame.m_pMeshLights->find( pMesh ); it != frame.m_pMeshLights->end() && it->second && it->second->size() == pMesh->m_Vertices.size() )
@@ -401,7 +401,7 @@ void CMapRenderer::UploadMeshes( const MapFrame_t &frame, QRhiResourceUpdateBatc
 		{
 			continue;
 		}
-		const std::size_t nBytes = pMesh->m_Vertices.size() * sizeof( xv::map::LightVertex_t );
+		const std::size_t nBytes = pMesh->m_Vertices.size() * sizeof( vt::map::LightVertex_t );
 		mesh.m_pLight.reset( m_pRhi->newBuffer( QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer, static_cast<quint32>( nBytes ) ) );
 		mesh.m_pLight->create();
 		if ( pLights )
@@ -410,7 +410,7 @@ void CMapRenderer::UploadMeshes( const MapFrame_t &frame, QRhiResourceUpdateBatc
 		}
 		else
 		{
-			const std::vector<xv::map::LightVertex_t> none( pMesh->m_Vertices.size(), xv::map::LIGHT_VERTEX_NONE );
+			const std::vector<vt::map::LightVertex_t> none( pMesh->m_Vertices.size(), vt::map::LIGHT_VERTEX_NONE );
 			pUpdates->uploadStaticBuffer( mesh.m_pLight.get(), none.data() );
 		}
 		mesh.m_pLightFor = std::move( pLights );
@@ -430,7 +430,7 @@ bool CMapRenderer::UploadLighting( const MapFrame_t &frame, QRhiResourceUpdateBa
 	}
 	m_pLightmapFor = frame.m_pLighting;
 	m_pLightmap.reset();
-	const xv::map::CLighting &lighting = *m_pLightmapFor;
+	const vt::map::CLighting &lighting = *m_pLightmapFor;
 	const int nMax = m_pRhi->resourceLimit( QRhi::TextureSizeMax );
 	if ( lighting.m_nWidth <= 0 || lighting.m_nHeight <= 0 || lighting.m_nWidth > nMax || lighting.m_nHeight > nMax || !m_pRhi->isTextureFormatSupported( QRhiTexture::RGBA16F ) )
 	{
@@ -491,7 +491,7 @@ void CMapRenderer::UploadState( const MapFrame_t &frame, QRhiResourceUpdateBatch
 			p[ 0 ] = color[ 0 ];
 			p[ 1 ] = color[ 1 ];
 			p[ 2 ] = color[ 2 ];
-			p[ 3 ] = frame.m_pFlags && n < frame.m_pFlags->size() ? ( *frame.m_pFlags )[ n ] : static_cast<std::uint8_t>( xv::map::RASTER_OBJECT_SHOWN );
+			p[ 3 ] = frame.m_pFlags && n < frame.m_pFlags->size() ? ( *frame.m_pFlags )[ n ] : static_cast<std::uint8_t>( vt::map::RASTER_OBJECT_SHOWN );
 		}
 		pUpdates->uploadTexture( m_pState.get(), image );
 	}
@@ -515,33 +515,33 @@ void CMapRenderer::UploadState( const MapFrame_t &frame, QRhiResourceUpdateBatch
 //-----------------------------------------------------------------------------
 // Purpose: A texture with the mips it came with (the VTF's own), uploaded once.
 //-----------------------------------------------------------------------------
-QRhiTexture *CMapRenderer::Upload( const xv::map::RasterTexture_t &texture, std::unique_ptr<QRhiTexture> &pTexture, QRhiResourceUpdateBatch *pUpdates )
+QRhiTexture *CMapRenderer::Upload( const vt::map::RasterTexture_t &texture, std::unique_ptr<QRhiTexture> &pTexture, QRhiResourceUpdateBatch *pUpdates )
 {
 	if ( texture.GetMipCount() == 0 || texture.GetTopWidth() <= 0 )
 	{
 		return m_pWhite.get();
 	}
 	const QSize top{ texture.GetTopWidth(), texture.GetTopHeight() };
-	const bool bMips = xv::map::HasMipChain( texture );
+	const bool bMips = vt::map::HasMipChain( texture );
 	const int nLevels = bMips ? m_pRhi->mipLevelsForSize( top ) : 1;
 	// The VTF's own DXT mips when the card takes them, else the decoded ones (decoded here when
 	// nothing else did: a card that can't take DXT is rare).
 	QRhiTexture::Format nFormat = QRhiTexture::RGBA8;
 	switch ( texture.m_nCompressedFormat )
 	{
-		case xv::texture::VtfFormat_t::DXT1:
-		case xv::texture::VtfFormat_t::DXT1_ONEBITALPHA: nFormat = QRhiTexture::BC1; break;
-		case xv::texture::VtfFormat_t::DXT3: nFormat = QRhiTexture::BC2; break;
-		case xv::texture::VtfFormat_t::DXT5: nFormat = QRhiTexture::BC3; break;
+		case vt::texture::VtfFormat_t::DXT1:
+		case vt::texture::VtfFormat_t::DXT1_ONEBITALPHA: nFormat = QRhiTexture::BC1; break;
+		case vt::texture::VtfFormat_t::DXT3: nFormat = QRhiTexture::BC2; break;
+		case vt::texture::VtfFormat_t::DXT5: nFormat = QRhiTexture::BC3; break;
 		default: break;
 	}
 	const bool bCompressed = !texture.m_Compressed.empty() && nFormat != QRhiTexture::RGBA8 && m_pRhi->isTextureFormatSupported( nFormat, bMips ? QRhiTexture::MipMapped : QRhiTexture::Flags{} );
-	std::vector<xv::texture::CImage> decoded;
+	std::vector<vt::texture::CImage> decoded;
 	if ( !bCompressed && texture.m_Mips.empty() )
 	{
-		for ( const xv::map::CompressedMip_t &mip : texture.m_Compressed )
+		for ( const vt::map::CompressedMip_t &mip : texture.m_Compressed )
 		{
-			std::optional<xv::texture::CImage> image = xv::texture::DecodeImage( texture.m_nCompressedFormat, mip.m_nWidth, mip.m_nHeight, mip.m_Data );
+			std::optional<vt::texture::CImage> image = vt::texture::DecodeImage( texture.m_nCompressedFormat, mip.m_nWidth, mip.m_nHeight, mip.m_Data );
 			if ( !image )
 			{
 				return m_pWhite.get();
@@ -557,13 +557,13 @@ QRhiTexture *CMapRenderer::Upload( const xv::map::RasterTexture_t &texture, std:
 		const auto i = static_cast<std::size_t>( nLevel );
 		if ( bCompressed )
 		{
-			const xv::map::CompressedMip_t &mip = texture.m_Compressed[ i ];
+			const vt::map::CompressedMip_t &mip = texture.m_Compressed[ i ];
 			QRhiTextureSubresourceUploadDescription description( mip.m_Data.data(), static_cast<quint32>( mip.m_Data.size() ) );
 			description.setSourceSize( { mip.m_nWidth, mip.m_nHeight } );
 			entries.append( QRhiTextureUploadEntry( 0, nLevel, description ) );
 			continue;
 		}
-		const xv::texture::CImage &image = decoded.empty() ? texture.m_Mips[ i ] : decoded[ i ];
+		const vt::texture::CImage &image = decoded.empty() ? texture.m_Mips[ i ] : decoded[ i ];
 		QRhiTextureSubresourceUploadDescription description( image.m_Pixels.data(), static_cast<quint32>( image.m_Pixels.size() ) );
 		description.setSourceSize( { image.m_nWidth, image.m_nHeight } );
 		entries.append( QRhiTextureUploadEntry( 0, nLevel, description ) );
@@ -577,12 +577,12 @@ QRhiTexture *CMapRenderer::Upload( const xv::map::RasterTexture_t &texture, std:
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-QRhiSampler *CMapRenderer::SamplerFor( const xv::map::RasterTexture_t *pTexture ) const
+QRhiSampler *CMapRenderer::SamplerFor( const vt::map::RasterTexture_t *pTexture ) const
 {
 	const std::size_t nIndex = pTexture ? ( pTexture->m_bClampS ? 1u : 0u ) + ( pTexture->m_bClampT ? 2u : 0u ) : 0u;
 	if ( pTexture && pTexture->m_bPoint )
-		return ( xv::map::HasMipChain( *pTexture ) ? m_PointSamplers : m_PointTopSamplers )[ nIndex ].get();
-	if ( pTexture && !xv::map::HasMipChain( *pTexture ) )
+		return ( vt::map::HasMipChain( *pTexture ) ? m_PointSamplers : m_PointTopSamplers )[ nIndex ].get();
+	if ( pTexture && !vt::map::HasMipChain( *pTexture ) )
 	{
 		return m_TopSamplers[ nIndex ].get();
 	}
@@ -592,7 +592,7 @@ QRhiSampler *CMapRenderer::SamplerFor( const xv::map::RasterTexture_t *pTexture 
 //-----------------------------------------------------------------------------
 // Purpose: Every binding every pipeline declares, so one pipeline draws with any material's.
 //-----------------------------------------------------------------------------
-void CMapRenderer::MakeBindings( Material_t &material, QRhiTexture *pBase, QRhiTexture *pBase2, const xv::map::RasterTexture_t *pBaseTexture, const xv::map::RasterTexture_t *pBase2Texture, QRhiTexture *pDetail, const xv::map::RasterTexture_t *pDetailTexture )
+void CMapRenderer::MakeBindings( Material_t &material, QRhiTexture *pBase, QRhiTexture *pBase2, const vt::map::RasterTexture_t *pBaseTexture, const vt::map::RasterTexture_t *pBase2Texture, QRhiTexture *pDetail, const vt::map::RasterTexture_t *pDetailTexture )
 {
 	if ( !pDetail )
 		pDetail = m_pWhite.get();
@@ -638,7 +638,7 @@ QRhiTexture *CMapRenderer::SkyFace( std::size_t nFace ) const
 //-----------------------------------------------------------------------------
 QRhiSampler *CMapRenderer::SkySampler( std::size_t nFace ) const
 {
-	const xv::sky::CUvTransform transform = m_pSkyFor ? m_pSkyFor->m_Transforms[ nFace ] : xv::sky::CUvTransform{};
+	const vt::sky::CUvTransform transform = m_pSkyFor ? m_pSkyFor->m_Transforms[ nFace ] : vt::sky::CUvTransform{};
 	return m_TopSamplers[ ( transform.m_bRepeatU ? 0u : 1u ) + ( transform.m_bRepeatV ? 0u : 2u ) ].get();
 }
 
@@ -673,7 +673,7 @@ bool CMapRenderer::UploadSky( const MapFrame_t &frame, QRhiResourceUpdateBatch *
 			atlas.fill( Qt::black );
 			for ( std::size_t i = 0; i < 6; i++ )
 			{
-				const xv::texture::CImage &face = m_pEnvFor->m_Faces[ i ];
+				const vt::texture::CImage &face = m_pEnvFor->m_Faces[ i ];
 				if ( face.m_nWidth != nSize || face.m_nHeight != nSize )
 					continue;
 				const int nX = static_cast<int>( i % 3 ) * nSize;
@@ -694,7 +694,7 @@ bool CMapRenderer::UploadSky( const MapFrame_t &frame, QRhiResourceUpdateBatch *
 	for ( std::size_t i = 0; i < m_SkyFaces.size(); i++ )
 	{
 		m_SkyFaces[ i ].reset();
-		const xv::texture::CImage *pImage = m_pSkyFor ? &m_pSkyFor->m_Faces[ i ] : nullptr;
+		const vt::texture::CImage *pImage = m_pSkyFor ? &m_pSkyFor->m_Faces[ i ] : nullptr;
 		if ( pImage && !pImage->Empty() )
 		{
 			m_SkyFaces[ i ].reset( m_pRhi->newTexture( QRhiTexture::RGBA8, { pImage->m_nWidth, pImage->m_nHeight } ) );
@@ -773,7 +773,7 @@ void CMapRenderer::UploadMaterials( const MapFrame_t &frame, QRhiResourceUpdateB
 	const bool bRemake = std::exchange( m_bRemakeMaterials, false );
 	for ( std::size_t i = 0; i < nCount; i++ )
 	{
-		const xv::map::RasterMaterial_t &source = ( *frame.m_pMaterials )[ i ];
+		const vt::map::RasterMaterial_t &source = ( *frame.m_pMaterials )[ i ];
 		Material_t &material = m_Materials[ i ];
 		if ( !bRemake && material.m_bMade && material.m_pBindings && material.m_Source == source )
 		{
@@ -799,8 +799,8 @@ void CMapRenderer::UploadMaterials( const MapFrame_t &frame, QRhiResourceUpdateB
 		QRhiTexture *pBase2 = m_pWhite.get();
 		QRhiTexture *pDetail = m_pWhite.get();
 		// An animated material's frames (base and detail alike) are kept on the card by texture.
-		auto frame = [ & ]( const xv::map::RasterTexture_t *pTexture ) {
-			auto found = std::ranges::find( material.m_Frames, pTexture, &std::pair<const xv::map::RasterTexture_t *, std::unique_ptr<QRhiTexture>>::first );
+		auto frame = [ & ]( const vt::map::RasterTexture_t *pTexture ) {
+			auto found = std::ranges::find( material.m_Frames, pTexture, &std::pair<const vt::map::RasterTexture_t *, std::unique_ptr<QRhiTexture>>::first );
 			if ( found == material.m_Frames.end() )
 			{
 				material.m_Frames.emplace_back( pTexture, nullptr );
@@ -871,10 +871,10 @@ void CMapRenderer::MakePipelines( QRhiRenderTarget *pTarget )
 	};
 	// Edges read the mesh's vertices alone; faces also where their light is (a buffer of its own).
 	QRhiVertexInputLayout lineLayout;
-	lineLayout.setBindings( { QRhiVertexInputBinding( sizeof( xv::map::MeshVertex_t ) ) } );
+	lineLayout.setBindings( { QRhiVertexInputBinding( sizeof( vt::map::MeshVertex_t ) ) } );
 	lineLayout.setAttributes( attributes );
 	QRhiVertexInputLayout layout;
-	layout.setBindings( { QRhiVertexInputBinding( sizeof( xv::map::MeshVertex_t ) ), QRhiVertexInputBinding( sizeof( xv::map::LightVertex_t ) ) } );
+	layout.setBindings( { QRhiVertexInputBinding( sizeof( vt::map::MeshVertex_t ) ), QRhiVertexInputBinding( sizeof( vt::map::LightVertex_t ) ) } );
 	std::vector<QRhiVertexInputAttribute> faceAttributes( attributes );
 	faceAttributes.emplace_back( 1, 6, QRhiVertexInputAttribute::Float4, 0 );
 	layout.setAttributes( faceAttributes.begin(), faceAttributes.end() );
@@ -1093,7 +1093,7 @@ void CMapRenderer::MeasureExposure( const MapFrame_t &frame, QRhiRenderTarget *p
 			}
 		}
 		// Every fourth pixel each way is plenty for its brightest 2% and its middle.
-		const float flNext = xv::map::NextExposure( xv::map::ShownLuminance( pPixels, nWidth, nHeight, static_cast<std::size_t>( nWidth ) * 4, 4, flGamma ), flExposure, flMin, flMax );
+		const float flNext = vt::map::NextExposure( vt::map::ShownLuminance( pPixels, nWidth, nHeight, static_cast<std::size_t>( nWidth ) * 4, 4, flGamma ), flExposure, flMin, flMax );
 		if ( m_pfnExposure )
 		{
 			m_pfnExposure( flNext );
@@ -1151,13 +1151,13 @@ void CMapRenderer::Render( QRhiCommandBuffer *pCommands, QRhiRenderTarget *pTarg
 	m_Stats.m_nTriangles = 0;
 
 	// The world's frame, and the 3D skybox's when it is drawn: textured views only.
-	const xv::map::ShadeOptions_t &shade = frame.m_Options.m_Shade;
-	const bool bSky = frame.m_Options.m_SkyboxCamera && shade.m_nMode != xv::map::RasterMode_t::RASTER_MODE_FLAT && shade.m_nMode != xv::map::RasterMode_t::RASTER_MODE_WIREFRAME;
-	auto uniformsFor = [ & ]( const xv::map::CViewCamera &camera, bool bSkyPass ) {
+	const vt::map::ShadeOptions_t &shade = frame.m_Options.m_Shade;
+	const bool bSky = frame.m_Options.m_SkyboxCamera && shade.m_nMode != vt::map::RasterMode_t::RASTER_MODE_FLAT && shade.m_nMode != vt::map::RasterMode_t::RASTER_MODE_WIREFRAME;
+	auto uniformsFor = [ & ]( const vt::map::CViewCamera &camera, bool bSkyPass ) {
 		FrameUniforms_t uniforms{};
 		// The shaders take positions relative to the eye (see map.vert), so the matrix looks from
 		// the origin.
-		xv::map::CViewCamera atOrigin = camera;
+		vt::map::CViewCamera atOrigin = camera;
 		atOrigin.m_Eye = {};
 		const std::array<float, 16> matrix = atOrigin.GetViewProjection();
 		const QMatrix4x4 viewProjection = m_pRhi->clipSpaceCorrMatrix() * QMatrix4x4( matrix.data() ).transposed();
@@ -1205,7 +1205,7 @@ void CMapRenderer::Render( QRhiCommandBuffer *pCommands, QRhiRenderTarget *pTarg
 			uniforms.m_Lighting[ 3 ] = shade.m_bLightHdr ? 2.0f : 1.0f;
 		}
 		uniforms.m_Lighting[ 2 ] = shade.m_flLightScale;
-		if ( const xv::map::Fog_t *pFog = shade.m_pFog )
+		if ( const vt::map::Fog_t *pFog = shade.m_pFog )
 		{
 			uniforms.m_FogColor[ 0 ] = pFog->m_vecColor.m_flX;
 			uniforms.m_FogColor[ 1 ] = pFog->m_vecColor.m_flY;
@@ -1237,14 +1237,14 @@ void CMapRenderer::Render( QRhiCommandBuffer *pCommands, QRhiRenderTarget *pTarg
 		// The world grid's square is laid out from the point of its plane nearest the eye, so
 		// what the card adds up stays small however far the plane's origin is.
 		{
-			const xv::map::RasterOptions_t &options = frame.m_Options;
-			const xv::map::Point_t normal = xv::map::Cross( options.m_WorldGridU, options.m_WorldGridV );
-			const xv::map::Point_t fromOrigin = xv::map::Subtract( camera.m_Eye, options.m_WorldGridOrigin );
-			const xv::map::Point_t toPlane = xv::map::Scale( normal, -xv::map::Dot( fromOrigin, normal ) );
+			const vt::map::RasterOptions_t &options = frame.m_Options;
+			const vt::map::Point_t normal = vt::map::Cross( options.m_WorldGridU, options.m_WorldGridV );
+			const vt::map::Point_t fromOrigin = vt::map::Subtract( camera.m_Eye, options.m_WorldGridOrigin );
+			const vt::map::Point_t toPlane = vt::map::Scale( normal, -vt::map::Dot( fromOrigin, normal ) );
 			uniforms.m_WorldGrid[ 0 ] = options.m_flWorldGrid;
 			uniforms.m_WorldGrid[ 1 ] = static_cast<float>( camera.m_flFar * 2.0 );
-			uniforms.m_WorldGrid[ 2 ] = static_cast<float>( xv::map::Dot( fromOrigin, options.m_WorldGridU ) );
-			uniforms.m_WorldGrid[ 3 ] = static_cast<float>( xv::map::Dot( fromOrigin, options.m_WorldGridV ) );
+			uniforms.m_WorldGrid[ 2 ] = static_cast<float>( vt::map::Dot( fromOrigin, options.m_WorldGridU ) );
+			uniforms.m_WorldGrid[ 3 ] = static_cast<float>( vt::map::Dot( fromOrigin, options.m_WorldGridV ) );
 			for ( std::size_t i = 0; i < 3; i++ )
 			{
 				uniforms.m_WorldGridAt[ i ] = static_cast<float>( toPlane[ i ] );
@@ -1263,7 +1263,7 @@ void CMapRenderer::Render( QRhiCommandBuffer *pCommands, QRhiRenderTarget *pTarg
 		pUpdates->updateDynamicBuffer( m_pFrame.get(), m_nFrameStride * ( nSlot + 2 ), sizeof uniforms, &uniforms );
 	};
 	upload( uniformsFor( frame.m_Camera, false ), 0 );
-	xv::map::CViewCamera skyCamera;
+	vt::map::CViewCamera skyCamera;
 	if ( bSky )
 	{
 		skyCamera = *frame.m_Options.m_SkyboxCamera;
@@ -1272,20 +1272,20 @@ void CMapRenderer::Render( QRhiCommandBuffer *pCommands, QRhiRenderTarget *pTarg
 		upload( uniformsFor( skyCamera, true ), 3 );
 	}
 
-	// The 2D sky behind everything, in place of the flat background (xv::map::RenderView's).
-	const bool bTextured = shade.m_nMode != xv::map::RasterMode_t::RASTER_MODE_FLAT && shade.m_nMode != xv::map::RasterMode_t::RASTER_MODE_WIREFRAME;
+	// The 2D sky behind everything, in place of the flat background (vt::map::RenderView's).
+	const bool bTextured = shade.m_nMode != vt::map::RasterMode_t::RASTER_MODE_FLAT && shade.m_nMode != vt::map::RasterMode_t::RASTER_MODE_WIREFRAME;
 	const bool bSkyBehind = frame.m_Options.m_bSkyBackground && m_pSkyFor && !frame.m_Options.m_bTransparent && bTextured;
 	if ( bSkyBehind )
 	{
-		xv::map::CViewCamera atOrigin = frame.m_Camera;
+		vt::map::CViewCamera atOrigin = frame.m_Camera;
 		atOrigin.m_Eye = {};
 		const std::array<float, 16> matrix = atOrigin.GetViewProjection();
 		const QMatrix4x4 clipToWorld = ( m_pRhi->clipSpaceCorrMatrix() * QMatrix4x4( matrix.data() ).transposed() ).inverted();
 		SkyViewUniforms_t view{};
 		std::memcpy( view.m_ClipToWorld, clipToWorld.constData(), sizeof view.m_ClipToWorld );
-		const bool bLighting = shade.m_nMode == xv::map::RasterMode_t::RASTER_MODE_LIGHTING;
+		const bool bLighting = shade.m_nMode == vt::map::RasterMode_t::RASTER_MODE_LIGHTING;
 		view.m_Options[ 0 ] = bLighting ? shade.m_flMonitorGamma / 2.2f : 0.0f;
-		view.m_Options[ 1 ] = bLighting && frame.m_pLighting && shade.m_bLightHdr ? xv::map::UNMEASURED_ALPHA / 255.0f : 1.0f;
+		view.m_Options[ 1 ] = bLighting && frame.m_pLighting && shade.m_bLightHdr ? vt::map::UNMEASURED_ALPHA / 255.0f : 1.0f;
 		pUpdates->updateDynamicBuffer( m_pSkyView.get(), 0, sizeof view, &view );
 	}
 
@@ -1307,12 +1307,12 @@ void CMapRenderer::Render( QRhiCommandBuffer *pCommands, QRhiRenderTarget *pTarg
 		pCommands->draw( 3 );
 		m_nDrawCalls++;
 	}
-	const xv::map::RasterScene_t scene = frame.MakeScene();
-	auto materialOf = [ &scene ]( std::uint32_t n ) -> const xv::map::RasterMaterial_t * { return n < scene.m_Materials.size() ? &scene.m_Materials[ n ] : nullptr; };
+	const vt::map::RasterScene_t scene = frame.MakeScene();
+	auto materialOf = [ &scene ]( std::uint32_t n ) -> const vt::map::RasterMaterial_t * { return n < scene.m_Materials.size() ? &scene.m_Materials[ n ] : nullptr; };
 	struct Later_t
 	{
 		std::size_t m_nMesh;
-		const xv::map::MeshBatch_t *m_pBatch;
+		const vt::map::MeshBatch_t *m_pBatch;
 		double m_flDistance;
 	};
 	QRhiShaderResourceBindings *pBound = nullptr;
@@ -1339,7 +1339,7 @@ void CMapRenderer::Render( QRhiCommandBuffer *pCommands, QRhiRenderTarget *pTarg
 		pBound = pBindings;
 		nBoundOffset = nOffset;
 	};
-	auto draw = [ & ]( std::size_t nMesh, const xv::map::MeshBatch_t &batch, QRhiGraphicsPipeline *pWanted, bool bReflection = false ) {
+	auto draw = [ & ]( std::size_t nMesh, const vt::map::MeshBatch_t &batch, QRhiGraphicsPipeline *pWanted, bool bReflection = false ) {
 		if ( pPipeline != pWanted )
 		{
 			pCommands->setGraphicsPipeline( pWanted );
@@ -1357,31 +1357,31 @@ void CMapRenderer::Render( QRhiCommandBuffer *pCommands, QRhiRenderTarget *pTarg
 		m_Stats.m_nTriangles += static_cast<int>( batch.m_nIndexCount / 3 );
 	};
 	// Every face in view of camera: opaque ones, then see-through ones far to near.
-	auto faces = [ & ]( const xv::map::CViewCamera &camera, bool bSkyPass ) {
+	auto faces = [ & ]( const vt::map::CViewCamera &camera, bool bSkyPass ) {
 		std::vector<Later_t> later;
 		for ( std::size_t nMesh = 0; nMesh < scene.m_Meshes.size(); nMesh++ )
 		{
-			const xv::map::CMapMesh &mesh = *scene.m_Meshes[ nMesh ];
+			const vt::map::CMapMesh &mesh = *scene.m_Meshes[ nMesh ];
 			if ( !m_Meshes[ nMesh ].m_pVertices || !m_Meshes[ nMesh ].m_pIndices || !m_Meshes[ nMesh ].m_pLight )
 			{
 				continue;
 			}
-			for ( const xv::map::MeshBatch_t &batch : mesh.m_Batches )
+			for ( const vt::map::MeshBatch_t &batch : mesh.m_Batches )
 			{
 				const bool bChunk = batch.m_nChunk < mesh.m_Chunks.size();
 				if ( bChunk && ( !camera.CanSee( mesh.m_Chunks[ batch.m_nChunk ].m_Bounds ) || ( bSkyPass && !mesh.m_Chunks[ batch.m_nChunk ].m_Bounds.Intersects( frame.m_Options.m_SkyboxRoom ) ) ) )
 				{
 					continue;
 				}
-				const xv::map::RasterMaterial_t *pMaterial = materialOf( batch.m_nMaterial );
+				const vt::map::RasterMaterial_t *pMaterial = materialOf( batch.m_nMaterial );
 				if ( pMaterial && IsToggledOff( *pMaterial, frame.m_Options.m_bToolTextures, frame.m_Options.m_bNodraw ) )
 				{
 					continue;
 				}
-				if ( shade.m_nMode != xv::map::RasterMode_t::RASTER_MODE_FLAT && IsSeeThrough( pMaterial ) )
+				if ( shade.m_nMode != vt::map::RasterMode_t::RASTER_MODE_FLAT && IsSeeThrough( pMaterial ) )
 				{
-					const xv::map::Point_t centre = bChunk ? mesh.m_Chunks[ batch.m_nChunk ].m_Bounds.GetCenter() : camera.m_Eye;
-					later.push_back( { nMesh, &batch, xv::map::Length( xv::map::Subtract( centre, camera.m_Eye ) ) } );
+					const vt::map::Point_t centre = bChunk ? mesh.m_Chunks[ batch.m_nChunk ].m_Bounds.GetCenter() : camera.m_Eye;
+					later.push_back( { nMesh, &batch, vt::map::Length( vt::map::Subtract( centre, camera.m_Eye ) ) } );
 					continue;
 				}
 				const bool bSkyFace = bSky && !bSkyPass && shade.m_bSkyFaces && pMaterial && pMaterial->m_Shade.m_bSky;
@@ -1391,10 +1391,10 @@ void CMapRenderer::Render( QRhiCommandBuffer *pCommands, QRhiRenderTarget *pTarg
 		std::ranges::stable_sort( later, std::greater<>{}, &Later_t::m_flDistance );
 		for ( const Later_t &batch : later )
 		{
-			const xv::map::RasterMaterial_t *pMaterial = materialOf( batch.m_pBatch->m_nMaterial );
+			const vt::map::RasterMaterial_t *pMaterial = materialOf( batch.m_pBatch->m_nMaterial );
 			if ( pMaterial && pMaterial->m_Shade.m_bRefract )
 			{
-				// What is behind times the tint, then the reflection added (xv::map::ShadeRefract).
+				// What is behind times the tint, then the reflection added (vt::map::ShadeRefract).
 				draw( batch.m_nMesh, *batch.m_pBatch, m_pMultiply.get() );
 				draw( batch.m_nMesh, *batch.m_pBatch, m_pAdditive.get(), true );
 				continue;
@@ -1418,7 +1418,7 @@ void CMapRenderer::Render( QRhiCommandBuffer *pCommands, QRhiRenderTarget *pTarg
 		pBound = nullptr;
 	}
 	pCommands->setViewport( { 0, 0, flWidth, flHeight, 0.0f, bSky ? 0.5f : 1.0f } );
-	if ( shade.m_nMode != xv::map::RasterMode_t::RASTER_MODE_WIREFRAME )
+	if ( shade.m_nMode != vt::map::RasterMode_t::RASTER_MODE_WIREFRAME )
 	{
 		faces( frame.m_Camera, false );
 	}
@@ -1436,7 +1436,7 @@ void CMapRenderer::Render( QRhiCommandBuffer *pCommands, QRhiRenderTarget *pTarg
 		pBound = nullptr;
 		for ( std::size_t nMesh = 0; nMesh < scene.m_Meshes.size(); nMesh++ )
 		{
-			const xv::map::CMapMesh &mesh = *scene.m_Meshes[ nMesh ];
+			const vt::map::CMapMesh &mesh = *scene.m_Meshes[ nMesh ];
 			const bool bModels = scene.m_Models.contains( &mesh );
 			bind( ( bModels ? models : material ).m_pBindings.get(), meshPass( nMesh ) );
 			if ( !m_Meshes[ nMesh ].m_pLines || !m_Meshes[ nMesh ].m_pVertices || ( bWireframe && scene.m_NoWireframe.contains( &mesh ) ) )
@@ -1449,7 +1449,7 @@ void CMapRenderer::Render( QRhiCommandBuffer *pCommands, QRhiRenderTarget *pTarg
 			m_nDrawCalls++;
 		}
 	};
-	if ( shade.m_nMode == xv::map::RasterMode_t::RASTER_MODE_WIREFRAME )
+	if ( shade.m_nMode == vt::map::RasterMode_t::RASTER_MODE_WIREFRAME )
 	{
 		edges( m_LinesAll, m_ModelLinesAll, true );
 	}

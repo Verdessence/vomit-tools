@@ -16,7 +16,7 @@
 
 #include "Bsp.h"
 
-namespace xv::bsp
+namespace vt::bsp
 {
 
 struct StripperRule_t
@@ -116,4 +116,4 @@ struct StrippedEntity_t
 // add: making a copy of it.
 [[nodiscard]] std::string StripperAddFor( const Entity_t &entity );
 
-} // namespace xv::bsp
+} // namespace vt::bsp

@@ -37,14 +37,14 @@ QByteArray MimeText( const QMimeData *pData )
 //-----------------------------------------------------------------------------
 // Purpose: Puts nodes on the clipboard, laid out afresh.
 //-----------------------------------------------------------------------------
-QMimeData *NodesMimeData( const std::vector<xv::kv1::CNode> &nodes )
+QMimeData *NodesMimeData( const std::vector<vt::kv1::CNode> &nodes )
 {
-	xv::kv1::CDocument document;
-	for ( const xv::kv1::CNode &node : nodes )
+	vt::kv1::CDocument document;
+	for ( const vt::kv1::CNode &node : nodes )
 	{
-		document.InsertRoot( document.m_Roots.size(), node, xv::kv1::Layout_t::LAYOUT_INFER );
+		document.InsertRoot( document.m_Roots.size(), node, vt::kv1::Layout_t::LAYOUT_INFER );
 	}
-	const QByteArray text = QByteArray::fromStdString( xv::kv1::Write( document ) );
+	const QByteArray text = QByteArray::fromStdString( vt::kv1::Write( document ) );
 	auto *pData = new QMimeData;
 	pData->setData( QString::fromLatin1( MIME_TYPE ), text );
 	pData->setText( QString::fromUtf8( text ) );
@@ -54,7 +54,7 @@ QMimeData *NodesMimeData( const std::vector<xv::kv1::CNode> &nodes )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CopyNodes( const std::vector<xv::kv1::CNode> &nodes )
+void CopyNodes( const std::vector<vt::kv1::CNode> &nodes )
 {
 	QGuiApplication::clipboard()->setMimeData( NodesMimeData( nodes ) );
 }
@@ -62,7 +62,7 @@ void CopyNodes( const std::vector<xv::kv1::CNode> &nodes )
 //-----------------------------------------------------------------------------
 // Purpose: The nodes on the clipboard.
 //-----------------------------------------------------------------------------
-std::vector<xv::kv1::CNode> PastedNodes()
+std::vector<vt::kv1::CNode> PastedNodes()
 {
 	return NodesFromMimeData( QGuiApplication::clipboard()->mimeData() );
 }
@@ -70,20 +70,20 @@ std::vector<xv::kv1::CNode> PastedNodes()
 //-----------------------------------------------------------------------------
 // Purpose: The nodes in dragged or copied data.
 //-----------------------------------------------------------------------------
-std::vector<xv::kv1::CNode> NodesFromMimeData( const QMimeData *pData )
+std::vector<vt::kv1::CNode> NodesFromMimeData( const QMimeData *pData )
 {
 	const QByteArray text = MimeText( pData );
 	if ( text.trimmed().isEmpty() )
 	{
 		return {};
 	}
-	const xv::kv1::CParseResult parsed = xv::kv1::Parse( text.toStdString() );
+	const vt::kv1::CParseResult parsed = vt::kv1::Parse( text.toStdString() );
 	if ( parsed.HasErrors() )
 	{
 		return {};
 	}
-	std::vector<xv::kv1::CNode> nodes;
-	for ( const xv::kv1::CNode &node : parsed.m_Document.m_Roots )
+	std::vector<vt::kv1::CNode> nodes;
+	for ( const vt::kv1::CNode &node : parsed.m_Document.m_Roots )
 	{
 		if ( node.IsPair() || node.IsBlock() )
 		{

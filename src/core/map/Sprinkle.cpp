@@ -22,7 +22,7 @@
 #include "map/VmfValues.h"
 #include "util/Numbers.h"
 
-namespace xv::map
+namespace vt::map
 {
 namespace
 {
@@ -458,4 +458,4 @@ std::size_t CSprinkleStroke::GetRemovedCount() const
 	return removed.size();
 }
 
-} // namespace xv::map
+} // namespace vt::map

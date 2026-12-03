@@ -44,8 +44,8 @@ CManifestDialog::CManifestDialog( Format_t nFormat, const QString &szManifestPat
 	setWindowTitle( tr( "Generate %1" ).arg( szManifestPath ) );
 	resize( 1100, 640 );
 	const bool bParticles = nFormat == Format_t::FORMAT_PARTICLES;
-	const auto current = xv::kv1::Parse( szCurrent );
-	std::vector<std::string> listed = bParticles ? xv::particles::ManifestFiles( current.m_Document ) : xv::sound::ManifestFiles( current.m_Document );
+	const auto current = vt::kv1::Parse( szCurrent );
+	std::vector<std::string> listed = bParticles ? vt::particles::ManifestFiles( current.m_Document ) : vt::sound::ManifestFiles( current.m_Document );
 
 	m_pFiles = new QTreeWidget;
 	m_pFiles->setObjectName( QStringLiteral( "manifestFiles" ) );
@@ -64,7 +64,7 @@ CManifestDialog::CManifestDialog( Format_t nFormat, const QString &szManifestPat
 		pItem->setCheckState( COLUMN_FILE, bListed || ( pFile && pFile->m_bSuggested ) ? Qt::Checked : Qt::Unchecked );
 		if ( bParticles )
 		{
-			pItem->setCheckState( COLUMN_PRECACHE, xv::particles::IsPrecached( current.m_Document, szPath.toStdString() ) ? Qt::Checked : Qt::Unchecked );
+			pItem->setCheckState( COLUMN_PRECACHE, vt::particles::IsPrecached( current.m_Document, szPath.toStdString() ) ? Qt::Checked : Qt::Unchecked );
 			pItem->setToolTip( COLUMN_PRECACHE, tr( "Precache every system in the file as the game starts ('!' before the path)" ) );
 		}
 		QStringList status;
@@ -87,7 +87,7 @@ CManifestDialog::CManifestDialog( Format_t nFormat, const QString &szManifestPat
 		{
 			continue; // listed twice
 		}
-		const auto it = std::ranges::find_if( files, [ &szListed ]( const File_t &file ) { return xv::vfs::NormalizePath( file.m_szPath.toStdString() ) == szListed; } );
+		const auto it = std::ranges::find_if( files, [ &szListed ]( const File_t &file ) { return vt::vfs::NormalizePath( file.m_szPath.toStdString() ) == szListed; } );
 		File_t missing{ szPath, false, false, {} };
 		addRow( szPath, true, it != files.end() ? &*it : &missing );
 	}
@@ -178,10 +178,10 @@ CManifestDialog::CManifestDialog( Format_t nFormat, const QString &szManifestPat
 //-----------------------------------------------------------------------------
 QTreeWidgetItem *CManifestDialog::ItemFor( const QString &szPath ) const
 {
-	const std::string szWanted = xv::vfs::NormalizePath( szPath.toStdString() );
+	const std::string szWanted = vt::vfs::NormalizePath( szPath.toStdString() );
 	for ( int i = 0; i < m_pFiles->topLevelItemCount(); i++ )
 	{
-		if ( xv::vfs::NormalizePath( m_pFiles->topLevelItem( i )->text( COLUMN_FILE ).toStdString() ) == szWanted )
+		if ( vt::vfs::NormalizePath( m_pFiles->topLevelItem( i )->text( COLUMN_FILE ).toStdString() ) == szWanted )
 		{
 			return m_pFiles->topLevelItem( i );
 		}
@@ -195,13 +195,13 @@ QTreeWidgetItem *CManifestDialog::ItemFor( const QString &szPath ) const
 //-----------------------------------------------------------------------------
 std::string CManifestDialog::GetText() const
 {
-	auto parsed = xv::kv1::Parse( m_szCurrent );
+	auto parsed = vt::kv1::Parse( m_szCurrent );
 	auto &document = parsed.m_Document;
-	if ( std::ranges::none_of( document.m_Roots, &xv::kv1::CNode::IsBlock ) )
+	if ( std::ranges::none_of( document.m_Roots, &vt::kv1::CNode::IsBlock ) )
 	{
 		const char *pszBlock = m_nFormat == Format_t::FORMAT_SOUNDSCAPES ? "soundscapes_manifest" : m_nFormat == Format_t::FORMAT_SOUNDSCRIPTS ? "game_sounds_manifest"
 																																			   : "particles_manifest";
-		document.AppendRoot( xv::kv1::CNode::MakeBlock( pszBlock ) );
+		document.AppendRoot( vt::kv1::CNode::MakeBlock( pszBlock ) );
 	}
 	for ( int i = 0; i < m_pFiles->topLevelItemCount(); i++ )
 	{
@@ -214,28 +214,28 @@ std::string CManifestDialog::GetText() const
 			const bool bPrecache = pItem->checkState( COLUMN_PRECACHE ) == Qt::Checked;
 			if ( bListed && !bWanted )
 			{
-				xv::particles::RemoveFromManifest( document, szPath );
+				vt::particles::RemoveFromManifest( document, szPath );
 			}
 			else if ( bListed )
 			{
-				xv::particles::SetPrecached( document, szPath, bPrecache );
+				vt::particles::SetPrecached( document, szPath, bPrecache );
 			}
 			else if ( bWanted )
 			{
-				xv::particles::AddToManifest( document, szPath, bPrecache );
+				vt::particles::AddToManifest( document, szPath, bPrecache );
 			}
 			continue;
 		}
 		if ( bListed && !bWanted )
 		{
-			xv::sound::RemoveFromManifest( document, szPath );
+			vt::sound::RemoveFromManifest( document, szPath );
 		}
 		else if ( !bListed && bWanted )
 		{
-			xv::sound::AddToManifest( document, m_nFormat == Format_t::FORMAT_SOUNDSCAPES ? xv::sound::FileKind_t::FILE_KIND_SOUNDSCAPE : xv::sound::FileKind_t::FILE_KIND_SOUNDSCRIPT, szPath );
+			vt::sound::AddToManifest( document, m_nFormat == Format_t::FORMAT_SOUNDSCAPES ? vt::sound::FileKind_t::FILE_KIND_SOUNDSCAPE : vt::sound::FileKind_t::FILE_KIND_SOUNDSCRIPT, szPath );
 		}
 	}
-	return xv::kv1::Write( document );
+	return vt::kv1::Write( document );
 }
 
 //-----------------------------------------------------------------------------

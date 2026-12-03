@@ -12,7 +12,7 @@
 #include "map/Brushes.h"
 #include "map/Faces.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 namespace
@@ -546,4 +546,4 @@ MapEdit_t HollowObjects( const CScene &scene, const std::vector<std::uint32_t> &
 	return edit;
 }
 
-} // namespace xv::map
+} // namespace vt::map

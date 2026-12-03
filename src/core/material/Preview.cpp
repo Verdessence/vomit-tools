@@ -16,7 +16,7 @@
 
 #include "kv1/Kv1.h"
 
-namespace xv::material
+namespace vt::material
 {
 
 namespace
@@ -1022,4 +1022,4 @@ MeshFragment_t ShadeMesh( const Shading_t &shading, const MeshSample_t &surface,
 	const auto fragment = Shade( shading, { surface.m_vecPosition, Normalized( surface.m_vecNormal ), Normalized( surface.m_vecTangent ), Normalized( surface.m_vecBitangent ), surface.m_flU, surface.m_flV }, options, 0.5f );
 	return { fragment.m_vecColor, fragment.m_flAlpha, fragment.m_bDiscard, fragment.m_bBlend, fragment.m_bAdditive };
 }
-} // namespace xv::material
+} // namespace vt::material

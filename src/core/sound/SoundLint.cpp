@@ -14,7 +14,7 @@
 #include "../vfs/Vfs.h"
 #include "SoundConstants.h"
 
-namespace xv::sound
+namespace vt::sound
 {
 
 namespace
@@ -611,4 +611,4 @@ bool RemoveFromManifest( kv1::CDocument &manifest, std::string_view szPath )
 	return bRemoved;
 }
 
-} // namespace xv::sound
+} // namespace vt::sound

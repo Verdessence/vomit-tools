@@ -20,7 +20,7 @@
 #include "map/VmfValues.h"
 #include "util/Numbers.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 //-----------------------------------------------------------------------------
@@ -323,4 +323,4 @@ Entity_t MakeOverlay( const CMap &map, Point_t origin, Point_t normal, int nSide
 	return entity;
 }
 
-} // namespace xv::map
+} // namespace vt::map

@@ -19,7 +19,7 @@
 #include "map/Scene.h"
 #include "map/Sprites.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 // The material every mote is drawn with.
@@ -82,4 +82,4 @@ private:
 	float m_flOwed = 0.0f; // motes due but not yet born
 };
 
-} // namespace xv::map
+} // namespace vt::map

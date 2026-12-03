@@ -21,7 +21,7 @@
 
 #include "Mdl.h"
 
-namespace xv::model
+namespace vt::model
 {
 
 using Bytes_t = std::vector<std::byte>;
@@ -159,4 +159,4 @@ void SetPoseParameter( Bytes_t &mdl, int nParameter, float flStart, float flEnd,
 //-----------------------------------------------------------------------------
 void SetPhysicsText( Bytes_t &phy, const std::string &szText );
 
-} // namespace xv::model
+} // namespace vt::model

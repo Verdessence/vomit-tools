@@ -9,7 +9,7 @@
 #include <cstdio>
 #include <map>
 
-namespace xv::demo
+namespace vt::demo
 {
 
 namespace
@@ -90,4 +90,4 @@ std::string SprayFile( std::uint32_t nLogo )
 	return szPath;
 }
 
-} // namespace xv::demo
+} // namespace vt::demo

@@ -11,7 +11,7 @@
 
 #include "map/Map.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 // Splits an output's value. The parameter is everything between the input and the delay, so
@@ -19,4 +19,4 @@ namespace xv::map
 // times are left out, which Hammer reads as once.
 [[nodiscard]] Connection_t ParseConnection( std::string_view szOutput, std::string_view szValue );
 
-} // namespace xv::map
+} // namespace vt::map

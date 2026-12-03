@@ -16,7 +16,7 @@
 #include "map/Geometry.h"
 #include "map/Map.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 // "x y z", with or without brackets or parentheses around it.
@@ -38,4 +38,4 @@ namespace xv::map
 [[nodiscard]] std::string FormatAxis( const TextureAxis_t &axis );         // "[x y z shift] scale"
 [[nodiscard]] std::string FormatColor( Color_t color );                    // "r g b"
 
-} // namespace xv::map
+} // namespace vt::map

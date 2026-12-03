@@ -37,7 +37,7 @@
 #include "TexturePresets.h"
 #include "sky/Sky.h"
 
-using namespace xv::texture;
+using namespace vt::texture;
 
 namespace
 {
@@ -161,7 +161,7 @@ CTextureOptionsDialog::CTextureOptionsDialog( Mode_t nMode, std::vector<NamedSou
 	setWindowTitle( nMode == MODE_IMPORT ? tr( "Create VTF" ) : nMode == MODE_BATCH ? tr( "Settings for Each Picture" )
 																					: tr( "Convert Texture" ) );
 	const bool bSimple = CInterfaceMode::Instance().IsSimple();
-	const xv::particles::CNames &names = ParticleNames();
+	const vt::particles::CNames &names = ParticleNames();
 
 	// Six pictures named like a sky's faces start as a cube map, in the VTF's order; one picture
 	// twice as wide as tall is offered as a panorama.
@@ -667,7 +667,7 @@ std::vector<SourceImage_t> CTextureOptionsDialog::GetSources() const
 		const SourceImage_t &panorama = sources.front();
 		const bool bLight = !panorama.m_Light.Empty();
 		std::vector<SourceImage_t> faces;
-		for ( CFloatImage &face : xv::sky::CubeMapFromPanorama( bLight ? panorama.m_Light : ToFloat( panorama.m_Image ), m_pPanoramaSize->currentData().toInt(), static_cast<float>( m_pPanoramaYaw->value() ) ) )
+		for ( CFloatImage &face : vt::sky::CubeMapFromPanorama( bLight ? panorama.m_Light : ToFloat( panorama.m_Image ), m_pPanoramaSize->currentData().toInt(), static_cast<float>( m_pPanoramaYaw->value() ) ) )
 		{
 			SourceImage_t source;
 			source.m_Image = ToEightBit( face );
@@ -883,7 +883,7 @@ QTreeWidget *MakeFlagList( std::uint32_t nFlags, bool bHeaderFlags )
 	pFlags->header()->setSectionResizeMode( 0, QHeaderView::ResizeToContents );
 	for ( const ListedFlag_t &flag : ListedFlags( nFlags, bHeaderFlags ) )
 	{
-		const xv::particles::PlainName_t plain = ParticleNames().Texture( "flag:" + std::string{ flag.m_szName } );
+		const vt::particles::PlainName_t plain = ParticleNames().Texture( "flag:" + std::string{ flag.m_szName } );
 		auto *pItem = new QTreeWidgetItem( pFlags, { bSimple ? Qs( plain.m_szName ) : Qs( flag.m_szName ), Qs( plain.m_szMeaning ) } );
 		pItem->setData( 0, Qt::UserRole, static_cast<qulonglong>( flag.m_nBit ) );
 		pItem->setCheckState( 0, nFlags & flag.m_nBit ? Qt::Checked : Qt::Unchecked );

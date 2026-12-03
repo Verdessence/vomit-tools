@@ -10,7 +10,7 @@
 #include <cmath>
 #include <tuple>
 
-namespace xv::map
+namespace vt::map
 {
 namespace
 {
@@ -107,4 +107,4 @@ CMapMesh BuildParticleMesh( std::span<const ParticleSprite_t> particles )
 	return mesh;
 }
 
-} // namespace xv::map
+} // namespace vt::map

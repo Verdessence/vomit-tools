@@ -34,22 +34,22 @@ constexpr float DEMO_CATCH_UP = 3.0f;
 //          the entities its cpoint1... keys name (the first of each name), as far as the
 //          simulation has points.
 //-----------------------------------------------------------------------------
-std::vector<std::optional<xv::CVec3>> ControlPointsOf( const xv::map::CScene &scene, std::size_t nEntity )
+std::vector<std::optional<vt::CVec3>> ControlPointsOf( const vt::map::CScene &scene, std::size_t nEntity )
 {
 	const auto &entities = scene.m_Map.m_Entities;
-	const xv::map::Entity_t &entity = entities[ nEntity ];
-	std::vector<std::optional<xv::CVec3>> points( xv::particles::CSimulation::CONTROL_POINTS );
-	points[ 0 ] = xv::map::ToVec3( scene.m_Entities[ nEntity ].m_Origin );
-	for ( int n = 1; n < xv::particles::CSimulation::CONTROL_POINTS; n++ )
+	const vt::map::Entity_t &entity = entities[ nEntity ];
+	std::vector<std::optional<vt::CVec3>> points( vt::particles::CSimulation::CONTROL_POINTS );
+	points[ 0 ] = vt::map::ToVec3( scene.m_Entities[ nEntity ].m_Origin );
+	for ( int n = 1; n < vt::particles::CSimulation::CONTROL_POINTS; n++ )
 	{
 		const std::string_view szName = entity.GetValue( std::format( "cpoint{}", n ) );
 		if ( szName.empty() )
 			continue;
 		for ( std::size_t e = 0; e < entities.size(); e++ )
 		{
-			if ( !entities[ e ].m_bDeleted && xv::kv1::EqualsIgnoreCase( entities[ e ].GetValue( "targetname" ), szName ) )
+			if ( !entities[ e ].m_bDeleted && vt::kv1::EqualsIgnoreCase( entities[ e ].GetValue( "targetname" ), szName ) )
 			{
-				points[ static_cast<std::size_t>( n ) ] = xv::map::ToVec3( scene.m_Entities[ e ].m_Origin );
+				points[ static_cast<std::size_t>( n ) ] = vt::map::ToVec3( scene.m_Entities[ e ].m_Origin );
 				break;
 			}
 		}
@@ -60,10 +60,10 @@ std::vector<std::optional<xv::CVec3>> ControlPointsOf( const xv::map::CScene &sc
 //-----------------------------------------------------------------------------
 // Purpose: What starts dust over when it changes: its keys and the bounds of its brushes.
 //-----------------------------------------------------------------------------
-std::string DustKey( const xv::map::Entity_t &entity, const xv::map::DustEmitter_t &emitter )
+std::string DustKey( const vt::map::Entity_t &entity, const vt::map::DustEmitter_t &emitter )
 {
 	std::string szKey;
-	for ( const xv::map::EntityKey_t &key : entity.m_Keys )
+	for ( const vt::map::EntityKey_t &key : entity.m_Keys )
 	{
 		if ( !key.m_bDeleted )
 			szKey += std::format( "{}={}|", key.m_szKey, key.m_szValue );
@@ -106,7 +106,7 @@ void CMapParticles::Stop()
 // Purpose: Every file is read and compiled on the thread; the names and the mount come back to
 //          the window's thread, which then plays what the scene asks for.
 //-----------------------------------------------------------------------------
-void CMapParticles::Start( std::optional<xv::vfs::CGameInfo> game, std::string szMapName )
+void CMapParticles::Start( std::optional<vt::vfs::CGameInfo> game, std::string szMapName )
 {
 	Stop();
 	m_bStop = false;
@@ -125,7 +125,7 @@ void CMapParticles::Start( std::optional<xv::vfs::CGameInfo> game, std::string s
 	m_DetailSprite.reset();
 	m_Missing.clear();
 	m_pFileSystem.reset();
-	m_pMaterials = std::make_shared<const std::vector<xv::map::RasterMaterial_t>>();
+	m_pMaterials = std::make_shared<const std::vector<vt::map::RasterMaterial_t>>();
 	if ( !game )
 	{
 		m_bReady = true;
@@ -133,27 +133,27 @@ void CMapParticles::Start( std::optional<xv::vfs::CGameInfo> game, std::string s
 		return;
 	}
 	m_Worker = std::thread( [ this, game = std::move( *game ), szMapName = std::move( szMapName ), nGeneration ] {
-		auto pFileSystem = std::make_shared<xv::vfs::CFileSystem>();
+		auto pFileSystem = std::make_shared<vt::vfs::CFileSystem>();
 		pFileSystem->Mount( game );
-		std::map<std::string, Found_t, xv::particles::CLessNoCase> systems;
+		std::map<std::string, Found_t, vt::particles::CLessNoCase> systems;
 		std::set<std::string> read;
-		auto readFile = [ & ]( const std::string &szFile ) -> std::shared_ptr<const xv::particles::CLibrary> {
+		auto readFile = [ & ]( const std::string &szFile ) -> std::shared_ptr<const vt::particles::CLibrary> {
 			read.insert( szFile );
 			const auto bytes = pFileSystem->Read( szFile );
 			if ( !bytes )
 				return nullptr;
-			auto document = xv::dmx::Read( *bytes );
-			if ( !document.m_Document || !xv::particles::IsParticleFile( *document.m_Document ) )
+			auto document = vt::dmx::Read( *bytes );
+			if ( !document.m_Document || !vt::particles::IsParticleFile( *document.m_Document ) )
 				return nullptr;
-			return std::make_shared<const xv::particles::CLibrary>( xv::particles::Compile( *document.m_Document ) );
+			return std::make_shared<const vt::particles::CLibrary>( vt::particles::Compile( *document.m_Document ) );
 		};
 		// The map's own manifest comes last: its systems stand in for the game's of the same name.
-		for ( const std::string &szManifest : { std::string{ xv::particles::MANIFEST_PATH }, xv::particles::MapManifestPath( szMapName ) } )
+		for ( const std::string &szManifest : { std::string{ vt::particles::MANIFEST_PATH }, vt::particles::MapManifestPath( szMapName ) } )
 		{
 			const std::optional<std::string> text = pFileSystem->ReadText( szManifest );
 			if ( !text )
 				continue;
-			for ( const std::string &szFile : xv::particles::ManifestFiles( xv::kv1::Parse( *text ).m_Document ) )
+			for ( const std::string &szFile : vt::particles::ManifestFiles( vt::kv1::Parse( *text ).m_Document ) )
 			{
 				if ( m_bStop )
 					return;
@@ -197,7 +197,7 @@ void CMapParticles::Start( std::optional<xv::vfs::CGameInfo> game, std::string s
 // Purpose: A system keeps playing while its entity names the same effect at the same control
 //          points; anything else about it changing starts it over.
 //-----------------------------------------------------------------------------
-void CMapParticles::SetScene( std::shared_ptr<const xv::map::CScene> pScene )
+void CMapParticles::SetScene( std::shared_ptr<const vt::map::CScene> pScene )
 {
 	m_pScene = std::move( pScene );
 	if ( !m_bReady || !m_pScene )
@@ -210,10 +210,10 @@ void CMapParticles::SetScene( std::shared_ptr<const xv::map::CScene> pScene )
 	const auto &entities = m_pScene->m_Map.m_Entities;
 	for ( std::size_t e = 0; e < entities.size() && playing.size() < MAX_PLAYING; e++ )
 	{
-		const xv::map::Entity_t &entity = entities[ e ];
+		const vt::map::Entity_t &entity = entities[ e ];
 		if ( dust.size() < MAX_PLAYING )
 		{
-			if ( std::optional<xv::map::DustEmitter_t> emitter = xv::map::ReadDustEmitter( *m_pScene, e ) )
+			if ( std::optional<vt::map::DustEmitter_t> emitter = vt::map::ReadDustEmitter( *m_pScene, e ) )
 			{
 				const std::uint32_t nObject = m_pScene->EntityObject( e );
 				std::string szKey = DustKey( entity, *emitter );
@@ -224,13 +224,13 @@ void CMapParticles::SetScene( std::shared_ptr<const xv::map::CScene> pScene )
 					continue;
 				}
 				const float flWarm = std::min( emitter->m_flLifetimeMax, 10.0f );
-				auto pDust = std::make_unique<xv::map::CDust>( std::move( *emitter ), static_cast<std::uint32_t>( entity.m_nId ) );
+				auto pDust = std::make_unique<vt::map::CDust>( std::move( *emitter ), static_cast<std::uint32_t>( entity.m_nId ) );
 				pDust->Advance( flWarm ); // filled, as it looks once going
 				dust.push_back( { nObject, std::move( szKey ), std::move( pDust ) } );
 				continue;
 			}
 		}
-		if ( entity.m_bDeleted || !xv::kv1::EqualsIgnoreCase( entity.GetClassname(), "info_particle_system" ) )
+		if ( entity.m_bDeleted || !vt::kv1::EqualsIgnoreCase( entity.GetClassname(), "info_particle_system" ) )
 			continue;
 		const std::string szEffect{ entity.GetValue( "effect_name" ) };
 		if ( szEffect.empty() )
@@ -242,7 +242,7 @@ void CMapParticles::SetScene( std::shared_ptr<const xv::map::CScene> pScene )
 				m_Missing.push_back( szEffect );
 			continue;
 		}
-		const std::vector<std::optional<xv::CVec3>> points = ControlPointsOf( *m_pScene, e );
+		const std::vector<std::optional<vt::CVec3>> points = ControlPointsOf( *m_pScene, e );
 		std::string szKey = szEffect;
 		for ( const auto &point : points )
 			szKey += point ? std::format( "|{} {} {}", point->m_flX, point->m_flY, point->m_flZ ) : std::string{ "|" };
@@ -256,7 +256,7 @@ void CMapParticles::SetScene( std::shared_ptr<const xv::map::CScene> pScene )
 		Playing_t system = StartSystem( found->second, static_cast<std::uint32_t>( entity.m_nId ), points );
 		system.m_nObject = nObject;
 		system.m_szKey = std::move( szKey );
-		system.m_pSimulation->SetViewer( *points[ 0 ] + xv::CVec3{ -200, 0, 60 } );
+		system.m_pSimulation->SetViewer( *points[ 0 ] + vt::CVec3{ -200, 0, 60 } );
 		system.m_pSimulation->Advance( WARM_UP );
 		playing.push_back( std::move( system ) );
 	}
@@ -268,19 +268,19 @@ void CMapParticles::SetScene( std::shared_ptr<const xv::map::CScene> pScene )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-CMapParticles::Playing_t CMapParticles::StartSystem( const Found_t &found, std::uint32_t nSeed, const std::vector<std::optional<xv::CVec3>> &points )
+CMapParticles::Playing_t CMapParticles::StartSystem( const Found_t &found, std::uint32_t nSeed, const std::vector<std::optional<vt::CVec3>> &points )
 {
 	Playing_t system;
 	system.m_pLibrary = found.m_pLibrary;
-	system.m_pSimulation = std::make_unique<xv::particles::CSimulation>( found.m_pLibrary, found.m_nDefinition, nSeed );
+	system.m_pSimulation = std::make_unique<vt::particles::CSimulation>( found.m_pLibrary, found.m_nDefinition, nSeed );
 	for ( std::size_t n = 0; n < points.size(); n++ )
 	{
 		if ( points[ n ] )
 			system.m_pSimulation->SetControlPoint( static_cast<int>( n ), *points[ n ] );
 	}
-	const xv::particles::CLibrary *pLibrary = found.m_pLibrary.get();
+	const vt::particles::CLibrary *pLibrary = found.m_pLibrary.get();
 	system.m_pSimulation->SetSequenceFrames( [ this, pLibrary ]( std::size_t nDefinition, int nSequence ) {
-		const xv::particles::Sprite_t *pSprite = SpriteFor( *pLibrary, nDefinition );
+		const vt::particles::Sprite_t *pSprite = SpriteFor( *pLibrary, nDefinition );
 		const auto *pSequence = pSprite ? pSprite->m_Sheet.Sequence( nSequence ) : nullptr;
 		return pSequence ? static_cast<int>( pSequence->m_Frames.size() ) : 0;
 	} );
@@ -292,7 +292,7 @@ CMapParticles::Playing_t CMapParticles::StartSystem( const Found_t &found, std::
 //          simulated up to its age, but no more than DEMO_CATCH_UP of it: a system on for
 //          minutes looks as it does after a few seconds.
 //-----------------------------------------------------------------------------
-void CMapParticles::PlayDemo( const std::vector<Wanted_t> &wanted, float flStep, bool bJumped, xv::CVec3 vecViewer, std::uint32_t nObject )
+void CMapParticles::PlayDemo( const std::vector<Wanted_t> &wanted, float flStep, bool bJumped, vt::CVec3 vecViewer, std::uint32_t nObject )
 {
 	m_pScene.reset();
 	m_Dust.clear();
@@ -380,7 +380,7 @@ void CMapParticles::UpdateDetail()
 {
 	if ( !m_bReady || !m_pScene )
 		return;
-	const xv::map::Entity_t &world = m_pScene->m_Map.m_World;
+	const vt::map::Entity_t &world = m_pScene->m_Map.m_World;
 	std::string szFile{ world.GetValue( "detailvbsp" ) };
 	if ( szFile.empty() )
 		szFile = "detail.vbsp";
@@ -391,7 +391,7 @@ void CMapParticles::UpdateDetail()
 	{
 		m_szDetailFile = szFile;
 		const std::optional<std::string> text = m_pFileSystem ? m_pFileSystem->ReadText( szFile ) : std::nullopt;
-		m_pDetailDefinitions = std::make_shared<const xv::map::DetailTypes_t>( text ? xv::map::ReadDetailTypes( xv::kv1::Parse( *text ).m_Document ) : xv::map::DetailTypes_t{} );
+		m_pDetailDefinitions = std::make_shared<const vt::map::DetailTypes_t>( text ? vt::map::ReadDetailTypes( vt::kv1::Parse( *text ).m_Document ) : vt::map::DetailTypes_t{} );
 	}
 	if ( szMaterial != m_szDetailMaterial )
 	{
@@ -399,7 +399,7 @@ void CMapParticles::UpdateDetail()
 		m_DetailSprite.reset();
 	}
 	const std::shared_ptr<const std::vector<std::string>> pTypes = m_pDetailTypes;
-	m_pDetailProps = std::make_unique<xv::map::CDetailProps>( m_pDetailDefinitions, *m_pScene, [ &pTypes ]( std::uint32_t nMaterial ) {
+	m_pDetailProps = std::make_unique<vt::map::CDetailProps>( m_pDetailDefinitions, *m_pScene, [ &pTypes ]( std::uint32_t nMaterial ) {
 		return pTypes && nMaterial < pTypes->size() ? ( *pTypes )[ nMaterial ] : std::string{};
 	} );
 }
@@ -437,7 +437,7 @@ std::size_t CMapParticles::GetParticleCount() const
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-const xv::particles::CSimulation *CMapParticles::GetSimulation( std::uint32_t nObject ) const
+const vt::particles::CSimulation *CMapParticles::GetSimulation( std::uint32_t nObject ) const
 {
 	const auto found = std::ranges::find( m_Playing, nObject, &Playing_t::m_nObject );
 	return found != m_Playing.end() ? found->m_pSimulation.get() : nullptr;
@@ -446,30 +446,30 @@ const xv::particles::CSimulation *CMapParticles::GetSimulation( std::uint32_t nO
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-std::optional<xv::map::ParticleSource_t> CMapParticles::FindSource( std::string_view szEffect ) const
+std::optional<vt::map::ParticleSource_t> CMapParticles::FindSource( std::string_view szEffect ) const
 {
 	if ( !m_bReady || !m_pFileSystem )
 		return std::nullopt;
 	const auto found = m_Systems.find( std::string{ szEffect } );
 	if ( found == m_Systems.end() )
-		return xv::map::ParticleSource_t{};
-	return xv::map::ParticleSource_t{ true, found->second.m_szUnlistedFile };
+		return vt::map::ParticleSource_t{};
+	return vt::map::ParticleSource_t{ true, found->second.m_szUnlistedFile };
 }
 
 //-----------------------------------------------------------------------------
 // Purpose: The sprite as the particle editor reads it (a soft dot when its material can't be).
 //-----------------------------------------------------------------------------
-const xv::particles::Sprite_t *CMapParticles::SpriteFor( const xv::particles::CLibrary &library, std::size_t nDefinition )
+const vt::particles::Sprite_t *CMapParticles::SpriteFor( const vt::particles::CLibrary &library, std::size_t nDefinition )
 {
 	if ( nDefinition >= library.m_Definitions.size() )
 		return nullptr;
 	const auto key = std::pair{ &library, nDefinition };
 	if ( const auto found = m_Sprites.find( key ); found != m_Sprites.end() )
 		return found->second.m_pSprite.get();
-	const xv::vfs::CFileSystem *pFileSystem = m_pFileSystem.get();
-	const xv::particles::FileReader_t read = [ pFileSystem ]( std::string_view szPath ) { return pFileSystem ? pFileSystem->Read( szPath ) : std::nullopt; };
+	const vt::vfs::CFileSystem *pFileSystem = m_pFileSystem.get();
+	const vt::particles::FileReader_t read = [ pFileSystem ]( std::string_view szPath ) { return pFileSystem ? pFileSystem->Read( szPath ) : std::nullopt; };
 	Sprite_t &sprite = m_Sprites[ key ];
-	sprite.m_pSprite = std::make_unique<xv::particles::Sprite_t>( xv::particles::LoadSprite( library.m_Definitions[ nDefinition ].m_szMaterial, read ) );
+	sprite.m_pSprite = std::make_unique<vt::particles::Sprite_t>( vt::particles::LoadSprite( library.m_Definitions[ nDefinition ].m_szMaterial, read ) );
 	MakeMaterial( sprite );
 	return sprite.m_pSprite.get();
 }
@@ -481,10 +481,10 @@ const CMapParticles::Sprite_t &CMapParticles::DustSprite()
 {
 	if ( !m_DustSprite )
 	{
-		const xv::vfs::CFileSystem *pFileSystem = m_pFileSystem.get();
-		const xv::particles::FileReader_t read = [ pFileSystem ]( std::string_view szPath ) { return pFileSystem ? pFileSystem->Read( szPath ) : std::nullopt; };
+		const vt::vfs::CFileSystem *pFileSystem = m_pFileSystem.get();
+		const vt::particles::FileReader_t read = [ pFileSystem ]( std::string_view szPath ) { return pFileSystem ? pFileSystem->Read( szPath ) : std::nullopt; };
 		m_DustSprite.emplace();
-		m_DustSprite->m_pSprite = std::make_unique<xv::particles::Sprite_t>( xv::particles::LoadSprite( xv::map::DUST_MATERIAL, read ) );
+		m_DustSprite->m_pSprite = std::make_unique<vt::particles::Sprite_t>( vt::particles::LoadSprite( vt::map::DUST_MATERIAL, read ) );
 		MakeMaterial( *m_DustSprite );
 	}
 	return *m_DustSprite;
@@ -497,10 +497,10 @@ const CMapParticles::Sprite_t &CMapParticles::DetailSprite()
 {
 	if ( !m_DetailSprite )
 	{
-		const xv::vfs::CFileSystem *pFileSystem = m_pFileSystem.get();
-		const xv::particles::FileReader_t read = [ pFileSystem ]( std::string_view szPath ) { return pFileSystem ? pFileSystem->Read( szPath ) : std::nullopt; };
+		const vt::vfs::CFileSystem *pFileSystem = m_pFileSystem.get();
+		const vt::particles::FileReader_t read = [ pFileSystem ]( std::string_view szPath ) { return pFileSystem ? pFileSystem->Read( szPath ) : std::nullopt; };
 		m_DetailSprite.emplace();
-		m_DetailSprite->m_pSprite = std::make_unique<xv::particles::Sprite_t>( xv::particles::LoadSprite( m_szDetailMaterial, read ) );
+		m_DetailSprite->m_pSprite = std::make_unique<vt::particles::Sprite_t>( vt::particles::LoadSprite( m_szDetailMaterial, read ) );
 		MakeMaterial( *m_DetailSprite );
 	}
 	return *m_DetailSprite;
@@ -512,7 +512,7 @@ const CMapParticles::Sprite_t &CMapParticles::DetailSprite()
 //-----------------------------------------------------------------------------
 void CMapParticles::MakeMaterial( Sprite_t &sprite )
 {
-	sprite.m_pTexture = std::make_shared<xv::map::RasterTexture_t>();
+	sprite.m_pTexture = std::make_shared<vt::map::RasterTexture_t>();
 	sprite.m_pTexture->m_Mips = sprite.m_pSprite->m_Mips;
 	if ( !sprite.m_pTexture->m_Mips.empty() )
 	{
@@ -521,21 +521,21 @@ void CMapParticles::MakeMaterial( Sprite_t &sprite )
 	}
 	// Sheets' frames sit side by side: sampling past a frame's edge would show its neighbour.
 	sprite.m_pTexture->m_bClampS = sprite.m_pTexture->m_bClampT = true;
-	xv::map::RasterMaterial_t material;
-	xv::map::ShadeMaterial_t &shade = material.m_Shade;
+	vt::map::RasterMaterial_t material;
+	vt::map::ShadeMaterial_t &shade = material.m_Shade;
 	shade.m_pBase = sprite.m_pTexture.get();
 	shade.m_nWidth = sprite.m_pTexture->m_nWidth;
 	shade.m_nHeight = sprite.m_pTexture->m_nHeight;
 	shade.m_bUnlit = true;
 	shade.m_bVertexColor = true;
-	shade.m_bAdditive = sprite.m_pSprite->m_nBlend == xv::particles::Sprite_t::Blend_t::BLEND_ADDITIVE;
+	shade.m_bAdditive = sprite.m_pSprite->m_nBlend == vt::particles::Sprite_t::Blend_t::BLEND_ADDITIVE;
 	shade.m_bTranslucent = !shade.m_bAdditive;
 	// Blended as the particle editor blends: overbright past 1 and $addself still brighten.
 	shade.m_bPremultiplied = true;
-	shade.m_bAddOver = sprite.m_pSprite->m_nBlend == xv::particles::Sprite_t::Blend_t::BLEND_ADD_OVER;
+	shade.m_bAddOver = sprite.m_pSprite->m_nBlend == vt::particles::Sprite_t::Blend_t::BLEND_ADD_OVER;
 	shade.m_flAddSelf = sprite.m_pSprite->m_flAddSelf;
 	material.m_bNoCull = true;
-	auto pMaterials = std::make_shared<std::vector<xv::map::RasterMaterial_t>>( *m_pMaterials );
+	auto pMaterials = std::make_shared<std::vector<vt::map::RasterMaterial_t>>( *m_pMaterials );
 	sprite.m_nMaterial = static_cast<std::uint32_t>( pMaterials->size() );
 	pMaterials->push_back( material );
 	m_pMaterials = std::move( pMaterials );
@@ -544,7 +544,7 @@ void CMapParticles::MakeMaterial( Sprite_t &sprite )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-std::shared_ptr<const xv::map::CMapMesh> CMapParticles::BuildMesh( xv::map::Point_t eye, xv::map::Point_t right, xv::map::Point_t up, std::uint32_t nFirstMaterial, const std::vector<std::uint32_t> *pOnly, bool bParticles, bool bDetail ) const
+std::shared_ptr<const vt::map::CMapMesh> CMapParticles::BuildMesh( vt::map::Point_t eye, vt::map::Point_t right, vt::map::Point_t up, std::uint32_t nFirstMaterial, const std::vector<std::uint32_t> *pOnly, bool bParticles, bool bDetail ) const
 {
 	const bool bDetailProps = bDetail && GetDetailPropCount() > 0;
 	if ( !( bParticles && IsPlaying() ) && !bDetailProps )
@@ -552,21 +552,21 @@ std::shared_ptr<const xv::map::CMapMesh> CMapParticles::BuildMesh( xv::map::Poin
 		return nullptr;
 	}
 	auto *pSelf = const_cast<CMapParticles *>( this ); // sprites are read when first drawn
-	std::vector<xv::map::ParticleSprite_t> sprites;
+	std::vector<vt::map::ParticleSprite_t> sprites;
 	if ( bDetailProps )
 	{
 		const Sprite_t &sheet = pSelf->DetailSprite();
 		const std::array<int, 2> size{ std::max( 1, sheet.m_pTexture->m_nWidth ), std::max( 1, sheet.m_pTexture->m_nHeight ) };
 		// Further than the game's cl_detaildist by default: a map is looked at from further off
 		// than it is played.
-		xv::map::DetailView_t view;
+		vt::map::DetailView_t view;
 		view.m_flDistance = static_cast<float>( CPreferences::Instance().GetMapPreferences().m_flDetailDistance );
 		view.m_flFade = std::min( view.m_flFade, view.m_flDistance * 0.5f );
 		m_pDetailProps->Layout( eye, right, up, view, nFirstMaterial + sheet.m_nMaterial, size, sprites );
 	}
 	if ( !bParticles )
 	{
-		return sprites.empty() ? nullptr : std::make_shared<const xv::map::CMapMesh>( xv::map::BuildParticleMesh( sprites ) );
+		return sprites.empty() ? nullptr : std::make_shared<const vt::map::CMapMesh>( vt::map::BuildParticleMesh( sprites ) );
 	}
 	if ( !m_Dust.empty() )
 	{
@@ -584,14 +584,14 @@ std::shared_ptr<const xv::map::CMapMesh> CMapParticles::BuildMesh( xv::map::Poin
 		// The others play on unseen, so they are warm when shown again.
 		if ( pOnly && !std::ranges::binary_search( *pOnly, system.m_nObject ) )
 			continue;
-		const xv::particles::CLibrary *pLibrary = system.m_pLibrary.get();
-		const auto quads = xv::particles::WorldLayout( *system.m_pSimulation, xv::map::ToVec3( eye ), xv::map::ToVec3( right ), xv::map::ToVec3( up ), [ pSelf, pLibrary ]( std::size_t nDefinition ) { return pSelf->SpriteFor( *pLibrary, nDefinition ); } );
-		for ( const xv::particles::WorldQuad_t &quad : quads )
+		const vt::particles::CLibrary *pLibrary = system.m_pLibrary.get();
+		const auto quads = vt::particles::WorldLayout( *system.m_pSimulation, vt::map::ToVec3( eye ), vt::map::ToVec3( right ), vt::map::ToVec3( up ), [ pSelf, pLibrary ]( std::size_t nDefinition ) { return pSelf->SpriteFor( *pLibrary, nDefinition ); } );
+		for ( const vt::particles::WorldQuad_t &quad : quads )
 		{
 			const auto found = m_Sprites.find( { pLibrary, quad.m_nDefinition } );
 			if ( found == m_Sprites.end() )
 				continue;
-			xv::map::ParticleSprite_t sprite;
+			vt::map::ParticleSprite_t sprite;
 			sprite.m_Corners = quad.m_Corners;
 			sprite.m_Rect = quad.m_Rect;
 			sprite.m_Color = { quad.m_vecColor[ 0 ], quad.m_vecColor[ 1 ], quad.m_vecColor[ 2 ], quad.m_flAlpha };
@@ -601,5 +601,5 @@ std::shared_ptr<const xv::map::CMapMesh> CMapParticles::BuildMesh( xv::map::Poin
 			sprites.push_back( sprite );
 		}
 	}
-	return sprites.empty() ? nullptr : std::make_shared<const xv::map::CMapMesh>( xv::map::BuildParticleMesh( sprites ) );
+	return sprites.empty() ? nullptr : std::make_shared<const vt::map::CMapMesh>( vt::map::BuildParticleMesh( sprites ) );
 }

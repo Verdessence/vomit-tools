@@ -32,7 +32,7 @@ class QPainter;
 class QPushButton;
 class QTimer;
 
-namespace xv::vfs
+namespace vt::vfs
 {
 class CFileSystem;
 }
@@ -60,9 +60,9 @@ public:
 	void Toggle();
 	// The simulation moved on by simulated seconds at once (the timer's own steps aside).
 	void Advance( double flSeconds );
-	[[nodiscard]] const xv::map::CPhysicsScene *GetScene() const { return m_pScene.get(); }
+	[[nodiscard]] const vt::map::CPhysicsScene *GetScene() const { return m_pScene.get(); }
 	// The panel's settings.
-	[[nodiscard]] xv::map::PhysicsSettings_t GetSettings() const;
+	[[nodiscard]] vt::map::PhysicsSettings_t GetSettings() const;
 
 private:
 	void Tick();
@@ -72,21 +72,21 @@ private:
 	void UpdateStatus();
 	void Refresh();
 	// A model's collision, read once (null when it has none).
-	[[nodiscard]] std::shared_ptr<const xv::map::PropCollision_t> CollisionOf( std::string_view szModel );
+	[[nodiscard]] std::shared_ptr<const vt::map::PropCollision_t> CollisionOf( std::string_view szModel );
 
 	CMapEditor &m_Editor;
 	bool m_bActive = false;
 	bool m_bPanelUpdating = false;
 	bool m_bPreviewing = false; // the document's signals from our own previews aren't another edit
-	std::unique_ptr<xv::map::CPhysicsScene> m_pScene;
-	std::shared_ptr<const xv::map::CScene> m_pBase; // the map as it was when it started
+	std::unique_ptr<vt::map::CPhysicsScene> m_pScene;
+	std::shared_ptr<const vt::map::CScene> m_pBase; // the map as it was when it started
 	QTimer *m_pTimer = nullptr;
 	QElapsedTimer m_Clock;
 	double m_flGrabDepth = 0.0;
 	std::string m_szProblem;
 	// The game's files for the models' collision, and what was read of them.
-	std::unique_ptr<xv::vfs::CFileSystem> m_pFileSystem;
-	std::map<std::string, std::shared_ptr<const xv::map::PropCollision_t>> m_Collisions;
+	std::unique_ptr<vt::vfs::CFileSystem> m_pFileSystem;
+	std::map<std::string, std::shared_ptr<const vt::map::PropCollision_t>> m_Collisions;
 
 	QPushButton *m_pToggle = nullptr;
 	QLabel *m_pStatus = nullptr;

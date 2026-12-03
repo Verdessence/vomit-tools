@@ -29,12 +29,12 @@ class CDemoFigures
 {
 public:
 	// A model's studio files: the model first, then the ones it includes (its animations).
-	using Studio_t = std::vector<xv::model::CStudioFile>;
+	using Studio_t = std::vector<vt::model::CStudioFile>;
 	using Studios_t = std::map<std::string, std::shared_ptr<const Studio_t>>;
 
 	// Each model's studio files, by its lower-case name (a thread may call this); a model that
 	// won't read is left out.
-	[[nodiscard]] static Studios_t ReadStudios( const std::set<std::string> &models, const xv::model::Reader_t &pfnRead );
+	[[nodiscard]] static Studios_t ReadStudios( const std::set<std::string> &models, const vt::model::Reader_t &pfnRead );
 	void SetStudios( Studios_t studios );
 	void Clear();
 
@@ -43,27 +43,27 @@ public:
 	{
 		int m_nEntity = 0; // whose: a figure that hasn't changed keeps its mesh
 		std::string m_szModel;                          // lower case
-		const xv::map::PropModel_t *m_pModel = nullptr; // as the map's resources loaded it
+		const vt::map::PropModel_t *m_pModel = nullptr; // as the map's resources loaded it
 		int m_nSkin = 0;
 		std::string m_szWeapon; // the held weapon's world model, lower case; empty for none
-		const xv::map::PropModel_t *m_pWeapon = nullptr;
-		xv::CVec3 m_vecOrigin;   // the feet
+		const vt::map::PropModel_t *m_pWeapon = nullptr;
+		vt::CVec3 m_vecOrigin;   // the feet
 		float m_flYaw = 0.0f;    // the way the player looks
 		float m_flPitch = 0.0f;
-		xv::CVec3 m_vecVelocity; // units a second
+		vt::CVec3 m_vecVelocity; // units a second
 		bool m_bDucked = false;
 		double m_flSeconds = 0.0; // the demo's time, for the animations' cycles
 	};
 	// The figure posed and placed in the world, its vertices object nObject; null when its
 	// model isn't loaded.
-	[[nodiscard]] std::shared_ptr<const xv::map::CMapMesh> Build( const Figure_t &figure, std::uint32_t nObject );
+	[[nodiscard]] std::shared_ptr<const vt::map::CMapMesh> Build( const Figure_t &figure, std::uint32_t nObject );
 
 	// Where an attachment of a figure's model (by index) is in the world, as last built: its
 	// place, its bone in the pose, the attachment's own place on the bone. nullopt when the
 	// figure wasn't built or its model has no such attachment.
-	[[nodiscard]] std::optional<xv::map::Transform_t> AttachmentOf( int nEntity, int nAttachment ) const;
+	[[nodiscard]] std::optional<vt::map::Transform_t> AttachmentOf( int nEntity, int nAttachment ) const;
 	// Its right hand: the attachment there, else the hand's bone (where a held weapon is).
-	[[nodiscard]] std::optional<xv::map::Transform_t> HandOf( int nEntity ) const;
+	[[nodiscard]] std::optional<vt::map::Transform_t> HandOf( int nEntity ) const;
 
 	// A prop's model (a prop_dynamic's) in one of its sequences (the demo's m_nSequence: the
 	// model's own sequences, then its included models'), at a cycle (0 to 1), in model space;
@@ -71,12 +71,12 @@ public:
 	struct PropPose_t
 	{
 		std::string m_szModel; // lower case
-		const xv::map::PropModel_t *m_pModel = nullptr;
+		const vt::map::PropModel_t *m_pModel = nullptr;
 		int m_nSkin = 0;
 		int m_nSequence = 0;
 		double m_flCycle = 0.0;
 	};
-	[[nodiscard]] std::shared_ptr<const xv::map::CMapMesh> PoseProp( const PropPose_t &prop, std::uint32_t nObject );
+	[[nodiscard]] std::shared_ptr<const vt::map::CMapMesh> PoseProp( const PropPose_t &prop, std::uint32_t nObject );
 	// A model's sequence: how long one cycle of it is (seconds) and whether it loops; nullopt
 	// when its studio files weren't read or it hasn't the sequence.
 	struct Timing_t
@@ -112,17 +112,17 @@ private:
 	// A posed model in model space, and the pose (its bones' transforms) it is in.
 	struct Posed_t
 	{
-		std::shared_ptr<const xv::map::CMapMesh> m_pMesh;
-		std::shared_ptr<const std::vector<xv::model::CTransform>> m_pPose;
+		std::shared_ptr<const vt::map::CMapMesh> m_pMesh;
+		std::shared_ptr<const std::vector<vt::model::CTransform>> m_pPose;
 	};
 	[[nodiscard]] Posed_t Pose( const Figure_t &figure, const Studio_t &studio, const Choice_t &choice, int nCycleStep, int nPitchStep, std::uint32_t nObject );
-	[[nodiscard]] std::optional<xv::map::Transform_t> BoneOf( int nEntity, int nBone, const xv::model::CTransform &local ) const;
+	[[nodiscard]] std::optional<vt::map::Transform_t> BoneOf( int nEntity, int nBone, const vt::model::CTransform &local ) const;
 
 	// A model with its weapon in the reference pose, in model space, and where each vertex of
 	// it comes from: the model (0) or the weapon (1), and the vertex there.
 	struct Template_t
 	{
-		std::shared_ptr<const xv::map::CMapMesh> m_pMesh;
+		std::shared_ptr<const vt::map::CMapMesh> m_pMesh;
 		std::vector<std::pair<std::uint32_t, std::uint32_t>> m_Sources;
 	};
 	[[nodiscard]] const Template_t &TemplateFor( const Figure_t &figure, std::uint32_t nObject );
@@ -135,15 +135,15 @@ private:
 	// Each figure's last placing, kept while it is in the same pose at the same place.
 	struct Placed_t
 	{
-		std::shared_ptr<const xv::map::CMapMesh> m_pPosed, m_pPlaced;
-		xv::CVec3 m_vecOrigin;
+		std::shared_ptr<const vt::map::CMapMesh> m_pPosed, m_pPlaced;
+		vt::CVec3 m_vecOrigin;
 		float m_flYaw = 0.0f;
-		std::shared_ptr<const std::vector<xv::model::CTransform>> m_pPose; // null: the reference pose
-		std::shared_ptr<const xv::model::CModel> m_pModel;
+		std::shared_ptr<const std::vector<vt::model::CTransform>> m_pPose; // null: the reference pose
+		std::shared_ptr<const vt::model::CModel> m_pModel;
 	};
 	std::map<int, Placed_t> m_Placed;
 	// Props' poses in model space: model, skin, sequence, cycle step.
-	std::map<std::tuple<std::string, int, int, int>, std::shared_ptr<const xv::map::CMapMesh>> m_PropPoses;
+	std::map<std::tuple<std::string, int, int, int>, std::shared_ptr<const vt::map::CMapMesh>> m_PropPoses;
 };
 
 // The upper-body sequences' name for a weapon, from its world model ("models/weapons/

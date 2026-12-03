@@ -19,7 +19,7 @@
 
 #include "texture/Image.h"
 
-namespace xv::texture
+namespace vt::texture
 {
 
 // The sequences of a sprite sheet (the VTF's sheet resource): which part of the texture each frame
@@ -83,4 +83,4 @@ struct PackedSheet_t
 // two pictures. nullopt, with the reason, when a picture is missing or it won't fit in 8192².
 [[nodiscard]] std::optional<PackedSheet_t> PackSheet( const CMks &mks, const std::map<std::string, CImage> &pictures, std::string *pError = nullptr, int nPadding = 1 );
 
-} // namespace xv::texture
+} // namespace vt::texture

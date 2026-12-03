@@ -21,7 +21,7 @@
 #include "shader/Interpreter.h"
 #include "texture/Image.h"
 
-namespace xv::shader
+namespace vt::shader
 {
 
 enum class ScreenBlend_t
@@ -55,4 +55,4 @@ struct ScreenEffect_t
 // pictures are frame itself, the caller passing it); nullopt, with why, when the shader can't run.
 [[nodiscard]] std::optional<texture::CImage> ApplyScreenEffect( const CPixelShader &shader, const ScreenEffect_t &effect, const texture::CImage &frame, const std::array<const texture::CImage *, 4> &textures, std::string *pError = nullptr );
 
-} // namespace xv::shader
+} // namespace vt::shader

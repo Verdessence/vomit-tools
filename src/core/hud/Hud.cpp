@@ -18,7 +18,7 @@
 
 #include "util/Numbers.h"
 
-namespace xv::hud
+namespace vt::hud
 {
 
 namespace
@@ -1021,4 +1021,4 @@ MovedPos_t MoveTo( const kv1::CNode &element, int nX, int nY, const Screen_t &sc
 	return { inverse( "xpos", nX, nParentWide ), inverse( "ypos", nY, nParentTall ) };
 }
 
-} // namespace xv::hud
+} // namespace vt::hud

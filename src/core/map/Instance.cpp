@@ -20,7 +20,7 @@
 #include "map/Edit.h"
 #include "util/Scan.h"
 
-namespace xv::map
+namespace vt::map
 {
 
 // What the instances of one map share: each file's scene, once per set of replacements, the
@@ -675,4 +675,4 @@ bool SetInstanceParameter( const CMap &map, Entity_t &entity, std::string_view s
 	return true;
 }
 
-} // namespace xv::map
+} // namespace vt::map

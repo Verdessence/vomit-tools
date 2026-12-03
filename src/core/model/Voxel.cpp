@@ -7,7 +7,7 @@
 #include <cmath>
 #include <memory>
 #include <stdexcept>
-namespace xv::model
+namespace vt::model
 {
 //-----------------------------------------------------------------------------
 // Purpose: Fits convex pieces to the mesh surface without filling gaps between limbs or wings.
@@ -78,4 +78,4 @@ std::vector<Convex_t> VoxelHulls( std::span<const std::array<double, 3>> points,
 	}
 	return hulls;
 }
-} // namespace xv::model
+} // namespace vt::model

@@ -34,7 +34,7 @@
 
 int DemoCommand( int argc, char **argv );
 
-using namespace xv::demo;
+using namespace vt::demo;
 
 namespace
 {
@@ -438,7 +438,7 @@ std::map<std::string, std::string> ReadLanguage( const std::filesystem::path &de
 		if ( !in )
 			continue;
 		std::string szText( ( std::istreambuf_iterator<char>( in ) ), std::istreambuf_iterator<char>() );
-		for ( auto &[ szToken, szValue ] : xv::hud::ReadTokens( xv::kv1::Parse( xv::hud::LanguageText( szText ) ).m_Document ) )
+		for ( auto &[ szToken, szValue ] : vt::hud::ReadTokens( vt::kv1::Parse( vt::hud::LanguageText( szText ) ).m_Document ) )
 			tokens[ szToken ] = std::move( szValue );
 	}
 	return tokens;
@@ -452,16 +452,16 @@ std::map<std::string, std::string> ReadLanguage( const std::filesystem::path &de
 int PrintSounds( const CDemo &demo, const CContents &contents, const std::string &szGame )
 {
 	std::string szError;
-	const auto game = xv::vfs::CGameInfo::Load( std::filesystem::path( szGame ) / "gameinfo.txt", &szError );
+	const auto game = vt::vfs::CGameInfo::Load( std::filesystem::path( szGame ) / "gameinfo.txt", &szError );
 	if ( !game )
 	{
 		std::fprintf( stderr, "demo sounds: %s\n", szError.c_str() );
 		return 1;
 	}
-	xv::vfs::CFileSystem files;
+	vt::vfs::CFileSystem files;
 	files.Mount( *game );
 	const std::string szMap = demo.GetHeader().m_szMap;
-	const xv::vfs::CMount *pMapMount = nullptr;
+	const vt::vfs::CMount *pMapMount = nullptr;
 	for ( const char *pszFolder : { "maps", "download/maps" } )
 	{
 		const std::filesystem::path map = std::filesystem::path( szGame ) / pszFolder / ( szMap + ".bsp" );
@@ -512,11 +512,11 @@ int PrintSounds( const CDemo &demo, const CContents &contents, const std::string
 		{
 			szWhere = "sentence";
 		}
-		else if ( const std::string szPath = xv::sound::WaveGamePath( szName ); szPath.empty() )
+		else if ( const std::string szPath = vt::sound::WaveGamePath( szName ); szPath.empty() )
 		{
 			szWhere = "no file (" + szName + ")";
 		}
-		else if ( const xv::vfs::CMount *pMount = files.Resolve( szPath ); !pMount )
+		else if ( const vt::vfs::CMount *pMount = files.Resolve( szPath ); !pMount )
 		{
 			szWhere = "MISSING " + szPath;
 			nMissing++;
@@ -525,8 +525,8 @@ int PrintSounds( const CDemo &demo, const CContents &contents, const std::string
 		else
 		{
 			std::string szDecode;
-			const auto bytes = pMount->Read( xv::vfs::NormalizePath( szPath ) );
-			const auto pClip = bytes ? xv::audio::Decode( *bytes, &szDecode ) : nullptr;
+			const auto bytes = pMount->Read( vt::vfs::NormalizePath( szPath ) );
+			const auto pClip = bytes ? vt::audio::Decode( *bytes, &szDecode ) : nullptr;
 			const std::string szFrom = pMount == pMapMount ? "map" : pMount->GetLocation().filename().string();
 			if ( !pClip )
 			{
@@ -587,7 +587,7 @@ int PrintVoice( const CContents &contents, const std::string &szFolder )
 			char szName[ 64 ];
 			std::snprintf( szName, sizeof( szName ), "%04d-tick%d-entity%d.wav", nIndex, speech.m_nFrom, speech.m_nEntity );
 			std::ofstream out( std::filesystem::path( szFolder ) / szName, std::ios::binary );
-			const std::vector<std::byte> wav = xv::audio::EncodeWav( samples, static_cast<std::uint32_t>( nRate ) );
+			const std::vector<std::byte> wav = vt::audio::EncodeWav( samples, static_cast<std::uint32_t>( nRate ) );
 			out.write( reinterpret_cast<const char *>( wav.data() ), static_cast<std::streamsize>( wav.size() ) );
 		}
 		nIndex++;

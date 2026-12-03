@@ -34,7 +34,7 @@ CBuildingPreview::CBuildingPreview( QWidget *pParent )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-void CBuildingPreview::SetShapes( std::vector<xv::map::SolidGeometry_t> shapes, const xv::map::Box_t &box )
+void CBuildingPreview::SetShapes( std::vector<vt::map::SolidGeometry_t> shapes, const vt::map::Box_t &box )
 {
 	m_Shapes = std::move( shapes );
 	m_Box = box;
@@ -48,7 +48,7 @@ void CBuildingPreview::SetShapes( std::vector<xv::map::SolidGeometry_t> shapes, 
 void CBuildingPreview::paintEvent( QPaintEvent * )
 {
 	QPainter painter( this );
-	xv::map::Box_t bounds = m_Box;
+	vt::map::Box_t bounds = m_Box;
 	for ( const auto &shape : m_Shapes )
 	{
 		bounds.Add( shape.m_Bounds.m_Mins );
@@ -56,7 +56,7 @@ void CBuildingPreview::paintEvent( QPaintEvent * )
 	}
 	if ( bounds.IsEmpty() )
 		return;
-	const xv::map::Point_t size = bounds.GetSize();
+	const vt::map::Point_t size = bounds.GetSize();
 	const double flGap = 6.0;
 	const QRectF frames[] = { QRectF( 0, 0, width(), ( height() - flGap ) / 2.0 ), QRectF( 0, ( height() + flGap ) / 2.0, width(), ( height() - flGap ) / 2.0 ) };
 	for ( const QRectF &frame : frames )
@@ -75,7 +75,7 @@ void CBuildingPreview::paintEvent( QPaintEvent * )
 		const std::size_t nUp = nView == 0 ? 1 : 2;
 		painter.setPen( palette().text().color() );
 		painter.drawText( QPointF{ frames[ nView ].left() + 6, frames[ nView ].top() + 15 }, tr( pszTitles[ nView ] ) );
-		auto map = [ & ]( const xv::map::Point_t &p ) {
+		auto map = [ & ]( const vt::map::Point_t &p ) {
 			const double flX = half.center().x() + ( p[ 0 ] - ( bounds.m_Mins[ 0 ] + bounds.m_Maxs[ 0 ] ) / 2.0 ) * flScale;
 			const double flY = half.center().y() - ( p[ nUp ] - ( bounds.m_Mins[ nUp ] + bounds.m_Maxs[ nUp ] ) / 2.0 ) * flScale;
 			return QPointF{ flX, flY };
@@ -108,19 +108,19 @@ CMapBuildingPanel::CMapBuildingPanel( QWidget *pParent )
 	: QWidget( pParent )
 {
 	setObjectName( QStringLiteral( "mapBuilding" ) );
-	const xv::map::Box_t box{ { 0, 0, 0 }, { 256, 256, 128 } };
+	const vt::map::Box_t box{ { 0, 0, 0 }, { 256, 256, 128 } };
 	auto *pLayout = new QVBoxLayout( this );
 	pLayout->setContentsMargins( 0, 0, 0, 0 );
 	auto *pTop = new QFormLayout;
 	pLayout->addLayout( pTop );
 	m_pKind = new QComboBox;
 	m_pKind->setObjectName( QStringLiteral( "mapBuildingKind" ) );
-	m_pKind->addItem( tr( "Stairs" ), static_cast<int>( xv::map::BuildingKind_t::BUILDING_KIND_STAIRS ) );
-	m_pKind->addItem( tr( "Spiral stairs" ), static_cast<int>( xv::map::BuildingKind_t::BUILDING_KIND_SPIRAL_STAIRS ) );
-	m_pKind->addItem( tr( "Arch" ), static_cast<int>( xv::map::BuildingKind_t::BUILDING_KIND_ARCH ) );
-	m_pKind->addItem( tr( "Room" ), static_cast<int>( xv::map::BuildingKind_t::BUILDING_KIND_ROOM ) );
-	m_pKind->addItem( tr( "Wall with windows" ), static_cast<int>( xv::map::BuildingKind_t::BUILDING_KIND_WINDOW_WALL ) );
-	m_pKind->addItem( tr( "Railing" ), static_cast<int>( xv::map::BuildingKind_t::BUILDING_KIND_RAILING ) );
+	m_pKind->addItem( tr( "Stairs" ), static_cast<int>( vt::map::BuildingKind_t::BUILDING_KIND_STAIRS ) );
+	m_pKind->addItem( tr( "Spiral stairs" ), static_cast<int>( vt::map::BuildingKind_t::BUILDING_KIND_SPIRAL_STAIRS ) );
+	m_pKind->addItem( tr( "Arch" ), static_cast<int>( vt::map::BuildingKind_t::BUILDING_KIND_ARCH ) );
+	m_pKind->addItem( tr( "Room" ), static_cast<int>( vt::map::BuildingKind_t::BUILDING_KIND_ROOM ) );
+	m_pKind->addItem( tr( "Wall with windows" ), static_cast<int>( vt::map::BuildingKind_t::BUILDING_KIND_WINDOW_WALL ) );
+	m_pKind->addItem( tr( "Railing" ), static_cast<int>( vt::map::BuildingKind_t::BUILDING_KIND_RAILING ) );
 	pTop->addRow( tr( "Template" ), m_pKind );
 
 	// The box, as the block tool left it (or the selection's), editable.
@@ -171,7 +171,7 @@ CMapBuildingPanel::CMapBuildingPanel( QWidget *pParent )
 		connect( pCheck, &QCheckBox::toggled, this, &CMapBuildingPanel::Update );
 		return pCheck;
 	};
-	const xv::map::BuildingParams_t defaults;
+	const vt::map::BuildingParams_t defaults;
 	m_pPages = new QStackedWidget;
 	auto page = [ this ]() {
 		auto *pPage = new QWidget;
@@ -307,17 +307,17 @@ CMapBuildingPanel::CMapBuildingPanel( QWidget *pParent )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-xv::map::BuildingKind_t CMapBuildingPanel::GetKind() const
+vt::map::BuildingKind_t CMapBuildingPanel::GetKind() const
 {
-	return static_cast<xv::map::BuildingKind_t>( m_pKind->currentData().toInt() );
+	return static_cast<vt::map::BuildingKind_t>( m_pKind->currentData().toInt() );
 }
 
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-xv::map::Box_t CMapBuildingPanel::GetBox() const
+vt::map::Box_t CMapBuildingPanel::GetBox() const
 {
-	xv::map::Box_t box;
+	vt::map::Box_t box;
 	for ( std::size_t a = 0; a < 3; a++ )
 	{
 		box.m_Mins[ a ] = std::min( m_Mins[ a ]->value(), m_Maxs[ a ]->value() );
@@ -342,7 +342,7 @@ void CMapBuildingPanel::showEvent( QShowEvent *pEvent )
 //-----------------------------------------------------------------------------
 // Purpose: The block tool's box (or the selection's), when the panel is called up.
 //-----------------------------------------------------------------------------
-void CMapBuildingPanel::SetBox( const xv::map::Box_t &box )
+void CMapBuildingPanel::SetBox( const vt::map::Box_t &box )
 {
 	for ( std::size_t a = 0; a < 3; a++ )
 	{
@@ -357,12 +357,12 @@ void CMapBuildingPanel::SetBox( const xv::map::Box_t &box )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-xv::map::BuildingParams_t CMapBuildingPanel::GetParams() const
+vt::map::BuildingParams_t CMapBuildingPanel::GetParams() const
 {
-	xv::map::BuildingParams_t params;
-	const bool bSpiral = GetKind() == xv::map::BuildingKind_t::BUILDING_KIND_SPIRAL_STAIRS;
+	vt::map::BuildingParams_t params;
+	const bool bSpiral = GetKind() == vt::map::BuildingKind_t::BUILDING_KIND_SPIRAL_STAIRS;
 	params.m_nSteps = bSpiral ? m_pSpiralSteps->value() : m_pSteps->value();
-	params.m_nDirection = static_cast<xv::map::BuildingDirection_t>( m_pDirection->currentIndex() );
+	params.m_nDirection = static_cast<vt::map::BuildingDirection_t>( m_pDirection->currentIndex() );
 	params.m_bSolidUnder = bSpiral ? m_pSpiralSolidUnder->isChecked() : m_pSolidUnder->isChecked();
 	params.m_flDegreesPerStep = m_pDegreesPerStep->value();
 	params.m_flInnerRadius = m_pInnerRadius->value();
@@ -395,12 +395,12 @@ void CMapBuildingPanel::Update()
 {
 	if ( !m_pOk )
 		return;
-	const xv::map::CMap scratch;
+	const vt::map::CMap scratch;
 	std::string szError;
-	const xv::map::Box_t box = GetBox();
-	std::vector<xv::map::SolidGeometry_t> shapes;
-	for ( const xv::map::Solid_t &solid : xv::map::GenerateBuilding( scratch, GetKind(), box, GetParams(), {}, &szError ) )
-		shapes.push_back( xv::map::BuildSolid( solid ) );
+	const vt::map::Box_t box = GetBox();
+	std::vector<vt::map::SolidGeometry_t> shapes;
+	for ( const vt::map::Solid_t &solid : vt::map::GenerateBuilding( scratch, GetKind(), box, GetParams(), {}, &szError ) )
+		shapes.push_back( vt::map::BuildSolid( solid ) );
 	m_pPreview->SetShapes( std::move( shapes ), box );
 	m_pProblem->setText( QString::fromStdString( szError ) );
 	m_pProblem->setVisible( !szError.empty() );
