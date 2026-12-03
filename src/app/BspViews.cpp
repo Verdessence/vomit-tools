@@ -13,6 +13,9 @@
 #include <unordered_set>
 
 #include <QCheckBox>
+#include <QDockWidget>
+#include <QMainWindow>
+#include <QSettings>
 #include <QClipboard>
 #include <QCoreApplication>
 #include <QDir>
@@ -46,6 +49,11 @@
 
 namespace
 {
+
+// Where the Stripper editor's panes were left (QSettings).
+constexpr char STRIPPER_PANES_KEY[] = "stripperEditor/panes";
+// Raised when the panes' first layout changes, so a layout kept from before it isn't restored.
+constexpr int STRIPPER_PANES_VERSION = 1;
 
 enum EntityColumn_t
 {
@@ -320,7 +328,14 @@ private:
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-CEntityView::~CEntityView() = default;
+//-----------------------------------------------------------------------------
+// Purpose: The config editor's panes are kept as they were left, for the next one.
+//-----------------------------------------------------------------------------
+CEntityView::~CEntityView()
+{
+	if ( m_pPanes )
+		QSettings{}.setValue( QLatin1String( STRIPPER_PANES_KEY ), m_pPanes->saveState( STRIPPER_PANES_VERSION ) );
+}
 
 //-----------------------------------------------------------------------------
 // Purpose:
@@ -464,9 +479,10 @@ QString CEntityView::DescribeConfig( const QTextCursor &cursor )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-CEntityView::CEntityView( const vt::bsp::CBsp &bsp, const std::filesystem::path &map, QWidget *pParent )
+CEntityView::CEntityView( const vt::bsp::CBsp &bsp, const std::filesystem::path &map, bool bConfigEditor, QWidget *pParent )
 	: QWidget( pParent ),
 	  m_Bsp( bsp ),
+	  m_bConfigEditor( bConfigEditor ),
 	  m_Configs( vt::bsp::FindStripperConfigs( map ) ),
 	  m_ConfigPath( vt::bsp::StripperMapConfigPath( map ) )
 {
@@ -502,6 +518,8 @@ CEntityView::CEntityView( const vt::bsp::CBsp &bsp, const std::filesystem::path 
 	m_pConfigs = new QLabel;
 	m_pConfigs->setObjectName( QStringLiteral( "entityStripperConfigs" ) );
 	m_pConfigs->setTextInteractionFlags( Qt::TextSelectableByMouse );
+	// Never what keeps the row wide: it gives way, the whole list in its tooltip.
+	m_pConfigs->setSizePolicy( QSizePolicy::Ignored, QSizePolicy::Preferred );
 	m_pEdit = new QPushButton( tr( "Edit Config" ) );
 	m_pEdit->setObjectName( QStringLiteral( "entityStripperEdit" ) );
 	m_pEdit->setCheckable( true );
@@ -510,10 +528,17 @@ CEntityView::CEntityView( const vt::bsp::CBsp &bsp, const std::filesystem::path 
 											  : tr( "Edit %1, seeing the changes in the list as you type" ).arg( QString::fromStdU16String( m_ConfigPath.generic_u16string() ) ) );
 	connect( m_pEdit, &QPushButton::toggled, this, &CEntityView::ShowConfigEditor );
 	auto *pStripperBar = new QHBoxLayout;
+	m_pStripperBar = pStripperBar;
 	pStripperBar->addWidget( m_pStripper );
 	pStripperBar->addWidget( m_pConfigs, 1 );
 	pStripperBar->addWidget( m_pEdit );
 	pStripperBar->addWidget( pChoose );
+	// In the config editor the tab is the config: nothing to pick or open.
+	if ( m_bConfigEditor )
+	{
+		m_pEdit->hide();
+		pChoose->hide();
+	}
 	// Edits saved in another editor show at once (and in the editor here, when it has none of its own).
 	m_pWatcher = new QFileSystemWatcher( this );
 	connect( m_pWatcher, &QFileSystemWatcher::fileChanged, this, [ this ] {
@@ -560,6 +585,12 @@ CEntityView::CEntityView( const vt::bsp::CBsp &bsp, const std::filesystem::path 
 	pEditorButtons->addWidget( m_pConfigPath, 1 );
 	pEditorButtons->addWidget( pRevert );
 	pEditorButtons->addWidget( pSave );
+	// The config editor saves with File > Save, and its tab already names the file.
+	if ( m_bConfigEditor )
+	{
+		pRevert->hide();
+		pSave->hide();
+	}
 	m_pEditor = new QWidget;
 	auto *pEditorLayout = new QVBoxLayout( m_pEditor );
 	pEditorLayout->setContentsMargins( 0, 0, 0, 0 );
@@ -612,6 +643,8 @@ CEntityView::CEntityView( const vt::bsp::CBsp &bsp, const std::filesystem::path 
 	m_pProblems->setUniformRowHeights( true );
 	m_pProblems->setColumnWidth( 0, 60 );
 	m_pProblems->setColumnWidth( 1, 520 );
+	// The list's own minimum would hold the pane at a hundred-odd pixels: the header and a row do.
+	m_pProblems->setMinimumHeight( m_pProblems->fontMetrics().height() * 3 );
 	m_pProblems->setToolTip( tr( "Double-click a problem in the config being edited to go to its line" ) );
 	connect( m_pProblems, &QTreeWidget::itemActivated, this, [ this ]( QTreeWidgetItem *pItem ) { GoToProblem( pItem ); } );
 	m_pProblemsPanel = new QWidget;
@@ -621,23 +654,65 @@ CEntityView::CEntityView( const vt::bsp::CBsp &bsp, const std::filesystem::path 
 	pProblemsLayout->addWidget( m_pSummary );
 	pProblemsLayout->addWidget( m_pProblems, 1 );
 
-	auto *pMain = new QSplitter( Qt::Vertical );
-	pMain->addWidget( pSplitter );
-	pMain->addWidget( m_pProblemsPanel );
-	pMain->setStretchFactor( 0, 1 );
-	pMain->setStretchFactor( 1, 0 );
-	pMain->setCollapsible( 0, false );
-	pMain->setSizes( { 640, 120 } );
-
 	auto *pLayout = new QVBoxLayout( this );
 	pLayout->setContentsMargins( 6, 6, 6, 0 );
 	if ( !bsp.HasEntities() && !map.empty() )
 	{
 		pLayout->addWidget( new QLabel( tr( "This map's entity lump is compressed and wouldn't unpack; it may be damaged." ) ) );
 	}
-	pLayout->addLayout( pStripperBar );
-	pLayout->addWidget( m_pSearch );
-	pLayout->addWidget( pMain, 1 );
+	if ( m_bConfigEditor )
+	{
+		// Panes to move, stack and close: the entities with the Stripper row and the search over
+		// them, their keys and values, the config, its problems.
+		auto *pEntities = new QWidget;
+		auto *pEntitiesLayout = new QVBoxLayout( pEntities );
+		pEntitiesLayout->setContentsMargins( 0, 0, 0, 0 );
+		pEntitiesLayout->addLayout( pStripperBar );
+		pEntitiesLayout->addWidget( m_pSearch );
+		pEntitiesLayout->addWidget( m_pList, 1 );
+		m_pPanes = new QMainWindow;
+		m_pPanes->setObjectName( QStringLiteral( "stripperPanes" ) );
+		m_pPanes->setWindowFlags( Qt::Widget );
+		m_pPanes->setDockNestingEnabled( true );
+		m_pPanes->setDockOptions( QMainWindow::AnimatedDocks | QMainWindow::AllowNestedDocks | QMainWindow::AllowTabbedDocks );
+		const auto dock = [ this ]( const QString &szTitle, const char *pszName, QWidget *pWidget ) {
+			auto *pDock = new QDockWidget( szTitle, m_pPanes );
+			pDock->setObjectName( QString::fromLatin1( pszName ) );
+			pDock->setWidget( pWidget );
+			pDock->setFeatures( QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetFloatable );
+			m_Docks.push_back( pDock );
+			return pDock;
+		};
+		QDockWidget *pEntitiesDock = dock( tr( "Entities" ), "stripperEntitiesPane", pEntities );
+		QDockWidget *pKeysDock = dock( tr( "Keys and Values" ), "stripperKeysPane", m_pKeyValues );
+		QDockWidget *pConfigDock = dock( tr( "Config" ), "stripperConfigPane", m_pEditor );
+		QDockWidget *pProblemsDock = dock( tr( "Problems" ), "stripperProblemsPane", m_pProblemsPanel );
+		// All in one dock area: with no central widget, a pane in the bottom area could be made
+		// taller but never shorter again.
+		m_pPanes->addDockWidget( Qt::LeftDockWidgetArea, pEntitiesDock );
+		m_pPanes->splitDockWidget( pEntitiesDock, pProblemsDock, Qt::Vertical );
+		m_pPanes->splitDockWidget( pEntitiesDock, pKeysDock, Qt::Horizontal );
+		m_pPanes->splitDockWidget( pKeysDock, pConfigDock, Qt::Horizontal );
+		// Sized when first shown (docks take sizes only once laid out), unless kept from before.
+		m_bPanesSized = m_pPanes->restoreState( QSettings{}.value( QLatin1String( STRIPPER_PANES_KEY ) ).toByteArray(), STRIPPER_PANES_VERSION );
+		m_pPanes->installEventFilter( this );
+		m_pEditor->show();
+		delete pSplitter;
+		pLayout->addWidget( m_pPanes, 1 );
+	}
+	else
+	{
+		auto *pMain = new QSplitter( Qt::Vertical );
+		pMain->addWidget( pSplitter );
+		pMain->addWidget( m_pProblemsPanel );
+		pMain->setStretchFactor( 0, 1 );
+		pMain->setStretchFactor( 1, 0 );
+		pMain->setCollapsible( 0, false );
+		pMain->setSizes( { 640, 120 } );
+		pLayout->addLayout( pStripperBar );
+		pLayout->addWidget( m_pSearch );
+		pLayout->addWidget( pMain, 1 );
+	}
 	LoadConfigText();
 	SetStripperConfigs( m_Configs );
 }
@@ -700,6 +775,17 @@ void CEntityView::SetStripperConfigs( std::vector<std::filesystem::path> configs
 		m_pConfigText->SetDiagnostics( {} );
 	}
 	m_pConfigs->setText( names.isEmpty() ? tr( "no Stripper config for this map (addons/stripper/global_filters.cfg, addons/stripper/maps/<map>.cfg)" ) : names.join( QStringLiteral( ", " ) ) );
+	if ( m_bConfigEditor )
+	{
+		// The tab names the config being edited: only the others run with it are said.
+		QStringList others;
+		for ( std::size_t i = 0; i < m_Configs.size() && i < static_cast<std::size_t>( names.size() ); ++i )
+		{
+			if ( m_Configs[ i ] != m_ConfigPath )
+				others.push_back( names[ static_cast<qsizetype>( i ) ] );
+		}
+		m_pConfigs->setText( others.isEmpty() ? QString{} : tr( "with %1" ).arg( others.join( QStringLiteral( ", " ) ) ) );
+	}
 	m_pConfigs->setToolTip( [ this ] {
 		QStringList paths;
 		for ( const auto &file : m_Configs )
@@ -871,6 +957,16 @@ void CEntityView::ShowConfigEditor( bool bShown )
 	{
 		return;
 	}
+	if ( m_bConfigEditor )
+	{
+		// The Config pane, shown again if it was closed.
+		for ( QDockWidget *pDock : m_Docks )
+			if ( pDock->widget() == m_pEditor && bShown )
+				pDock->show();
+		if ( bShown )
+			m_pConfigText->setFocus();
+		return;
+	}
 	m_pEdit->setChecked( bShown );
 	m_pEditor->setVisible( bShown );
 	if ( auto *pSplitter = qobject_cast<QSplitter *>( m_pEditor->parentWidget() ); pSplitter && bShown && pSplitter->sizes().value( 2 ) == 0 )
@@ -958,6 +1054,12 @@ void CEntityView::LoadConfigText()
 	const QString szState = m_bConfigReadOnly ? tr( " (archive; read-only)" ) : file.exists() ? QString{}
 																							  : tr( " (new; made when saved)" );
 	m_pConfigPath->setText( m_ConfigPath.empty() ? QString{} : QString::fromStdU16String( m_ConfigPath.generic_u16string() ) + szState );
+	if ( m_bConfigEditor )
+	{
+		// The tab names the file; only what is unusual about it is said.
+		m_pConfigPath->setText( szState.trimmed().remove( u'(' ).remove( u')' ) );
+		m_pConfigPath->setVisible( !szState.isEmpty() );
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -994,6 +1096,8 @@ bool CEntityView::SaveConfig()
 	}
 	SetConfigModified( false );
 	m_pConfigPath->setText( QDir::fromNativeSeparators( szPath ) );
+	if ( m_bConfigEditor )
+		m_pConfigPath->hide();
 	// A new file joins the configs as Stripper would find it.
 	auto configs = m_Configs;
 	if ( std::ranges::find( configs, m_ConfigPath ) == configs.end() )
@@ -1224,4 +1328,42 @@ bool CEntityView::SaveConfigAs()
 		return false;
 	}
 	return true;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The map and its picker, at the end of the Stripper row.
+//-----------------------------------------------------------------------------
+void CEntityView::SetMapControls( QWidget *pControls )
+{
+	m_pStripperBar->addWidget( pControls );
+	pControls->show();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+QList<QAction *> CEntityView::GetPaneActions() const
+{
+	QList<QAction *> actions;
+	for ( QDockWidget *pDock : m_Docks )
+		actions << pDock->toggleViewAction();
+	return actions;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The config editor's panes, the first time they have a real size: the entities and the
+//          config wide, their keys narrower, the problems a strip along the bottom.
+//-----------------------------------------------------------------------------
+bool CEntityView::eventFilter( QObject *pWatched, QEvent *pEvent )
+{
+	if ( pWatched == m_pPanes && pEvent->type() == QEvent::Resize && !m_bPanesSized && m_pPanes->width() >= 400 && m_Docks.size() >= 4 )
+	{
+		m_bPanesSized = true;
+		QTimer::singleShot( 0, this, [ this ] {
+			const int nWidth = m_pPanes->width();
+			m_pPanes->resizeDocks( { m_Docks[ 0 ], m_Docks[ 1 ], m_Docks[ 2 ] }, { nWidth * 36 / 100, nWidth * 24 / 100, nWidth * 40 / 100 }, Qt::Horizontal );
+			m_pPanes->resizeDocks( { m_Docks[ 0 ], m_Docks[ 3 ] }, { m_pPanes->height() - 120, 120 }, Qt::Vertical );
+		} );
+	}
+	return QWidget::eventFilter( pWatched, pEvent );
 }

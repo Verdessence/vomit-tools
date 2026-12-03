@@ -16,7 +16,11 @@
 #include "CodeEdit.h"
 #include "bsp/Stripper.h"
 
+class QAction;
 class QCheckBox;
+class QDockWidget;
+class QHBoxLayout;
+class QMainWindow;
 class CCodeEdit;
 class CStripperWords;
 class QPushButton;
@@ -37,7 +41,9 @@ class CEntityView : public QWidget
 public:
 	// bsp must outlive the view. map is the .bsp's file, for finding its Stripper configs; empty
 	// for a config edited without its map (bsp then holds no entities).
-	CEntityView( const vt::bsp::CBsp &bsp, const std::filesystem::path &map, QWidget *pParent = nullptr );
+	// With bConfigEditor (the Stripper editor), the views are panes to move, stack and close, and
+	// the BSP view's config buttons (pick, edit, revert, save) are left out: the tab is the config.
+	CEntityView( const vt::bsp::CBsp &bsp, const std::filesystem::path &map, bool bConfigEditor = false, QWidget *pParent = nullptr );
 	~CEntityView() override;
 
 	// The Stripper configs to preview, in the order they run (found beside the map at first).
@@ -69,9 +75,16 @@ public:
 	[[nodiscard]] int GetShownCount() const;
 	// Picks the entity at its index in the map's entity lump.
 	void SelectEntity( int nIndex );
+	// The config editor's: a widget at the end of the Stripper row (the map and its picker).
+	void SetMapControls( QWidget *pControls );
+	// The config editor's panes, to show and hide (View > Panes); none in the BSP view.
+	[[nodiscard]] QList<QAction *> GetPaneActions() const;
 
 signals:
 	void ConfigModifiedChanged( bool bModified );
+
+protected:
+	bool eventFilter( QObject *pWatched, QEvent *pEvent ) override;
 
 private:
 	void Rebuild();
@@ -108,6 +121,11 @@ private:
 	bool m_bLoadingText = false;
 	QTreeWidget *m_pList = nullptr;
 	QTableWidget *m_pKeyValues = nullptr;
+	bool m_bConfigEditor = false;
+	QHBoxLayout *m_pStripperBar = nullptr;
+	QMainWindow *m_pPanes = nullptr;          // the config editor's panes
+	std::vector<QDockWidget *> m_Docks;
+	bool m_bPanesSized = false; // sized by hand, or as left last time
 };
 
 // The header's 64 lumps: offset, size, version and whether each is compressed.

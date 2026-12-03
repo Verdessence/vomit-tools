@@ -10,7 +10,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMessageBox>
-#include <QPushButton>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 #include "BspViews.h"
@@ -20,7 +20,7 @@
 #include "vfs/Vfs.h"
 
 //-----------------------------------------------------------------------------
-// Purpose: The bar naming the map, then the entity view editing the config.
+// Purpose: The entity view editing the config, the map it previews on in its Stripper row.
 //-----------------------------------------------------------------------------
 CStripperEditor::CStripperEditor( const std::filesystem::path &config, const std::filesystem::path &map, QWidget *pParent )
 	: QWidget( pParent ),
@@ -28,19 +28,22 @@ CStripperEditor::CStripperEditor( const std::filesystem::path &config, const std
 {
 	setObjectName( QStringLiteral( "stripperEditor" ) );
 	m_pLayout = new QVBoxLayout( this );
-	m_pLayout->setContentsMargins( 0, 6, 0, 0 );
-	auto *pBar = new QHBoxLayout;
-	pBar->setContentsMargins( 6, 0, 6, 0 );
+	m_pLayout->setContentsMargins( 0, 0, 0, 0 );
+	m_pMapBar = new QWidget( this );
+	auto *pBar = new QHBoxLayout( m_pMapBar );
+	pBar->setContentsMargins( 0, 0, 0, 0 );
 	m_pMapLabel = new QLabel;
 	m_pMapLabel->setObjectName( QStringLiteral( "stripperMap" ) );
 	m_pMapLabel->setTextInteractionFlags( Qt::TextSelectableByMouse );
-	auto *pPick = new QPushButton( tr( "Map…" ) );
+	m_pMapLabel->setMinimumWidth( 0 );
+	auto *pPick = new QToolButton;
 	pPick->setObjectName( QStringLiteral( "stripperPickMap" ) );
+	pPick->setText( tr( "Map…" ) );
 	pPick->setToolTip( tr( "Preview the config on another map" ) );
-	connect( pPick, &QPushButton::clicked, this, &CStripperEditor::PickMap );
-	pBar->addWidget( m_pMapLabel, 1 );
+	connect( pPick, &QToolButton::clicked, this, &CStripperEditor::PickMap );
+	pBar->addWidget( m_pMapLabel );
 	pBar->addWidget( pPick );
-	m_pLayout->addLayout( pBar );
+	m_pMapBar->hide();
 	SetMap( map );
 }
 
@@ -69,10 +72,14 @@ void CStripperEditor::SetMap( const std::filesystem::path &map )
 	}
 	if ( m_pView )
 	{
+		// The map's row outlives the view it sits in.
+		m_pMapBar->hide();
+		m_pMapBar->setParent( this );
 		m_pLayout->removeWidget( m_pView );
 		m_pView->deleteLater();
 	}
-	m_pView = new CEntityView( m_Bsp, m_Map );
+	m_pView = new CEntityView( m_Bsp, m_Map, true );
+	m_pView->SetMapControls( m_pMapBar );
 	if ( m_bFromGame )
 		m_pView->ReadConfigData( m_Config, m_szGameData );
 	else
@@ -81,12 +88,22 @@ void CStripperEditor::SetMap( const std::filesystem::path &map )
 		m_pView->SetConfigText( szText );
 	connect( m_pView, &CEntityView::ConfigModifiedChanged, this, &CStripperEditor::ModifiedChanged );
 	m_pLayout->addWidget( m_pView, 1 );
+	// The map's name only; where it is and why there is none, in the tooltip.
 	if ( !m_Map.empty() )
-		m_pMapLabel->setText( tr( "Previewed on %1" ).arg( QDir::fromNativeSeparators( QString::fromStdU16String( m_Map.u16string() ) ) ) );
+	{
+		m_pMapLabel->setText( tr( "on %1" ).arg( QString::fromStdU16String( m_Map.filename().u16string() ) ) );
+		m_pMapLabel->setToolTip( tr( "Previewed on %1" ).arg( QDir::fromNativeSeparators( QString::fromStdU16String( m_Map.u16string() ) ) ) );
+	}
 	else if ( !szProblem.isEmpty() )
-		m_pMapLabel->setText( tr( "Couldn't read the map: %1. Only what the config adds is shown." ).arg( szProblem ) );
+	{
+		m_pMapLabel->setText( tr( "map unreadable" ) );
+		m_pMapLabel->setToolTip( tr( "Couldn't read the map: %1. Only what the config adds is shown." ).arg( szProblem ) );
+	}
 	else
-		m_pMapLabel->setText( tr( "No map found for this config (addons/stripper/maps/<map>.cfg looks in the game's maps folders); only what it adds is shown." ) );
+	{
+		m_pMapLabel->setText( tr( "no map" ) );
+		m_pMapLabel->setToolTip( tr( "No map found for this config (addons/stripper/maps/<map>.cfg looks in the game's maps folders); only what it adds is shown." ) );
+	}
 	if ( bModified != IsModified() )
 		emit ModifiedChanged( IsModified() );
 }
@@ -178,4 +195,12 @@ void CStripperEditor::SetGameData( const QString &szText )
 bool CStripperEditor::SaveAs()
 {
 	return m_pView && m_pView->SaveConfigAs();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+QList<QAction *> CStripperEditor::GetPaneActions() const
+{
+	return m_pView ? m_pView->GetPaneActions() : QList<QAction *>{};
 }

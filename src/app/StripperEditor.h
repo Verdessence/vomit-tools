@@ -42,6 +42,7 @@ public:
 	bool ConfirmClose() override;
 	bool Save() override;
 	bool SaveAs() override;
+	[[nodiscard]] QList<QAction *> GetPaneActions() const override;
 
 	// Whether a .cfg is a Stripper config: one under addons/stripper/, or one whose text has
 	// Stripper's sections.
@@ -59,6 +60,7 @@ private:
 	std::filesystem::path m_Map;
 	vt::bsp::CBsp m_Bsp; // the map's, or none
 	CEntityView *m_pView = nullptr;
+	QWidget *m_pMapBar = nullptr; // the map and Map…, in the view's Stripper row
 	QLabel *m_pMapLabel = nullptr;
 	QVBoxLayout *m_pLayout = nullptr;
 };
