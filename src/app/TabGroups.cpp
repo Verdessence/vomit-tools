@@ -1150,6 +1150,11 @@ void CTabGroups::ShowGroup( const QString &szGroup )
 	if ( pCurrent && m_pTabs->indexOf( pCurrent ) > 0 && ( bAll || GroupOf( pCurrent ) == szGroup ) )
 		return;
 	QWidget *pLast = m_LastTab.value( szGroup );
+	if ( pLast && m_pTabs->indexOf( pLast ) == 0 )
+	{
+		m_pTabs->setCurrentIndex( 0 );
+		return;
+	}
 	if ( pLast && m_pTabs->indexOf( pLast ) > 0 && ( bAll || GroupOf( pLast ) == szGroup ) )
 	{
 		m_pTabs->setCurrentWidget( pLast );
@@ -1177,8 +1182,15 @@ void CTabGroups::CurrentChanged()
 		return;
 	QWidget *pCurrent = m_pTabs->currentWidget();
 	const int nIndex = m_pTabs->indexOf( pCurrent );
-	if ( nIndex <= 0 )
+	if ( nIndex < 0 )
 		return;
+	// The first tab is the group shown's own (a workspace's Home, All's preview): the group
+	// comes back to it if it was left there.
+	if ( nIndex == 0 )
+	{
+		m_LastTab.insert( m_szCurrent, pCurrent );
+		return;
+	}
 	const QString szGroup = GroupOf( pCurrent );
 	m_LastTab.insert( szGroup, pCurrent );
 	m_LastTab.insert( QString::fromLatin1( ALL ), pCurrent );
