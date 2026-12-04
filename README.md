@@ -103,7 +103,7 @@ Preview and edit strippers easily
 - Check for Problems
 ### Map Editor
 <div align="center">
-	<img src=src/assets/previews/showcase.png alt="Showcase of the Map Editor in Vomit Editor" />
+	<img src=src/assets/previews/map.png alt="Showcase of the Map Editor in Vomit Editor" />
 </div>
 
 you know who it is
