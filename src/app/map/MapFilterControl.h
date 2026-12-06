@@ -44,6 +44,10 @@ public:
 	[[nodiscard]] std::vector<std::uint32_t> MembersOf( const QTreeWidgetItem *pItem ) const;
 	// Selects the current item's objects.
 	void Mark();
+	// Asks for a name and makes a visgroup holding the selection (none selected: an empty one).
+	void AskNewVisgroup();
+	// The same without asking (tests).
+	void NewVisgroup( const QString &szName );
 	// The User tab's right-click menu: on a visgroup (pItem) or below them.
 	void ShowVisgroupMenu( QTreeWidgetItem *pItem, const QPoint &globalAt );
 

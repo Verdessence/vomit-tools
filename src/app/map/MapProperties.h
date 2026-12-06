@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -31,6 +32,7 @@ class CMapModelProperties;
 class CCodeEdit;
 class QStackedWidget;
 class QDialog;
+class QAction;
 class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
@@ -56,6 +58,10 @@ public:
 	// Each cell boxed, as a spreadsheet's are, so long rows stay apart.
 	void paint( QPainter *pPainter, const QStyleOptionViewItem &option, const QModelIndex &index ) const override;
 
+protected:
+	// Tab completes in a cell with suggestions before it moves on.
+	bool eventFilter( QObject *pObject, QEvent *pEvent ) override;
+
 private:
 	CMapProperties &m_Panel;
 	QTreeWidget &m_List;
@@ -74,6 +80,7 @@ public:
 	void SetWorld( bool bWorld );
 	[[nodiscard]] bool IsWorld() const { return m_bWorld; }
 	[[nodiscard]] bool IsSmartEdit() const;
+	[[nodiscard]] QTreeWidgetItem *OutputItem( std::size_t nRow ) const;
 	void SetSmartEdit( bool bSmartEdit );
 	// Puts the keyboard in the keys list (Alt+Enter).
 	void FocusKeys();
@@ -111,6 +118,19 @@ public:
 	void RemoveKey();
 	void AddOutput();
 	void RemoveOutput();
+	// Class Info's Copy and Paste: the keys of the one selected entity to the clipboard, one
+	// "key" "value" a line, and those lines' keys set on every selected entity (its class and
+	// origin aside) as one step to undo.
+	int CopyKeys();
+	bool PasteKeys();
+	// The VisGroup tab: the selection put in the visgroup with that id, or taken out of it;
+	// a new visgroup holding it.
+	void SetInVisgroup( int nId, bool bIn );
+	void AddToNewVisgroup( const QString &szName );
+	// The Info tab: what the selection is and where, as rows of a name and a value under
+	// headings; Copy puts the rows picked (else all) on the clipboard, a "name: value" a line.
+	// Returns how many lines it copied.
+	int CopyInfo( bool bAll = false );
 	// The selected outputs (several, with Ctrl or Shift): to the clipboard as the text view
 	// writes them, out of their entities, copied in after themselves, or what the clipboard
 	// holds added to every selected entity. Each is one step to undo.
@@ -166,6 +186,9 @@ private:
 	void PreviewSound( const QString &szName );
 	void Mark( const QTreeWidget *pList );
 	void FlagChanged( QTreeWidgetItem *pItem );
+	void RefreshVisgroups();
+	void RefreshInfo();
+	void ShowAddToVisgroupMenu();
 	// An edit of the selected entities, made after the list that asked for it is done with
 	// its editor; szName is its name in Edit > Undo.
 	void Apply( const QString &szName, std::function<vt::map::MapEdit_t( const vt::map::CScene & )> pfnEdit );
@@ -178,6 +201,9 @@ private:
 	vt::map::PropertySheet_t m_Sheet;
 	bool m_bFilling = false; // Refresh is putting rows in: their signals aren't edits
 	bool m_bWorld = false;
+	// The game data the class field's completer lists: it is built again only when that changes.
+	std::weak_ptr<const vt::map::CFgd> m_pCompleterFgd;
+	bool m_bCompleterBuilt = false;
 	QLineEdit *m_pClass = nullptr;
 	QToolButton *m_pSmartEdit = nullptr;
 	QToolButton *m_pReferenceButton = nullptr;
@@ -189,6 +215,14 @@ private:
 	QTabWidget *m_pTabs = nullptr;
 	CMapModelProperties *m_pModel = nullptr;
 	QTreeWidget *m_pKeys = nullptr;
+	QTreeWidget *m_pVisgroups = nullptr;
+	QWidget *m_pVisgroupsPage = nullptr;
+	QPushButton *m_pAddToVisgroup = nullptr;
+	QTreeWidget *m_pInfo = nullptr;
+	QWidget *m_pInfoPage = nullptr;
+	QToolButton *m_pKeysButton = nullptr;
+	QAction *m_pCopyKeys = nullptr;
+	QAction *m_pPasteKeys = nullptr;
 	QPushButton *m_pBrowseInstance = nullptr;
 	QPushButton *m_pPickFaces = nullptr;
 	QPushButton *m_pBrowseKey = nullptr;
@@ -208,6 +242,7 @@ private:
 	QTreeWidget *m_pOutputs = nullptr;
 	QStackedWidget *m_pOutputPages = nullptr; // the list, or the text
 	QToolButton *m_pOutputsAsText = nullptr;
+	QToolButton *m_pOutputsWrap = nullptr; // the text's word wrap, shown with the text
 	CCodeEdit *m_pOutputText = nullptr;
 	QPushButton *m_pApplyText = nullptr;
 	QLabel *m_pTextNote = nullptr;

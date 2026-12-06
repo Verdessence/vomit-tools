@@ -8,6 +8,7 @@
 #include "map/MapFilterControl.h"
 
 #include <array>
+#include <optional>
 #include <set>
 #include <string>
 
@@ -100,16 +101,17 @@ CMapFilterControl::CMapFilterControl( CMapDocument &document, QWidget *pParent )
 	pLayout->setContentsMargins( 0, 0, 0, 0 );
 	m_pUser = MakeTree( QStringLiteral( "mapVisgroupsUser" ) );
 	m_pAuto = MakeTree( QStringLiteral( "mapVisgroupsAuto" ) );
-	// The tabs along the bottom. Every page is a list of the same height and the row under
-	// them keeps its height too, so picking a tab moves nothing below the Filter Control.
+	// The tabs above the lists, as Hammer++ has them. Every page is a list of the same height
+	// and the row under them keeps its height too, so picking a tab moves nothing below the
+	// Filter Control.
 	m_pTabs = new QTabWidget;
 	m_pTabs->setObjectName( QStringLiteral( "mapFilterTabs" ) );
-	m_pTabs->setTabPosition( QTabWidget::South );
+	m_pTabs->setTabPosition( QTabWidget::North );
 	m_pTabs->addTab( m_pUser, tr( "User" ) );
 	m_pTabs->addTab( m_pAuto, tr( "Auto" ) );
 	m_pCordons = MakeTree( QStringLiteral( "mapCordons" ) );
 	m_pCordons->setToolTip( tr( "Tick a cordon to use it, double-click to rename it; Edit Cordon Bounds drags the box picked here" ) );
-	m_pTabs->addTab( m_pCordons, tr( "Cordons" ) );
+	m_pTabs->addTab( m_pCordons, tr( "Cordon" ) );
 
 	// The cordons' buttons beside the tabs, there only while the Cordons tab is picked.
 	auto *pCordonButtons = new QWidget;
@@ -139,30 +141,53 @@ CMapFilterControl::CMapFilterControl( CMapDocument &document, QWidget *pParent )
 		pButton->setSizePolicy( policy );
 		pCordonButtonsLayout->addWidget( pButton );
 	}
-	m_pTabs->setCornerWidget( pCordonButtons, Qt::BottomRightCorner );
+	m_pTabs->setCornerWidget( pCordonButtons, Qt::TopRightCorner );
 	// Every tab in sight, and room for the buttons whether they show or not: the side keeps
 	// its width as the tabs change.
 	m_pTabs->setUsesScrollButtons( false );
-	// At the left edge, in line with Mark and Show All under them, in any style: one that
+	// At the left edge, in line with the buttons under the list, in any style: one that
 	// centres tabs would shift them each time the buttons came and went.
 	m_pTabs->setStyleSheet( QStringLiteral( "QTabWidget::tab-bar { alignment: left; left: 0px; }" ) );
 	m_pTabs->tabBar()->setExpanding( false );
 	setMinimumWidth( m_pTabs->tabBar()->sizeHint().width() + pCordonButtons->sizeHint().width() + 8 );
 	pLayout->addWidget( m_pTabs, 1 );
 
-	// Under the tabs: the visgroups' Mark and Show All, or the switch for all the cordons.
+	// Under the list: Hammer++'s Show, Edit, Mark and the arrows that move a visgroup among
+	// its neighbours, or the switch for all the cordons.
 	auto *pRow = new QStackedWidget;
 	pRow->setObjectName( QStringLiteral( "mapFilterRow" ) );
 	auto *pVisgroupRow = new QWidget;
 	auto *pButtons = new QHBoxLayout( pVisgroupRow );
 	pButtons->setContentsMargins( 0, 0, 0, 0 );
+	pButtons->setSpacing( 2 );
+	auto *pShowAll = new QPushButton( tr( "Show" ) );
+	pShowAll->setObjectName( QStringLiteral( "mapVisgroupsShowAll" ) );
+	pShowAll->setToolTip( tr( "Show every visgroup's objects" ) );
+	auto *pEdit = new QPushButton( tr( "Edit" ) );
+	pEdit->setObjectName( QStringLiteral( "mapVisgroupsEdit" ) );
+	pEdit->setToolTip( tr( "The picked visgroup's menu: rename it, delete it, put the selection in or take it out" ) );
 	auto *pMark = new QPushButton( tr( "Mark" ) );
 	pMark->setObjectName( QStringLiteral( "mapVisgroupsMark" ) );
 	pMark->setToolTip( tr( "Select the objects in the visgroup" ) );
-	auto *pShowAll = new QPushButton( tr( "Show All" ) );
-	pShowAll->setObjectName( QStringLiteral( "mapVisgroupsShowAll" ) );
-	pButtons->addWidget( pMark );
-	pButtons->addWidget( pShowAll );
+	auto *pNewVisgroup = new QPushButton( tr( "New" ) );
+	pNewVisgroup->setObjectName( QStringLiteral( "mapVisgroupsNew" ) );
+	pNewVisgroup->setToolTip( tr( "Make a visgroup with the selection in it" ) );
+	auto *pUp = new QToolButton;
+	pUp->setArrowType( Qt::UpArrow );
+	pUp->setObjectName( QStringLiteral( "mapVisgroupsUp" ) );
+	pUp->setToolTip( tr( "Move the picked visgroup up" ) );
+	auto *pDown = new QToolButton;
+	pDown->setArrowType( Qt::DownArrow );
+	pDown->setObjectName( QStringLiteral( "mapVisgroupsDown" ) );
+	pDown->setToolTip( tr( "Move the picked visgroup down" ) );
+	for ( QPushButton *pButton : { pShowAll, pEdit, pMark, pNewVisgroup } )
+	{
+		// As narrow as their words: the side keeps its width.
+		pButton->setSizePolicy( QSizePolicy::Maximum, QSizePolicy::Fixed );
+		pButtons->addWidget( pButton );
+	}
+	pButtons->addWidget( pUp );
+	pButtons->addWidget( pDown );
 	pButtons->addStretch( 1 );
 	auto *pCordonRow = new QWidget;
 	auto *pCordonRowLayout = new QHBoxLayout( pCordonRow );
@@ -175,8 +200,10 @@ CMapFilterControl::CMapFilterControl( CMapDocument &document, QWidget *pParent )
 	pRow->addWidget( pVisgroupRow );
 	pRow->addWidget( pCordonRow );
 	pLayout->addWidget( pRow );
-	const auto tabChanged = [ this, pRow, cordonButtons, pVisgroupRow, pCordonRow ] {
+	const auto tabChanged = [ this, pRow, cordonButtons, pVisgroupRow, pCordonRow, pNewVisgroup ] {
 		const bool bCordons = m_pTabs->currentWidget() == m_pCordons;
+		// The Auto tab's groups are fixed: only the User tab makes them.
+		pNewVisgroup->setEnabled( m_pTabs->currentWidget() == m_pUser );
 		for ( QToolButton *pButton : cordonButtons )
 		{
 			pButton->setVisible( bCordons );
@@ -185,7 +212,26 @@ CMapFilterControl::CMapFilterControl( CMapDocument &document, QWidget *pParent )
 	};
 	connect( m_pTabs, &QTabWidget::currentChanged, this, tabChanged );
 	tabChanged();
+	// Edit and the arrows act on the User tab's picked visgroup; the Auto tab's are fixed.
+	const auto userPicked = [ this ]() -> QTreeWidgetItem * { return m_pTabs->currentWidget() == m_pUser ? m_pUser->currentItem() : nullptr; };
+	connect( pEdit, &QPushButton::clicked, this, [ this, pEdit, userPicked ] {
+		if ( m_pTabs->currentWidget() == m_pUser )
+			ShowVisgroupMenu( userPicked(), pEdit->mapToGlobal( QPoint{ 0, pEdit->height() } ) );
+	} );
+	for ( const auto &[ pButton, nStep ] : { std::pair{ pUp, -1 }, std::pair{ pDown, 1 } } )
+	{
+		connect( pButton, &QToolButton::clicked, this, [ this, userPicked, nStep ] {
+			const QTreeWidgetItem *pItem = userPicked();
+			const vt::map::CScene *pScene = m_Document.GetScene();
+			if ( !pItem || !pScene )
+				return;
+			vt::map::MapEdit_t edit = vt::map::MoveVisgroup( *pScene, pItem->data( 0, Qt::UserRole ).toInt(), nStep );
+			if ( !edit.IsEmpty() )
+				m_Document.Edit( std::move( edit ), nStep < 0 ? tr( "Move Visgroup Up" ) : tr( "Move Visgroup Down" ) );
+		} );
+	}
 	connect( pMark, &QPushButton::clicked, this, &CMapFilterControl::Mark );
+	connect( pNewVisgroup, &QPushButton::clicked, this, &CMapFilterControl::AskNewVisgroup );
 	connect( pShowAll, &QPushButton::clicked, this, [ this ] { m_Document.ShowAll(); } );
 	connect( m_pUser, &QTreeWidget::itemChanged, this, &CMapFilterControl::ItemChanged );
 	m_pUser->setContextMenuPolicy( Qt::CustomContextMenu );
@@ -236,6 +282,8 @@ CMapFilterControl::CMapFilterControl( CMapDocument &document, QWidget *pParent )
 void CMapFilterControl::Rebuild()
 {
 	m_bUpdating = true;
+	// The picked visgroup stays picked (the arrows move it again and again).
+	const std::optional<int> nPicked = m_pUser->currentItem() ? std::optional<int>{ m_pUser->currentItem()->data( 0, Qt::UserRole ).toInt() } : std::nullopt;
 	m_pUser->clear();
 	m_pAuto->clear();
 	m_AutoGroups.clear();
@@ -267,6 +315,11 @@ void CMapFilterControl::Rebuild()
 			}
 		}
 		m_pUser->expandAll();
+		for ( std::size_t i = 0; nPicked && i < visgroups.size(); i++ )
+		{
+			if ( visgroups[ i ].m_nId == *nPicked )
+				m_pUser->setCurrentItem( items[ i ] );
+		}
 
 		auto add = [ & ]( auto &self, const vt::map::AutoVisgroup_t &group, QTreeWidgetItem *pParent ) -> void {
 			auto *pItem = new QTreeWidgetItem( QStringList{ QString::fromStdString( group.m_szName ) } );
@@ -581,15 +634,41 @@ void CMapFilterControl::ShowVisgroupMenu( QTreeWidgetItem *pItem, const QPoint &
 			->setObjectName( QStringLiteral( "mapVisgroupDelete" ) );
 		menu.addSeparator();
 	}
-	QAction *pNew = menu.addAction( tr( "New Visgroup from Selection…" ), this, [ this, selection ] {
-		bool bOk = false;
-		const QString szName = QInputDialog::getText( this, tr( "New Visgroup" ), tr( "Name:" ), QLineEdit::Normal, tr( "Visgroup" ), &bOk ).trimmed();
-		if ( bOk && !szName.isEmpty() )
-			if ( const vt::map::CScene *p = m_Document.GetScene() )
-				m_Document.Edit( vt::map::NewVisgroup( *p, szName.toStdString(), selection ), tr( "New Visgroup" ) );
-	} );
+	QAction *pNew = menu.addAction( tr( "New Visgroup from Selection…" ), this, &CMapFilterControl::AskNewVisgroup );
 	pNew->setObjectName( QStringLiteral( "mapVisgroupNew" ) );
 	menu.exec( globalAt );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CMapFilterControl::AskNewVisgroup()
+{
+	if ( !m_Document.GetScene() )
+		return;
+	bool bOk = false;
+	const QString szName = QInputDialog::getText( this, tr( "New Visgroup" ), tr( "Name:" ), QLineEdit::Normal, tr( "Visgroup" ), &bOk ).trimmed();
+	if ( bOk && !szName.isEmpty() )
+		NewVisgroup( szName );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The new group comes picked in the User tab, ready for Edit or the arrows.
+//-----------------------------------------------------------------------------
+void CMapFilterControl::NewVisgroup( const QString &szName )
+{
+	const vt::map::CScene *pScene = m_Document.GetScene();
+	if ( !pScene || szName.trimmed().isEmpty() )
+		return;
+	m_Document.Edit( vt::map::NewVisgroup( *pScene, szName.trimmed().toStdString(), m_Document.GetSelection() ), tr( "New Visgroup" ) );
+	m_pTabs->setCurrentWidget( m_pUser );
+	if ( const vt::map::CScene *pNow = m_Document.GetScene(); pNow && !pNow->m_Map.m_Visgroups.empty() )
+	{
+		const int nId = pNow->m_Map.m_Visgroups.back().m_nId;
+		for ( QTreeWidgetItemIterator it( m_pUser ); *it; ++it )
+			if ( ( *it )->data( 0, Qt::UserRole ).toInt() == nId )
+				m_pUser->setCurrentItem( *it );
+	}
 }
 
 //-----------------------------------------------------------------------------

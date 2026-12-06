@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <set>
@@ -27,12 +28,16 @@
 #include <QDialog>
 #include <QTextBrowser>
 #include <QGuiApplication>
+#include <QAbstractItemView>
 #include <QKeyEvent>
 #include <QMenu>
 #include <QCompleter>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QInputDialog>
+#include <QKeySequence>
+#include <QShortcut>
 #include <QLabel>
 #include <QLineEdit>
 #include <QRegularExpression>
@@ -143,6 +148,58 @@ QTreeWidget *MakeList( const QString &szName, const QStringList &columns )
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: Outputs and inputs sort by the header clicked (a third click puts them back in the
+//          map's order); numbers by value, words ignoring case, ties in the map's order.
+//-----------------------------------------------------------------------------
+class CConnectionItem : public QTreeWidgetItem
+{
+public:
+	using QTreeWidgetItem::QTreeWidgetItem;
+
+	//-----------------------------------------------------------------------------
+	// Purpose:
+	//-----------------------------------------------------------------------------
+	bool operator<( const QTreeWidgetItem &other ) const override
+	{
+		const qulonglong nRow = data( 0, ROLE_ROW ).toULongLong();
+		const qulonglong nOtherRow = other.data( 0, ROLE_ROW ).toULongLong();
+		const int nColumn = treeWidget() ? treeWidget()->header()->sortIndicatorSection() : -1;
+		if ( nColumn < 0 || nColumn >= columnCount() )
+			return nRow < nOtherRow;
+		// Qt sorts descending by asking the other way round: ties then keep the map's order
+		// only if they are answered the other way round too.
+		const bool bDescending = treeWidget()->header()->sortIndicatorOrder() == Qt::DescendingOrder;
+		const bool bRowFirst = bDescending ? nRow > nOtherRow : nRow < nOtherRow;
+		bool bNumber = false;
+		bool bOtherNumber = false;
+		const double flValue = text( nColumn ).toDouble( &bNumber );
+		const double flOther = other.text( nColumn ).toDouble( &bOtherNumber );
+		if ( bNumber && bOtherNumber && flValue != flOther )
+			return flValue < flOther;
+		if ( const int nOrder = text( nColumn ).compare( other.text( nColumn ), Qt::CaseInsensitive ); nOrder != 0 && !( bNumber && bOtherNumber ) )
+			return nOrder < 0;
+		return bRowFirst;
+	}
+};
+
+//-----------------------------------------------------------------------------
+// Purpose: An outputs or inputs list that sorts by its header, starting in the map's order.
+//-----------------------------------------------------------------------------
+QTreeWidget *MakeConnectionList( const QString &szName, const QStringList &columns )
+{
+	QTreeWidget *pList = MakeList( szName, columns );
+	pList->header()->setSortIndicatorClearable( true );
+	pList->header()->setSortIndicator( -1, Qt::AscendingOrder );
+	pList->setSortingEnabled( true );
+	QObject::connect( pList->header(), &QHeaderView::sortIndicatorChanged, pList, [ pList ]( int nColumn ) {
+		// Unsorted: the rows go back to the map's order, which the items' order then follows.
+		if ( nColumn < 0 )
+			pList->invisibleRootItem()->sortChildren( 0, Qt::AscendingOrder );
+	} );
+	return pList;
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: A list with buttons under it.
 //-----------------------------------------------------------------------------
 QWidget *WithButtons( QTreeWidget *pList, const std::vector<QPushButton *> &buttons )
@@ -220,6 +277,121 @@ protected:
 	}
 };
 
+//-----------------------------------------------------------------------------
+// Purpose: Tab in a line with a completer, as a shell's menu completion: the suggestions for
+//          what is typed, the first put in, each Tab after it the next (Shift+Tab back); a lone
+//          one is taken outright, and with none Tab moves on as usual. Follows the line's
+//          completer, which may be replaced.
+//-----------------------------------------------------------------------------
+class CTabCompletion : public QObject
+{
+public:
+	//-----------------------------------------------------------------------------
+	// Purpose:
+	//-----------------------------------------------------------------------------
+	explicit CTabCompletion( QLineEdit &line )
+		: QObject( &line ),
+		  m_Line( line )
+	{
+		line.installEventFilter( this );
+	}
+
+	//-----------------------------------------------------------------------------
+	// Purpose: The completer's popup has the keyboard while it shows, so it is watched too
+	//          (after the completer's own filter, so this one sees Tab first).
+	//-----------------------------------------------------------------------------
+	void Follow( QCompleter &completer ) { completer.popup()->installEventFilter( this ); }
+
+	//-----------------------------------------------------------------------------
+	// Purpose: One Tab (or Shift+Tab back): false when there is nothing to complete, so Tab
+	//          does what it would have.
+	//-----------------------------------------------------------------------------
+	bool Complete( bool bBackward )
+	{
+		QCompleter *pCompleter = m_Line.completer();
+		if ( !pCompleter || m_Line.isReadOnly() )
+			return false;
+		QAbstractItemView *pPopup = pCompleter->popup();
+		if ( !pPopup->isVisible() )
+		{
+			pCompleter->setCompletionPrefix( m_Line.text() );
+			const int nCount = pCompleter->completionCount();
+			if ( nCount == 0 )
+				return false;
+			if ( nCount == 1 )
+			{
+				const QString szOnly = pCompleter->completionModel()->index( 0, 0 ).data().toString();
+				// Already whole: Tab moves on.
+				if ( szOnly == m_Line.text() )
+					return false;
+				m_Line.setText( szOnly );
+				return true;
+			}
+			pCompleter->complete();
+			Select( *pCompleter, bBackward ? nCount - 1 : 0 );
+			return true;
+		}
+		const int nCount = pCompleter->completionCount();
+		if ( nCount == 0 )
+			return false;
+		const QModelIndex current = pPopup->currentIndex();
+		const int nRow = current.isValid() ? ( current.row() + ( bBackward ? nCount - 1 : 1 ) ) % nCount : ( bBackward ? nCount - 1 : 0 );
+		Select( *pCompleter, nRow );
+		return true;
+	}
+
+	// Tab or Shift+Tab, without Ctrl or Alt.
+	[[nodiscard]] static bool IsTab( const QEvent &event )
+	{
+		if ( event.type() != QEvent::KeyPress )
+			return false;
+		const auto &key = static_cast<const QKeyEvent &>( event );
+		return ( key.key() == Qt::Key_Tab || key.key() == Qt::Key_Backtab ) && !( key.modifiers() & ( Qt::ControlModifier | Qt::AltModifier ) );
+	}
+
+protected:
+	//-----------------------------------------------------------------------------
+	// Purpose:
+	//-----------------------------------------------------------------------------
+	bool eventFilter( QObject *pObject, QEvent *pEvent ) override
+	{
+		if ( !IsTab( *pEvent ) )
+			return false;
+		const QCompleter *pCompleter = m_Line.completer();
+		if ( !pCompleter || ( pObject != &m_Line && pObject != pCompleter->popup() ) )
+			return false;
+		return Complete( static_cast<QKeyEvent *>( pEvent )->key() == Qt::Key_Backtab );
+	}
+
+private:
+	//-----------------------------------------------------------------------------
+	// Purpose: A suggestion picked out in the popup and put in the line.
+	//-----------------------------------------------------------------------------
+	void Select( QCompleter &completer, int nRow )
+	{
+		const QModelIndex index = completer.completionModel()->index( nRow, 0 );
+		completer.popup()->setCurrentIndex( index );
+		m_Line.setText( index.data().toString() );
+	}
+
+	QLineEdit &m_Line;
+};
+
+//-----------------------------------------------------------------------------
+// Purpose: Every automatic visgroup that holds the object itself, as its path under Auto
+//          ("Brush Entities / func_door").
+//-----------------------------------------------------------------------------
+void AutoVisgroupsOf( const vt::map::AutoVisgroup_t &group, std::uint32_t nObject, const QString &szPath, QStringList &paths )
+{
+	if ( std::ranges::binary_search( group.m_Objects, nObject ) && !szPath.isEmpty() )
+		paths << szPath;
+	for ( const vt::map::AutoVisgroup_t &child : group.m_Children )
+	{
+		const QString szName = QString::fromStdString( child.m_szName );
+		AutoVisgroupsOf( child, nObject, szPath.isEmpty() ? szName : szPath + QStringLiteral( " / " ) + szName, paths );
+	}
+}
+
 } // namespace
 
 //-----------------------------------------------------------------------------
@@ -256,6 +428,10 @@ void CPropertyDelegate::paint( QPainter *pPainter, const QStyleOptionViewItem &o
 QWidget *CPropertyDelegate::createEditor( QWidget *pParent, const QStyleOptionViewItem &, const QModelIndex &index ) const
 {
 	const auto nRow = static_cast<std::size_t>( index.data( ROLE_ROW ).toULongLong() );
+	// With SmartEdit the left column holds the game data's word for a key ("Name" for
+	// targetname): not a key to rename to, as Hammer has it.
+	if ( &m_List == m_Panel.GetKeys() && index.column() == 0 && m_Panel.IsSmartEdit() )
+		return nullptr;
 	const std::vector<std::pair<std::string, std::string>> choices = &m_List == m_Panel.GetKeys() ? m_Panel.GetKeyChoices( nRow ) : m_Panel.GetOutputChoices( nRow, index.column() );
 	if ( choices.empty() )
 	{
@@ -275,7 +451,24 @@ QWidget *CPropertyDelegate::createEditor( QWidget *pParent, const QStyleOptionVi
 	pCombo->completer()->setCompletionMode( QCompleter::PopupCompletion );
 	pCombo->completer()->setFilterMode( Qt::MatchContains );
 	pCombo->completer()->setCaseSensitivity( Qt::CaseInsensitive );
+	( new CTabCompletion( *pCombo->lineEdit() ) )->Follow( *pCombo->completer() );
 	return pCombo;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Tab in a cell with suggestions completes, as in the class box; with nothing to
+//          complete it moves to the next cell, as the list would have it.
+//-----------------------------------------------------------------------------
+bool CPropertyDelegate::eventFilter( QObject *pObject, QEvent *pEvent )
+{
+	if ( CTabCompletion::IsTab( *pEvent ) )
+	{
+		auto *pCombo = qobject_cast<QComboBox *>( pObject );
+		for ( QObject *pChild : pCombo && pCombo->lineEdit() ? pCombo->lineEdit()->children() : QObjectList{} )
+			if ( auto *pTab = dynamic_cast<CTabCompletion *>( pChild ); pTab && pTab->Complete( static_cast<QKeyEvent *>( pEvent )->key() == Qt::Key_Backtab ) )
+				return true;
+	}
+	return QStyledItemDelegate::eventFilter( pObject, pEvent );
 }
 
 //-----------------------------------------------------------------------------
@@ -353,7 +546,8 @@ CMapProperties::CMapProperties( CMapDocument &document, QWidget *pParent )
 	m_pClass = new QLineEdit;
 	m_pClass->setObjectName( QStringLiteral( "mapPropertiesClass" ) );
 	m_pClass->setPlaceholderText( tr( "Nothing selected" ) );
-	m_pClass->setToolTip( tr( "The entities' class; type another to change it" ) );
+	m_pClass->setToolTip( tr( "The entities' class; type another to change it (Tab goes through the classes it could be)" ) );
+	new CTabCompletion( *m_pClass );
 	pTop->addWidget( m_pClass, 1 );
 	m_pSmartEdit = new QToolButton;
 	m_pSmartEdit->setObjectName( QStringLiteral( "mapPropertiesSmartEdit" ) );
@@ -382,6 +576,21 @@ CMapProperties::CMapProperties( CMapDocument &document, QWidget *pParent )
 		CPreferences::Instance().SetMapPreferences( preferences );
 	} );
 	pTop->addWidget( m_pFitColumns );
+	// Hammer++'s keyvalue copy and paste, through the clipboard so they go between maps too;
+	// one small button with both in its menu, so the side keeps its width.
+	m_pKeysButton = new QToolButton;
+	m_pKeysButton->setObjectName( QStringLiteral( "mapPropertiesKeysMenu" ) );
+	m_pKeysButton->setText( tr( "Keys" ) );
+	m_pKeysButton->setToolTip( tr( "Copy the entity's keys and values, or set copied ones on every selected entity" ) );
+	m_pKeysButton->setPopupMode( QToolButton::InstantPopup );
+	auto *pKeysMenu = new QMenu( m_pKeysButton );
+	m_pCopyKeys = pKeysMenu->addAction( tr( "Copy Keyvalues" ), this, [ this ] { CopyKeys(); } );
+	m_pCopyKeys->setObjectName( QStringLiteral( "mapPropertiesCopyKeys" ) );
+	m_pPasteKeys = pKeysMenu->addAction( tr( "Paste Keyvalues" ), this, [ this ] { PasteKeys(); } );
+	m_pPasteKeys->setObjectName( QStringLiteral( "mapPropertiesPasteKeys" ) );
+	m_pPasteKeys->setToolTip( tr( "Their class and origin stay" ) );
+	m_pKeysButton->setMenu( pKeysMenu );
+	pTop->addWidget( m_pKeysButton );
 	pLayout->addLayout( pTop );
 
 	m_pTabs = new QTabWidget;
@@ -463,7 +672,7 @@ CMapProperties::CMapProperties( CMapDocument &document, QWidget *pParent )
 	pInfoLayout->addWidget( m_pComments );
 	m_pTabs->addTab( pInfo, tr( "Class Info" ) );
 
-	m_pOutputs = MakeList( QStringLiteral( "mapPropertiesOutputs" ), { tr( "My Output" ), tr( "Target Entity" ), tr( "Target Input" ), tr( "Parameter" ), tr( "Delay" ), tr( "Refires" ) } );
+	m_pOutputs = MakeConnectionList( QStringLiteral( "mapPropertiesOutputs" ), { tr( "My Output" ), tr( "Target Entity" ), tr( "Target Input" ), tr( "Parameter" ), tr( "Delay" ), tr( "Refires" ) } );
 	m_pOutputs->headerItem()->setToolTip( 5, tr( "How many more times it fires after the first: -1 every time, 0 only once" ) );
 	m_pOutputs->setItemDelegate( new CPropertyDelegate( *this, *m_pOutputs ) );
 	m_pOutputs->setSelectionMode( QAbstractItemView::ExtendedSelection );
@@ -475,7 +684,8 @@ CMapProperties::CMapProperties( CMapDocument &document, QWidget *pParent )
 	// The text view: the same outputs, one a line, typed with the same suggestions.
 	m_pOutputText = new CCodeEdit;
 	m_pOutputText->setObjectName( QStringLiteral( "mapPropertiesOutputText" ) );
-	m_pOutputText->setLineWrapMode( QPlainTextEdit::NoWrap );
+	m_pOutputText->setLineWrapMode( CPreferences::Instance().GetMapPreferences().m_bPropertiesOutputsWrap ? QPlainTextEdit::WidgetWidth : QPlainTextEdit::NoWrap );
+	m_pOutputText->SetTabCycles( true );
 	new COutputTextHighlighter( m_pOutputText );
 	m_pOutputText->SetCompletionSource( [ this ]( const QTextCursor &cursor ) {
 		CodeCompletion_t completion;
@@ -534,6 +744,20 @@ CMapProperties::CMapProperties( CMapDocument &document, QWidget *pParent )
 		preferences.m_bPropertiesOutputsAsText = bText;
 		CPreferences::Instance().SetMapPreferences( preferences );
 	} );
+	m_pOutputsWrap = new QToolButton;
+	m_pOutputsWrap->setObjectName( QStringLiteral( "mapPropertiesOutputsWrap" ) );
+	m_pOutputsWrap->setText( tr( "Wrap" ) );
+	m_pOutputsWrap->setToolTip( tr( "Long outputs wrap at the box's width; off, they run on and the box scrolls sideways" ) );
+	m_pOutputsWrap->setCheckable( true );
+	m_pOutputsWrap->setChecked( CPreferences::Instance().GetMapPreferences().m_bPropertiesOutputsWrap );
+	connect( m_pOutputsWrap, &QToolButton::toggled, this, [ this ]( bool bWrap ) {
+		m_pOutputText->setLineWrapMode( bWrap ? QPlainTextEdit::WidgetWidth : QPlainTextEdit::NoWrap );
+		MapPreferences_t preferences = CPreferences::Instance().GetMapPreferences();
+		if ( preferences.m_bPropertiesOutputsWrap == bWrap )
+			return;
+		preferences.m_bPropertiesOutputsWrap = bWrap;
+		CPreferences::Instance().SetMapPreferences( preferences );
+	} );
 	auto *pAddOutput = new QPushButton( tr( "Add" ) );
 	pAddOutput->setObjectName( QStringLiteral( "mapPropertiesAddOutput" ) );
 	auto *pRemoveOutput = new QPushButton( tr( "Delete" ) );
@@ -551,12 +775,13 @@ CMapProperties::CMapProperties( CMapDocument &document, QWidget *pParent )
 	pOutputsLayout->addWidget( m_pOutputPages, 1 );
 	auto *pOutputButtons = new QHBoxLayout;
 	pOutputButtons->addWidget( m_pOutputsAsText );
+	pOutputButtons->addWidget( m_pOutputsWrap );
 	pOutputButtons->addStretch( 1 );
 	for ( QPushButton *pButton : { pAddOutput, pRemoveOutput, pMarkTargets, m_pApplyText } )
 		pOutputButtons->addWidget( pButton );
 	pOutputsLayout->addLayout( pOutputButtons );
 	m_pTabs->addTab( pOutputsPage, tr( "Outputs" ) );
-	m_pInputs = MakeList( QStringLiteral( "mapPropertiesInputs" ), { tr( "Source Entity" ), tr( "Output" ), tr( "My Input" ), tr( "Parameter" ), tr( "Delay" ), tr( "Refires" ) } );
+	m_pInputs = MakeConnectionList( QStringLiteral( "mapPropertiesInputs" ), { tr( "Source Entity" ), tr( "Output" ), tr( "My Input" ), tr( "Parameter" ), tr( "Delay" ), tr( "Refires" ) } );
 	m_pInputs->setEditTriggers( QAbstractItemView::NoEditTriggers );
 	m_pInputs->setItemDelegate( new CPropertyDelegate( *this, *m_pInputs ) );
 	auto *pMarkSources = new QPushButton( tr( "Mark" ) );
@@ -567,9 +792,66 @@ CMapProperties::CMapProperties( CMapDocument &document, QWidget *pParent )
 	m_pFlags = MakeList( QStringLiteral( "mapPropertiesFlags" ), { tr( "Flags" ) } );
 	m_pFlags->setEditTriggers( QAbstractItemView::NoEditTriggers );
 	m_pTabs->addTab( m_pFlags, tr( "Flags" ) );
+	m_pVisgroups = MakeList( QStringLiteral( "mapPropertiesVisgroups" ), { tr( "Visgroups" ) } );
+	m_pVisgroups->setEditTriggers( QAbstractItemView::NoEditTriggers );
+	m_pVisgroups->setToolTip( tr( "Tick a visgroup to put the selection in it, untick to take it out" ) );
+	auto *pNewVisgroup = new QPushButton( tr( "New Visgroup…" ) );
+	pNewVisgroup->setObjectName( QStringLiteral( "mapPropertiesNewVisgroup" ) );
+	pNewVisgroup->setToolTip( tr( "Make a visgroup and put the selection in it" ) );
+	connect( pNewVisgroup, &QPushButton::clicked, this, [ this ] {
+		bool bOk = false;
+		const QString szName = QInputDialog::getText( this, tr( "New Visgroup" ), tr( "Name:" ), QLineEdit::Normal, tr( "Visgroup" ), &bOk ).trimmed();
+		if ( bOk && !szName.isEmpty() )
+			AddToNewVisgroup( szName );
+	} );
+	m_pAddToVisgroup = new QPushButton( tr( "Add to" ) );
+	m_pAddToVisgroup->setObjectName( QStringLiteral( "mapPropertiesAddToVisgroup" ) );
+	m_pAddToVisgroup->setToolTip( tr( "Put the selection in a visgroup the map has" ) );
+	connect( m_pAddToVisgroup, &QPushButton::clicked, this, &CMapProperties::ShowAddToVisgroupMenu );
+	m_pVisgroupsPage = new QWidget;
+	{
+		auto *pVisLayout = new QVBoxLayout( m_pVisgroupsPage );
+		pVisLayout->setContentsMargins( 2, 2, 2, 2 );
+		pVisLayout->addWidget( m_pVisgroups, 1 );
+		auto *pRow = new QHBoxLayout;
+		pRow->addStretch( 1 );
+		pRow->addWidget( m_pAddToVisgroup );
+		pRow->addWidget( pNewVisgroup );
+		pVisLayout->addLayout( pRow );
+	}
+	m_pTabs->addTab( m_pVisgroupsPage, tr( "VisGroup" ) );
+	connect( m_pVisgroups, &QTreeWidget::itemChanged, this, [ this ]( QTreeWidgetItem *pItem ) {
+		if ( !m_bFilling && pItem->data( 0, ROLE_ROW ).isValid() && pItem->checkState( 0 ) != Qt::PartiallyChecked )
+			SetInVisgroup( pItem->data( 0, ROLE_ROW ).toInt(), pItem->checkState( 0 ) == Qt::Checked );
+	} );
 	m_pModel = new CMapModelProperties( m_Document, m_pTabs );
 	m_pTabs->addTab( m_pModel, tr( "Model" ) );
-	m_pTabs->setTabEnabled( m_pTabs->indexOf( m_pModel ), false );
+	m_pTabs->setTabVisible( m_pTabs->indexOf( m_pModel ), false );
+
+	m_pInfo = MakeList( QStringLiteral( "mapPropertiesInfo" ), { tr( "Name" ), tr( "Value" ) } );
+	m_pInfo->setEditTriggers( QAbstractItemView::NoEditTriggers );
+	m_pInfo->setSelectionMode( QAbstractItemView::ExtendedSelection );
+	m_pInfo->setRootIsDecorated( true );
+	m_pInfo->setContextMenuPolicy( Qt::CustomContextMenu );
+	connect( m_pInfo, &QWidget::customContextMenuRequested, this, [ this ]( const QPoint &at ) {
+		QMenu menu( this );
+		if ( QTreeWidgetItem *pItem = m_pInfo->itemAt( at ); pItem && !pItem->text( 1 ).isEmpty() )
+		{
+			const QString szValue = pItem->text( 1 );
+			menu.addAction( tr( "Copy Value" ), this, [ szValue ] { QGuiApplication::clipboard()->setText( szValue ); } );
+		}
+		menu.addAction( tr( "Copy" ), QKeySequence::Copy, this, [ this ] { CopyInfo(); } );
+		menu.addAction( tr( "Copy All" ), this, [ this ] { CopyInfo( true ); } );
+		menu.exec( m_pInfo->viewport()->mapToGlobal( at ) );
+	} );
+	auto *pCopyShortcut = new QShortcut( QKeySequence::Copy, m_pInfo, nullptr, nullptr, Qt::WidgetShortcut );
+	connect( pCopyShortcut, &QShortcut::activated, this, [ this ] { CopyInfo(); } );
+	auto *pCopyInfo = new QPushButton( tr( "Copy" ) );
+	pCopyInfo->setObjectName( QStringLiteral( "mapPropertiesCopyInfo" ) );
+	pCopyInfo->setToolTip( tr( "The rows picked, or all of them, as text" ) );
+	connect( pCopyInfo, &QPushButton::clicked, this, [ this ] { CopyInfo(); } );
+	m_pInfoPage = WithButtons( m_pInfo, { pCopyInfo } );
+	m_pTabs->addTab( m_pInfoPage, tr( "Info" ) );
 	pLayout->addWidget( m_pTabs, 1 );
 
 	connect( m_pSmartEdit, &QToolButton::toggled, this, &CMapProperties::Refresh );
@@ -579,6 +861,7 @@ CMapProperties::CMapProperties( CMapDocument &document, QWidget *pParent )
 		ApplyColumnFit();
 		const QSignalBlocker blockText( m_pOutputsAsText );
 		m_pOutputsAsText->setChecked( CPreferences::Instance().GetMapPreferences().m_bPropertiesOutputsAsText );
+		m_pOutputsWrap->setChecked( CPreferences::Instance().GetMapPreferences().m_bPropertiesOutputsWrap );
 		ApplyOutputView();
 	} );
 	ApplyOutputView();
@@ -608,7 +891,12 @@ CMapProperties::CMapProperties( CMapDocument &document, QWidget *pParent )
 	connect( pMarkTargets, &QPushButton::clicked, this, [ this ] { Mark( m_pOutputs ); } );
 	connect( pMarkSources, &QPushButton::clicked, this, [ this ] { Mark( m_pInputs ); } );
 	connect( m_pInputs, &QTreeWidget::itemDoubleClicked, this, [ this ] { Mark( m_pInputs ); } );
-	connect( &m_Document, &CMapDocument::SelectionChanged, this, &CMapProperties::Refresh );
+	// A preview (a drag of brush parts) changes the selection with each step; the sheet follows
+	// once it ends, when the document says the scene was edited.
+	connect( &m_Document, &CMapDocument::SelectionChanged, this, [ this ] {
+		if ( !m_Document.IsPreviewing() )
+			Refresh();
+	} );
 	connect( &m_Document, &CMapDocument::Loaded, this, &CMapProperties::Refresh );
 	Refresh();
 }
@@ -621,13 +909,17 @@ CMapProperties::CMapProperties( CMapDocument &document, QWidget *pParent )
 void CMapProperties::ApplyColumnFit()
 {
 	const bool bFit = m_pFitColumns->isChecked();
-	QHeaderView *pHeader = m_pKeys->header();
-	m_pKeys->setTextElideMode( bFit ? Qt::ElideMiddle : Qt::ElideRight );
-	m_pKeys->setHorizontalScrollBarPolicy( bFit ? Qt::ScrollBarAlwaysOff : Qt::ScrollBarAsNeeded );
-	pHeader->setSectionResizeMode( 0, bFit ? QHeaderView::Stretch : QHeaderView::Interactive );
-	pHeader->setSectionResizeMode( 1, bFit ? QHeaderView::Stretch : QHeaderView::Interactive );
-	if ( !bFit )
-		m_pKeys->resizeColumnToContents( 0 );
+	// The Info tab's name and value columns as the keys' are.
+	for ( QTreeWidget *pList : { m_pKeys, m_pInfo } )
+	{
+		QHeaderView *pHeader = pList->header();
+		pList->setTextElideMode( bFit ? Qt::ElideMiddle : Qt::ElideRight );
+		pList->setHorizontalScrollBarPolicy( bFit ? Qt::ScrollBarAlwaysOff : Qt::ScrollBarAsNeeded );
+		pHeader->setSectionResizeMode( 0, bFit ? QHeaderView::Stretch : QHeaderView::Interactive );
+		pHeader->setSectionResizeMode( 1, bFit ? QHeaderView::Stretch : QHeaderView::Interactive );
+		if ( !bFit )
+			pList->resizeColumnToContents( 0 );
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -653,8 +945,7 @@ void CMapProperties::SetWorld( bool bWorld )
 {
 	m_bWorld = bWorld;
 	m_pClass->setEnabled( !bWorld );
-	m_pTabs->setTabVisible( 3, !bWorld );
-	m_pTabs->setTabVisible( m_pTabs->indexOf( m_pModel ), !bWorld );
+	// Which tabs show follows the selection (Refresh); the world has none of these.
 	Refresh();
 }
 
@@ -686,20 +977,33 @@ void CMapProperties::Refresh()
 		m_pClass->setText( m_Sheet.m_szClass.empty() ? tr( "(several classes)" ) : FromStd( m_Sheet.m_szClass ) );
 	}
 	m_pClass->setReadOnly( !bEntities || m_bWorld );
-	// Every class the game data knows, offered as one is typed.
-	QStringList classes;
-	for ( const auto &[ szLower, fgdClass ] : pScene && pScene->m_pFgd ? pScene->m_pFgd->GetClasses() : std::map<std::string, vt::map::FgdClass_t>{} )
+	// Every class the game data knows, offered as one is typed. Refresh follows every edit, so
+	// the list is made only when the game data is another.
+	const std::shared_ptr<const vt::map::CFgd> pFgd = pScene ? pScene->m_pFgd : nullptr;
+	if ( !m_bCompleterBuilt || m_pCompleterFgd.lock() != pFgd )
 	{
-		if ( fgdClass.m_nKind != vt::map::FgdClassKind_t::FGD_CLASS_KIND_BASE )
+		QStringList classes;
+		if ( pFgd )
 		{
-			classes << FromStd( fgdClass.m_szName );
+			for ( const auto &[ szLower, fgdClass ] : pFgd->GetClasses() )
+			{
+				if ( fgdClass.m_nKind != vt::map::FgdClassKind_t::FGD_CLASS_KIND_BASE )
+				{
+					classes << FromStd( fgdClass.m_szName );
+				}
+			}
 		}
+		delete m_pClass->completer();
+		auto *pCompleter = new QCompleter( classes, m_pClass );
+		pCompleter->setCaseSensitivity( Qt::CaseInsensitive );
+		pCompleter->setFilterMode( Qt::MatchContains );
+		m_pClass->setCompleter( pCompleter );
+		for ( QObject *pChild : m_pClass->children() )
+			if ( auto *pTab = dynamic_cast<CTabCompletion *>( pChild ) )
+				pTab->Follow( *pCompleter );
+		m_pCompleterFgd = pFgd;
+		m_bCompleterBuilt = true;
 	}
-	delete m_pClass->completer();
-	auto *pCompleter = new QCompleter( classes, m_pClass );
-	pCompleter->setCaseSensitivity( Qt::CaseInsensitive );
-	pCompleter->setFilterMode( Qt::MatchContains );
-	m_pClass->setCompleter( pCompleter );
 
 	m_pKeys->clear();
 	m_pKeys->setHeaderLabels( IsSmartEdit() ? QStringList{ tr( "Property Name" ), tr( "Value" ) } : QStringList{ tr( "Key" ), tr( "Value" ) } );
@@ -750,6 +1054,8 @@ void CMapProperties::Refresh()
 		pItem->setData( 0, ROLE_ROW, static_cast<qulonglong>( i ) );
 		pItem->setData( 1, ROLE_ROW, static_cast<qulonglong>( i ) );
 		pItem->setData( 1, ROLE_VALUE, FromStd( row.m_szValue ) );
+		// A rename starts from the key itself, whatever the left column shows.
+		pItem->setData( 0, ROLE_VALUE, FromStd( row.m_szKey ) );
 		pItem->setFlags( pItem->flags() | Qt::ItemIsEditable );
 		if ( IsColorType( row.m_szType ) && !row.m_bDiffers )
 		{
@@ -817,7 +1123,8 @@ void CMapProperties::Refresh()
 			m_pFlags->addTopLevelItem( pItem );
 		}
 	}
-	m_pTabs->setTabEnabled( m_pTabs->indexOf( m_pFlags ), m_pFlags->topLevelItemCount() > 0 );
+	// A tab with nothing for this selection isn't shown, rather than greyed.
+	m_pTabs->setTabVisible( m_pTabs->indexOf( m_pFlags ), !m_bWorld && m_pFlags->topLevelItemCount() > 0 );
 
 	auto fill = [ this ]( QTreeWidget *pList, const std::vector<vt::map::PropertyConnection_t> &rows, bool bInputs ) {
 		pList->clear();
@@ -828,7 +1135,7 @@ void CMapProperties::Refresh()
 			const QString szOnce = QString::number( RefiresOf( row.m_nTimes ) );
 			QStringList columns = bInputs ? QStringList{ FromStd( row.m_szEntity ), FromStd( row.m_szOutput ), FromStd( row.m_szInput ), FromStd( row.m_szParameter ), szDelay, szOnce }
 										  : QStringList{ FromStd( row.m_szOutput ), FromStd( row.m_szEntity ), FromStd( row.m_szInput ), FromStd( row.m_szParameter ), szDelay, szOnce };
-			auto *pItem = new QTreeWidgetItem( columns );
+			auto *pItem = new CConnectionItem( columns );
 			for ( int c = 0; c < columns.size(); c++ )
 			{
 				pItem->setData( c, ROLE_ROW, static_cast<qulonglong>( i ) );
@@ -853,10 +1160,438 @@ void CMapProperties::Refresh()
 	FillOutputText();
 	m_pComments->setPlainText( FromStd( m_Sheet.m_szComments ) );
 	m_pComments->setReadOnly( m_Sheet.m_nEntities != 1 );
-	if ( !m_bWorld )
-		m_pTabs->setTabEnabled( m_pTabs->indexOf( m_pModel ), m_pModel->RefreshSelection() );
+	m_pTabs->setTabVisible( m_pTabs->indexOf( m_pModel ), !m_bWorld && m_pModel->RefreshSelection() );
+	RefreshVisgroups();
+	RefreshInfo();
+	m_pCopyKeys->setEnabled( m_Sheet.m_nEntities == 1 || m_bWorld );
+	m_pPasteKeys->setEnabled( m_Sheet.m_nEntities > 0 || m_bWorld );
 	m_bFilling = false;
 	ShowHelp();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The map's visgroups as their tree, each ticked when every selected object is in it
+//          (half when some are). Called while the panel fills, so the ticks aren't edits.
+//-----------------------------------------------------------------------------
+void CMapProperties::RefreshVisgroups()
+{
+	m_pVisgroups->clear();
+	const vt::map::CScene *pScene = m_Document.GetScene();
+	const std::vector<std::uint32_t> &selection = m_Document.GetSelection();
+	const bool bShown = pScene && !m_bWorld && !selection.empty();
+	m_pTabs->setTabVisible( m_pTabs->indexOf( m_pVisgroupsPage ), bShown );
+	if ( !bShown )
+		return;
+	const std::vector<vt::map::Visgroup_t> &visgroups = pScene->m_Map.m_Visgroups;
+	std::vector<QTreeWidgetItem *> items( visgroups.size(), nullptr );
+	// Parents come before their children in the file, but not always: place them as found.
+	const std::function<QTreeWidgetItem *( std::size_t )> place = [ & ]( std::size_t i ) -> QTreeWidgetItem * {
+		if ( items[ i ] )
+			return items[ i ];
+		const vt::map::Visgroup_t &group = visgroups[ i ];
+		std::size_t nIn = 0;
+		std::size_t nCounted = 0;
+		for ( const std::uint32_t nObject : selection )
+		{
+			if ( nObject >= pScene->GetObjectCount() || pScene->IsDeleted( nObject ) )
+				continue;
+			nCounted++;
+			const std::vector<int> &member = pScene->GetObjectEditor( nObject ).m_Visgroups;
+			nIn += std::ranges::find( member, group.m_nId ) != member.end();
+		}
+		auto *pItem = new QTreeWidgetItem( QStringList{ FromStd( std::string{ group.m_szName } ) } );
+		pItem->setFlags( Qt::ItemIsEnabled | Qt::ItemIsUserCheckable | Qt::ItemIsSelectable );
+		pItem->setData( 0, ROLE_ROW, group.m_nId );
+		pItem->setCheckState( 0, nIn == 0 ? Qt::Unchecked : nIn == nCounted ? Qt::Checked
+																			: Qt::PartiallyChecked );
+		QPixmap swatch( 10, 10 );
+		swatch.fill( QColor{ group.m_Color.m_nR, group.m_Color.m_nG, group.m_Color.m_nB } );
+		pItem->setIcon( 0, QIcon{ swatch } );
+		items[ i ] = pItem;
+		const int nParent = group.m_nParent;
+		if ( nParent >= 0 && static_cast<std::size_t>( nParent ) < visgroups.size() && static_cast<std::size_t>( nParent ) != i )
+			place( static_cast<std::size_t>( nParent ) )->addChild( pItem );
+		else
+			m_pVisgroups->addTopLevelItem( pItem );
+		return pItem;
+	};
+	for ( std::size_t i = 0; i < visgroups.size(); i++ )
+		place( i );
+	// Hammer's automatic groups the selection falls in, below the map's own. They come from
+	// what the objects are, so they are shown ticked but can't be ticked or unticked.
+	std::vector<std::uint32_t> counted;
+	for ( const std::uint32_t nObject : selection )
+		if ( nObject < pScene->GetObjectCount() && !pScene->IsDeleted( nObject ) )
+			counted.push_back( nObject );
+	std::ranges::sort( counted );
+	// Each returns the selected objects it holds, its children's with its own (an object can be
+	// in more than one group: a class's, and one an FGD's @AutoVisgroup adds).
+	const std::function<std::vector<std::uint32_t>( const vt::map::AutoVisgroup_t &, QTreeWidgetItem * )> placeAuto = [ & ]( const vt::map::AutoVisgroup_t &group, QTreeWidgetItem *pParent ) {
+		std::vector<std::uint32_t> own;
+		for ( const std::uint32_t nObject : counted )
+			if ( std::ranges::binary_search( group.m_Objects, nObject ) )
+				own.push_back( nObject );
+		auto *pItem = new QTreeWidgetItem( QStringList{ QString::fromStdString( group.m_szName ) } );
+		pItem->setFlags( Qt::ItemIsEnabled | Qt::ItemIsSelectable );
+		pItem->setToolTip( 0, tr( "An automatic visgroup: it holds objects by what they are" ) );
+		std::vector<std::uint32_t> held = own;
+		for ( const vt::map::AutoVisgroup_t &child : group.m_Children )
+		{
+			const std::vector<std::uint32_t> theirs = placeAuto( child, pItem );
+			std::vector<std::uint32_t> both;
+			std::ranges::set_union( held, theirs, std::back_inserter( both ) );
+			held = std::move( both );
+		}
+		if ( held.empty() )
+		{
+			delete pItem;
+			return held;
+		}
+		pItem->setCheckState( 0, held.size() == counted.size() ? Qt::Checked : Qt::PartiallyChecked );
+		pParent->addChild( pItem );
+		return held;
+	};
+	auto *pAuto = new QTreeWidgetItem( QStringList{ tr( "Auto" ) } );
+	pAuto->setFlags( Qt::ItemIsEnabled );
+	pAuto->setToolTip( 0, tr( "Hammer's automatic visgroups, worked out from what the objects are and not saved in the map" ) );
+	for ( const vt::map::AutoVisgroup_t &child : pScene->m_AutoVisgroups.m_Children )
+		(void)placeAuto( child, pAuto );
+	if ( pAuto->childCount() > 0 )
+	{
+		QFont font = pAuto->font( 0 );
+		font.setItalic( true );
+		pAuto->setFont( 0, font );
+		m_pVisgroups->addTopLevelItem( pAuto );
+	}
+	else
+		delete pAuto;
+	m_pVisgroups->expandAll();
+
+	m_pAddToVisgroup->setEnabled( !visgroups.empty() );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The map's visgroups in a menu (their tree as submenus); one picked takes the
+//          selection in.
+//-----------------------------------------------------------------------------
+void CMapProperties::ShowAddToVisgroupMenu()
+{
+	const vt::map::CScene *pScene = m_Document.GetScene();
+	if ( !pScene )
+		return;
+	const std::vector<vt::map::Visgroup_t> &visgroups = pScene->m_Map.m_Visgroups;
+	QMenu menu( this );
+	menu.setObjectName( QStringLiteral( "mapPropertiesAddToVisgroupMenu" ) );
+	std::vector<QMenu *> submenus( visgroups.size(), nullptr );
+	int nDepth = 0; // a file whose parents go round in a circle ends at the top
+	const std::function<QMenu *( int )> parentMenu = [ & ]( int nParent ) -> QMenu * {
+		if ( nParent < 0 || static_cast<std::size_t>( nParent ) >= visgroups.size() || nDepth > 64 )
+			return &menu;
+		if ( !submenus[ nParent ] )
+		{
+			// A parent is a group of its own too: its first entry puts the selection in it.
+			nDepth++;
+			QMenu *pAbove = parentMenu( visgroups[ nParent ].m_nParent == nParent ? -1 : visgroups[ nParent ].m_nParent );
+			nDepth--;
+			submenus[ nParent ] = pAbove->addMenu( FromStd( std::string{ visgroups[ nParent ].m_szName } ) );
+			const int nId = visgroups[ nParent ].m_nId;
+			submenus[ nParent ]->addAction( tr( "This Visgroup" ), this, [ this, nId ] { SetInVisgroup( nId, true ); } );
+			submenus[ nParent ]->addSeparator();
+		}
+		return submenus[ nParent ];
+	};
+	std::vector<bool> bParents( visgroups.size(), false );
+	for ( const vt::map::Visgroup_t &group : visgroups )
+		if ( group.m_nParent >= 0 && static_cast<std::size_t>( group.m_nParent ) < visgroups.size() )
+			bParents[ group.m_nParent ] = true;
+	for ( std::size_t i = 0; i < visgroups.size(); i++ )
+	{
+		if ( bParents[ i ] )
+		{
+			parentMenu( static_cast<int>( i ) );
+			continue;
+		}
+		const int nId = visgroups[ i ].m_nId;
+		const int nParent = visgroups[ i ].m_nParent == static_cast<int>( i ) ? -1 : visgroups[ i ].m_nParent;
+		parentMenu( nParent )->addAction( FromStd( std::string{ visgroups[ i ].m_szName } ), this, [ this, nId ] { SetInVisgroup( nId, true ); } );
+	}
+	menu.exec( m_pAddToVisgroup->mapToGlobal( QPoint( 0, m_pAddToVisgroup->height() ) ) );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The selection (or the map, for the world) as rows under headings: what it is, its
+//          ids, where it is and how big, what it holds.
+//-----------------------------------------------------------------------------
+void CMapProperties::RefreshInfo()
+{
+	m_pInfo->clear();
+	const vt::map::CScene *pScene = m_Document.GetScene();
+	std::vector<std::uint32_t> selection;
+	if ( pScene )
+		for ( const std::uint32_t nObject : m_Document.GetSelection() )
+			if ( nObject < pScene->GetObjectCount() && !pScene->IsDeleted( nObject ) )
+				selection.push_back( nObject );
+	const bool bShown = pScene && ( m_bWorld || !selection.empty() );
+	m_pTabs->setTabVisible( m_pTabs->indexOf( m_pInfoPage ), bShown );
+	if ( !bShown )
+		return;
+	const vt::map::CMap &map = pScene->m_Map;
+	QTreeWidgetItem *pHeading = nullptr;
+	const auto heading = [ & ]( const QString &szName ) {
+		pHeading = new QTreeWidgetItem( m_pInfo, { szName } );
+		QFont font = pHeading->font( 0 );
+		font.setBold( true );
+		pHeading->setFont( 0, font );
+		pHeading->setFirstColumnSpanned( true );
+	};
+	const auto row = [ & ]( const QString &szName, const QString &szValue ) {
+		if ( szValue.isEmpty() )
+			return;
+		auto *pItem = new QTreeWidgetItem( pHeading, { szName, szValue } );
+		pItem->setToolTip( 1, szValue );
+	};
+	const auto number = []( double fl ) {
+		QString sz = QString::number( fl, 'f', 3 );
+		while ( sz.contains( QLatin1Char( '.' ) ) && ( sz.endsWith( QLatin1Char( '0' ) ) || sz.endsWith( QLatin1Char( '.' ) ) ) )
+			sz.chop( 1 );
+		return sz == QStringLiteral( "-0" ) ? QStringLiteral( "0" ) : sz;
+	};
+	const auto point = [ & ]( const vt::map::Point_t &p ) { return QStringLiteral( "%1 %2 %3" ).arg( number( p[ 0 ] ), number( p[ 1 ] ), number( p[ 2 ] ) ); };
+	const auto text = []( std::string_view sz ) { return QString::fromUtf8( sz.data(), static_cast<qsizetype>( sz.size() ) ); };
+	const auto visgroupNames = [ & ]( const std::vector<int> &ids ) {
+		QStringList names;
+		for ( const int nId : ids )
+		{
+			const auto group = std::ranges::find( map.m_Visgroups, nId, &vt::map::Visgroup_t::m_nId );
+			names << ( group != map.m_Visgroups.end() ? text( group->m_szName ) : QString::number( nId ) );
+		}
+		return names.join( QStringLiteral( ", " ) );
+	};
+	const auto autoNames = [ & ]( std::uint32_t nObject ) {
+		QStringList paths;
+		AutoVisgroupsOf( pScene->m_AutoVisgroups, nObject, QString{}, paths );
+		return paths.join( QStringLiteral( ", " ) );
+	};
+	const auto bounds = [ & ]( const vt::map::Box_t &box ) {
+		if ( box.IsEmpty() )
+			return;
+		heading( tr( "Bounds" ) );
+		row( tr( "Mins" ), point( box.m_Mins ) );
+		row( tr( "Maxs" ), point( box.m_Maxs ) );
+		row( tr( "Size" ), point( vt::map::Subtract( box.m_Maxs, box.m_Mins ) ) );
+		row( tr( "Centre" ), point( vt::map::Scale( vt::map::Add( box.m_Mins, box.m_Maxs ), 0.5 ) ) );
+	};
+	const auto entityName = [ & ]( const vt::map::Entity_t &entity ) {
+		const std::string_view szName = entity.GetValue( "targetname" );
+		return szName.empty() ? tr( "%1 (id %2)" ).arg( text( entity.GetClassname() ) ).arg( entity.m_nId ) : tr( "%1 \"%2\" (id %3)" ).arg( text( entity.GetClassname() ), text( szName ) ).arg( entity.m_nId );
+	};
+
+	if ( m_bWorld )
+	{
+		// Hammer++'s Map Information: the counts, then every material the faces use (here with
+		// how many faces each).
+		std::size_t nSolids = 0, nBrushEntities = 0, nPointEntities = 0, nFaces = 0, nDisplacements = 0;
+		std::map<QString, std::size_t> materials;
+		vt::map::Box_t all;
+		for ( std::uint32_t nObject = 0; nObject < pScene->GetObjectCount(); nObject++ )
+		{
+			if ( pScene->IsDeleted( nObject ) )
+				continue;
+			if ( pScene->IsSolidObject( nObject ) )
+			{
+				const vt::map::Solid_t &solid = map.m_Solids[ pScene->GetIndex( nObject ) ];
+				nSolids++;
+				nFaces += solid.m_Sides.size();
+				for ( const vt::map::Side_t &side : solid.m_Sides )
+				{
+					nDisplacements += side.m_pDisp ? 1 : 0;
+					materials[ text( side.m_szMaterial ).toLower() ]++;
+				}
+				all.Add( m_Document.GetObjectBounds( nObject ) );
+			}
+			else
+			{
+				const vt::map::Entity_t &entity = map.m_Entities[ pScene->GetIndex( nObject ) ];
+				( entity.m_Solids.empty() ? nPointEntities : nBrushEntities )++;
+			}
+		}
+		heading( tr( "Map Information" ) );
+		row( tr( "Solids" ), QString::number( nSolids ) );
+		row( tr( "Faces" ), tr( "%1 (displacements: %2)" ).arg( nFaces ).arg( nDisplacements ) );
+		row( tr( "Point entities" ), QString::number( nPointEntities ) );
+		row( tr( "Solid entities" ), QString::number( nBrushEntities ) );
+		row( tr( "Unique materials" ), QString::number( materials.size() ) );
+		if ( !materials.empty() )
+		{
+			heading( tr( "Materials" ) );
+			for ( const auto &[ szMaterial, nUses ] : materials )
+				row( szMaterial, nUses == 1 ? tr( "1 face" ) : tr( "%1 faces" ).arg( nUses ) );
+		}
+		bounds( all );
+	}
+	else if ( selection.size() == 1 && !pScene->IsSolidObject( selection[ 0 ] ) )
+	{
+		const vt::map::Entity_t &entity = map.m_Entities[ pScene->GetIndex( selection[ 0 ] ) ];
+		heading( tr( "Entity" ) );
+		row( tr( "Class" ), text( entity.GetClassname() ) );
+		row( tr( "Name" ), text( entity.GetValue( "targetname" ) ) );
+		row( tr( "Hammer ID" ), QString::number( entity.m_nId ) );
+		if ( entity.HasKey( "hammerid" ) )
+			row( tr( "hammerid key" ), text( entity.GetValue( "hammerid" ) ) );
+		row( tr( "Origin" ), text( entity.GetValue( "origin" ) ) );
+		row( tr( "Angles" ), text( entity.GetValue( "angles" ) ) );
+		row( tr( "Model" ), text( entity.GetValue( "model" ) ) );
+		row( tr( "Parent" ), text( entity.GetValue( "parentname" ) ) );
+		heading( tr( "Contents" ) );
+		row( tr( "Keys" ), QString::number( std::ranges::count_if( entity.m_Keys, []( const vt::map::EntityKey_t &key ) { return !key.m_bDeleted; } ) ) );
+		row( tr( "Outputs" ), QString::number( entity.m_Connections.size() ) );
+		if ( !entity.m_Solids.empty() )
+			row( tr( "Solids" ), QString::number( entity.m_Solids.size() ) );
+		heading( tr( "Editor" ) );
+		row( tr( "Visgroups" ), visgroupNames( entity.m_Editor.m_Visgroups ) );
+		row( tr( "Auto visgroups" ), autoNames( selection[ 0 ] ) );
+		row( tr( "Group" ), entity.m_Editor.m_nGroup ? QString::number( entity.m_Editor.m_nGroup ) : QString{} );
+		row( tr( "Object" ), QString::number( selection[ 0 ] ) );
+		bounds( m_Document.GetObjectBounds( selection[ 0 ] ) );
+	}
+	else if ( selection.size() == 1 )
+	{
+		const vt::map::Solid_t &solid = map.m_Solids[ pScene->GetIndex( selection[ 0 ] ) ];
+		heading( tr( "Solid" ) );
+		row( tr( "Hammer ID" ), QString::number( solid.m_nId ) );
+		row( tr( "Belongs to" ), solid.m_nEntity >= 0 && static_cast<std::size_t>( solid.m_nEntity ) < map.m_Entities.size() ? entityName( map.m_Entities[ solid.m_nEntity ] ) : tr( "the world" ) );
+		row( tr( "Faces" ), QString::number( solid.m_Sides.size() ) );
+		const auto nDisplacements = std::ranges::count_if( solid.m_Sides, []( const vt::map::Side_t &side ) { return static_cast<bool>( side.m_pDisp ); } );
+		if ( nDisplacements > 0 )
+			row( tr( "Displacements" ), QString::number( nDisplacements ) );
+		QStringList materials;
+		for ( const vt::map::Side_t &side : solid.m_Sides )
+			if ( const QString szMaterial = text( side.m_szMaterial ); !materials.contains( szMaterial, Qt::CaseInsensitive ) )
+				materials << szMaterial;
+		row( materials.size() == 1 ? tr( "Material" ) : tr( "Materials" ), materials.join( QStringLiteral( ", " ) ) );
+		heading( tr( "Editor" ) );
+		row( tr( "Visgroups" ), visgroupNames( solid.m_Editor.m_Visgroups ) );
+		row( tr( "Auto visgroups" ), autoNames( selection[ 0 ] ) );
+		row( tr( "Group" ), solid.m_Editor.m_nGroup ? QString::number( solid.m_Editor.m_nGroup ) : QString{} );
+		row( tr( "Object" ), QString::number( selection[ 0 ] ) );
+		bounds( m_Document.GetObjectBounds( selection[ 0 ] ) );
+	}
+	else
+	{
+		std::size_t nSolids = 0, nEntities = 0;
+		QStringList ids;
+		for ( const std::uint32_t nObject : selection )
+		{
+			const bool bSolid = pScene->IsSolidObject( nObject );
+			( bSolid ? nSolids : nEntities )++;
+			ids << QString::number( bSolid ? map.m_Solids[ pScene->GetIndex( nObject ) ].m_nId : map.m_Entities[ pScene->GetIndex( nObject ) ].m_nId );
+		}
+		heading( tr( "Selection" ) );
+		row( tr( "Objects" ), tr( "%1 (%2 solids, %3 entities)" ).arg( selection.size() ).arg( nSolids ).arg( nEntities ) );
+		row( tr( "Hammer IDs" ), ids.join( QStringLiteral( " " ) ) );
+		bounds( m_Document.GetSelectionBounds() );
+	}
+	m_pInfo->expandAll();
+	if ( !m_pFitColumns->isChecked() )
+		m_pInfo->resizeColumnToContents( 0 );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: A heading picked brings its rows along.
+//-----------------------------------------------------------------------------
+int CMapProperties::CopyInfo( bool bAll )
+{
+	const QList<QTreeWidgetItem *> picked = m_pInfo->selectedItems();
+	const bool bEvery = bAll || picked.isEmpty();
+	QStringList lines;
+	for ( int i = 0; i < m_pInfo->topLevelItemCount(); i++ )
+	{
+		QTreeWidgetItem *pHeading = m_pInfo->topLevelItem( i );
+		const bool bWhole = bEvery || picked.contains( pHeading );
+		QStringList rows;
+		for ( int j = 0; j < pHeading->childCount(); j++ )
+		{
+			QTreeWidgetItem *pRow = pHeading->child( j );
+			if ( bWhole || picked.contains( pRow ) )
+				rows << QStringLiteral( "%1: %2" ).arg( pRow->text( 0 ), pRow->text( 1 ) );
+		}
+		if ( rows.isEmpty() )
+			continue;
+		// A heading comes along when all its rows do.
+		if ( bWhole )
+			lines << pHeading->text( 0 );
+		lines << rows;
+	}
+	if ( !lines.isEmpty() )
+		QGuiApplication::clipboard()->setText( lines.join( QLatin1Char( '\n' ) ) + QLatin1Char( '\n' ) );
+	return static_cast<int>( lines.size() );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CMapProperties::AddToNewVisgroup( const QString &szName )
+{
+	Apply( tr( "New Visgroup" ), [ szName = szName.toStdString(), selection = m_Document.GetSelection() ]( const vt::map::CScene &scene ) {
+		return vt::map::NewVisgroup( scene, szName, selection );
+	} );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CMapProperties::SetInVisgroup( int nId, bool bIn )
+{
+	Apply( bIn ? tr( "Add to Visgroup" ) : tr( "Remove from Visgroup" ), [ nId, bIn, selection = m_Document.GetSelection() ]( const vt::map::CScene &scene ) {
+		return bIn ? vt::map::JoinVisgroup( scene, selection, nId ) : vt::map::LeaveVisgroup( scene, selection, nId );
+	} );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+int CMapProperties::CopyKeys()
+{
+	if ( m_Sheet.m_nEntities != 1 && !m_bWorld )
+		return 0;
+	QString szText;
+	int nCopied = 0;
+	for ( const vt::map::PropertyRow_t &row : m_Sheet.m_Rows )
+	{
+		if ( row.m_szValue.empty() )
+			continue;
+		szText += QStringLiteral( "\"%1\" \"%2\"\n" ).arg( FromStd( row.m_szKey ), FromStd( row.m_szValue ) );
+		nCopied++;
+	}
+	if ( nCopied > 0 )
+		QGuiApplication::clipboard()->setText( szText );
+	return nCopied;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+bool CMapProperties::PasteKeys()
+{
+	static const QRegularExpression pair( QStringLiteral( R"re("([^"]+)"\s+"([^"]*)")re" ) );
+	std::vector<std::pair<std::string, std::string>> keys;
+	for ( auto it = pair.globalMatch( QGuiApplication::clipboard()->text() ); it.hasNext(); )
+	{
+		const QRegularExpressionMatch match = it.next();
+		const QString szKey = match.captured( 1 );
+		if ( szKey.compare( u"classname", Qt::CaseInsensitive ) == 0 || szKey.compare( u"origin", Qt::CaseInsensitive ) == 0 || szKey.compare( u"id", Qt::CaseInsensitive ) == 0 || szKey.compare( u"hammerid", Qt::CaseInsensitive ) == 0 )
+			continue;
+		keys.emplace_back( szKey.toStdString(), match.captured( 2 ).toStdString() );
+	}
+	if ( keys.empty() || ( m_Sheet.m_nEntities == 0 && !m_bWorld ) )
+		return false;
+	Apply( tr( "Paste Keyvalues" ), [ this, keys, selection = m_Document.GetSelection() ]( const vt::map::CScene &scene ) {
+		return EditShown( scene, selection, [ & ]( vt::map::Entity_t &entity ) {
+			for ( const auto &[ szKey, szValue ] : keys )
+				vt::map::SetKeyValue( scene.m_Map, entity, szKey, szValue );
+		} );
+	} );
+	return true;
 }
 
 //-----------------------------------------------------------------------------
@@ -1535,10 +2270,11 @@ std::vector<vt::map::Connection_t> CMapProperties::OutputsOf( std::uint32_t nObj
 	const int nEntity = nObject == vt::map::WORLD_OBJECT ? -1 : pScene->GetObjectEntity( nObject );
 	const vt::map::Entity_t &owner = nEntity >= 0 ? pScene->m_Map.m_Entities[ static_cast<std::size_t>( nEntity ) ] : pScene->m_Map.m_World;
 	const char chSeparator = owner.m_Connections.empty() ? '\x1b' : owner.m_Connections.front().m_chSeparator;
-	for ( int i = 0; i < m_pOutputs->topLevelItemCount(); i++ )
+	// In the map's order, however the list is sorted.
+	for ( std::size_t nRow = 0; nRow < m_Sheet.m_Outputs.size(); nRow++ )
 	{
-		const QTreeWidgetItem *pItem = m_pOutputs->topLevelItem( i );
-		if ( pItem->data( 0, ROLE_OBJECT ).toUInt() != nObject )
+		const QTreeWidgetItem *pItem = OutputItem( nRow );
+		if ( !pItem || pItem->data( 0, ROLE_OBJECT ).toUInt() != nObject )
 		{
 			continue;
 		}
@@ -1556,17 +2292,28 @@ std::vector<vt::map::Connection_t> CMapProperties::OutputsOf( std::uint32_t nObj
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: The outputs list's item for a row of the sheet, wherever sorting put it.
+//-----------------------------------------------------------------------------
+QTreeWidgetItem *CMapProperties::OutputItem( std::size_t nRow ) const
+{
+	for ( int i = 0; i < m_pOutputs->topLevelItemCount(); i++ )
+		if ( m_pOutputs->topLevelItem( i )->data( 0, ROLE_ROW ).toULongLong() == nRow )
+			return m_pOutputs->topLevelItem( i );
+	return nullptr;
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: A cell of an output changed: that entity's outputs are written again as the list
 //          then has them. The strings live in the items until the edit copies them into the
 //          map's store.
 //-----------------------------------------------------------------------------
 void CMapProperties::CommitOutput( std::size_t nRow, int nColumn, const std::string &szValue )
 {
-	if ( nRow >= m_Sheet.m_Outputs.size() || nRow >= static_cast<std::size_t>( m_pOutputs->topLevelItemCount() ) )
+	QTreeWidgetItem *pItem = nRow < m_Sheet.m_Outputs.size() ? OutputItem( nRow ) : nullptr;
+	if ( !pItem )
 	{
 		return;
 	}
-	QTreeWidgetItem *pItem = m_pOutputs->topLevelItem( static_cast<int>( nRow ) );
 	m_bFilling = true;
 	if ( nColumn == 5 )
 	{
@@ -1835,6 +2582,7 @@ void CMapProperties::ApplyOutputView()
 		if ( auto *pButton = findChild<QPushButton *>( QLatin1String( pszButton ) ) )
 			pButton->setVisible( !bText );
 	m_pApplyText->setVisible( bText );
+	m_pOutputsWrap->setVisible( bText );
 	FillOutputText();
 }
 
