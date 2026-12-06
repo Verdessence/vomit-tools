@@ -52,26 +52,33 @@ enum class ClipKeep_t
 // How Carve cuts a solid it meets.
 enum class CarveStyle_t
 {
-	CARVE_STYLE_AUTO,      // slabs for a block, a fan for anything else
+	CARVE_STYLE_AUTO,      // slabs for a block or a wedge (the slanted face cut last), the fan for anything else
 	CARVE_STYLE_HAMMER,    // by the carver's faces in turn, as Hammer does: a slanted face's cut runs right across the solid
 	CARVE_STYLE_BOX_FIRST, // by the carver's box first, then its faces: no cut reaches past the carver's box
-	CARVE_STYLE_FAN,       // one piece a face, fanning out from the carver's centre: a cylinder leaves arch segments
+	CARVE_STYLE_FAN,       // as a round hole is built by hand: ends as slabs, a frame on the grid, then each layer as a ring of pieces, one a face: a cylinder leaves arch segments
 };
 struct CarveOptions_t
 {
 	CarveStyle_t m_nStyle = CarveStyle_t::CARVE_STYLE_AUTO;
 	bool m_bGroup = false; // each carved solid's pieces in a group of their own (Hammer++'s GroupCarve)
+	double m_flGrid = 0.0; // the editor's grid, which the fan's frame, the split between carvers and a cylinder's seams keep to (0: whole units)
 };
 
 // Carve: the carvers' shapes taken out of every other solid they overlap (hidden ones too):
 // each such solid is cut by the carver's planes, the parts outside kept as solids of their
-// own (the first in the solid's place, the rest new), the part inside gone. The carvers
-// themselves stay. pAdded as above.
+// own (the first in the solid's place, the rest new), the part inside gone. Outside Hammer's
+// style the cut is rebuilt as a mapper would build it: the solids cut that make one convex
+// solid together are merged first (a block left in pieces by an earlier carve), carvers
+// meeting face to face are one shape (a torus's pieces, cut round in layers), carvers apart
+// from each other first split a solid they share down the gap between them, on the grid where
+// it can, and the fan's thin slivers are merged into a neighbour where the two make one convex
+// solid. The carvers themselves stay. pAdded as above.
 [[nodiscard]] MapEdit_t CarveObjects( const CScene &scene, const std::vector<std::uint32_t> &carvers, std::vector<std::uint32_t> *pAdded, const CarveOptions_t &options = {} );
 
 // Make Hollow: each selected solid replaced by walls flWallWidth thick inside its faces (a
 // negative width builds them outside), one solid a face, grouped; pAdded as above (the first
-// wall takes the solid's place).
+// wall takes the solid's place). Selected solids meeting face to face are one shape (a torus's
+// pieces): no walls where they meet, one group for them all.
 [[nodiscard]] MapEdit_t HollowObjects( const CScene &scene, const std::vector<std::uint32_t> &objects, double flWallWidth, std::vector<std::uint32_t> *pAdded );
 
 } // namespace vt::map

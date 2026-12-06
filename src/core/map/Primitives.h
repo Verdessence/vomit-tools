@@ -32,9 +32,13 @@ struct FaceDefaults_t
 // map's store.
 [[nodiscard]] Solid_t MakeBlock( const CMap &map, const Box_t &box, const FaceDefaults_t &faces );
 
-// Hammer's other single-brush primitives, filling box (Hammer's "reorient" off: a cylinder's
-// round side shows in the top view, a wedge slopes down toward +x). nSides is Hammer's Faces
-// box: a cylinder's and spike's sides, a sphere's slices round (half as many bands up).
+// Hammer's other single-brush primitives, filling box. As Hammer++ makes them, each takes the
+// view it was drawn in for its axis: a cylinder's round side and a wedge's triangle show in that
+// view, a spike points at whoever looks through it. In the top view a cylinder's ring starts at
+// the top (+y) going clockwise, and the wedge's right angle is at the bottom right (max x, min y).
+// nSides is Hammer's Faces box: a cylinder's and spike's sides, a sphere's slices round (as many
+// bands up), a torus's pieces round and the sides of its tube. A torus is no convex solid: it is
+// made of one solid a piece round its ring (MakePrimitiveSolids).
 enum class Primitive_t
 {
 	PRIMITIVE_BLOCK,
@@ -42,8 +46,22 @@ enum class Primitive_t
 	PRIMITIVE_CYLINDER,
 	PRIMITIVE_SPIKE,
 	PRIMITIVE_SPHERE,
+	PRIMITIVE_TORUS,
 };
-[[nodiscard]] Solid_t MakePrimitive( const CMap &map, Primitive_t nKind, const Box_t &box, const FaceDefaults_t &faces, int nSides );
+// The view's axes, as world axes (0 x, 1 y, 2 z) that run right and up its screen; the third
+// points at the viewer. The top view's is the default.
+struct PrimitiveView_t
+{
+	int m_nRight = 0;
+	int m_nUp = 1;
+	bool operator==( const PrimitiveView_t & ) const = default;
+};
+// A torus gives its first piece here; MakePrimitiveSolids gives them all.
+[[nodiscard]] Solid_t MakePrimitive( const CMap &map, Primitive_t nKind, const Box_t &box, const FaceDefaults_t &faces, int nSides, const PrimitiveView_t &view = {} );
+// The primitive's solids: one for every kind but the torus, whose ring lies in the view (its
+// outside touching the box as a cylinder's does) and whose tube is as thick as the box is deep,
+// made thinner where it would close the hole in the middle.
+[[nodiscard]] std::vector<Solid_t> MakePrimitiveSolids( const CMap &map, Primitive_t nKind, const Box_t &box, const FaceDefaults_t &faces, int nSides, const PrimitiveView_t &view = {} );
 // A convex solid from its faces (each wound either way): planes through them, the sides facing
 // out, textures world-aligned.
 [[nodiscard]] Solid_t SolidFromFaces( const CMap &map, const std::vector<std::vector<Point_t>> &polygons, const FaceDefaults_t &faces );

@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cctype>
 #include <map>
+#include <optional>
 #include <string>
 
 #include "map/Edit.h"
@@ -133,11 +134,13 @@ Solid_t SolidFromFaces( const CMap &map, const std::vector<std::vector<Point_t>>
 	return solid;
 }
 
+namespace
+{
+
 //-----------------------------------------------------------------------------
-// Purpose: The shapes as Hammer makes them in the dragged box. The round ones start a corner at
-//          the top of the top view (+y), going round clockwise seen from above.
+// Purpose: A primitive's faces in the view's frame (x right, y up, z at the viewer).
 //-----------------------------------------------------------------------------
-Solid_t MakePrimitive( const CMap &map, Primitive_t nKind, const Box_t &box, const FaceDefaults_t &faces, int nSides )
+std::vector<std::vector<Point_t>> PrimitivePolygons( Primitive_t nKind, const Box_t &box, int nSides )
 {
 	const Point_t &n = box.m_Mins;
 	const Point_t &x = box.m_Maxs;
@@ -159,15 +162,27 @@ Solid_t MakePrimitive( const CMap &map, Primitive_t nKind, const Box_t &box, con
 	switch ( nKind )
 	{
 		case Primitive_t::PRIMITIVE_BLOCK:
-			return MakeBlock( map, box, faces );
+			polygons.push_back( { { n[ 0 ], n[ 1 ], n[ 2 ] }, { x[ 0 ], n[ 1 ], n[ 2 ] }, { x[ 0 ], x[ 1 ], n[ 2 ] }, { n[ 0 ], x[ 1 ], n[ 2 ] } } );
+			polygons.push_back( { { n[ 0 ], n[ 1 ], x[ 2 ] }, { x[ 0 ], n[ 1 ], x[ 2 ] }, { x[ 0 ], x[ 1 ], x[ 2 ] }, { n[ 0 ], x[ 1 ], x[ 2 ] } } );
+			polygons.push_back( { { n[ 0 ], n[ 1 ], n[ 2 ] }, { n[ 0 ], x[ 1 ], n[ 2 ] }, { n[ 0 ], x[ 1 ], x[ 2 ] }, { n[ 0 ], n[ 1 ], x[ 2 ] } } );
+			polygons.push_back( { { x[ 0 ], n[ 1 ], n[ 2 ] }, { x[ 0 ], x[ 1 ], n[ 2 ] }, { x[ 0 ], x[ 1 ], x[ 2 ] }, { x[ 0 ], n[ 1 ], x[ 2 ] } } );
+			polygons.push_back( { { n[ 0 ], n[ 1 ], n[ 2 ] }, { x[ 0 ], n[ 1 ], n[ 2 ] }, { x[ 0 ], n[ 1 ], x[ 2 ] }, { n[ 0 ], n[ 1 ], x[ 2 ] } } );
+			polygons.push_back( { { n[ 0 ], x[ 1 ], n[ 2 ] }, { x[ 0 ], x[ 1 ], n[ 2 ] }, { x[ 0 ], x[ 1 ], x[ 2 ] }, { n[ 0 ], x[ 1 ], x[ 2 ] } } );
+			break;
 		case Primitive_t::PRIMITIVE_WEDGE:
 		{
-			// A ramp: the full height at -x, down to nothing at +x.
-			polygons.push_back( { { n[ 0 ], n[ 1 ], n[ 2 ] }, { x[ 0 ], n[ 1 ], n[ 2 ] }, { x[ 0 ], x[ 1 ], n[ 2 ] }, { n[ 0 ], x[ 1 ], n[ 2 ] } } ); // bottom
-			polygons.push_back( { { n[ 0 ], n[ 1 ], n[ 2 ] }, { n[ 0 ], x[ 1 ], n[ 2 ] }, { n[ 0 ], x[ 1 ], x[ 2 ] }, { n[ 0 ], n[ 1 ], x[ 2 ] } } ); // back
-			polygons.push_back( { { n[ 0 ], n[ 1 ], x[ 2 ] }, { n[ 0 ], x[ 1 ], x[ 2 ] }, { x[ 0 ], x[ 1 ], n[ 2 ] }, { x[ 0 ], n[ 1 ], n[ 2 ] } } ); // slope
-			polygons.push_back( { { n[ 0 ], n[ 1 ], n[ 2 ] }, { n[ 0 ], n[ 1 ], x[ 2 ] }, { x[ 0 ], n[ 1 ], n[ 2 ] } } );                             // -y end
-			polygons.push_back( { { n[ 0 ], x[ 1 ], n[ 2 ] }, { x[ 0 ], x[ 1 ], n[ 2 ] }, { n[ 0 ], x[ 1 ], x[ 2 ] } } );                             // +y end
+			// A triangle in the view, its right angle at the bottom right, through the depth.
+			const std::array<std::array<double, 2>, 3> corners{ { { x[ 0 ], x[ 1 ] }, { x[ 0 ], n[ 1 ] }, { n[ 0 ], n[ 1 ] } } };
+			for ( const double z : { n[ 2 ], x[ 2 ] } )
+			{
+				polygons.push_back( { { corners[ 0 ][ 0 ], corners[ 0 ][ 1 ], z }, { corners[ 1 ][ 0 ], corners[ 1 ][ 1 ], z }, { corners[ 2 ][ 0 ], corners[ 2 ][ 1 ], z } } );
+			}
+			for ( std::size_t i = 0; i < corners.size(); i++ )
+			{
+				const auto &a = corners[ i ];
+				const auto &b = corners[ ( i + 1 ) % corners.size() ];
+				polygons.push_back( { { a[ 0 ], a[ 1 ], n[ 2 ] }, { b[ 0 ], b[ 1 ], n[ 2 ] }, { b[ 0 ], b[ 1 ], x[ 2 ] }, { a[ 0 ], a[ 1 ], x[ 2 ] } } );
+			}
 			break;
 		}
 		case Primitive_t::PRIMITIVE_CYLINDER:
@@ -198,8 +213,8 @@ Solid_t MakePrimitive( const CMap &map, Primitive_t nKind, const Box_t &box, con
 		case Primitive_t::PRIMITIVE_SPHERE:
 		{
 			// Bands of quads between rings, triangles to the poles; a quad between two rings at
-			// the same two slices is flat.
-			const int nBands = std::max( 2, nSides / 2 );
+			// the same two slices is flat. As many bands as slices, as Hammer++ makes it.
+			const int nBands = nSides;
 			std::vector<std::vector<Point_t>> rings;
 			for ( int b = 1; b < nBands; b++ )
 			{
@@ -221,9 +236,208 @@ Solid_t MakePrimitive( const CMap &map, Primitive_t nKind, const Box_t &box, con
 			}
 			break;
 		}
+		case Primitive_t::PRIMITIVE_TORUS: break; // pieces of its own: TorusPolygons
 	}
+	return polygons;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: A torus's pieces in the view's frame (x right, y up, z at the viewer): one a step
+//          round the ring, each the tube's polygon at the step's two ends joined up. Worked
+//          out round a circle and then stretched to the box, which keeps every face flat and
+//          every piece convex. The ring's corners start at the top going clockwise, as a
+//          cylinder's; the tube's polygon is turned half a side, so it has a flat top, bottom,
+//          inside and outside whenever its sides are a multiple of four.
+//-----------------------------------------------------------------------------
+std::vector<std::vector<std::vector<Point_t>>> TorusPolygons( const Box_t &box, int nSides )
+{
+	nSides = std::clamp( nSides, 3, 64 );
+	const Point_t centre = box.GetCenter();
+	const double flRx = ( box.m_Maxs[ 0 ] - box.m_Mins[ 0 ] ) / 2.0;
+	const double flRy = ( box.m_Maxs[ 1 ] - box.m_Mins[ 1 ] ) / 2.0;
+	const double flRz = ( box.m_Maxs[ 2 ] - box.m_Mins[ 2 ] ) / 2.0;
+	// The tube's half width across the ring, as a part of the ring's radius: round where the
+	// ring is narrowest, but leaving a hole a fifth of the ring across at least.
+	const double flTube = std::clamp( flRz / std::max( std::min( flRx, flRy ), 1e-6 ), 0.05, 0.4 );
+	// The tube's polygon, stretched to fill [-1, 1] each way (an odd one reaches further one
+	// way than the other before it is).
+	std::vector<std::array<double, 2>> tube;
+	std::array<double, 2> low{ 1.0, 1.0 }, high{ -1.0, -1.0 };
+	for ( int j = 0; j < nSides; j++ )
+	{
+		const double flAngle = std::numbers::pi / nSides + 2.0 * std::numbers::pi * j / nSides;
+		tube.push_back( { std::cos( flAngle ), std::sin( flAngle ) } );
+		for ( std::size_t a = 0; a < 2; a++ )
+		{
+			low[ a ] = std::min( low[ a ], tube.back()[ a ] );
+			high[ a ] = std::max( high[ a ], tube.back()[ a ] );
+		}
+	}
+	for ( auto &p : tube )
+	{
+		for ( std::size_t a = 0; a < 2; a++ )
+		{
+			p[ a ] = 2.0 * ( p[ a ] - low[ a ] ) / ( high[ a ] - low[ a ] ) - 1.0;
+		}
+	}
+	// The tube's polygon where the ring is at an angle: its outermost corners on the box's ellipse.
+	auto section = [ & ]( int i ) {
+		const double flAngle = std::numbers::pi / 2.0 - 2.0 * std::numbers::pi * i / nSides;
+		std::vector<Point_t> points;
+		for ( const auto &p : tube )
+		{
+			const double flRadius = 1.0 - flTube + flTube * p[ 0 ];
+			points.push_back( { centre[ 0 ] + flRx * flRadius * std::cos( flAngle ), centre[ 1 ] + flRy * flRadius * std::sin( flAngle ), centre[ 2 ] + flRz * p[ 1 ] } );
+		}
+		return points;
+	};
+	std::vector<std::vector<std::vector<Point_t>>> pieces;
+	for ( int i = 0; i < nSides; i++ )
+	{
+		const std::vector<Point_t> from = section( i );
+		const std::vector<Point_t> to = section( i + 1 );
+		std::vector<std::vector<Point_t>> polygons{ from, to };
+		for ( std::size_t j = 0; j < from.size(); j++ )
+		{
+			const std::size_t k = ( j + 1 ) % from.size();
+			polygons.push_back( { from[ j ], from[ k ], to[ k ], to[ j ] } );
+		}
+		pieces.push_back( std::move( polygons ) );
+	}
+	return pieces;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The view's frame for a box drawn in it: the box in the frame, and the turn from the
+//          frame back to the world's axes.
+//-----------------------------------------------------------------------------
+struct ViewFrame_t
+{
+	std::size_t m_nRight = 0;
+	std::size_t m_nUp = 1;
+	std::size_t m_nDepth = 2;
+	double m_flDepthSign = 1.0;
+
+	explicit ViewFrame_t( const PrimitiveView_t &view )
+	{
+		m_nRight = static_cast<std::size_t>( std::clamp( view.m_nRight, 0, 2 ) );
+		m_nUp = static_cast<std::size_t>( std::clamp( view.m_nUp, 0, 2 ) );
+		if ( m_nUp == m_nRight )
+		{
+			m_nUp = ( m_nRight + 1 ) % 3;
+		}
+		m_nDepth = 3 - m_nRight - m_nUp;
+		// Right x up is the depth axis or its opposite: the frame turns, it never mirrors.
+		m_flDepthSign = ( m_nRight + 1 ) % 3 == m_nUp ? 1.0 : -1.0;
+	}
+
+	[[nodiscard]] Box_t Local( const Box_t &box ) const
+	{
+		Box_t local;
+		local.m_Mins = { box.m_Mins[ m_nRight ], box.m_Mins[ m_nUp ], m_flDepthSign > 0.0 ? box.m_Mins[ m_nDepth ] : -box.m_Maxs[ m_nDepth ] };
+		local.m_Maxs = { box.m_Maxs[ m_nRight ], box.m_Maxs[ m_nUp ], m_flDepthSign > 0.0 ? box.m_Maxs[ m_nDepth ] : -box.m_Mins[ m_nDepth ] };
+		return local;
+	}
+
+	void ToWorld( std::vector<std::vector<Point_t>> &polygons ) const
+	{
+		for ( std::vector<Point_t> &polygon : polygons )
+		{
+			for ( Point_t &p : polygon )
+			{
+				Point_t world{};
+				world[ m_nRight ] = p[ 0 ];
+				world[ m_nUp ] = p[ 1 ];
+				world[ m_nDepth ] = m_flDepthSign * p[ 2 ];
+				p = world;
+			}
+		}
+	}
+};
+
+} // namespace
+
+//-----------------------------------------------------------------------------
+// Purpose: The shapes as Hammer++ makes them in the dragged box, worked out in the view's own
+//          frame (x right, y up, z at the viewer) and turned into the world's. The round ones
+//          start a corner at the top of the view, going round clockwise as the viewer sees it.
+//-----------------------------------------------------------------------------
+Solid_t MakePrimitive( const CMap &map, Primitive_t nKind, const Box_t &box, const FaceDefaults_t &faces, int nSides, const PrimitiveView_t &view )
+{
+	if ( nKind == Primitive_t::PRIMITIVE_BLOCK )
+	{
+		return MakeBlock( map, box, faces );
+	}
+	if ( nKind == Primitive_t::PRIMITIVE_TORUS )
+	{
+		return MakePrimitiveSolids( map, nKind, box, faces, nSides, view ).front();
+	}
+	const ViewFrame_t frame( view );
+	std::vector<std::vector<Point_t>> polygons = PrimitivePolygons( nKind, frame.Local( box ), nSides );
+	frame.ToWorld( polygons );
 	return SolidFromFaces( map, polygons, faces );
 }
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+std::vector<Solid_t> MakePrimitiveSolids( const CMap &map, Primitive_t nKind, const Box_t &box, const FaceDefaults_t &faces, int nSides, const PrimitiveView_t &view )
+{
+	if ( nKind != Primitive_t::PRIMITIVE_TORUS )
+	{
+		return { MakePrimitive( map, nKind, box, faces, nSides, view ) };
+	}
+	const ViewFrame_t frame( view );
+	std::vector<Solid_t> solids;
+	for ( std::vector<std::vector<Point_t>> &polygons : TorusPolygons( frame.Local( box ), nSides ) )
+	{
+		frame.ToWorld( polygons );
+		solids.push_back( SolidFromFaces( map, polygons, faces ) );
+	}
+	return solids;
+}
+
+namespace
+{
+
+//-----------------------------------------------------------------------------
+// Purpose: Hammer++ gives each new entity a place in its logical view, "[0 N]", N 500 past the
+//          last; in a map that has some already, past the highest of them (as Verd's maps
+//          show), else from 0.
+//-----------------------------------------------------------------------------
+std::string NextLogicalPos( const CMap &map )
+{
+	std::optional<long long> highest;
+	const auto take = [ &highest ]( std::string_view szValue ) {
+		// "[x y]": the second number.
+		const std::size_t nSpace = szValue.find( ' ' );
+		if ( nSpace == std::string_view::npos )
+			return;
+		std::string_view szY = szValue.substr( nSpace + 1 );
+		if ( const std::size_t nEnd = szY.find( ']' ); nEnd != std::string_view::npos )
+			szY = szY.substr( 0, nEnd );
+		if ( const std::optional<long long> n = ParseNumber<long long>( szY ) )
+			highest = std::max( highest.value_or( *n ), *n );
+	};
+	static constexpr std::string_view KEY = "\"logicalpos\"";
+	const std::string_view szText = map.GetText();
+	for ( std::size_t nAt = szText.find( KEY ); nAt != std::string_view::npos; nAt = szText.find( KEY, nAt + KEY.size() ) )
+	{
+		const std::size_t nOpen = szText.find( '"', nAt + KEY.size() );
+		const std::size_t nClose = nOpen == std::string_view::npos ? nOpen : szText.find( '"', nOpen + 1 );
+		if ( nClose == std::string_view::npos )
+			break;
+		take( szText.substr( nOpen + 1, nClose - nOpen - 1 ) );
+	}
+	for ( const Entity_t &entity : map.m_Entities )
+	{
+		if ( !entity.m_Editor.m_szLogicalPos.empty() )
+			take( entity.m_Editor.m_szLogicalPos );
+	}
+	return "[0 " + std::to_string( highest ? *highest + 500 : 0 ) + "]";
+}
+
+} // namespace
 
 //-----------------------------------------------------------------------------
 // Purpose: Hammer writes a new entity's keys sorted by name, whatever order the FGD gives them
@@ -272,6 +486,7 @@ Entity_t MakePointEntity( const CMap &map, const CFgd *pFgd, std::string_view sz
 		}
 	}
 	entity.m_Keys.push_back( { "origin", map.Store( FormatPoint( origin ) ), {} } );
+	entity.m_Editor.m_szLogicalPos = map.Store( NextLogicalPos( map ) );
 	return entity;
 }
 
