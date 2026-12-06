@@ -75,7 +75,9 @@ QString MaterialPictureCacheFolder()
 //-----------------------------------------------------------------------------
 MaterialPicture_t LoadMaterialPicture( const vt::vfs::CFileSystem &fileSystem, const QString &szGame, const QString &szName, int nPictureSize )
 {
-	const QByteArray hash = QCryptographicHash::hash( ( szGame + QLatin1Char( '\n' ) + szName ).toUtf8(), QCryptographicHash::Sha1 ).toHex();
+	// Kept by the name in capitals whatever case it is asked in (pictures made when names were
+	// listed that way stay found).
+	const QByteArray hash = QCryptographicHash::hash( ( szGame + QLatin1Char( '\n' ) + szName.toUpper() ).toUtf8(), QCryptographicHash::Sha1 ).toHex();
 	const QString szFolder = MaterialPictureCacheFolder() + QStringLiteral( "/%1" ).arg( nPictureSize );
 	const QString szFile = szFolder + QLatin1Char( '/' ) + QString::fromLatin1( hash );
 	MaterialPicture_t result;

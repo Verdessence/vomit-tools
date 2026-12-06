@@ -82,9 +82,13 @@ public:
 	// The sheet from the selected faces (a field blank where they differ).
 	void Refresh();
 	[[nodiscard]] FaceEditMode_t GetMode() const;
+	// Mode and Apply, for the Texture panel to hold (the sheet doesn't show them itself).
+	[[nodiscard]] QWidget *GetModeRow() const { return m_pModeRow; }
 	// The sheet's values from a face (Lift), and onto one (Apply with values).
 	void LiftFrom( const vt::map::Side_t &side );
 	void ApplyValuesTo( vt::map::Side_t &side ) const;
+	// The sheet's scale alone (the lifted face's), where it has one.
+	void ApplyScaleTo( vt::map::Side_t &side ) const;
 	void Justify( vt::map::Justify_t nHow );
 
 	// The Displacement tab's brush: what painting does, the brush without its centre (the view
@@ -138,6 +142,7 @@ private:
 	QDoubleSpinBox *m_pShiftY = nullptr;
 	QDoubleSpinBox *m_pRotation = nullptr;
 	QSpinBox *m_pLightmap = nullptr;
+	std::array<QLineEdit *, 6> m_AxisEdits{}; // U's X Y Z, then V's
 	QCheckBox *m_pTreatAsOne = nullptr;
 	QRadioButton *m_pAlignWorld = nullptr;
 	QRadioButton *m_pAlignFace = nullptr;
@@ -148,6 +153,7 @@ private:
 	QString m_szPictureName;
 	QString m_szPictureGame;
 	QComboBox *m_pMode = nullptr;
+	QWidget *m_pModeRow = nullptr;
 	QTabWidget *m_pTabs = nullptr;
 	QSpinBox *m_pPower = nullptr;
 	QDoubleSpinBox *m_pElevation = nullptr;

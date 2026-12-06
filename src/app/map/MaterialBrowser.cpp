@@ -10,6 +10,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <set>
+#include <utility>
 
 #include <QCheckBox>
 #include <QClipboard>
@@ -25,7 +27,9 @@
 #include <QMenu>
 #include <QPainter>
 #include <QPixmap>
+#include <QRegularExpression>
 #include <QSettings>
+#include <QSignalBlocker>
 #include <QTimer>
 #include <QThread>
 #include "MaterialPictures.h"
@@ -73,6 +77,8 @@ constexpr int LARGE_PICTURE = 512; // made only for those shown at 256 or 512
 constexpr char SIZE_SETTING[] = "maps/textureBrowserSize";
 constexpr char ONLY_USED_SETTING[] = "maps/textureBrowserOnlyUsed";
 constexpr char PREVIEW_SHAPE_SETTING[] = "maps/textureBrowserPreviewShape";
+constexpr char FILTER_SETTING[] = "maps/textureBrowserFilter";
+constexpr char SPRITE_FILTER_SETTING[] = "maps/spriteBrowserFilter";
 // The preview pane: its picture's side, the biggest texture it reads (a smaller mip past it), how
 // long a hover rests before it is read, and its frames while a proxy animates (twenty a second).
 constexpr int PREVIEW_SIZE = 256;
@@ -81,7 +87,8 @@ constexpr int PREVIEW_WAIT_MS = 60;
 constexpr int PREVIEW_FRAME_MS = 50;
 
 //-----------------------------------------------------------------------------
-// Purpose: Hammer's name for a material file: "materials/brick/wall.vmt" is BRICK/WALL.
+// Purpose: A material file's name as the browser shows it: "materials/Brick/Wall.vmt" is
+//          brick/wall (Hammer++ lists them in lower case, and writes them in capitals).
 //-----------------------------------------------------------------------------
 QString HammerName( const std::string &szPath )
 {
@@ -94,7 +101,7 @@ QString HammerName( const std::string &szPath )
 	{
 		szName.chop( 4 );
 	}
-	return szName.toUpper();
+	return szName.toLower();
 }
 
 //-----------------------------------------------------------------------------
@@ -132,12 +139,73 @@ std::string_view ShaderOf( std::string_view szVmt )
 	return szVmt.substr( i, nEnd - i );
 }
 
-// Every word typed must be in the name; "Only used" keeps the map's materials.
+//-----------------------------------------------------------------------------
+// Purpose: The materials the browser lists, sorted: every VMT under materials/ but the models'.
+//-----------------------------------------------------------------------------
+std::vector<std::string> MaterialPaths( const vt::vfs::CFileSystem &fileSystem )
+{
+	std::vector<std::string> paths;
+	for ( const std::string &szPath : fileSystem.Find( "materials", ".vmt", true ) )
+	{
+		if ( szPath.size() > 17 && vt::kv1::EqualsIgnoreCase( std::string_view{ szPath }.substr( 0, 17 ), "materials/models/" ) )
+			continue;
+		paths.push_back( szPath );
+	}
+	std::ranges::sort( paths );
+	return paths;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: A VMT's %keywords ("cs_italy,wood"), in lower case. Hammer's texture browser filters
+//          by them; the game ignores them. Found by a search rather than a parse, so reading
+//          every material stays quick.
+//-----------------------------------------------------------------------------
+QStringList KeywordsOf( std::string_view szVmt )
+{
+	constexpr std::string_view KEY = "%keywords";
+	const auto isSpace = []( char ch ) { return ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n'; };
+	for ( std::size_t i = szVmt.find( '%' ); i != std::string_view::npos; i = szVmt.find( '%', i + 1 ) )
+	{
+		if ( !vt::kv1::EqualsIgnoreCase( szVmt.substr( i, KEY.size() ), KEY ) )
+			continue;
+		std::size_t n = i + KEY.size();
+		if ( n < szVmt.size() && szVmt[ n ] == '"' )
+			n++;
+		else if ( n < szVmt.size() && !isSpace( szVmt[ n ] ) )
+			continue; // a longer key that starts the same
+		while ( n < szVmt.size() && ( szVmt[ n ] == ' ' || szVmt[ n ] == '\t' ) )
+			n++;
+		std::size_t nEnd = n;
+		if ( n < szVmt.size() && szVmt[ n ] == '"' )
+		{
+			n++;
+			nEnd = szVmt.find_first_of( "\"\r\n", n );
+		}
+		else
+		{
+			while ( nEnd < szVmt.size() && !isSpace( szVmt[ nEnd ] ) && szVmt[ nEnd ] != '}' )
+				nEnd++;
+		}
+		if ( nEnd == std::string_view::npos )
+			nEnd = szVmt.size();
+		const std::string_view szValue = szVmt.substr( n, nEnd - n );
+		QStringList keywords;
+		for ( const QString &szWord : QString::fromUtf8( szValue.data(), static_cast<qsizetype>( szValue.size() ) ).split( QRegularExpression( QStringLiteral( "[,;]" ) ), Qt::SkipEmptyParts ) )
+			if ( const QString szClean = szWord.trimmed().toLower(); !szClean.isEmpty() && !keywords.contains( szClean ) )
+				keywords << szClean;
+		return keywords;
+	}
+	return {};
+}
+
+// Every word typed must be in the name; "Only used" keeps the map's materials; every keyword
+// word in one of the material's keywords.
 class CMaterialFilter : public QSortFilterProxyModel
 {
 public:
 	QStringList m_Words;
-	QStringList m_Used; // upper case, sorted
+	QStringList m_Keywords;
+	QStringList m_Used; // lower case, sorted
 	bool m_bOnlyUsed = false;
 	bool m_bOnlySprites = false;
 
@@ -153,6 +221,13 @@ protected:
 		if ( m_bOnlyUsed && !std::ranges::binary_search( m_Used, szName ) )
 		{
 			return false;
+		}
+		if ( !m_Keywords.isEmpty() )
+		{
+			const QStringList keywords = index.data( CMaterialList::ROLE_KEYWORDS ).toStringList();
+			const bool bKept = std::ranges::all_of( m_Keywords, [ & ]( const QString &szWord ) { return std::ranges::any_of( keywords, [ & ]( const QString &szKeyword ) { return szKeyword.contains( szWord, Qt::CaseInsensitive ); } ); } );
+			if ( !bKept )
+				return false;
 		}
 		return std::ranges::all_of( m_Words, [ & ]( const QString &szWord ) { return szName.contains( szWord, Qt::CaseInsensitive ); } );
 	}
@@ -200,6 +275,8 @@ QVariant CMaterialList::data( const QModelIndex &index, int nRole ) const
 		case ROLE_NAME:
 			return m_Names[ index.row() ];
 		case Qt::ToolTipRole:
+			if ( static_cast<std::size_t>( index.row() ) < m_Keywords.size() && !m_Keywords[ static_cast<std::size_t>( index.row() ) ].isEmpty() )
+				return tr( "%1\nKeywords: %2" ).arg( m_Names[ index.row() ], m_Keywords[ static_cast<std::size_t>( index.row() ) ].join( QStringLiteral( ", " ) ) );
 			return m_Names[ index.row() ];
 		case Qt::DecorationRole:
 		{
@@ -221,6 +298,8 @@ QVariant CMaterialList::data( const QModelIndex &index, int nRole ) const
 			return QSize( m_nSize + 12, m_nSize + 28 );
 		case ROLE_SPRITE:
 			return static_cast<std::size_t>( index.row() ) < m_Sprites.size() && m_Sprites[ static_cast<std::size_t>( index.row() ) ];
+		case ROLE_KEYWORDS:
+			return static_cast<std::size_t>( index.row() ) < m_Keywords.size() ? m_Keywords[ static_cast<std::size_t>( index.row() ) ] : QStringList{};
 		default:
 			return {};
 	}
@@ -238,7 +317,18 @@ void CMaterialList::SetNames( QStringList names )
 	m_Names = std::move( names );
 	m_Pictures.assign( static_cast<std::size_t>( m_Names.size() ), QIcon{} );
 	m_Sprites.clear();
+	m_Keywords.clear();
 	endResetModel();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The tool tip adds them, so the filter's matches can be told apart.
+//-----------------------------------------------------------------------------
+void CMaterialList::SetKeywords( std::vector<QStringList> keywords )
+{
+	m_Keywords = std::move( keywords );
+	if ( !m_Names.isEmpty() )
+		emit dataChanged( index( 0 ), index( static_cast<int>( m_Names.size() ) - 1 ), { Qt::ToolTipRole, ROLE_KEYWORDS } );
 }
 
 //-----------------------------------------------------------------------------
@@ -315,7 +405,7 @@ CMaterialBrowser::CMaterialBrowser( const vt::vfs::CGameInfo &game, QStringList 
 	resize( 1040, 600 ); // the grid, and the preview beside it
 	for ( QString &szName : m_Used )
 	{
-		szName = szName.toUpper();
+		szName = szName.toLower();
 	}
 	std::ranges::sort( m_Used );
 
@@ -326,6 +416,17 @@ CMaterialBrowser::CMaterialBrowser( const vt::vfs::CGameInfo &game, QStringList 
 	m_pWords->setObjectName( QStringLiteral( "materialBrowserFilter" ) );
 	m_pWords->setClearButtonEnabled( true );
 	pTop->addWidget( m_pWords, 1 );
+	pTop->addWidget( new QLabel( tr( "Keywords" ) ) );
+	m_pKeywords = new QComboBox;
+	m_pKeywords->setObjectName( QStringLiteral( "materialBrowserKeywords" ) );
+	m_pKeywords->setEditable( true );
+	m_pKeywords->setInsertPolicy( QComboBox::NoInsert );
+	m_pKeywords->setMinimumContentsLength( 14 );
+	m_pKeywords->setSizeAdjustPolicy( QComboBox::AdjustToMinimumContentsLengthWithIcon );
+	m_pKeywords->setToolTip( tr( "Only materials whose VMT lists these %keywords (typed: each word in one of them)" ) );
+	m_pKeywords->lineEdit()->setClearButtonEnabled( true );
+	m_pKeywords->lineEdit()->setPlaceholderText( tr( "Reading…" ) );
+	pTop->addWidget( m_pKeywords );
 	m_pSize = new QComboBox;
 	m_pSize->setObjectName( QStringLiteral( "materialBrowserSize" ) );
 	for ( const int nSize : { 32, 64, 128, 256, 512 } )
@@ -381,11 +482,12 @@ CMaterialBrowser::CMaterialBrowser( const vt::vfs::CGameInfo &game, QStringList 
 		if ( !m_pView->viewport()->underMouse() && current.isValid() )
 			m_pPreview->Show( current.data( CMaterialList::ROLE_NAME ).toString() );
 	} );
-	m_pPreview->Show( szCurrent.toUpper() );
+	m_pPreview->Show( szCurrent.toLower() );
 	auto *pButtons = new QDialogButtonBox( QDialogButtonBox::Ok | QDialogButtonBox::Cancel );
 	pLayout->addWidget( pButtons );
 
 	connect( m_pWords, &QLineEdit::textChanged, this, &CMaterialBrowser::ApplyFilter );
+	connect( m_pKeywords, &QComboBox::currentTextChanged, this, &CMaterialBrowser::ApplyFilter );
 	connect( m_pOnlyUsed, &QCheckBox::toggled, this, &CMaterialBrowser::ApplyFilter );
 	if ( m_pOnlySprites )
 		connect( m_pOnlySprites, &QCheckBox::toggled, this, &CMaterialBrowser::ApplyFilter );
@@ -400,6 +502,11 @@ CMaterialBrowser::CMaterialBrowser( const vt::vfs::CGameInfo &game, QStringList 
 	if ( const int nIndex = m_pSize->findData( QSettings{}.value( QLatin1String( SIZE_SETTING ), 64 ).toInt() ); nIndex >= 0 )
 		m_pSize->setCurrentIndex( nIndex );
 	m_pOnlyUsed->setChecked( QSettings{}.value( QLatin1String( ONLY_USED_SETTING ), false ).toBool() );
+	// The filter too (the sprite browser's its own), selected so typing starts a new one.
+	const QLatin1String szFilterSetting( bSprites ? SPRITE_FILTER_SETTING : FILTER_SETTING );
+	m_pWords->setText( QSettings{}.value( szFilterSetting ).toString() );
+	m_pWords->selectAll();
+	connect( m_pWords, &QLineEdit::textChanged, this, [ szFilterSetting ]( const QString &szText ) { QSettings{}.setValue( szFilterSetting, szText ); } );
 	connect( m_pView, &QListView::doubleClicked, this, [ this ] {
 		PickCurrent();
 		accept();
@@ -428,6 +535,7 @@ CMaterialBrowser::CMaterialBrowser( const vt::vfs::CGameInfo &game, QStringList 
 	} );
 	connect( pButtons, &QDialogButtonBox::rejected, this, &QDialog::reject );
 	m_Worker = std::thread( [ this ] { Run(); } );
+	m_KeywordWorker = std::thread( [ this ] { ReadKeywords(); } );
 }
 
 //-----------------------------------------------------------------------------
@@ -649,7 +757,7 @@ bool CMaterialBrowser::eventFilter( QObject *pObject, QEvent *pEvent )
 	if ( pObject == m_pView->viewport() && pEvent->type() == QEvent::Leave )
 	{
 		const QModelIndex current = m_pView->currentIndex();
-		m_pPreview->Show( current.isValid() ? current.data( CMaterialList::ROLE_NAME ).toString() : m_szPicked.toUpper() );
+		m_pPreview->Show( current.isValid() ? current.data( CMaterialList::ROLE_NAME ).toString() : m_szPicked.toLower() );
 	}
 	return QDialog::eventFilter( pObject, pEvent );
 }
@@ -664,6 +772,50 @@ CMaterialBrowser::~CMaterialBrowser()
 	{
 		m_Worker.join();
 	}
+	if ( m_KeywordWorker.joinable() )
+		m_KeywordWorker.join();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Every material's %keywords, on a thread of their own: reading every VMT takes a
+//          moment, and the pictures shouldn't wait for it. The rows match Run's, both lists
+//          coming from MaterialPaths.
+//-----------------------------------------------------------------------------
+void CMaterialBrowser::ReadKeywords()
+{
+	vt::vfs::CFileSystem fileSystem;
+	fileSystem.Mount( m_Game );
+	const std::vector<std::string> paths = MaterialPaths( fileSystem );
+	std::vector<QStringList> keywords;
+	keywords.reserve( paths.size() );
+	std::set<QString> all;
+	for ( const std::string &szPath : paths )
+	{
+		if ( m_bStop )
+			return;
+		const std::optional<std::string> vmt = fileSystem.ReadText( szPath );
+		keywords.push_back( vmt ? KeywordsOf( *vmt ) : QStringList{} );
+		all.insert( keywords.back().begin(), keywords.back().end() );
+	}
+	QStringList choices( all.begin(), all.end() );
+	QMetaObject::invokeMethod( this, [ this, keywords = std::move( keywords ), choices = std::move( choices ) ]() mutable {
+		// The names may not be listed yet: they come with the same rows, so wait for them.
+		auto apply = [ this, keywords = std::move( keywords ), choices = std::move( choices ) ]() mutable {
+			m_pList->SetKeywords( std::move( keywords ) );
+			const QString szTyped = m_pKeywords->currentText();
+			const QSignalBlocker blocker( m_pKeywords );
+			m_pKeywords->clear();
+			m_pKeywords->addItem( QString{} );
+			m_pKeywords->addItems( choices );
+			m_pKeywords->setEditText( szTyped );
+			m_pKeywords->lineEdit()->setPlaceholderText( choices.isEmpty() ? tr( "None listed" ) : tr( "Any" ) );
+			m_bKeywordsRead = true;
+			ApplyFilter();
+		};
+		if ( m_bListed )
+			apply();
+		else
+			m_pfnKeywordsWaiting = std::move( apply ); }, Qt::QueuedConnection );
 }
 
 //-----------------------------------------------------------------------------
@@ -749,16 +901,7 @@ void CMaterialBrowser::Run()
 	vt::vfs::CFileSystem fileSystem;
 	fileSystem.Mount( m_Game );
 	QStringList names;
-	std::vector<std::string> paths;
-	for ( const std::string &szPath : fileSystem.Find( "materials", ".vmt", true ) )
-	{
-		if ( szPath.size() > 17 && vt::kv1::EqualsIgnoreCase( std::string_view{ szPath }.substr( 0, 17 ), "materials/models/" ) )
-		{
-			continue;
-		}
-		paths.push_back( szPath );
-	}
-	std::ranges::sort( paths );
+	const std::vector<std::string> paths = MaterialPaths( fileSystem );
 	for ( const std::string &szPath : paths )
 	{
 		names << HammerName( szPath );
@@ -787,6 +930,8 @@ void CMaterialBrowser::Run()
 		m_pList->SetSprites( std::move( sprites ) );
 		m_bListed = true;
 		m_pLoading->End();
+		if ( m_pfnKeywordsWaiting )
+			std::exchange( m_pfnKeywordsWaiting, {} )();
 		ApplyFilter(); }, Qt::QueuedConnection );
 	std::vector<bool> done( paths.size(), false );
 	std::size_t nNext = 0;
@@ -843,6 +988,7 @@ void CMaterialBrowser::ApplyFilter()
 {
 	auto *pFilter = static_cast<CMaterialFilter *>( m_pFilter );
 	pFilter->m_Words = m_pWords->text().split( QLatin1Char( ' ' ), Qt::SkipEmptyParts );
+	pFilter->m_Keywords = m_pKeywords->currentText().split( QRegularExpression( QStringLiteral( "[\\s,;]+" ) ), Qt::SkipEmptyParts );
 	pFilter->m_Used = m_Used;
 	pFilter->m_bOnlyUsed = m_pOnlyUsed->isChecked();
 	pFilter->m_bOnlySprites = m_pOnlySprites && m_pOnlySprites->isChecked();
@@ -850,7 +996,7 @@ void CMaterialBrowser::ApplyFilter()
 	// The current texture, where it is listed, starts selected.
 	for ( int i = 0; !m_szPicked.isEmpty() && i < m_pFilter->rowCount(); i++ )
 	{
-		if ( m_pFilter->index( i, 0 ).data( CMaterialList::ROLE_NAME ).toString() == m_szPicked.toUpper() )
+		if ( m_pFilter->index( i, 0 ).data( CMaterialList::ROLE_NAME ).toString() == m_szPicked.toLower() )
 		{
 			m_pView->setCurrentIndex( m_pFilter->index( i, 0 ) );
 			break;

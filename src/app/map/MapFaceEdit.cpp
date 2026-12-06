@@ -20,6 +20,7 @@
 #include <QScrollArea>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QDoubleValidator>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -191,68 +192,146 @@ CMapFaceEdit::CMapFaceEdit( CMapEditor &editor, QWidget *pParent )
 	m_pLightmap->setRange( 0, 4096 );
 	m_pLightmap->setKeyboardTracking( false );
 	m_pLightmap->setSpecialValueText( QStringLiteral( " " ) );
-	pGrid->addWidget( new QLabel( tr( "Scale X" ) ), 0, 0 );
-	pGrid->addWidget( m_pScaleX, 0, 1 );
-	pGrid->addWidget( new QLabel( tr( "Y" ) ), 0, 2 );
-	pGrid->addWidget( m_pScaleY, 0, 3 );
-	pGrid->addWidget( new QLabel( tr( "Shift X" ) ), 1, 0 );
-	pGrid->addWidget( m_pShiftX, 1, 1 );
-	pGrid->addWidget( new QLabel( tr( "Y" ) ), 1, 2 );
-	pGrid->addWidget( m_pShiftY, 1, 3 );
-	pGrid->addWidget( new QLabel( tr( "Rotation" ) ), 2, 0 );
-	pGrid->addWidget( m_pRotation, 2, 1 );
-	pGrid->addWidget( new QLabel( tr( "Lightmap" ) ), 2, 2 );
-	pGrid->addWidget( m_pLightmap, 2, 3 );
+	// As Hammer's sheet has them: scale and shift side by side, X above Y; Hammer++'s flip
+	// buttons beside the shift, rotation and lightmap scale under them.
+	pGrid->addWidget( new QLabel( tr( "Scale" ) ), 0, 1, Qt::AlignHCenter );
+	pGrid->addWidget( new QLabel( tr( "Shift" ) ), 0, 2, Qt::AlignHCenter );
+	pGrid->addWidget( new QLabel( tr( "X" ) ), 1, 0 );
+	pGrid->addWidget( m_pScaleX, 1, 1 );
+	pGrid->addWidget( m_pShiftX, 1, 2 );
+	pGrid->addWidget( new QLabel( tr( "Y" ) ), 2, 0 );
+	pGrid->addWidget( m_pScaleY, 2, 1 );
+	pGrid->addWidget( m_pShiftY, 2, 2 );
+	for ( const bool bU : { true, false } )
+	{
+		auto *pFlip = new QPushButton( bU ? tr( "X" ) : tr( "Y" ) );
+		pFlip->setObjectName( bU ? QStringLiteral( "mapFaceFlipX" ) : QStringLiteral( "mapFaceFlipY" ) );
+		pFlip->setToolTip( bU ? tr( "Flip the texture across its X axis (its X scale turned negative)" ) : tr( "Flip the texture across its Y axis (its Y scale turned negative)" ) );
+		pFlip->setMaximumWidth( 28 );
+		connect( pFlip, &QPushButton::clicked, this, [ this, bU ] {
+			FieldChanged( tr( "Flip Texture" ), [ bU ]( vt::map::Side_t &side ) {
+				vt::map::TextureAxis_t &axis = bU ? side.m_UAxis : side.m_VAxis;
+				axis.m_flScale = -axis.m_flScale;
+			} );
+		} );
+		pGrid->addWidget( pFlip, bU ? 1 : 2, 3 );
+	}
+	pGrid->addWidget( new QLabel( tr( "Rotation" ) ), 3, 0 );
+	pGrid->addWidget( m_pRotation, 3, 1 );
+	auto *pLightmapRow = new QHBoxLayout;
+	auto *pLightmapLabel = new QLabel( tr( "Lightmap" ) );
+	pLightmapLabel->setToolTip( tr( "Luxel scale: units to a lightmap pixel (smaller is sharper)" ) );
+	pLightmapRow->addWidget( pLightmapLabel );
+	pLightmapRow->addWidget( m_pLightmap, 1 );
+	pGrid->addLayout( pLightmapRow, 3, 2, 1, 2 );
+	pGrid->setColumnStretch( 1, 1 );
+	pGrid->setColumnStretch( 2, 1 );
 	pLayout->addLayout( pGrid );
-	auto *pSmoothing = new QPushButton( tr( "Smoothing Groups…" ) );
-	pSmoothing->setObjectName( QStringLiteral( "mapFaceSmoothingGroups" ) );
-	connect( pSmoothing, &QPushButton::clicked, this, &CMapFaceEdit::ShowSmoothingGroups );
-	pLayout->addWidget( pSmoothing );
 
-	auto *pJustify = new QHBoxLayout;
-	pJustify->addWidget( new QLabel( tr( "Justify" ) ) );
+	// Hammer++'s UV vectors: each texture axis's direction in the world, typed in.
+	auto *pAxes = new QGridLayout;
+	pAxes->addWidget( new QLabel( tr( "UV axes (X Y Z)" ) ), 0, 0, 1, 4 );
+	for ( int nAxis = 0; nAxis < 2; nAxis++ )
+	{
+		pAxes->addWidget( new QLabel( nAxis == 0 ? tr( "U" ) : tr( "V" ) ), nAxis + 1, 0 );
+		for ( int c = 0; c < 3; c++ )
+		{
+			auto *pEdit = new QLineEdit;
+			pEdit->setObjectName( QStringLiteral( "mapFaceAxis%1%2" ).arg( nAxis == 0 ? QLatin1Char( 'U' ) : QLatin1Char( 'V' ) ).arg( QLatin1Char( "XYZ"[ c ] ) ) );
+			pEdit->setValidator( new QDoubleValidator( pEdit ) );
+			pEdit->setMinimumWidth( 40 );
+			pEdit->setToolTip( tr( "Blank while the selected faces differ" ) );
+			connect( pEdit, &QLineEdit::editingFinished, this, [ this, pEdit, nAxis, c ] {
+				if ( m_bFilling || !pEdit->isModified() )
+					return;
+				pEdit->setModified( false );
+				bool bNumber = false;
+				const double flValue = pEdit->text().toDouble( &bNumber );
+				if ( !bNumber )
+					return;
+				FieldChanged( tr( "Texture Axes" ), [ nAxis, c, flValue ]( vt::map::Side_t &side ) { ( nAxis == 0 ? side.m_UAxis : side.m_VAxis ).m_Axis[ static_cast<std::size_t>( c ) ] = flValue; } );
+			} );
+			m_AxisEdits[ static_cast<std::size_t>( nAxis * 3 + c ) ] = pEdit;
+			pAxes->addWidget( pEdit, nAxis + 1, c + 1 );
+		}
+	}
+	pLayout->addLayout( pAxes );
+
+	// Justify laid out as Hammer++ has it, a cross (Fit and T over L C R over B), and Align
+	// boxed beside it.
+	auto *pBoxes = new QHBoxLayout;
+	auto *pJustifyBox = new QGroupBox( tr( "Justify" ) );
+	auto *pJustify = new QGridLayout( pJustifyBox );
+	pJustify->setSpacing( 2 );
 	const struct
 	{
 		const char *m_pszName;
 		QString m_szText;
 		vt::map::Justify_t m_nHow;
+		int m_nRow;
+		int m_nColumn;
+		QString m_szTip;
 	} buttons[] = {
-		{ "mapFaceJustifyL", tr( "L" ), vt::map::Justify_t::JUSTIFY_LEFT },
-		{ "mapFaceJustifyR", tr( "R" ), vt::map::Justify_t::JUSTIFY_RIGHT },
-		{ "mapFaceJustifyFit", tr( "Fit" ), vt::map::Justify_t::JUSTIFY_FIT },
-		{ "mapFaceJustifyT", tr( "T" ), vt::map::Justify_t::JUSTIFY_TOP },
-		{ "mapFaceJustifyB", tr( "B" ), vt::map::Justify_t::JUSTIFY_BOTTOM },
-		{ "mapFaceJustifyC", tr( "C" ), vt::map::Justify_t::JUSTIFY_CENTER },
+		{ "mapFaceJustifyFit", tr( "Fit" ), vt::map::Justify_t::JUSTIFY_FIT, 0, 0, tr( "Fit the texture to the face once" ) },
+		{ "mapFaceJustifyT", tr( "T" ), vt::map::Justify_t::JUSTIFY_TOP, 0, 1, tr( "Top" ) },
+		{ "mapFaceJustifyL", tr( "L" ), vt::map::Justify_t::JUSTIFY_LEFT, 1, 0, tr( "Left" ) },
+		{ "mapFaceJustifyC", tr( "C" ), vt::map::Justify_t::JUSTIFY_CENTER, 1, 1, tr( "Centre" ) },
+		{ "mapFaceJustifyR", tr( "R" ), vt::map::Justify_t::JUSTIFY_RIGHT, 1, 2, tr( "Right" ) },
+		{ "mapFaceJustifyB", tr( "B" ), vt::map::Justify_t::JUSTIFY_BOTTOM, 2, 1, tr( "Bottom" ) },
 	};
 	for ( const auto &button : buttons )
 	{
 		auto *pButton = new QPushButton( button.m_szText );
 		pButton->setObjectName( QString::fromLatin1( button.m_pszName ) );
+		pButton->setToolTip( button.m_szTip );
 		pButton->setMaximumWidth( 36 );
 		connect( pButton, &QPushButton::clicked, this, [ this, nHow = button.m_nHow ] { Justify( nHow ); } );
-		pJustify->addWidget( pButton );
+		pJustify->addWidget( pButton, button.m_nRow, button.m_nColumn );
 	}
-	pJustify->addStretch( 1 );
-	pLayout->addLayout( pJustify );
 	m_pTreatAsOne = new QCheckBox( tr( "Treat as one" ) );
 	m_pTreatAsOne->setObjectName( QStringLiteral( "mapFaceTreatAsOne" ) );
 	m_pTreatAsOne->setToolTip( tr( "Justify and fit across all the selected faces together" ) );
-	auto *pAlign = new QHBoxLayout;
-	pAlign->addWidget( m_pTreatAsOne );
-	pAlign->addStretch( 1 );
-	pAlign->addWidget( new QLabel( tr( "Align" ) ) );
+	pJustify->addWidget( m_pTreatAsOne, 3, 0, 1, 3 );
+	pBoxes->addWidget( pJustifyBox );
+	auto *pAlignBox = new QGroupBox( tr( "Align" ) );
+	auto *pAlign = new QVBoxLayout( pAlignBox );
 	m_pAlignWorld = new QRadioButton( tr( "World" ) );
 	m_pAlignWorld->setObjectName( QStringLiteral( "mapFaceAlignWorld" ) );
+	m_pAlignWorld->setToolTip( tr( "The texture's axes along the world's, as Hammer projects it" ) );
 	m_pAlignFace = new QRadioButton( tr( "Face" ) );
 	m_pAlignFace->setObjectName( QStringLiteral( "mapFaceAlignFace" ) );
+	m_pAlignFace->setToolTip( tr( "The texture's axes in the face's plane" ) );
 	m_pAlignWorld->setAutoExclusive( false );
 	m_pAlignFace->setAutoExclusive( false );
 	pAlign->addWidget( m_pAlignWorld );
 	pAlign->addWidget( m_pAlignFace );
-	pLayout->addLayout( pAlign );
+	pAlign->addStretch( 1 );
+	pBoxes->addWidget( pAlignBox, 1 );
+	pLayout->addLayout( pBoxes );
+
+	// Hammer++'s buttons under them: smoothing groups, marking the faces that wear the current
+	// texture, and nodraw onto the selection.
+	auto *pActions = new QHBoxLayout;
+	auto *pSmoothing = new QPushButton( tr( "Smoothing…" ) );
+	pSmoothing->setObjectName( QStringLiteral( "mapFaceSmoothingGroups" ) );
+	pSmoothing->setToolTip( tr( "The selected faces' smoothing groups" ) );
+	connect( pSmoothing, &QPushButton::clicked, this, &CMapFaceEdit::ShowSmoothingGroups );
+	auto *pMark = new QPushButton( tr( "Mark" ) );
+	pMark->setObjectName( QStringLiteral( "mapFaceMark" ) );
+	pMark->setToolTip( tr( "Select every shown face that wears the current texture" ) );
+	connect( pMark, &QPushButton::clicked, this, [ this ] { m_Editor.MarkCurrentTexture(); } );
+	auto *pNodraw = new QPushButton( tr( "Apply Nodraw" ) );
+	pNodraw->setObjectName( QStringLiteral( "mapFaceApplyNodraw" ) );
+	pNodraw->setToolTip( tr( "Put tools/toolsnodraw on the selected faces" ) );
+	connect( pNodraw, &QPushButton::clicked, this, [ this ] { m_Editor.ApplyMaterial( QStringLiteral( "TOOLS/TOOLSNODRAW" ), false ); } );
+	pActions->addWidget( pSmoothing );
+	pActions->addWidget( pMark );
+	pActions->addWidget( pNodraw );
+	pLayout->addLayout( pActions );
 
 	auto *pTexture = new QHBoxLayout;
-	pTexture->addWidget( new QLabel( tr( "Texture" ) ) );
+	auto *pTextureLabel = new QLabel( tr( "Texture" ) );
+	pTexture->addWidget( pTextureLabel );
 	m_pTexture = new QLineEdit;
 	m_pTexture->setObjectName( QStringLiteral( "mapFaceTexture" ) );
 	m_pTexture->setToolTip( tr( "The current texture: what Apply and a click in Apply mode put on faces" ) );
@@ -261,6 +340,11 @@ CMapFaceEdit::CMapFaceEdit( CMapEditor &editor, QWidget *pParent )
 	pBrowse->setObjectName( QStringLiteral( "mapFaceBrowse" ) );
 	pTexture->addWidget( pBrowse );
 	pLayout->addLayout( pTexture );
+	// The Texture panel above holds the current texture and its Browse; the row is kept,
+	// hidden, for the selection's name that it shows.
+	for ( QWidget *pWidget : { static_cast<QWidget *>( m_pTexture ), static_cast<QWidget *>( pBrowse ) } )
+		pWidget->hide();
+	pTextureLabel->hide();
 	m_pTexturePicture = new QLabel;
 	m_pTexturePicture->setObjectName( QStringLiteral( "mapFaceTexturePicture" ) );
 	m_pTexturePicture->setFixedSize( 64, 64 );
@@ -283,7 +367,12 @@ CMapFaceEdit::CMapFaceEdit( CMapEditor &editor, QWidget *pParent )
 	} );
 	connect( &m_Editor, &CMapEditor::CurrentMaterialChanged, this, &CMapFaceEdit::ShowMaterial );
 
-	auto *pBottom = new QHBoxLayout;
+	// Mode and Apply go in the Texture panel, beside the texture they put on faces
+	// (GetModeRow); the editor places them.
+	m_pModeRow = new QWidget;
+	m_pModeRow->setObjectName( QStringLiteral( "mapFaceModeRow" ) );
+	auto *pBottom = new QHBoxLayout( m_pModeRow );
+	pBottom->setContentsMargins( 0, 0, 0, 0 );
 	pBottom->addWidget( new QLabel( tr( "Mode" ) ) );
 	m_pMode = new QComboBox;
 	m_pMode->setObjectName( QStringLiteral( "mapFaceMode" ) );
@@ -292,12 +381,14 @@ CMapFaceEdit::CMapFaceEdit( CMapEditor &editor, QWidget *pParent )
 	m_pMode->addItem( tr( "Select" ), static_cast<int>( FaceEditMode_t::FACE_EDIT_MODE_SELECT ) );
 	m_pMode->addItem( tr( "Apply (texture only)" ), static_cast<int>( FaceEditMode_t::FACE_EDIT_MODE_APPLY ) );
 	m_pMode->addItem( tr( "Apply (texture + values)" ), static_cast<int>( FaceEditMode_t::FACE_EDIT_MODE_APPLY_VALUES ) );
+	// Its longest choice mustn't widen the side it sits in.
+	m_pMode->setSizeAdjustPolicy( QComboBox::AdjustToMinimumContentsLengthWithIcon );
+	m_pMode->setMinimumContentsLength( 6 );
 	pBottom->addWidget( m_pMode, 1 );
 	auto *pApply = new QPushButton( tr( "Apply" ) );
 	pApply->setObjectName( QStringLiteral( "mapFaceApply" ) );
 	pApply->setToolTip( tr( "The current texture and the sheet's values onto the selected faces" ) );
 	pBottom->addWidget( pApply );
-	pLayout->addLayout( pBottom );
 	pLayout->addStretch( 1 );
 
 	auto spin = [ this ]( QDoubleSpinBox *pSpin, const QString &szName, auto pfnSet ) {
@@ -333,7 +424,8 @@ CMapFaceEdit::CMapFaceEdit( CMapEditor &editor, QWidget *pParent )
 			m_Editor.SetCurrentMaterial( m_pTexture->text() );
 	} );
 	connect( pBrowse, &QPushButton::clicked, this, [ this ] { m_Editor.BrowseMaterial(); } );
-	connect( pApply, &QPushButton::clicked, this, [ this ] { m_Editor.ApplyCurrentTexture( true ); } );
+	// The sheet's values go with the texture only in the texture tool, where the sheet shows.
+	connect( pApply, &QPushButton::clicked, this, [ this ] { m_Editor.ApplyCurrentTexture( m_Editor.GetTool() == MapTool_t::MAP_TOOL_TEXTURE ); } );
 }
 
 //-----------------------------------------------------------------------------
@@ -987,6 +1079,7 @@ void CMapFaceEdit::Refresh()
 	std::optional<double> flScaleX, flScaleY, flShiftX, flShiftY, flRotation;
 	std::optional<int> nLightmap;
 	std::optional<bool> bWorld;
+	std::array<std::optional<double>, 6> axes;
 	bool bFirst = true;
 	auto common = [ & ]( auto &value, auto flNow ) {
 		if ( bFirst )
@@ -1005,13 +1098,18 @@ void CMapFaceEdit::Refresh()
 			continue;
 		}
 		const vt::map::Side_t &side = pScene->m_Map.m_Solids[ face.m_nSolid ].m_Sides[ face.m_nSide ];
-		common( szMaterial, QString::fromUtf8( side.m_szMaterial.data(), static_cast<qsizetype>( side.m_szMaterial.size() ) ).toUpper() );
+		common( szMaterial, QString::fromUtf8( side.m_szMaterial.data(), static_cast<qsizetype>( side.m_szMaterial.size() ) ).toLower() );
 		common( flScaleX, side.m_UAxis.m_flScale );
 		common( flScaleY, side.m_VAxis.m_flScale );
 		common( flShiftX, side.m_UAxis.m_flShift );
 		common( flShiftY, side.m_VAxis.m_flShift );
 		common( flRotation, side.m_flRotation );
 		common( nLightmap, side.m_nLightmapScale );
+		for ( std::size_t c = 0; c < 3; c++ )
+		{
+			common( axes[ c ], side.m_UAxis.m_Axis[ c ] );
+			common( axes[ c + 3 ], side.m_VAxis.m_Axis[ c ] );
+		}
 		const vt::map::FaceGeometry_t *pFace = pScene->m_Solids[ face.m_nSolid ].FindFace( face.m_nSide );
 		common( bWorld, pFace && vt::map::IsWorldAligned( side, pFace->m_Plane.m_Normal ) );
 		bFirst = false;
@@ -1024,6 +1122,11 @@ void CMapFaceEdit::Refresh()
 	show( m_pShiftY, flShiftY );
 	show( m_pRotation, flRotation );
 	m_pLightmap->setValue( nLightmap.value_or( 0 ) );
+	for ( std::size_t i = 0; i < axes.size(); i++ )
+	{
+		m_AxisEdits[ i ]->setText( axes[ i ] ? QString::number( *axes[ i ], 'g', 6 ) : QString{} );
+		m_AxisEdits[ i ]->setModified( false );
+	}
 	m_pAlignWorld->setChecked( bWorld.value_or( false ) );
 	m_pAlignFace->setChecked( bWorld && !*bWorld );
 	// The Displacement tab shows the selected displacements' power and elevation when they agree.
@@ -1068,6 +1171,17 @@ void CMapFaceEdit::LiftFrom( const vt::map::Side_t &side )
 	m_bFilling = false;
 	m_Editor.SetCurrentMaterial( QString::fromUtf8( side.m_szMaterial.data(), static_cast<qsizetype>( side.m_szMaterial.size() ) ) );
 	ShowMaterial( m_Editor.GetCurrentMaterial() );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: See MapFaceEdit.h.
+//-----------------------------------------------------------------------------
+void CMapFaceEdit::ApplyScaleTo( vt::map::Side_t &side ) const
+{
+	if ( m_pScaleX->value() > m_pScaleX->minimum() )
+		side.m_UAxis.m_flScale = m_pScaleX->value();
+	if ( m_pScaleY->value() > m_pScaleY->minimum() )
+		side.m_VAxis.m_flScale = m_pScaleY->value();
 }
 
 //-----------------------------------------------------------------------------

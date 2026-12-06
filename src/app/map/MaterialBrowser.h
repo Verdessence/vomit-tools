@@ -14,6 +14,7 @@ class CLoadingView;
 
 #include <atomic>
 #include <condition_variable>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -38,8 +39,8 @@ class QLineEdit;
 class QListView;
 class QSortFilterProxyModel;
 
-// The materials, one row each: the name as Hammer shows it (upper case, without "materials/"
-// and ".vmt") and its picture once made.
+// The materials, one row each: the name as Hammer++ shows it (lower case, without
+// "materials/" and ".vmt") and its picture once made.
 class CMaterialList : public QAbstractListModel
 {
 	Q_OBJECT
@@ -53,6 +54,8 @@ public:
 	void SetNames( QStringList names );
 	// Which rows are sprites (see CMaterialBrowser), in the names' order.
 	void SetSprites( std::vector<bool> sprites );
+	// Each row's %keywords, in the names' order.
+	void SetKeywords( std::vector<QStringList> keywords );
 	// A picture made at nPictureSize; one made for the size before a change is dropped.
 	void SetPicture( int nRow, const QImage &picture, int nPictureSize );
 	// The size rows are shown at; past 128 the pictures are made again, bigger.
@@ -66,6 +69,7 @@ public:
 
 	static constexpr int ROLE_NAME = Qt::UserRole;
 	static constexpr int ROLE_SPRITE = Qt::UserRole + 1;
+	static constexpr int ROLE_KEYWORDS = Qt::UserRole + 2;
 
 private:
 	QTimer *m_pNotify = nullptr;
@@ -74,6 +78,7 @@ private:
 	QStringList m_Names;
 	std::vector<QIcon> m_Pictures;
 	std::vector<bool> m_Sprites;
+	std::vector<QStringList> m_Keywords;
 	mutable std::mutex m_Mutex;
 	mutable std::vector<int> m_Wanted;
 	int m_nSize = 64;
@@ -153,6 +158,8 @@ public:
 	[[nodiscard]] CMaterialPreview *GetPreview() const { return m_pPreview; }
 	// Waits for the names to be listed (tests).
 	[[nodiscard]] bool IsListed() const { return m_bListed; }
+	// And for every material's %keywords to be read (tests).
+	[[nodiscard]] bool AreKeywordsRead() const { return m_bKeywordsRead; }
 	// Where the pictures are kept between runs.
 	[[nodiscard]] static QString CacheFolder();
 
@@ -161,6 +168,7 @@ protected:
 
 private:
 	void Run();
+	void ReadKeywords();
 	void ApplyFilter();
 	void PickCurrent();
 
@@ -172,12 +180,16 @@ private:
 	QListView *m_pView = nullptr;
 	CLoadingView *m_pLoading = nullptr;
 	QLineEdit *m_pWords = nullptr;
+	QComboBox *m_pKeywords = nullptr;
 	QComboBox *m_pSize = nullptr;
 	QCheckBox *m_pOnlyUsed = nullptr;
 	QCheckBox *m_pOnlySprites = nullptr;
 	CMaterialPreview *m_pPreview = nullptr;
 	bool m_bSprites = false;
 	std::thread m_Worker;
+	std::thread m_KeywordWorker;
 	std::atomic<bool> m_bStop{ false };
 	std::atomic<bool> m_bListed{ false };
+	bool m_bKeywordsRead = false;
+	std::function<void()> m_pfnKeywordsWaiting; // the keywords, read before the names were listed
 };

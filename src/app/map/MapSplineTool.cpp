@@ -136,7 +136,7 @@ CMapSplineTool::CMapSplineTool( CMapEditor &editor )
 		const QString szMaterial = m_Editor.GetCurrentMaterial().trimmed();
 		if ( !szMaterial.isEmpty() )
 		{
-			m_pMaterial->setText( szMaterial.toUpper() );
+			m_pMaterial->setText( szMaterial.toLower() );
 			ReadPanel();
 		}
 	} );
@@ -327,7 +327,7 @@ void CMapSplineTool::BrowseMaterial()
 	}
 	if ( const std::optional<QString> szPicked = CMaterialBrowser::Pick( this, *game, used, m_pMaterial->text().trimmed() ) )
 	{
-		m_pMaterial->setText( szPicked->toUpper() );
+		m_pMaterial->setText( szPicked->toLower() );
 		ReadPanel();
 	}
 }
