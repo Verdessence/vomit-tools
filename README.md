@@ -92,6 +92,7 @@ There's so much shit going on in there I don't even know what's in there
 
 what else is there to note of lol
 - If available, preview stripper additions and modifications
+- preview and 
 
 ### Stripper Viewer
 <div align="center">
