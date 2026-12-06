@@ -151,13 +151,29 @@ enum class MapSelectedModels_t
 	MAP_SELECTED_MODELS_BOX,
 };
 
+// How the 3D view's camera shows in the 2D views.
+enum class MapCamera2D_t
+{
+	MAP_CAMERA_2D_PYRAMID, // always, as a pyramid out to a rectangle the 3D view's shape
+	MAP_CAMERA_2D_EYE,     // with the camera tool only, a circle at the eye and a dashed line ahead (Hammer++)
+};
+
+// The map settings' starting points (Preferences > Maps' buttons): vomit-tools' own, which are
+// Hammer++'s but where the tool does more or Verd chose otherwise, and Hammer++'s as near as
+// they go.
+enum class MapPreset_t
+{
+	MAP_PRESET_VOMIT_TOOLS,
+	MAP_PRESET_HAMMER_PLUS_PLUS,
+};
+
 // How Carve cuts the brushes it meets (map/Clip.h's CarveStyle_t, kept as a number).
 enum class MapCarve_t
 {
-	MAP_CARVE_AUTO,      // slabs for a block, a fan for anything else
+	MAP_CARVE_AUTO,      // slabs for a block or a wedge, a fan for anything else
 	MAP_CARVE_HAMMER,    // by the carver's faces in turn, as Hammer does
 	MAP_CARVE_BOX_FIRST, // by the carver's box first: no cut runs past it
-	MAP_CARVE_FAN,       // pieces fanning out from the carver's centre (arch segments round a cylinder)
+	MAP_CARVE_FAN,       // one piece a face of the carver, fanning out round it (arch segments round a cylinder)
 };
 
 // How many samples an anisotropic filter takes at most; 1 for the others.
@@ -192,11 +208,15 @@ struct MapColors_t
 	QColor m_Selection3D = mapstyle::SELECTION_3D;
 	QColor m_SelectionEdge3D = mapstyle::SELECTION_EDGE_3D;
 	QColor m_Instance = mapstyle::INSTANCE_TINT;   // the 3D views' tint of instances' contents
+	QColor m_Model2D = mapstyle::MODEL_2D;         // models' edges in 2D, when in a colour of their own
+	QColor m_Sphere = mapstyle::SPHERE_HELPER;     // sphere() helpers, when in a colour of their own
+	QColor m_CameraEye = mapstyle::CAMERA_EYE;     // the camera tool's eye, when drawn as Hammer++'s
 
 	friend bool operator==( const MapColors_t &, const MapColors_t & ) = default;
 };
 
-// The map viewer's settings (Preferences > Maps). The defaults are Hammer++'s own.
+// The map viewer's settings (Preferences > Maps). The defaults are vomit-tools' preset;
+// MapPresetPreferences gives Hammer++'s.
 struct MapPreferences_t
 {
 	QString m_szDefaultPointEntity;
@@ -206,6 +226,15 @@ struct MapPreferences_t
 
 	// The 3D views.
 	double m_flFov = mapstyle::FOV; // horizontal, in degrees
+	bool m_bFovHorPlus = true;      // the FOV is across a 4:3 frame of the view's height, wider views seeing more (Source's and Hammer++'s)
+	// Textured Shaded's brightness of faces facing along x, y and z.
+	double m_flFaceShadeX = mapstyle::FACE_SHADE[ 0 ];
+	double m_flFaceShadeY = mapstyle::FACE_SHADE[ 1 ];
+	double m_flFaceShadeZ = mapstyle::FACE_SHADE[ 2 ];
+	// Faces turned the other way (toward -x, -y, -z): the same unless set apart (Hammer++'s are darker).
+	double m_flFaceShadeBackX = mapstyle::FACE_SHADE[ 0 ];
+	double m_flFaceShadeBackY = mapstyle::FACE_SHADE[ 1 ];
+	double m_flFaceShadeBackZ = mapstyle::FACE_SHADE[ 2 ];
 	double m_flSensitivity = mapstyle::MOUSE_SENSITIVITY; // mouse look
 	double m_flForwardSpeed = mapstyle::MAX_FORWARD_SPEED;
 	double m_flRenderDistance = mapstyle::FAR_PLANE;
@@ -244,6 +273,7 @@ struct MapPreferences_t
 	bool m_bPropertiesFollowSelection = true; // an entity newly selected brings Object Properties forward
 	bool m_bPropertiesFitColumns = false;     // Object Properties' names and values share its width, cut short in the middle
 	bool m_bPropertiesOutputsAsText = false;  // Object Properties' outputs as JSON text, not a list
+	bool m_bPropertiesOutputsWrap = true;     // and that text wrapped at the box's width
 	bool m_bAnimateModels = true;             // models play their looping sequences in the 3D views
 	// The physics tool (Hammer++'s Physics Simulation box).
 	double m_flPhysicsDrag = 5.0;      // how hard the left button pulls
@@ -262,7 +292,8 @@ struct MapPreferences_t
 	bool m_bPhysicsDrawStatic = false;
 	bool m_bSprites = true;          // iconsprites and env_sprites drawn as such (else as boxes)
 	bool m_bWireframeModels = true;  // props' edges in the wireframe view
-	MapSelectedModels_t m_nSelectedModels = MapSelectedModels_t::MAP_SELECTED_MODELS_PROPS;
+	// Every entity drawn as a model outlines its model when selected, not only props.
+	MapSelectedModels_t m_nSelectedModels = MapSelectedModels_t::MAP_SELECTED_MODELS_EDGES;
 	double m_flGizmoPixels = mapstyle::GIZMO_PIXELS; // the gizmo's axes, on screen
 	double m_flGizmoThickness = mapstyle::GIZMO_THICKNESS;
 	int m_nGizmoAlpha = mapstyle::GIZMO_ALPHA;
@@ -291,20 +322,26 @@ struct MapPreferences_t
 	bool m_bGridBeyond = false;      // the grid also past the map's size, in a colour of its own
 	double m_flHideGridBelow = mapstyle::HIDE_GRID_BELOW_PIXELS;
 	int m_nHighlightEvery = mapstyle::GRID_HIGHLIGHT_EVERY;
-	bool m_bDrawVertices = false;
+	bool m_bDrawVertices = true;
 	bool m_bBrushKeepConcave = false;
 	int m_nVertexSize = mapstyle::VERTEX_SIZE;
 	int m_nVerticesFromPixels = mapstyle::VERTICES_FROM_PIXELS;
 	bool m_bCenterHandles = true;
+	bool m_bCenterHandlesOwnColor = true; // the × in the object's colour (Hammer++'s), else the centre handles' colour
 	int m_nHandleSize = mapstyle::HANDLE_SIZE;
 	int m_nHandleReach = mapstyle::HANDLE_REACH;
 	int m_nCenterHandlesFromPixels = mapstyle::CENTER_HANDLES_FROM_PIXELS;
 	int m_nNamesFromPixels = mapstyle::NAMES_FROM_PIXELS;
 	bool m_bModels2D = true;
 	bool m_bTexturedModels2D = true; // selected models as their textures, else as their edges (the rest always their edges)
+	bool m_bModelColor2D = false;    // models' edges in the model colour (Hammer++'s cyan), else the entity's
+	bool m_bSphereColor = false;     // sphere() helpers in their colour (Hammer++'s yellow, white handles), else the entity's
+	MapCamera2D_t m_nCamera2D = MapCamera2D_t::MAP_CAMERA_2D_PYRAMID;
 	int m_nModelsFromPixels = mapstyle::MODELS_FROM_PIXELS;
-	bool m_bGroupColors = true;      // objects in their visgroup's (and group's) colour
-	MapGroupColors_t m_nGroupColors = MapGroupColors_t::MAP_GROUP_COLORS_RANDOM;
+	bool m_bGroupColors = true;      // objects in their group's colour (and their visgroup's, when chosen)
+	bool m_bVisgroupColors = false;  // objects in their first visgroup's colour (Hammer++ doesn't)
+	bool m_bBrushColors = true;      // world brushes in their own editor colour (Hammer++'s), else the world brushes' colour
+	MapGroupColors_t m_nGroupColors = MapGroupColors_t::MAP_GROUP_COLORS_SAVED;
 	bool m_bInstanceColor2D = false; // instances' contents in a colour of their own, not the func_instance's
 	int m_nCameraPixels = mapstyle::CAMERA_PIXELS;
 	double m_flWheelZoom = mapstyle::WHEEL_ZOOM_STEP;
@@ -317,6 +354,10 @@ struct MapPreferences_t
 
 	friend bool operator==( const MapPreferences_t &, const MapPreferences_t & ) = default;
 };
+
+// A preset's map settings: everything but the game data and default entities, which are the
+// Hammer setup's and stay as they are.
+[[nodiscard]] MapPreferences_t MapPresetPreferences( MapPreset_t nPreset );
 
 class CPreferences : public QObject
 {

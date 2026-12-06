@@ -245,6 +245,7 @@ private:
 	[[nodiscard]] std::vector<OpenTab_t> OpenTabs() const;
 	void ChooseGameInfo();
 	void ChooseFiles();
+	void ChooseFilesOf( const QString &szGroup );
 	void ChooseNewFile();
 	void CreateNew( NewFile_t nKind, const QString &szName );
 	void ChooseFolder();

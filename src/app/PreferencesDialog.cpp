@@ -690,6 +690,12 @@ void CPreferencesDialog::BuildMapSections()
 		pForm->addRow( tr( "Broken solids' tint" ), spin( QStringLiteral( "preferencesMapInvalidTint" ), current.m_flInvalidTint, 0, 1, 0.05, 2, []( MapPreferences_t &p, double fl ) { p.m_flInvalidTint = fl; } ) );
 		pForm->addRow( tr( "Instances' tint" ), spin( QStringLiteral( "preferencesMapInstanceTint" ), current.m_flInstanceTint, 0, 1, 0.05, 2, []( MapPreferences_t &p, double fl ) { p.m_flInstanceTint = fl; } ) );
 		pForm->addRow( tr( "Selected models show" ), choice( QStringLiteral( "preferencesMapSelectedModels" ), { { tr( "Their edges if props (prop_…), else their box" ), static_cast<int>( MapSelectedModels_t::MAP_SELECTED_MODELS_PROPS ) }, { tr( "Their edges" ), static_cast<int>( MapSelectedModels_t::MAP_SELECTED_MODELS_EDGES ) }, { tr( "Their box" ), static_cast<int>( MapSelectedModels_t::MAP_SELECTED_MODELS_BOX ) } }, static_cast<int>( current.m_nSelectedModels ), []( MapPreferences_t &p, int n ) { p.m_nSelectedModels = static_cast<MapSelectedModels_t>( n ); } ) );
+		pForm->addRow( tr( "Textured Shaded: faces along x" ), spin( QStringLiteral( "preferencesMapFaceShadeX" ), current.m_flFaceShadeX, 0, 1, 0.05, 3, []( MapPreferences_t &p, double fl ) { p.m_flFaceShadeX = fl; } ) );
+		pForm->addRow( tr( "Textured Shaded: faces along y" ), spin( QStringLiteral( "preferencesMapFaceShadeY" ), current.m_flFaceShadeY, 0, 1, 0.05, 3, []( MapPreferences_t &p, double fl ) { p.m_flFaceShadeY = fl; } ) );
+		pForm->addRow( tr( "Textured Shaded: faces along z" ), spin( QStringLiteral( "preferencesMapFaceShadeZ" ), current.m_flFaceShadeZ, 0, 1, 0.05, 3, []( MapPreferences_t &p, double fl ) { p.m_flFaceShadeZ = fl; } ) );
+		pForm->addRow( tr( "Textured Shaded: faces along -x" ), spin( QStringLiteral( "preferencesMapFaceShadeBackX" ), current.m_flFaceShadeBackX, 0, 1, 0.05, 3, []( MapPreferences_t &p, double fl ) { p.m_flFaceShadeBackX = fl; } ) );
+		pForm->addRow( tr( "Textured Shaded: faces along -y" ), spin( QStringLiteral( "preferencesMapFaceShadeBackY" ), current.m_flFaceShadeBackY, 0, 1, 0.05, 3, []( MapPreferences_t &p, double fl ) { p.m_flFaceShadeBackY = fl; } ) );
+		pForm->addRow( tr( "Textured Shaded: faces along -z" ), spin( QStringLiteral( "preferencesMapFaceShadeBackZ" ), current.m_flFaceShadeBackZ, 0, 1, 0.05, 3, []( MapPreferences_t &p, double fl ) { p.m_flFaceShadeBackZ = fl; } ) );
 		pForm->addRow( tr( "Lightmap grid's darker squares" ), spin( QStringLiteral( "preferencesMapLightmapGridShade" ), current.m_flLightmapGridShade, 0, 1, 0.05, 2, []( MapPreferences_t &p, double fl ) { p.m_flLightmapGridShade = fl; } ) );
 		pForm->addRow( tr( "Lighting preview's brightness" ), spin( QStringLiteral( "preferencesMapLightBrightness" ), current.m_flLightBrightness, 0.1, 8, 0.1, 2, []( MapPreferences_t &p, double fl ) { p.m_flLightBrightness = fl; } ) );
 		pForm->addRow( tr( "Lighting preview's bounces" ), whole( QStringLiteral( "preferencesMapLightBounces" ), current.m_nLightBounces, 0, 8, QString{}, []( MapPreferences_t &p, int n ) { p.m_nLightBounces = n; } ) );
@@ -703,6 +709,7 @@ void CPreferencesDialog::BuildMapSections()
 		pLayout->addWidget( check( QStringLiteral( "preferencesMapLightHdr" ), tr( "Lighting preview as the game with HDR (auto exposure, the lights' HDR values)" ), current.m_bLightHdr, []( MapPreferences_t &p, bool b ) { p.m_bLightHdr = b; } ) );
 		pLayout->addWidget( check( QStringLiteral( "preferencesMapBothButtons" ), tr( "Left and right buttons together, in any tool: forward and back, and sideways" ), current.m_bBothButtonsStrafe, []( MapPreferences_t &p, bool b ) { p.m_bBothButtonsStrafe = b; } ) );
 		pLayout->addWidget( check( QStringLiteral( "preferencesMapSkybox3D" ), tr( "Draw the 3D skybox" ), current.m_bSkybox3D, []( MapPreferences_t &p, bool b ) { p.m_bSkybox3D = b; } ) );
+		pLayout->addWidget( check( QStringLiteral( "preferencesMapFovHorPlus" ), tr( "Field of view across a 4:3 frame, wider views seeing more (Source's Hor+)" ), current.m_bFovHorPlus, []( MapPreferences_t &p, bool b ) { p.m_bFovHorPlus = b; } ) );
 		pLayout->addWidget( check( QStringLiteral( "preferencesMapSkyFaces" ), tr( "Draw the sky on sky faces (off: tools/toolsskybox itself)" ), current.m_bSkyFaces, []( MapPreferences_t &p, bool b ) { p.m_bSkyFaces = b; } ) );
 		pLayout->addWidget( check( QStringLiteral( "preferencesMapSky2D" ), tr( "Draw the 2D sky behind everything in the 3D view" ), current.m_bSky2D, []( MapPreferences_t &p, bool b ) { p.m_bSky2D = b; } ) );
 		pLayout->addWidget( check( QStringLiteral( "preferencesMapOriginAxes" ), tr( "Draw the world's axes at 0 0 0 in the 3D view" ), current.m_bOriginAxes, []( MapPreferences_t &p, bool b ) { p.m_bOriginAxes = b; } ) );
@@ -725,7 +732,7 @@ void CPreferencesDialog::BuildMapSections()
 		auto *pEditing = new QFormLayout;
 		pEditing->addRow( tr( "Autosave every" ), whole( QStringLiteral( "preferencesMapAutosaveMinutes" ), current.m_nAutosaveMinutes, 1, 120, tr( " min" ), []( MapPreferences_t &p, int n ) { p.m_nAutosaveMinutes = n; } ) );
 		pEditing->addRow( tr( "Rotation snaps to" ), spin( QStringLiteral( "preferencesMapRotationSnap" ), current.m_flRotationSnap, 1, 90, 1, 0, []( MapPreferences_t &p, double fl ) { p.m_flRotationSnap = fl; } ) );
-		pEditing->addRow( tr( "Carve cuts" ), choice( QStringLiteral( "preferencesMapCarve" ), { { tr( "Blocks into slabs, other shapes into a fan round them" ), static_cast<int>( MapCarve_t::MAP_CARVE_AUTO ) }, { tr( "By the carver's faces in turn (Hammer)" ), static_cast<int>( MapCarve_t::MAP_CARVE_HAMMER ) }, { tr( "By the carver's box first (no cut runs past it)" ), static_cast<int>( MapCarve_t::MAP_CARVE_BOX_FIRST ) }, { tr( "Into a fan round the carver (arch segments round a cylinder)" ), static_cast<int>( MapCarve_t::MAP_CARVE_FAN ) } }, static_cast<int>( current.m_nCarve ), []( MapPreferences_t &p, int n ) { p.m_nCarve = static_cast<MapCarve_t>( n ); } ) );
+		pEditing->addRow( tr( "Carve cuts" ), choice( QStringLiteral( "preferencesMapCarve" ), { { tr( "Blocks and wedges into slabs, other shapes into a fan round them" ), static_cast<int>( MapCarve_t::MAP_CARVE_AUTO ) }, { tr( "By the carver's faces in turn (Hammer)" ), static_cast<int>( MapCarve_t::MAP_CARVE_HAMMER ) }, { tr( "By the carver's box first (no cut runs past it)" ), static_cast<int>( MapCarve_t::MAP_CARVE_BOX_FIRST ) }, { tr( "Into a fan round the carver (arch segments round a cylinder)" ), static_cast<int>( MapCarve_t::MAP_CARVE_FAN ) } }, static_cast<int>( current.m_nCarve ), []( MapPreferences_t &p, int n ) { p.m_nCarve = static_cast<MapCarve_t>( n ); } ) );
 		pEditing->addRow( tr( "When a shape comes out concave" ), choice( QStringLiteral( "preferencesMapBrushConcave" ), { { tr( "Split into convex brushes" ), 0 }, { tr( "Keep it as it is" ), 1 } }, current.m_bBrushKeepConcave ? 1 : 0, []( MapPreferences_t &p, int n ) { p.m_bBrushKeepConcave = n == 1; } ) );
 		pLayout->addLayout( pEditing );
 		pLayout->addWidget( check( QStringLiteral( "preferencesMapAutosave" ), tr( "Autosave changed maps to <map>.vmf.autosave (offered back when the map opens after a crash)" ), current.m_bAutosave, []( MapPreferences_t &p, bool b ) { p.m_bAutosave = b; } ) );
@@ -752,6 +759,7 @@ void CPreferencesDialog::BuildMapSections()
 		pForm->addRow( tr( "Models drawn from" ), whole( QStringLiteral( "preferencesMapModelsFrom" ), current.m_nModelsFromPixels, 0, 512, szPixels, []( MapPreferences_t &p, int n ) { p.m_nModelsFromPixels = n; } ) );
 		pForm->addRow( tr( "Names shown once 16 units are" ), whole( QStringLiteral( "preferencesMapNamesFrom" ), current.m_nNamesFromPixels, 1, 512, szPixels, []( MapPreferences_t &p, int n ) { p.m_nNamesFromPixels = n; } ) );
 		pForm->addRow( tr( "The camera's size" ), whole( QStringLiteral( "preferencesMapCameraPixels" ), current.m_nCameraPixels, 8, 256, szPixels, []( MapPreferences_t &p, int n ) { p.m_nCameraPixels = n; } ) );
+		pForm->addRow( tr( "The 3D camera shows" ), choice( QStringLiteral( "preferencesMapCamera2D" ), { { tr( "Always, as a pyramid" ), static_cast<int>( MapCamera2D_t::MAP_CAMERA_2D_PYRAMID ) }, { tr( "With the camera tool, as an eye and a line (Hammer++)" ), static_cast<int>( MapCamera2D_t::MAP_CAMERA_2D_EYE ) } }, static_cast<int>( current.m_nCamera2D ), []( MapPreferences_t &p, int n ) { p.m_nCamera2D = static_cast<MapCamera2D_t>( n ); } ) );
 		pForm->addRow( tr( "Group colours" ), choice( QStringLiteral( "preferencesMapGroupColorsFrom" ), { { tr( "A colour for each group" ), static_cast<int>( MapGroupColors_t::MAP_GROUP_COLORS_RANDOM ) }, { tr( "The colour saved in the map" ), static_cast<int>( MapGroupColors_t::MAP_GROUP_COLORS_SAVED ) }, { tr( "None" ), static_cast<int>( MapGroupColors_t::MAP_GROUP_COLORS_NONE ) } }, static_cast<int>( current.m_nGroupColors ), []( MapPreferences_t &p, int n ) { p.m_nGroupColors = static_cast<MapGroupColors_t>( n ); } ) );
 		pForm->addRow( tr( "Wheel zoom (times a notch)" ), spin( QStringLiteral( "preferencesMapWheelZoom" ), current.m_flWheelZoom, 1.05, 4, 0.05, 2, []( MapPreferences_t &p, double fl ) { p.m_flWheelZoom = fl; } ) );
 		pForm->addRow( tr( "Keypad + and − zoom (times)" ), spin( QStringLiteral( "preferencesMapKeyZoom" ), current.m_flKeyZoom, 1.05, 8, 0.25, 2, []( MapPreferences_t &p, double fl ) { p.m_flKeyZoom = fl; } ) );
@@ -763,9 +771,14 @@ void CPreferencesDialog::BuildMapSections()
 		pLayout->addWidget( check( QStringLiteral( "preferencesMapGridBeyond" ), tr( "Draw the grid past the map's size too, in its own colour (Interface → Map Colours)" ), current.m_bGridBeyond, []( MapPreferences_t &p, bool b ) { p.m_bGridBeyond = b; } ) );
 		pLayout->addWidget( check( QStringLiteral( "preferencesMapVertices" ), tr( "Draw brushes' corners" ), current.m_bDrawVertices, []( MapPreferences_t &p, bool b ) { p.m_bDrawVertices = b; } ) );
 		pLayout->addWidget( check( QStringLiteral( "preferencesMapCenterHandles" ), tr( "Draw centre handles" ), current.m_bCenterHandles, []( MapPreferences_t &p, bool b ) { p.m_bCenterHandles = b; } ) );
+		pLayout->addWidget( check( QStringLiteral( "preferencesMapCenterHandlesOwnColor" ), tr( "Centre handles in their object's colour (else Interface → Map Colours')" ), current.m_bCenterHandlesOwnColor, []( MapPreferences_t &p, bool b ) { p.m_bCenterHandlesOwnColor = b; } ) );
 		pLayout->addWidget( check( QStringLiteral( "preferencesMapModels2D" ), tr( "Draw models" ), current.m_bModels2D, []( MapPreferences_t &p, bool b ) { p.m_bModels2D = b; } ) );
 		pLayout->addWidget( check( QStringLiteral( "preferencesMapTexturedModels2D" ), tr( "Draw selected models textured (else their edges); the rest show their edges" ), current.m_bTexturedModels2D, []( MapPreferences_t &p, bool b ) { p.m_bTexturedModels2D = b; } ) );
-		pLayout->addWidget( check( QStringLiteral( "preferencesMapGroupColors" ), tr( "Draw objects in their visgroup's and group's colour" ), current.m_bGroupColors, []( MapPreferences_t &p, bool b ) { p.m_bGroupColors = b; } ) );
+		pLayout->addWidget( check( QStringLiteral( "preferencesMapModelColor2D" ), tr( "Draw models' edges in the model colour (Interface → Map Colours), not the entity's" ), current.m_bModelColor2D, []( MapPreferences_t &p, bool b ) { p.m_bModelColor2D = b; } ) );
+		pLayout->addWidget( check( QStringLiteral( "preferencesMapSphereColor" ), tr( "Draw radii (sphere helpers) in the radius colour (Interface → Map Colours), not the entity's" ), current.m_bSphereColor, []( MapPreferences_t &p, bool b ) { p.m_bSphereColor = b; } ) );
+		pLayout->addWidget( check( QStringLiteral( "preferencesMapBrushColors" ), tr( "Draw world brushes in their own colour (else the world brushes' colour)" ), current.m_bBrushColors, []( MapPreferences_t &p, bool b ) { p.m_bBrushColors = b; } ) );
+		pLayout->addWidget( check( QStringLiteral( "preferencesMapGroupColors" ), tr( "Draw objects in their group's colour" ), current.m_bGroupColors, []( MapPreferences_t &p, bool b ) { p.m_bGroupColors = b; } ) );
+		pLayout->addWidget( check( QStringLiteral( "preferencesMapVisgroupColors" ), tr( "Draw objects in their visgroup's colour" ), current.m_bVisgroupColors, []( MapPreferences_t &p, bool b ) { p.m_bVisgroupColors = b; } ) );
 		pLayout->addWidget( check( QStringLiteral( "preferencesMapInstanceColor2D" ), tr( "Draw instances' contents in the instance colour (Interface → Map Colours), not the func_instance's" ), current.m_bInstanceColor2D, []( MapPreferences_t &p, bool b ) { p.m_bInstanceColor2D = b; } ) );
 		pLayout->addStretch();
 	}
@@ -795,12 +808,15 @@ void CPreferencesDialog::BuildMapSections()
 			{ "CenterHandle", tr( "Centre handles" ), &MapColors_t::m_CenterHandle, false },
 			{ "Selection", tr( "2D selection" ), &MapColors_t::m_Selection, false },
 			{ "SelectionFill", tr( "2D selection's fill" ), &MapColors_t::m_SelectionFill, true },
-			{ "ToolSelection", tr( "Selection box and sizes" ), &MapColors_t::m_ToolSelection, false },
+			{ "ToolSelection", tr( "Selection box (under the selection's dashes)" ), &MapColors_t::m_ToolSelection, false },
 			{ "ToolBlock", tr( "New block's box" ), &MapColors_t::m_ToolBlock, false },
 			{ "EntityMarker", tr( "New entity's marker" ), &MapColors_t::m_EntityMarker, false },
 			{ "Pivot", tr( "The pivot" ), &MapColors_t::m_Pivot, false },
 			{ "Pointfile", tr( "A leak's line" ), &MapColors_t::m_Pointfile, false },
 			{ "Cordon", tr( "The cordon's box" ), &MapColors_t::m_Cordon, false },
+			{ "Model2D", tr( "Models' edges in 2D" ), &MapColors_t::m_Model2D, false },
+			{ "Sphere", tr( "Radii (sphere helpers)" ), &MapColors_t::m_Sphere, false },
+			{ "CameraEye", tr( "The camera tool's eye" ), &MapColors_t::m_CameraEye, false },
 			{ "Camera", tr( "The 3D camera in 2D" ), &MapColors_t::m_Camera, false },
 			{ "Instance2D", tr( "Instances' contents in 2D" ), &MapColors_t::m_Instance2D, false },
 			{ "Background3D", tr( "3D background" ), &MapColors_t::m_Background3D, false },
@@ -814,20 +830,20 @@ void CPreferencesDialog::BuildMapSections()
 			pButton->setToolTip( entry.m_szLabel );
 			pForm->addRow( entry.m_szLabel, pButton );
 		}
-		pForm->addRow( tr( "Handles' colour" ), colour( QStringLiteral( "preferencesMapHandleColor" ), current.m_Colors.m_ToolHandle, false, []( MapPreferences_t &p, const QColor &color ) { p.m_Colors.m_ToolHandle = color; } ) );
+		pForm->addRow( tr( "Handles' and sizes' colour" ), colour( QStringLiteral( "preferencesMapHandleColor" ), current.m_Colors.m_ToolHandle, false, []( MapPreferences_t &p, const QColor &color ) { p.m_Colors.m_ToolHandle = color; } ) );
 		pLayout->addLayout( pForm );
 		pLayout->addStretch();
 	}
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Restore the map controls across the pages that share them.
+// Purpose: Put a preset's map settings in the controls across the pages that share them.
 //-----------------------------------------------------------------------------
-void CPreferencesDialog::ResetMapSettings()
+void CPreferencesDialog::ResetMapSettings( MapPreset_t nPreset )
 {
 	// What older settings named apart from the Hammer entry isn't one of these choices; the
 	// Hammer section shows it and a save there clears it.
-	MapPreferences_t preferences;
+	MapPreferences_t preferences = MapPresetPreferences( nPreset );
 	const MapPreferences_t &before = CPreferences::Instance().GetMapPreferences();
 	preferences.m_Fgds = before.m_Fgds;
 	preferences.m_szDefaultPointEntity = before.m_szDefaultPointEntity;
@@ -865,13 +881,23 @@ QWidget *CPreferencesDialog::BuildMapsPage()
 	auto *pPage = new QWidget;
 	pPage->setObjectName( QStringLiteral( "preferencesMaps" ) );
 	m_pMapTabs->addTab( Scrollable( BuildSourceToolsPage() ), tr( "Source Tools" ) );
-	auto *pReset = new QPushButton( tr( "Restore Hammer++ Settings" ) );
+	// Two starting points: vomit-tools' own, and Hammer++'s look as near as it goes.
+	auto *pReset = new QPushButton( tr( "vomit-tools Preset" ) );
 	pReset->setObjectName( QStringLiteral( "preferencesMapReset" ) );
-	connect( pReset, &QPushButton::clicked, this, &CPreferencesDialog::ResetMapSettings );
+	pReset->setToolTip( tr( "Every map setting back to vomit-tools' own: Hammer++'s, but for textured models in 2D, the camera's pyramid, radii in the entity's colour, stronger shading, the sky on sky faces, and a wider view (120° across) with the side's one-panel tabs" ) );
+	connect( pReset, &QPushButton::clicked, this, [ this ] { ResetMapSettings( MapPreset_t::MAP_PRESET_VOMIT_TOOLS ); } );
+	auto *pHammer = new QPushButton( tr( "Hammer++ Preset" ) );
+	pHammer->setObjectName( QStringLiteral( "preferencesMapResetHammer" ) );
+	pHammer->setToolTip( tr( "Every map setting as Hammer++ has it, as near as vomit-tools goes" ) );
+	connect( pHammer, &QPushButton::clicked, this, [ this ] { ResetMapSettings( MapPreset_t::MAP_PRESET_HAMMER_PLUS_PLUS ); } );
+	auto *pButtons = new QHBoxLayout;
+	pButtons->addStretch();
+	pButtons->addWidget( pHammer );
+	pButtons->addWidget( pReset );
 	auto *pLayout = new QVBoxLayout( pPage );
 	pLayout->setContentsMargins( 0, 0, 0, 0 );
 	pLayout->addWidget( m_pMapTabs, 1 );
-	pLayout->addWidget( pReset, 0, Qt::AlignRight );
+	pLayout->addLayout( pButtons );
 	return pPage;
 }
 

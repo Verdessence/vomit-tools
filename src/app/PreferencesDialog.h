@@ -59,7 +59,7 @@ private:
 	[[nodiscard]] QWidget *BuildAdvancedPage();
 	[[nodiscard]] QWidget *BuildSourceToolsPage();
 	void BuildMapSections();
-	void ResetMapSettings();
+	void ResetMapSettings( MapPreset_t nPreset );
 
 	QListWidget *m_pPages = nullptr;
 	QTabWidget *m_pInterfaceTabs = nullptr;

@@ -96,6 +96,11 @@ std::span<const char *const> NamesOf( MapGroupColors_t )
 {
 	return GROUP_COLORS;
 }
+std::span<const char *const> NamesOf( MapCamera2D_t )
+{
+	static constexpr const char *names[] = { "pyramid", "eye" };
+	return names;
+}
 // The preset is written as map:keys_preset, and custom as binds; the visitors still see it.
 std::span<const char *const> NamesOf( MapKeyPreset_t )
 {
@@ -115,6 +120,13 @@ void ForEachMapPreference( Visit_t &&pfnVisit, Preferences_t &...maps )
 	pfnVisit( "maps/defaultBrushEntity", maps.m_szDefaultBrushEntity... );
 	pfnVisit( "maps/textureSize", maps.m_nTextureSize... );
 	pfnVisit( "maps/fov", maps.m_flFov... );
+	pfnVisit( "maps/fovHorPlus", maps.m_bFovHorPlus... );
+	pfnVisit( "maps/faceShadeX", maps.m_flFaceShadeX... );
+	pfnVisit( "maps/faceShadeY", maps.m_flFaceShadeY... );
+	pfnVisit( "maps/faceShadeZ", maps.m_flFaceShadeZ... );
+	pfnVisit( "maps/faceShadeBackX", maps.m_flFaceShadeBackX... );
+	pfnVisit( "maps/faceShadeBackY", maps.m_flFaceShadeBackY... );
+	pfnVisit( "maps/faceShadeBackZ", maps.m_flFaceShadeBackZ... );
 	pfnVisit( "maps/sensitivity", maps.m_flSensitivity... );
 	pfnVisit( "maps/forwardSpeed", maps.m_flForwardSpeed... );
 	pfnVisit( "maps/renderDistance", maps.m_flRenderDistance... );
@@ -150,6 +162,7 @@ void ForEachMapPreference( Visit_t &&pfnVisit, Preferences_t &...maps )
 	pfnVisit( "maps/propertiesFollowSelection", maps.m_bPropertiesFollowSelection... );
 	pfnVisit( "maps/propertiesFitColumns", maps.m_bPropertiesFitColumns... );
 	pfnVisit( "maps/propertiesOutputsAsText", maps.m_bPropertiesOutputsAsText... );
+	pfnVisit( "maps/propertiesOutputsWrap", maps.m_bPropertiesOutputsWrap... );
 	pfnVisit( "maps/animateModels", maps.m_bAnimateModels... );
 	pfnVisit( "maps/physicsDrag", maps.m_flPhysicsDrag... );
 	pfnVisit( "maps/physicsBullet", maps.m_flPhysicsBullet... );
@@ -196,15 +209,21 @@ void ForEachMapPreference( Visit_t &&pfnVisit, Preferences_t &...maps )
 	pfnVisit( "maps/vertexSize", maps.m_nVertexSize... );
 	pfnVisit( "maps/verticesFrom", maps.m_nVerticesFromPixels... );
 	pfnVisit( "maps/centerHandles", maps.m_bCenterHandles... );
+	pfnVisit( "maps/centerHandlesOwnColor", maps.m_bCenterHandlesOwnColor... );
 	pfnVisit( "maps/handleSize", maps.m_nHandleSize... );
 	pfnVisit( "maps/handleReach", maps.m_nHandleReach... );
 	pfnVisit( "maps/centerHandlesFrom", maps.m_nCenterHandlesFromPixels... );
 	pfnVisit( "maps/namesFrom", maps.m_nNamesFromPixels... );
 	pfnVisit( "maps/models2D", maps.m_bModels2D... );
 	pfnVisit( "maps/texturedModels2D", maps.m_bTexturedModels2D... );
+	pfnVisit( "maps/modelColor2D", maps.m_bModelColor2D... );
+	pfnVisit( "maps/sphereColor", maps.m_bSphereColor... );
+	pfnVisit( "maps/camera2D", maps.m_nCamera2D... );
 	pfnVisit( "maps/modelsFrom", maps.m_nModelsFromPixels... );
 	pfnVisit( "maps/groupColors", maps.m_bGroupColors... );
 	pfnVisit( "maps/groupColorsFrom", maps.m_nGroupColors... );
+	pfnVisit( "maps/visgroupColors", maps.m_bVisgroupColors... );
+	pfnVisit( "maps/brushColors", maps.m_bBrushColors... );
 	pfnVisit( "maps/instanceColor2D", maps.m_bInstanceColor2D... );
 	pfnVisit( "maps/cameraPixels", maps.m_nCameraPixels... );
 	pfnVisit( "maps/wheelZoom", maps.m_flWheelZoom... );
@@ -237,6 +256,9 @@ void ForEachMapPreference( Visit_t &&pfnVisit, Preferences_t &...maps )
 	pfnVisit( "maps/colors/background3D", maps.m_Colors.m_Background3D... );
 	pfnVisit( "maps/colors/selection3D", maps.m_Colors.m_Selection3D... );
 	pfnVisit( "maps/colors/selectionEdge3D", maps.m_Colors.m_SelectionEdge3D... );
+	pfnVisit( "maps/colors/model2D", maps.m_Colors.m_Model2D... );
+	pfnVisit( "maps/colors/sphere", maps.m_Colors.m_Sphere... );
+	pfnVisit( "maps/colors/cameraEye", maps.m_Colors.m_CameraEye... );
 	pfnVisit( "maps/colors/instance", maps.m_Colors.m_Instance... );
 }
 
@@ -733,6 +755,57 @@ int MapAnisotropy( MapTextureFilter_t nFilter )
 		case MapTextureFilter_t::MAP_TEXTURE_FILTER_ANISOTROPIC_16X: return 16;
 		default: return 1;
 	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The map settings a preset starts from. Hammer++'s differs from vomit-tools' only where
+//          Hammer++ was looked at under Wine (docs/plan/hammer-wine/findings.md) and does less,
+//          or where Verd's own choice differs from it.
+//-----------------------------------------------------------------------------
+MapPreferences_t MapPresetPreferences( MapPreset_t nPreset )
+{
+	MapPreferences_t preferences;
+	if ( nPreset != MapPreset_t::MAP_PRESET_HAMMER_PLUS_PLUS )
+	{
+		// Verd's own setup. Its field of view was chosen across the view's width, before the
+		// FOV followed Source's 4:3 rule, so that rule is off to keep the same view.
+		preferences.m_flFov = 120;
+		preferences.m_bFovHorPlus = false;
+		preferences.m_flLightmapGridShade = 0.25;
+		preferences.m_flLightMonitorGamma = 2.6;
+		preferences.m_bLightHdr = false;
+		preferences.m_bOnePanel = true;
+		preferences.m_bColoredIcons = true;
+		preferences.m_bGridBeyond = true;
+		preferences.m_nVertexSize = 1;
+		preferences.m_nCameraPixels = 24;
+		preferences.m_flDetailDistance = 8192;
+		preferences.m_bPropertiesFitColumns = true;
+		preferences.m_bPropertiesOutputsAsText = true;
+		preferences.m_bShowDisplacementBrush = true;
+		return preferences;
+	}
+	// Models' edges in cyan, never textured.
+	preferences.m_bTexturedModels2D = false;
+	preferences.m_bModelColor2D = true;
+	// The camera only with the camera tool, as an eye and a dashed line.
+	preferences.m_nCamera2D = MapCamera2D_t::MAP_CAMERA_2D_EYE;
+	// Yellow radii with white handles.
+	preferences.m_bSphereColor = true;
+	preferences.m_flFaceShadeX = mapstyle::FACE_SHADE_HAMMER[ 0 ];
+	preferences.m_flFaceShadeY = mapstyle::FACE_SHADE_HAMMER[ 1 ];
+	preferences.m_flFaceShadeZ = mapstyle::FACE_SHADE_HAMMER[ 2 ];
+	preferences.m_flFaceShadeBackX = mapstyle::FACE_SHADE_HAMMER_BACK[ 0 ];
+	preferences.m_flFaceShadeBackY = mapstyle::FACE_SHADE_HAMMER_BACK[ 1 ];
+	preferences.m_flFaceShadeBackZ = mapstyle::FACE_SHADE_HAMMER_BACK[ 2 ];
+	// The 2D sky behind everything, the sky faces their tool texture.
+	preferences.m_bSky2D = true;
+	preferences.m_bSkyFaces = false;
+	// What vomit-tools adds and Hammer++ hasn't.
+	preferences.m_flZoomSmallest = mapstyle::ZOOM_SMALLEST_HAMMER;
+	preferences.m_bBothButtonsStrafe = false;
+	preferences.m_bLightAutoBake = false;
+	return preferences;
 }
 
 //-----------------------------------------------------------------------------

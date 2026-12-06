@@ -201,6 +201,7 @@ constexpr auto LAST_GAME_KEY = "lastGameInfo";
 constexpr auto LAST_FOLDER_KEY = "lastFolder";
 constexpr auto SESSION_KEY = "lastSession";
 constexpr auto SESSION_CURRENT_KEY = "lastSessionTab";
+constexpr auto SESSION_WORKSPACE_KEY = "lastSessionWorkspace"; // the tab group showing
 constexpr auto SESSION_SIDE_KEY = "lastSessionSide";
 constexpr auto RECENT_KEY = "recentPaths";
 constexpr auto OPEN_FILTER_KEY = "openFileFilter";
@@ -479,6 +480,39 @@ QString WorkspaceOfFile( const QString &szPath )
 		return group( "Sounds" );
 	if ( CScriptEditor::IsScriptFile( szPath ) )
 		return group( "Scripts" );
+	return {};
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The file window's filters for a workspace's Open: the kinds it opens and no
+//          others (no "All files"). Empty for a group of the user's, which holds any kind.
+//-----------------------------------------------------------------------------
+QString WorkspaceOpenFilters( const QString &szGroup )
+{
+	const auto is = [ &szGroup ]( const char *pszGroup ) { return szGroup == QCoreApplication::translate( "CTabGroups", pszGroup ); };
+	const auto tr = []( const char *pszText ) { return QCoreApplication::translate( "CMainWindow", pszText ); };
+	if ( is( "Maps" ) )
+		return tr( "Maps (*.vmf *.vmm *.bsp);;Hammer maps (*.vmf *.vmm);;Compiled maps (*.bsp)" );
+	if ( is( "Demos" ) )
+		return tr( "Source demos (*.dem)" );
+	if ( is( "Models" ) )
+		return tr( "Models (*.mdl *.vvd *.vtx *.phy *.ani)" );
+	if ( is( "Textures" ) )
+		return tr( "Textures and materials (*.vtf *.vmt);;Textures (*.vtf);;Materials (*.vmt)" );
+	if ( is( "Particles" ) )
+		return tr( "Particles (*.pcf *.dmx)" );
+	if ( is( "Sounds" ) )
+		return tr( "Sound files (*.txt *.wav *.mp3);;Soundscapes and soundscripts (*.txt);;Sounds (*.wav *.mp3)" );
+	if ( is( "Skies" ) )
+		return tr( "Sky faces and textures (*.vmt *.vtf *.png *.tga *.jpg *.jpeg *.bmp *.psd *.hdr)" );
+	if ( is( "Details" ) )
+		return tr( "Detail files (*.vbsp)" );
+	if ( is( "Archives" ) )
+		return tr( "Archives and maps (*.vpk *.bsp *.gcf *.gma *.pak *.wad *.xzp *.zip)" );
+	if ( is( "HUD" ) )
+		return tr( "HUD layouts and schemes (*.res)" );
+	if ( is( "Scripts" ) )
+		return tr( "Scripts and Stripper configs (*.nut *.lua *.sp *.inc *.cfg)" );
 	return {};
 }
 
@@ -889,6 +923,7 @@ CMainWindow::CMainWindow( QWidget *pParent, vt::audio::CEngine::Output_t nAudio 
 		connect( pHome->GetNewPanel(), &CNewPanel::CreateRequested, this, &CMainWindow::CreateNew );
 		connect( pHome->GetWorkspaceNewPanel(), &CNewPanel::CreateRequested, this, &CMainWindow::CreateNew );
 		connect( pHome, &CHomePage::PreferencesRequested, this, &CMainWindow::ShowPreferences );
+		connect( pHome, &CHomePage::BrowseRequested, this, [ this, pHome ] { ChooseFilesOf( pHome->GetWorkspace() ); } );
 	}
 	m_pFirstTab = new QStackedWidget;
 	m_pFirstTab->setObjectName( QStringLiteral( "firstTab" ) );
@@ -1290,6 +1325,10 @@ void CMainWindow::BuildMenus( QAction *pSearchPathsToggle )
 		{
 			pMap->RunAction( MapAction_t::MAP_ACTION_CHECK_PROBLEMS, pMap->GetActiveView() );
 		}
+	} );
+	m_pMapMenu->addAction( tr( "&Radar Generator…" ), this, [ this ] {
+		if ( CMapEditor *pMap = GetCurrentMap() )
+			pMap->ShowRadarGenerator();
 	} );
 	m_pMapMenu->addAction( tr( "&Nodraw Faces Facing the Void" ), this, [ this ] {
 		if ( CMapEditor *pMap = GetCurrentMap() )
@@ -1884,6 +1923,38 @@ void CMainWindow::CreateNew( NewFile_t nKind, const QString &szName )
 //-----------------------------------------------------------------------------
 void CMainWindow::ChooseFiles()
 {
+	ChooseFilesOf( {} );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Files to open, of a workspace's kinds only (its Home's Open), or of any kind
+//          (szGroup empty, or a group of the user's). Compiled maps picked in Maps open in
+//          the map viewer, not as archives.
+//-----------------------------------------------------------------------------
+void CMainWindow::ChooseFilesOf( const QString &szGroup )
+{
+	const QString szOnly = WorkspaceOpenFilters( szGroup );
+	if ( !szOnly.isEmpty() )
+	{
+		FileDialog_t dialog;
+		dialog.m_nMode = FILE_DIALOG_MODE_OPEN_MANY;
+		dialog.m_szTitle = tr( "Open %1" ).arg( szGroup );
+		dialog.m_szStart = LastFolderOr( m_pFolders->GetFolder().isEmpty() && m_Game ? ToQString( m_Game->m_GameDir ) : m_pFolders->GetFolder() );
+		dialog.m_szFilters = szOnly;
+		const QStringList files = AskForFiles( this, dialog );
+		const bool bMaps = szGroup == QCoreApplication::translate( "CTabGroups", "Maps" );
+		QStringList others;
+		for ( const QString &szFile : files )
+		{
+			if ( bMaps && szFile.endsWith( u".bsp", Qt::CaseInsensitive ) )
+				OpenMapFile( szFile );
+			else
+				others.push_back( szFile );
+		}
+		if ( !others.isEmpty() )
+			OpenPaths( others );
+		return;
+	}
 	QSettings settings;
 	FileDialog_t dialog;
 	dialog.m_nMode = FILE_DIALOG_MODE_OPEN_MANY;
@@ -4657,6 +4728,7 @@ void CMainWindow::SaveSession() const
 	QSettings settings;
 	settings.setValue( SESSION_KEY, entries );
 	settings.setValue( SESSION_CURRENT_KEY, szCurrent );
+	settings.setValue( SESSION_WORKSPACE_KEY, m_pTabGroups && m_pTabGroups->IsEnabled() ? m_pTabGroups->GetCurrentGroup() : QString::fromLatin1( CTabGroups::ALL ) );
 	settings.setValue( SESSION_SIDE_KEY, m_pSides->currentWidget() == m_pFolders ? QStringLiteral( "folder" ) : QStringLiteral( "game" ) );
 }
 
@@ -4793,6 +4865,13 @@ void CMainWindow::FinishRestoringSession()
 	if ( m_pRestoredCurrent )
 	{
 		m_pTabs->setCurrentWidget( m_pRestoredCurrent );
+	}
+	// The workspace that was showing, when it is still there; its tab last used is the one
+	// just brought back when that is in it.
+	const QString szWorkspace = QSettings{}.value( SESSION_WORKSPACE_KEY ).toString();
+	if ( m_pTabGroups && m_pTabGroups->IsEnabled() && !szWorkspace.isEmpty() && szWorkspace != QLatin1String( CTabGroups::ALL ) && m_pTabGroups->GetGroups().contains( szWorkspace ) )
+	{
+		m_pTabGroups->ShowGroup( szWorkspace );
 	}
 	const QString szSide = QSettings{}.value( SESSION_SIDE_KEY ).toString();
 	if ( szSide == u"folder" && !m_pFolders->GetFolder().isEmpty() )
