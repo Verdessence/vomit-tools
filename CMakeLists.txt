@@ -21,6 +21,7 @@ if(WIN32)
     enable_language(RC)
 endif()
 
+include(cmake/DebugInfo.cmake)
 include(cmake/Dependencies.cmake)
 include(cmake/ThirdPartyNotices.cmake)
 include(cmake/CompilerOptions.cmake)
