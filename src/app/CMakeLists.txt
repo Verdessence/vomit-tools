@@ -38,6 +38,8 @@ add_library(vomit_tools_ui STATIC
         SchemeEditor.h
         ChoiceBoxes.cpp
         ChoiceBoxes.h
+        FoldHeader.cpp
+        FoldHeader.h
         ${CMAKE_CURRENT_BINARY_DIR}/BuildInfo.cpp
         DetailDocument.cpp
         DetailDocument.h
@@ -74,6 +76,8 @@ add_library(vomit_tools_ui STATIC
         FramesDialog.h
         ImageExport.cpp
         ImageExport.h
+        ImageExportForm.cpp
+        ImageExportForm.h
         ImageFiles.cpp
         ImageFiles.h
         InterfaceMode.cpp
@@ -240,12 +244,17 @@ add_library(vomit_tools_ui STATIC
         map/MapLighting.cpp
         map/MapLighting.h
         map/MapFogPanel.cpp
+        map/MapCutPanel.cpp
+        map/MapCutPanel.h
+        map/MapRadar.cpp
+        map/MapRadar.h
         map/MapEntityFields.cpp
         map/MapEntityFields.h
         map/MapNamePicker.cpp
         map/MapNamePicker.h
         map/MapFogPanel.h
         map/MapLightingPanel.cpp
+        map/MapVisibility.cpp
         map/MapLightingPanel.h
         map/MapModalTransform.cpp
         map/MapModalTransform.h
