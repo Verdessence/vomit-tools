@@ -40,6 +40,7 @@ constexpr int LUMP_VERTEXES = 3;
 constexpr int LUMP_NODES = 5;
 constexpr int LUMP_TEXINFO = 6;
 constexpr int LUMP_FACES = 7;
+constexpr int LUMP_OCCLUSION = 9;
 constexpr int LUMP_LEAFS = 10;
 constexpr int LUMP_EDGES = 12;
 constexpr int LUMP_SURFEDGES = 13;
@@ -56,12 +57,16 @@ constexpr int LUMP_TEXDATA_STRING_DATA = 43;
 constexpr int LUMP_TEXDATA_STRING_TABLE = 44;
 constexpr int LUMP_OVERLAYS = 45;
 constexpr int LUMP_DISP_TRIS = 48;
-constexpr int LUMP_CLIP_PORTAL_VERTS = 50;
+constexpr int LUMP_CLIP_PORTAL_VERTS = 41;
 constexpr int LUMP_FACES_HDR = 58;
 
 // The faces an overlay lists at most.
 constexpr int OVERLAY_FACES = 64;
 
+// An occluder's polygon lies on its brush within this.
+constexpr double OCCLUDER_ON_PLANE = 0.5;
+// A face whose brush is gone (an occluder's or an areaportal's) comes back as a slab this thick.
+constexpr double SLAB_THICKNESS = 2.0;
 constexpr std::uint32_t CONTENTS_AREAPORTAL = 0x8000;
 constexpr std::uint32_t CONTENTS_PLAYERCLIP = 0x10000;
 constexpr std::uint32_t CONTENTS_MONSTERCLIP = 0x20000;
@@ -76,6 +81,9 @@ constexpr double CLIP_EPSILON = 0.01;
 constexpr double SNAP_EPSILON = 0.01;
 // How thick the brush made for a displacement whose own brush the compiler didn't keep is.
 constexpr double DISPLACEMENT_THICKNESS = 8.0;
+// How far a side's corner may be from its displacement face's: the grid is laid between the
+// corners, so a side any bigger or smaller puts the whole surface somewhere else.
+constexpr double DISPLACEMENT_CORNER = 0.5;
 constexpr std::string_view NODRAW = "TOOLS/TOOLSNODRAW";
 // A brush whose side count was hidden has the sides up to the next brush's; more than this
 // many is taken for something else.
@@ -379,9 +387,12 @@ private:
 	void IndexSides();
 	void MatchSideMaterials();
 	[[nodiscard]] int MatchMergedSides( std::map<Side_t *, int> &faceTexInfo );
-	[[nodiscard]] Side_t *FindSideForFace( int nFace );
+	// bWhole: only a side whose corners are the face's (a displacement's face is its whole side).
+	[[nodiscard]] Side_t *FindSideForFace( int nFace, bool bWhole = false );
 	void AttachDisplacements();
 	void AttachAreaportals();
+	void AttachOccluders();
+	[[nodiscard]] std::optional<Solid_t> SlabSolid( const Plane_t &plane, const std::vector<Point_t> &outline );
 	void AddDetailAndLadders();
 	void AddStaticProps();
 	void AddOverlays();
@@ -1612,7 +1623,7 @@ int CDecompiler::MatchMergedSides( std::map<Side_t *, int> &faceTexInfo )
 //          the face's middle inside it. Where several brushes' sides overlap there, the one
 //          with the face's material is taken. Null when there is none.
 //-----------------------------------------------------------------------------
-Side_t *CDecompiler::FindSideForFace( int nFace )
+Side_t *CDecompiler::FindSideForFace( int nFace, bool bWhole )
 {
 	const auto face = FaceAt( nFace );
 	if ( !face )
@@ -1657,6 +1668,19 @@ Side_t *CDecompiler::FindSideForFace( int nFace )
 		}
 		// The side was moved to its entity's origin; the face wasn't.
 		const Point_t vecAt = map::Add( vecMiddle, m_Solids[ nSolid ].m_vecOrigin );
+		if ( bWhole )
+		{
+			bool bSame = side.m_Polygon.size() == face->m_Points.size();
+			for ( std::size_t i = 0; i < face->m_Points.size() && bSame; i++ )
+			{
+				const Point_t p = map::Add( face->m_Points[ i ], m_Solids[ nSolid ].m_vecOrigin );
+				bSame = std::ranges::any_of( side.m_Polygon, [ & ]( const Point_t &q ) { return map::Length( map::Subtract( p, q ) ) < DISPLACEMENT_CORNER; } );
+			}
+			if ( !bSame )
+			{
+				continue;
+			}
+		}
 		bool bInside = true;
 		for ( std::size_t i = 0; i < side.m_Polygon.size() && bInside; i++ )
 		{
@@ -1698,8 +1722,8 @@ void CDecompiler::AttachDisplacements()
 			nLost++;
 			continue;
 		}
-		Side_t *pSide = FindSideForFace( nFace );
-		if ( !pSide || pSide->m_Polygon.size() != 4 || pSide->m_nDisp >= 0 )
+		Side_t *pSide = FindSideForFace( nFace, true );
+		if ( !pSide || pSide->m_nDisp >= 0 )
 		{
 			// A slab under the face: the face's plane, one through each edge, and the back.
 			Point_t vecMiddle{};
@@ -1755,6 +1779,7 @@ void CDecompiler::AttachAreaportals()
 {
 	const auto portals = ReadRecords<VtRsBspAreaPortal_t>( VT_RS_BSP_KIND_AREAPORTAL, Lump( LUMP_AREAPORTALS ) );
 	const auto verts = ReadRecords<VtRsBspVertex_t>( VT_RS_BSP_KIND_VERTEX, Lump( LUMP_CLIP_PORTAL_VERTS ) );
+	int nSlabs = 0;
 	for ( std::size_t nEntity = 1; nEntity < m_Entities.size(); nEntity++ )
 	{
 		const OutEntity_t &entity = m_Entities[ nEntity ];
@@ -1765,12 +1790,14 @@ void CDecompiler::AttachAreaportals()
 		}
 		const int nNumber = std::atoi( key->second.c_str() );
 		std::vector<Point_t> outline;
+		int nPlane = -1;
 		for ( std::size_t i = 0; i < portals.size() && outline.empty(); i++ )
 		{
 			if ( portals[ i ].m_nKey != nNumber )
 			{
 				continue;
 			}
+			nPlane = portals[ i ].m_nPlane;
 			const std::size_t nFirst = portals[ i ].m_nFirstVert;
 			const std::size_t nCount = portals[ i ].m_nVerts;
 			for ( std::size_t j = nFirst; j < nFirst + nCount && j < verts.size(); j++ )
@@ -1782,6 +1809,7 @@ void CDecompiler::AttachAreaportals()
 		{
 			continue;
 		}
+		bool bFound = false;
 		for ( Solid_t &solid : m_Solids )
 		{
 			if ( solid.m_nOwner >= 0 || !( solid.m_nContents & CONTENTS_AREAPORTAL ) )
@@ -1794,18 +1822,252 @@ void CDecompiler::AttachAreaportals()
 			if ( bAround )
 			{
 				solid.m_nOwner = static_cast<int>( nEntity );
-				// An areaportal draws no face: where the materials were shuffled its own is
-				// lost, and it is the areaportal's.
-				if ( m_bMaterialsShuffled )
+				// An areaportal draws no face, so its sides keep whatever texinfo the compiler
+				// gave them (older ones, any at all); the compiler makes a brush an areaportal
+				// by its material, which has to be the areaportal's again.
+				for ( Side_t &side : solid.m_Sides )
 				{
-					for ( Side_t &side : solid.m_Sides )
-					{
-						side.m_szMaterial = "TOOLS/TOOLSAREAPORTAL";
-					}
+					side.m_szMaterial = "TOOLS/TOOLSAREAPORTAL";
 				}
+				bFound = true;
 				break;
 			}
 		}
+		// Some compilers keep no brush for a portal: it comes back from its outline.
+		if ( !bFound && nPlane >= 0 && static_cast<std::size_t>( nPlane ) < m_Planes.size() )
+		{
+			if ( std::optional<Solid_t> solid = SlabSolid( BrushPlaneAt( static_cast<std::size_t>( nPlane ) ), outline ) )
+			{
+				for ( Side_t &side : solid->m_Sides )
+				{
+					side.m_szMaterial = "TOOLS/TOOLSAREAPORTAL";
+				}
+				solid->m_nContents = CONTENTS_AREAPORTAL;
+				solid->m_nOwner = static_cast<int>( nEntity );
+				m_Solids.push_back( std::move( *solid ) );
+				nSlabs++;
+			}
+		}
+	}
+	if ( nSlabs > 0 )
+	{
+		m_Report.m_Warnings.push_back( std::to_string( nSlabs ) + " areaportals came back as slabs from their outlines: the compiler kept no brush for them" );
+	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: A thin brush for a face whose own brush is gone: the face, its back SLAB_THICKNESS
+//          behind it, and a side along each edge.
+//-----------------------------------------------------------------------------
+std::optional<Solid_t> CDecompiler::SlabSolid( const Plane_t &plane, const std::vector<Point_t> &outline )
+{
+	std::vector<BrushPlane_t> slab{ { plane, -1, -1 }, { Plane_t{ map::Scale( plane.m_Normal, -1.0 ), -plane.m_flDistance + SLAB_THICKNESS }, -1, -1 } };
+	Point_t vecMiddle{};
+	for ( const Point_t &p : outline )
+	{
+		vecMiddle = map::Add( vecMiddle, map::Scale( p, 1.0 / static_cast<double>( outline.size() ) ) );
+	}
+	for ( std::size_t i = 0; i < outline.size(); i++ )
+	{
+		const Point_t vecEdge = map::Subtract( outline[ ( i + 1 ) % outline.size() ], outline[ i ] );
+		Point_t vecOut = map::Cross( vecEdge, plane.m_Normal );
+		if ( map::Length( vecOut ) < 1e-6 )
+		{
+			continue;
+		}
+		vecOut = map::Normalized( vecOut );
+		if ( map::Dot( vecOut, map::Subtract( outline[ i ], vecMiddle ) ) < 0.0 )
+		{
+			vecOut = map::Scale( vecOut, -1.0 );
+		}
+		slab.push_back( { Plane_t{ vecOut, map::Dot( vecOut, outline[ i ] ) }, -1, -1 } );
+	}
+	std::optional<Solid_t> solid = BuildSolid( slab, {} );
+	return BuildSolid( slab, {} );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The compiler turns an occluder's brushes into polygons, one per face that
+//          occludes, with its plane, and drops the brushes; the entity keeps only a number.
+//          The brush comes back from the polygons' planes where they close around it (a whole
+//          occluder brush); where they don't, each polygon becomes a thin slab, occluding on
+//          its face.
+//-----------------------------------------------------------------------------
+void CDecompiler::AttachOccluders()
+{
+	const std::vector<std::byte> lump = Lump( LUMP_OCCLUSION );
+	std::size_t nAt = 0;
+	const auto readInt = [ & ]( std::int32_t &n ) {
+		if ( nAt + 4 > lump.size() )
+		{
+			return false;
+		}
+		std::memcpy( &n, lump.data() + nAt, 4 );
+		nAt += 4;
+		return true;
+	};
+	// Version 2 added each occluder's area.
+	const std::size_t nOccluderSize = m_Bsp.GetLumps()[ LUMP_OCCLUSION ].m_nVersion >= 2 ? 40 : 36;
+	struct Occluder_t
+	{
+		std::int32_t m_nFirstPoly = 0, m_nPolys = 0;
+	};
+	struct Poly_t
+	{
+		std::int32_t m_nFirstVertex = 0, m_nVertices = 0, m_nPlane = 0;
+	};
+	std::int32_t nOccluders = 0;
+	if ( !readInt( nOccluders ) || nOccluders <= 0 || static_cast<std::size_t>( nOccluders ) > ( lump.size() - nAt ) / nOccluderSize )
+	{
+		return;
+	}
+	std::vector<Occluder_t> occluders( static_cast<std::size_t>( nOccluders ) );
+	for ( Occluder_t &occluder : occluders )
+	{
+		std::int32_t nFlags = 0;
+		readInt( nFlags );
+		readInt( occluder.m_nFirstPoly );
+		readInt( occluder.m_nPolys );
+		nAt += nOccluderSize - 12;
+	}
+	std::int32_t nPolys = 0;
+	if ( !readInt( nPolys ) || nPolys < 0 || static_cast<std::size_t>( nPolys ) > ( lump.size() - nAt ) / 12 )
+	{
+		return;
+	}
+	std::vector<Poly_t> polys( static_cast<std::size_t>( nPolys ) );
+	for ( Poly_t &poly : polys )
+	{
+		readInt( poly.m_nFirstVertex );
+		readInt( poly.m_nVertices );
+		readInt( poly.m_nPlane );
+	}
+	std::int32_t nIndices = 0;
+	if ( !readInt( nIndices ) || nIndices < 0 || static_cast<std::size_t>( nIndices ) > ( lump.size() - nAt ) / 4 )
+	{
+		return;
+	}
+	std::vector<std::int32_t> indices( static_cast<std::size_t>( nIndices ) );
+	for ( std::int32_t &nIndex : indices )
+	{
+		readInt( nIndex );
+	}
+
+	int nSlabs = 0;
+	for ( std::size_t nEntity = 1; nEntity < m_Entities.size(); nEntity++ )
+	{
+		OutEntity_t &entity = m_Entities[ nEntity ];
+		const auto key = std::find_if( entity.m_Keys.begin(), entity.m_Keys.end(), []( const auto &pair ) { return SameName( pair.first, "occludernumber" ); } );
+		if ( key == entity.m_Keys.end() )
+		{
+			continue;
+		}
+		const int nNumber = std::atoi( key->second.c_str() );
+		// The compiler numbers occluders itself; Hammer neither needs nor keeps the number.
+		entity.m_Keys.erase( key );
+		std::erase_if( entity.m_Keys, []( const auto &pair ) { return SameName( pair.first, "model" ) && pair.second.empty(); } );
+		if ( nNumber < 0 || static_cast<std::size_t>( nNumber ) >= occluders.size() )
+		{
+			continue;
+		}
+		const Occluder_t &occluder = occluders[ static_cast<std::size_t>( nNumber ) ];
+		std::vector<std::pair<Plane_t, std::vector<Point_t>>> faces;
+		for ( std::int32_t nPoly = occluder.m_nFirstPoly; nPoly >= 0 && nPoly < occluder.m_nFirstPoly + occluder.m_nPolys && static_cast<std::size_t>( nPoly ) < polys.size(); nPoly++ )
+		{
+			const Poly_t &poly = polys[ static_cast<std::size_t>( nPoly ) ];
+			std::vector<Point_t> outline;
+			for ( std::int32_t i = poly.m_nFirstVertex; i >= 0 && i < poly.m_nFirstVertex + poly.m_nVertices && static_cast<std::size_t>( i ) < indices.size(); i++ )
+			{
+				const std::int32_t nVertex = indices[ static_cast<std::size_t>( i ) ];
+				if ( nVertex >= 0 && static_cast<std::size_t>( nVertex ) < m_Vertexes.size() )
+				{
+					outline.push_back( ToPoint( m_Vertexes[ static_cast<std::size_t>( nVertex ) ].m_Point ) );
+				}
+			}
+			if ( outline.size() >= 3 && poly.m_nPlane >= 0 && static_cast<std::size_t>( poly.m_nPlane ) < m_Planes.size() )
+			{
+				faces.emplace_back( BrushPlaneAt( static_cast<std::size_t>( poly.m_nPlane ) ), std::move( outline ) );
+			}
+		}
+		// Some compilers keep the brushes, with no model's tree holding them (so they would be
+		// the world's) and their occluder material still on: those the polygons lie on are
+		// the occluder's own.
+		bool bKept = false;
+		for ( Solid_t &solid : m_Solids )
+		{
+			if ( solid.m_nModel >= 0 || solid.m_nOwner >= 0 )
+			{
+				continue;
+			}
+			const bool bOccluder = std::ranges::any_of( solid.m_Sides, [ & ]( const Side_t &side ) { return side.m_szMaterial.empty() && SameName( MaterialOf( side.m_nTexInfo ), "TOOLS/TOOLSOCCLUDER" ); } );
+			const bool bOnIt = bOccluder && std::ranges::any_of( faces, [ & ]( const auto &face ) {
+				return std::ranges::all_of( face.second, [ & ]( const Point_t &p ) {
+					return std::ranges::all_of( solid.m_Sides, [ & ]( const Side_t &side ) { return side.m_Plane.Distance( p ) < OCCLUDER_ON_PLANE; } );
+				} );
+			} );
+			if ( bOnIt )
+			{
+				solid.m_nOwner = static_cast<int>( nEntity );
+				bKept = true;
+			}
+		}
+		if ( bKept )
+		{
+			continue;
+		}
+		const auto occluding = []( Solid_t &solid ) {
+			for ( Side_t &side : solid.m_Sides )
+			{
+				side.m_szMaterial = "TOOLS/TOOLSOCCLUDER";
+			}
+		};
+		// Whole: every polygon lies on the solid its planes make.
+		std::vector<BrushPlane_t> planes;
+		for ( const auto &[ plane, outline ] : faces )
+		{
+			planes.push_back( { plane, -1, -1 } );
+		}
+		std::optional<Solid_t> whole = faces.size() >= 4 ? BuildSolid( planes, {} ) : std::nullopt;
+		if ( whole )
+		{
+			const bool bOnIt = std::ranges::all_of( faces, [ & ]( const auto &face ) {
+				return std::ranges::all_of( face.second, [ & ]( const Point_t &p ) {
+					return std::ranges::all_of( whole->m_Sides, [ & ]( const Side_t &side ) { return side.m_Plane.Distance( p ) < OCCLUDER_ON_PLANE; } );
+				} );
+			} );
+			if ( !bOnIt )
+			{
+				whole.reset();
+			}
+		}
+		if ( whole )
+		{
+			occluding( *whole );
+			whole->m_nOwner = static_cast<int>( nEntity );
+			m_Solids.push_back( std::move( *whole ) );
+			continue;
+		}
+		for ( const auto &[ plane, outline ] : faces )
+		{
+			std::optional<Solid_t> solid = SlabSolid( plane, outline );
+			if ( !solid )
+			{
+				continue;
+			}
+			// Only the face occludes; the rest of the slab draws nothing.
+			for ( Side_t &side : solid->m_Sides )
+			{
+				const bool bFace = map::Dot( side.m_Plane.m_Normal, plane.m_Normal ) > 0.999 && std::abs( side.m_Plane.m_flDistance - plane.m_flDistance ) < OCCLUDER_ON_PLANE;
+				side.m_szMaterial = bFace ? "TOOLS/TOOLSOCCLUDER" : "TOOLS/TOOLSNODRAW";
+			}
+			solid->m_nOwner = static_cast<int>( nEntity );
+			m_Solids.push_back( std::move( *solid ) );
+			nSlabs++;
+		}
+	}
+	if ( nSlabs > 0 )
+	{
+		m_Report.m_Warnings.push_back( std::to_string( nSlabs ) + " occluder faces came back as slabs: their brushes' other sides didn't occlude" );
 	}
 }
 
@@ -2366,6 +2628,7 @@ bool CDecompiler::Run( std::string &szOut, std::string &szError )
 	// that the displacement's own face doesn't already answer for.
 	AddOverlays();
 	AttachAreaportals();
+	AttachOccluders();
 	AddDetailAndLadders();
 	AddStaticProps();
 	AddCubemaps();
