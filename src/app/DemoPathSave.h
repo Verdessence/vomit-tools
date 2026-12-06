@@ -12,11 +12,10 @@
 #include "DemoViewer.h"
 #include "ImageExport.h"
 
+class CImageExportForm;
+
 class QCheckBox;
 class QComboBox;
-class QLabel;
-class QSlider;
-class QSpinBox;
 
 class CDemoPathSaveDialog : public QDialog
 {
@@ -32,13 +31,7 @@ public:
 private:
 	void UpdateEnabled();
 
-	QComboBox *m_pFormat = nullptr;
-	QCheckBox *m_pLossless = nullptr;
-	QSlider *m_pQuality = nullptr;
-	QSpinBox *m_pQualityValue = nullptr;
-	QLabel *m_pEffortLabel = nullptr;
-	QSlider *m_pEffort = nullptr;
-	QLabel *m_pEffortValue = nullptr;
+	CImageExportForm *m_pFile = nullptr;
 	QComboBox *m_pScale = nullptr;
 	QCheckBox *m_pMap = nullptr;
 	QCheckBox *m_pTransparent = nullptr;
