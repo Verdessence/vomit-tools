@@ -489,6 +489,15 @@ bool CCodeEdit::event( QEvent *pEvent )
 void CCodeEdit::keyPressEvent( QKeyEvent *pEvent )
 {
 	QAbstractItemView *pPopup = m_pCompleter->popup();
+	const bool bTab = ( pEvent->key() == Qt::Key_Tab || pEvent->key() == Qt::Key_Backtab ) && !( pEvent->modifiers() & ( Qt::ControlModifier | Qt::AltModifier ) );
+	if ( m_bTabCycles && bTab && !isReadOnly() && CycleCompletion( pEvent->key() == Qt::Key_Backtab ) )
+	{
+		return;
+	}
+	if ( !bTab && pEvent->key() != Qt::Key_Return && pEvent->key() != Qt::Key_Enter )
+	{
+		m_bCycling = false;
+	}
 	if ( pPopup->isVisible() )
 	{
 		switch ( pEvent->key() )
@@ -640,6 +649,82 @@ void CCodeEdit::Complete( bool bAsked )
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: See CodeEdit.h. The popup is watched after the completer's own filter, so Escape
+//          reaches this one first.
+//-----------------------------------------------------------------------------
+void CCodeEdit::SetTabCycles( bool bCycles )
+{
+	m_bTabCycles = bCycles;
+	if ( bCycles )
+		m_pCompleter->popup()->installEventFilter( this );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Tab with SetTabCycles: the suggestions asked for if none are shown, then the next
+//          (or, bBackward, the one before) put in place of what was typed. A lone suggestion is
+//          taken outright. False when there is nothing to suggest, so Tab types a tab.
+//-----------------------------------------------------------------------------
+bool CCodeEdit::CycleCompletion( bool bBackward )
+{
+	QAbstractItemView *pPopup = m_pCompleter->popup();
+	if ( !pPopup->isVisible() )
+	{
+		m_bCycling = false;
+		Complete( true );
+		if ( !pPopup->isVisible() )
+		{
+			return false;
+		}
+	}
+	const int nCount = m_pCompleter->completionCount();
+	if ( nCount == 0 )
+	{
+		return false;
+	}
+	if ( !m_bCycling )
+	{
+		QTextCursor typed( document() );
+		typed.setPosition( m_Completion.m_nStart );
+		typed.setPosition( textCursor().position(), QTextCursor::KeepAnchor );
+		m_szCycleTyped = typed.selectedText();
+		if ( nCount == 1 )
+		{
+			pPopup->hide();
+			InsertCompletion( m_pCompleter->completionModel()->index( 0, 0 ).data().toString() );
+			return true;
+		}
+	}
+	const QModelIndex current = pPopup->currentIndex();
+	int nRow = 0;
+	if ( !m_bCycling )
+		nRow = bBackward ? nCount - 1 : ( current.isValid() ? current.row() : 0 );
+	else
+		nRow = ( ( current.isValid() ? current.row() : 0 ) + ( bBackward ? nCount - 1 : 1 ) ) % nCount;
+	const QModelIndex index = m_pCompleter->completionModel()->index( nRow, 0 );
+	pPopup->setCurrentIndex( index );
+	ShowCycled( index.data().toString() );
+	m_bCycling = true;
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: A word in place of what stands from the suggestions' start to the cursor, without
+//          its suffix (Return adds that when it is kept).
+//-----------------------------------------------------------------------------
+void CCodeEdit::ShowCycled( const QString &szWord )
+{
+	QTextCursor cursor = textCursor();
+	if ( m_Completion.m_nStart < 0 || m_Completion.m_nStart > cursor.position() )
+	{
+		return;
+	}
+	cursor.setPosition( m_Completion.m_nStart );
+	cursor.setPosition( textCursor().position(), QTextCursor::KeepAnchor );
+	cursor.insertText( szWord );
+	setTextCursor( cursor );
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: The picked word in place of what was typed of it (and the rest of the word the cursor
 //          was in), then its suffix.
 //-----------------------------------------------------------------------------
@@ -693,6 +778,7 @@ void CCodeEdit::InsertCompletion( const QString &szWord )
 	cursor.endEditBlock();
 	setTextCursor( cursor );
 	m_Completion = {};
+	m_bCycling = false;
 }
 
 //-----------------------------------------------------------------------------
@@ -1038,6 +1124,27 @@ bool CCodeEdit::FindNext( bool bBackward )
 //-----------------------------------------------------------------------------
 bool CCodeEdit::eventFilter( QObject *pObject, QEvent *pEvent )
 {
+	// Escape on the popup while Tab goes round: the completer would only hide it, leaving the
+	// suggestion Tab put in; what was typed comes back.
+	// Return keeps the suggestion with its suffix, as the completer's own Return wouldn't here.
+	if ( pObject == m_pCompleter->popup() && pEvent->type() == QEvent::KeyPress && m_bCycling )
+	{
+		const int nKey = static_cast<QKeyEvent *>( pEvent )->key();
+		if ( nKey == Qt::Key_Escape )
+		{
+			ShowCycled( m_szCycleTyped );
+			m_bCycling = false;
+			m_pCompleter->popup()->hide();
+			return true;
+		}
+		if ( nKey == Qt::Key_Return || nKey == Qt::Key_Enter )
+		{
+			const QString szWord = m_pCompleter->popup()->currentIndex().data().toString();
+			m_pCompleter->popup()->hide();
+			InsertCompletion( szWord );
+			return true;
+		}
+	}
 	if ( pObject == m_pFindText && ( pEvent->type() == QEvent::KeyPress || pEvent->type() == QEvent::ShortcutOverride ) )
 	{
 		auto *pKey = static_cast<QKeyEvent *>( pEvent );

@@ -89,6 +89,10 @@ public:
 	// its line, or picking one from the suggestions, writes its braces with the cursor inside.
 	void SetBlockWords( QStringList words ) { m_BlockWords = std::move( words ); }
 	[[nodiscard]] QCompleter *GetCompleter() const { return m_pCompleter; }
+	// Tab as a shell's menu completion: the first suggestion goes in, each Tab after it the next
+	// (Shift+Tab the one before), Return keeps it and Escape puts back what was typed. Off, Tab
+	// takes the shown suggestion and types a tab otherwise.
+	void SetTabCycles( bool bCycles );
 
 	// Ctrl+F: the find bar over the box's top right corner, holding the selection if there is one.
 	void ShowFind();
@@ -119,6 +123,8 @@ private:
 	void ScheduleMarks();
 	void UpdateMarks();
 	void InsertCompletion( const QString &szWord );
+	bool CycleCompletion( bool bBackward );
+	void ShowCycled( const QString &szWord );
 	[[nodiscard]] bool IsBlockWordLine( const QTextCursor &cursor ) const;
 	[[nodiscard]] bool IsBlockUnclosed() const;
 	void OpenBlock( QTextCursor &cursor, const QString &szIndent, bool bOpenBrace );
@@ -142,6 +148,9 @@ private:
 	QCompleter *m_pCompleter = nullptr;
 	QStringListModel *m_pWords = nullptr;
 	CodeCompletion_t m_Completion; // what the popup shows now
+	bool m_bTabCycles = false;
+	bool m_bCycling = false;      // a suggestion Tab put in stands where the typed text was
+	QString m_szCycleTyped;       // what was typed before Tab, for Escape
 	QStringList m_BlockWords;
 	QWidget *m_pFindBar = nullptr; // made at the first Ctrl+F
 	QLineEdit *m_pFindText = nullptr;
