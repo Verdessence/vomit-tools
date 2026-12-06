@@ -34,6 +34,7 @@
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStyledItemDelegate>
+#include <QTabBar>
 #include <QTextBrowser>
 #include <QToolButton>
 #include <QToolTip>
@@ -208,15 +209,22 @@ QWidget *MakeCard( const QString &szObject, QVBoxLayout **ppLayout )
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: A card title's font, from the widget's own.
+//-----------------------------------------------------------------------------
+QFont CardTitleFont( QFont font )
+{
+	font.setBold( true );
+	font.setPointSizeF( font.pointSizeF() * 1.15 );
+	return font;
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: A card's title.
 //-----------------------------------------------------------------------------
 QLabel *CardTitle( const QString &szText )
 {
 	auto *pTitle = new QLabel( szText );
-	QFont font = pTitle->font();
-	font.setBold( true );
-	font.setPointSizeF( font.pointSizeF() * 1.15 );
-	pTitle->setFont( font );
+	pTitle->setFont( CardTitleFont( pTitle->font() ) );
 	return pTitle;
 }
 
@@ -270,12 +278,30 @@ CHomePage::CHomePage( QWidget *pParent )
 {
 	setObjectName( QStringLiteral( "homePage" ) );
 
-	// Recent.
-	QVBoxLayout *pRecentLayout = nullptr;
-	QWidget *pRecent = MakeCard( QStringLiteral( "homeRecent" ), &pRecentLayout );
+	// Recent and Continue: one card, two tabs, the Open button at its foot.
+	QVBoxLayout *pCardLayout = nullptr;
+	QWidget *pRecent = MakeCard( QStringLiteral( "homeRecent" ), &pCardLayout );
 	auto *pTitleRow = new QHBoxLayout;
-	pTitleRow->addWidget( CardTitle( tr( "Recent" ) ) );
+	m_pTabBar = new QTabBar;
+	m_pTabBar->setObjectName( QStringLiteral( "homeTabs" ) );
+	m_pTabBar->setDrawBase( false );
+	m_pTabBar->setExpanding( false );
+	m_pTabBar->setDocumentMode( true );
+	// Two short names: shown whole, never scrolled.
+	m_pTabBar->setUsesScrollButtons( false );
+	m_pTabBar->setElideMode( Qt::ElideNone );
+	m_pTabBar->setFont( CardTitleFont( m_pTabBar->font() ) );
+	m_pTabBar->addTab( tr( "Recent" ) );
+	m_pTabBar->addTab( tr( "Continue" ) );
+	m_pTabBar->setTabVisible( HOME_TAB_CONTINUE, false );
+	pTitleRow->addWidget( m_pTabBar );
 	pTitleRow->addStretch( 1 );
+	// The view buttons are the recent files' only.
+	m_pViewButtons = new QWidget;
+	auto *pViewRow = new QHBoxLayout( m_pViewButtons );
+	pViewRow->setContentsMargins( 0, 0, 0, 0 );
+	pViewRow->setSpacing( 0 );
+	pTitleRow->addWidget( m_pViewButtons );
 	m_pViews = new QButtonGroup( this );
 	m_pViews->setExclusive( true );
 	struct ViewButton_t
@@ -303,10 +329,14 @@ CHomePage::CHomePage( QWidget *pParent )
 		else
 			pButton->setIcon( ForegroundIcon( icon ) ); // the theme's own may be drawn for the other tone
 		m_pViews->addButton( pButton, static_cast<int>( button.m_nView ) );
-		pTitleRow->addWidget( pButton );
+		pViewRow->addWidget( pButton );
 	}
 	connect( m_pViews, &QButtonGroup::idClicked, this, [ this ]( int nId ) { SetView( static_cast<RecentView_t>( nId ) ); } );
-	pRecentLayout->addLayout( pTitleRow );
+	pCardLayout->addLayout( pTitleRow );
+	auto *pRecentPage = new QWidget;
+	auto *pRecentLayout = new QVBoxLayout( pRecentPage );
+	pRecentLayout->setContentsMargins( 0, 0, 0, 0 );
+	pRecentLayout->setSpacing( 6 );
 
 	m_pFilter = new QLineEdit;
 	m_pFilter->setObjectName( QStringLiteral( "homeRecentFilter" ) );
@@ -355,9 +385,6 @@ CHomePage::CHomePage( QWidget *pParent )
 	pRecentLayout->addWidget( m_pStack, 1 );
 
 	// Continue: the tabs open now, by workspace.
-	QVBoxLayout *pContinueLayout = nullptr;
-	m_pContinueCard = MakeCard( QStringLiteral( "homeContinue" ), &pContinueLayout );
-	pContinueLayout->addWidget( CardTitle( tr( "Continue" ) ) );
 	m_pContinue = new QTreeWidget;
 	m_pContinue->setObjectName( QStringLiteral( "homeContinueTabs" ) );
 	m_pContinue->setHeaderHidden( true );
@@ -370,13 +397,34 @@ CHomePage::CHomePage( QWidget *pParent )
 		if ( QWidget *pTab = pItem->data( 0, TAB_ROLE ).value<QPointer<QWidget>>() )
 			emit ContinueRequested( pTab );
 	} );
-	pContinueLayout->addWidget( m_pContinue, 1 );
-	m_pContinueCard->hide();
+
+	m_pPages = new QStackedWidget;
+	m_pPages->addWidget( pRecentPage );
+	m_pPages->addWidget( m_pContinue );
+	connect( m_pTabBar, &QTabBar::currentChanged, this, [ this ]( int nTab ) {
+		m_pPages->setCurrentIndex( std::max( 0, nTab ) );
+		m_pViewButtons->setVisible( nTab == HOME_TAB_RECENT );
+	} );
+	pCardLayout->addWidget( m_pPages, 1 );
+
+	// Open: on a workspace's Home, a file window that lists only the kinds the workspace opens,
+	// for files not yet among the recent ones.
+	m_pOpen = new QWidget;
+	m_pOpen->setObjectName( QStringLiteral( "homeOpen" ) );
+	auto *pOpenLayout = new QHBoxLayout( m_pOpen );
+	pOpenLayout->setContentsMargins( 0, 0, 0, 0 );
+	auto *pOpen = new QPushButton( tr( "Open…" ) );
+	pOpen->setObjectName( QStringLiteral( "homeOpenButton" ) );
+	if ( const QIcon icon = QIcon::fromTheme( QStringLiteral( "document-open" ) ); !icon.isNull() )
+		pOpen->setIcon( ForegroundIcon( icon ) );
+	connect( pOpen, &QPushButton::clicked, this, &CHomePage::BrowseRequested );
+	pOpenLayout->addWidget( pOpen, 1 );
+	m_pOpen->hide();
+	pCardLayout->addWidget( m_pOpen );
 
 	auto *pLeft = new QVBoxLayout;
 	pLeft->setSpacing( 2 * SHADOW_SPREAD );
-	pLeft->addWidget( pRecent, 3 );
-	pLeft->addWidget( m_pContinueCard, 2 );
+	pLeft->addWidget( pRecent, 1 );
 
 	// The middle: the logo, then its name and a line at the bottom.
 	m_pLogo = new CLogoPlaceholder;
@@ -521,12 +569,11 @@ CHomePage::CHomePage( QWidget *pParent )
 	pRight->addWidget( m_pQuickCard, 1 );
 	pRight->addWidget( pAbout );
 
-	m_Cards = { pRecent, m_pContinueCard, pNewCard, m_pWorkspaceNewCard, m_pSideCard, pNews, m_pQuickCard, pAbout };
+	m_Cards = { pRecent, pNewCard, m_pWorkspaceNewCard, m_pSideCard, pNews, m_pQuickCard, pAbout };
 
 	// The columns sit in a splitter, so the right one can be made wider (the Models home's
 	// browser) or narrower; its handles are the gaps between the cards.
 	pRecent->setMinimumWidth( 260 );
-	m_pContinueCard->setMinimumWidth( 260 );
 	pNews->setMinimumWidth( 260 );
 	m_pQuickCard->setMinimumWidth( 260 );
 	m_pColumns = new CHomeColumns;
@@ -711,7 +758,16 @@ void CHomePage::FillContinue()
 	}
 	m_pContinue->setIndentation( bGrouped ? 14 : 0 );
 	m_pContinue->expandAll();
-	m_pContinueCard->setVisible( m_pContinue->topLevelItemCount() > 0 );
+	// The Continue tab only while there is something to go back to.
+	const bool bAny = m_pContinue->topLevelItemCount() > 0;
+	if ( !bAny && m_pTabBar->currentIndex() == HOME_TAB_CONTINUE )
+		m_pTabBar->setCurrentIndex( HOME_TAB_RECENT );
+	if ( m_pTabBar->isTabVisible( HOME_TAB_CONTINUE ) != bAny )
+	{
+		m_pTabBar->setTabVisible( HOME_TAB_CONTINUE, bAny );
+		// The bar's width changes with it; its row isn't told otherwise.
+		m_pTabBar->updateGeometry();
+	}
 	update();
 }
 
@@ -730,6 +786,7 @@ void CHomePage::SetWorkspace( HomeWorkspace_t workspace )
 	m_pSplash->setVisible( bApp );
 	m_pFilter->setPlaceholderText( bApp ? tr( "Filter recent files…" ) : tr( "Filter recent %1 files…" ).arg( m_Workspace.m_szGroup ) );
 	m_pNewCard->setVisible( bApp );
+	m_pOpen->setVisible( !bApp );
 	m_pWorkspaceNewCard->setVisible( !bApp && CNewPanel::HasKinds( m_Workspace.m_szGroup ) );
 	if ( !bApp )
 		m_pWorkspaceNew->SetFixedWorkspace( m_Workspace.m_szGroup );

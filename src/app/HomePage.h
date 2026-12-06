@@ -3,12 +3,13 @@
 //
 // Purpose: The Home page, a page of its own beside the editor tabs. Fixed cards that look
 //          as if they float: on the left the files opened lately (as a list, a grid or a
-//          table) and, below them, the tabs open now to go back to; in the middle the app's
-//          logo, its name and a line that changes each visit; on the right new
-//          things to make (CNewPanel), what this version brought, from the changelog, and
-//          under it the game mounted and the project's links. A workspace has a Home of its
-//          own on the same page: its files and tabs only, its logo, what it can make, and a
-//          few of its settings where the changelog was.
+//          table) and, in a second tab of the same card, the tabs open now to go back to; in
+//          the middle the app's logo, its name and a line that changes each visit; on the
+//          right new things to make (CNewPanel), what this version brought, from the
+//          changelog, and under it the game mounted and the project's links. A workspace has
+//          a Home of its own on the same page: its files and tabs only, an Open button at the
+//          foot of their card whose file window lists its kinds only, its logo, what it can
+//          make, and a few of its settings where the changelog was.
 //
 //===========================================================================//
 #pragma once
@@ -32,6 +33,7 @@ class QLineEdit;
 class QListWidget;
 class QSplitter;
 class QStackedWidget;
+class QTabBar;
 class QTextBrowser;
 class QTreeWidget;
 class CLogoPlaceholder;
@@ -82,6 +84,13 @@ struct HomeWorkspace_t
 	std::vector<QuickSetting_t> m_Settings;
 };
 
+// The tabs of Home's left card.
+enum HomeTab_t
+{
+	HOME_TAB_RECENT,
+	HOME_TAB_CONTINUE,
+};
+
 // How the recent files are shown.
 enum class RecentView_t
 {
@@ -126,6 +135,8 @@ signals:
 	void OpenRequested( const QString &szPath );
 	void RemoveRequested( const QString &szPath );
 	void ContinueRequested( QWidget *pTab );
+	// A workspace's Open button: the window asks for files of the workspace's kinds.
+	void BrowseRequested();
 	void PreferencesRequested();
 
 protected:
@@ -150,7 +161,10 @@ private:
 	QStackedWidget *m_pStack = nullptr;
 	QListWidget *m_pList = nullptr; // the list and the grid: one widget, two modes
 	QTreeWidget *m_pDetails = nullptr;
-	QWidget *m_pContinueCard = nullptr;
+	QTabBar *m_pTabBar = nullptr;       // Recent, Continue
+	QStackedWidget *m_pPages = nullptr; // the tabs' pages
+	QWidget *m_pViewButtons = nullptr;
+	QWidget *m_pOpen = nullptr; // the card's foot, on a workspace's Home
 	QTreeWidget *m_pContinue = nullptr;
 	CLogoPlaceholder *m_pLogo = nullptr;
 	QLabel *m_pName = nullptr;
