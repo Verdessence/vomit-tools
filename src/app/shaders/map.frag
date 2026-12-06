@@ -21,6 +21,7 @@ layout(std140, binding = 0) uniform Frame {
 	vec4 selection;     // rgb
 	vec4 selectionEdge; // rgb
 	vec4 faceShade;     // xyz
+	vec4 faceShadeBack; // xyz: faces turned toward -x, -y, -z
 	vec4 state;         // the state texture's width, the most samples anisotropic filtering takes, and the row its tints start at
 	vec4 instance;      // rgb, and how much of it func_instances' contents take
 	vec4 pass;          // x 1: the 3D skybox, drawn from its own camera first; y 1: a mesh as read; z 1: sky faces show their own texture
@@ -270,7 +271,9 @@ vec4 shadeRefract(vec2 across, vec2 down, vec3 face) {
 }
 
 float faceShade(vec3 n) {
-	return n.x * n.x * frame.faceShade.x + n.y * n.y * frame.faceShade.y + n.z * n.z * frame.faceShade.z;
+	// Each axis's brightness by the side the face is turned to (Hammer++ darkens -x and -y).
+	vec3 shade = mix(frame.faceShadeBack.xyz, frame.faceShade.xyz, step(0.0, n));
+	return dot(n * n, shade);
 }
 
 void main() {
@@ -428,7 +431,8 @@ void main() {
 	if ((flags & 4) != 0) {
 		color.rgb = mix(color.rgb, frame.invalid.rgb, frame.invalid.a);
 	}
-	if ((flags & 2) != 0) {
+	// Particles stay untinted when selected, as vt::map::ShadeFragment leaves them.
+	if ((flags & 2) != 0 && material.extra.w < 0.5) {
 		color.rgb = mix(color.rgb, frame.selection.rgb, frame.mode.y);
 	}
 	// The HDR lighting preview's sky (its 2D sky and the 3D skybox) and unlit faces, marked for its

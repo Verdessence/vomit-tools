@@ -39,6 +39,8 @@ namespace
 {
 
 constexpr const char *NORMAL_SETTING = "compile/normal"; // the Normal tab's choices, as one string
+constexpr const char *TAB_SETTING = "compile/tab";           // Normal or Expert, as last left
+constexpr const char *SEQUENCE_SETTING = "compile/sequence"; // the Expert configuration last picked, by name
 
 //-----------------------------------------------------------------------------
 // Purpose: Hammer's Run Map radio rows: No, Normal and a third choice.
@@ -260,6 +262,10 @@ CMapCompileDialog::CMapCompileDialog( CMapEditor &editor )
 		m_pGameParameters->setText( normal.mid( 5 ).join( QLatin1Char( '|' ) ) );
 	}
 	LoadSequences();
+	// Normal or Expert, and Expert's configuration, as they were left.
+	if ( const int nIndex = m_pSequence->findText( QSettings{}.value( QLatin1String( SEQUENCE_SETTING ) ).toString() ); nIndex >= 0 )
+		m_pSequence->setCurrentIndex( nIndex );
+	m_pTabs->setCurrentIndex( std::clamp( QSettings{}.value( QLatin1String( TAB_SETTING ), 0 ).toInt(), 0, 1 ) );
 }
 
 //-----------------------------------------------------------------------------
@@ -268,6 +274,8 @@ CMapCompileDialog::CMapCompileDialog( CMapEditor &editor )
 CMapCompileDialog::~CMapCompileDialog()
 {
 	QSettings{}.setValue( QLatin1String( NORMAL_SETTING ), QStringLiteral( "%1|%2|%3|%4|%5|%6" ).arg( m_pBsp->checkedId() ).arg( m_pVis->checkedId() ).arg( m_pRad->checkedId() ).arg( m_pHdr->isChecked() ? 1 : 0 ).arg( m_pNoGame->isChecked() ? 1 : 0 ).arg( m_pGameParameters->text() ) );
+	QSettings{}.setValue( QLatin1String( TAB_SETTING ), m_pTabs->currentIndex() == 1 ? 1 : 0 );
+	QSettings{}.setValue( QLatin1String( SEQUENCE_SETTING ), m_pSequence->currentText() );
 	SaveSequences();
 	m_pRunner->Cancel();
 }

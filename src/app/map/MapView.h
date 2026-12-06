@@ -123,6 +123,37 @@ struct MapGridPlane_t
 };
 
 // How the views draw, shared by all of a map's views (Hammer's View menu toggles).
+// The 2D views' cut (the 2D Cut panel): on each axis (x, y, z) that is on, only objects that
+// reach between its two values are drawn and picked in the 2D views, so one floor of a
+// building or one part of a map can be worked on without the wireframe of the rest over it.
+// The 3D views draw everything.
+struct MapViewCut_t
+{
+	std::array<bool, 3> m_bOn{};
+	std::array<double, 3> m_flMin{};
+	std::array<double, 3> m_flMax{};
+
+	[[nodiscard]] bool IsOn() const { return m_bOn[ 0 ] || m_bOn[ 1 ] || m_bOn[ 2 ]; }
+	// Whether an object with these bounds is kept: it has to reach into the cut, not just touch
+	// it, so with a storey's heights the crates standing on the storey above (their bottom at
+	// the cut's top) are left out, and so is the floor slab below. A box flat on an axis is
+	// kept on the cut's edge.
+	[[nodiscard]] bool Keeps( const vt::map::Box_t &box ) const
+	{
+		for ( std::size_t i = 0; i < 3; i++ )
+		{
+			if ( !m_bOn[ i ] )
+				continue;
+			const bool bFlat = box.m_Maxs[ i ] <= box.m_Mins[ i ];
+			if ( bFlat ? box.m_Maxs[ i ] < m_flMin[ i ] || box.m_Mins[ i ] > m_flMax[ i ] : box.m_Maxs[ i ] <= m_flMin[ i ] || box.m_Mins[ i ] >= m_flMax[ i ] )
+				return false;
+		}
+		return true;
+	}
+
+	friend bool operator==( const MapViewCut_t &, const MapViewCut_t & ) = default;
+};
+
 struct MapViewSettings_t
 {
 	int m_nGridSize = 64;
@@ -144,17 +175,25 @@ struct MapViewSettings_t
 	bool m_bSky2D = true;         // the map's 2D sky behind everything in the textured 3D views
 	bool m_bOriginAxes = true;    // the world's X, Y and Z axes at 0 0 0 in the 3D views
 	bool m_bEntityAngles = true;  // which way nearby point entities face, in the 3D views
+	bool m_bEntityLabels = false; // nearby entities' classnames and targetnames, in the 3D views
+	bool m_bEntityLabelsFront = false; // and drawn over what stands in front of them
 	bool m_bFog = true;           // env_fog_controller's fog in the textured 3D views
 	int m_nFogController = 0;     // the one shown (its entity id); 0: the first that starts on
 	bool m_bWalkable = false;     // the selected displacements' steep triangles tinted (Hammer's Display walkable area)
 	bool m_bParticles = true;     // info_particle_system playing in the 3D views
 	bool m_bParticlesSelected = false; // and only the selected ones
+	bool m_bPortalCull = false;        // 3D: the Visibility panel's preview of what the game leaves undrawn
+	bool m_bCullAreaportals = true;    // closed areaportals cut off what is behind them
+	bool m_bCullOccluders = true;      // active func_occluders hide the entities behind them
+	bool m_bCullVis = true;            // a compile's visibility sets (where hint and skip count)
+	bool m_bShowHintSkip = false;      // hint and skip brushes shown though the game draws neither
 	bool m_bDetailProps = true;   // the detail props vbsp would scatter, in the textured 3D views
 	bool m_bUseGroupColors = true;
-	bool m_bDrawVertices = false;
+	bool m_bDrawVertices = true;
 	bool m_bCenterHandles = true;
 	bool m_bHideSmallGrid = true;  // grid lines closer than a few pixels left out
 	int m_nHighlightEvery = 8;     // every this many lines brighter (GridHighSpec)
+	MapViewCut_t m_Cut2D;          // what the 2D views leave out (not saved: a cut left on would hide work)
 
 	friend bool operator==( const MapViewSettings_t &, const MapViewSettings_t & ) = default;
 };

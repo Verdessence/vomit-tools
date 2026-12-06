@@ -6,6 +6,8 @@
 //===========================================================================//
 #include "MapEntityFields.h"
 
+#include "FoldHeader.h"
+
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -117,7 +119,11 @@ CMapEntityFields::CMapEntityFields( CMapEditor &editor, std::vector<std::string>
 	m_pFormLayout->setContentsMargins( 0, 0, 0, 0 );
 	m_pFormLayout->setFieldGrowthPolicy( QFormLayout::AllNonFixedFieldsGrow );
 	pLayout->addWidget( m_pForm );
-	connect( &m_Editor.GetDocument(), &CMapDocument::SceneEdited, this, &CMapEntityFields::Refresh );
+	// During a preview the fields wait for its end, which says the scene was edited again.
+	connect( &m_Editor.GetDocument(), &CMapDocument::SceneEdited, this, [ this ] {
+		if ( !m_Editor.GetDocument().IsPreviewing() )
+			Refresh();
+	} );
 	connect( &m_Editor.GetDocument(), &CMapDocument::Loaded, this, &CMapEntityFields::Refresh );
 	Refresh();
 }
@@ -540,23 +546,16 @@ QWidget *MakeFoldSection( const QString &szTitle, QWidget *pContent, const QStri
 	auto *pLayout = new QVBoxLayout( pSection );
 	pLayout->setContentsMargins( 0, 0, 0, 0 );
 	pLayout->setSpacing( 2 );
-	auto *pHeader = new QToolButton;
+	auto *pHeader = new CFoldHeader( szTitle );
 	pHeader->setObjectName( szName + QStringLiteral( "Header" ) );
-	pHeader->setText( szTitle );
-	pHeader->setCheckable( true );
-	pHeader->setAutoRaise( true );
-	pHeader->setToolButtonStyle( Qt::ToolButtonTextBesideIcon );
-	pHeader->setSizePolicy( QSizePolicy::Expanding, QSizePolicy::Fixed );
 	QFont font = pHeader->font();
 	font.setBold( true );
 	pHeader->setFont( font );
 	const QString szKey = QStringLiteral( "mapFoldSections/" ) + szName;
 	const bool bShown = QSettings{}.value( szKey, bOpen ).toBool();
 	pHeader->setChecked( bShown );
-	pHeader->setArrowType( bShown ? Qt::DownArrow : Qt::RightArrow );
 	pContent->setVisible( bShown );
-	QObject::connect( pHeader, &QToolButton::toggled, pSection, [ pHeader, pContent, szKey ]( bool bOn ) {
-		pHeader->setArrowType( bOn ? Qt::DownArrow : Qt::RightArrow );
+	QObject::connect( pHeader, &QToolButton::toggled, pSection, [ pContent, szKey ]( bool bOn ) {
 		pContent->setVisible( bOn );
 		QSettings{}.setValue( szKey, bOn );
 	} );

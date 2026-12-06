@@ -18,11 +18,17 @@
 
 #include <QColor>
 
+#include "map/Cull.h"
 #include "map/Lighting.h"
 #include "map/MapView.h"
 #include "map/Raster.h"
 #include "map/Scene.h"
 #include "map/Sprites.h"
+
+namespace vt::bsp
+{
+class CCompiledVis;
+}
 
 class CMapDocument;
 class CMapParticles;
@@ -33,6 +39,21 @@ using MapMeshLights_t = std::unordered_map<const vt::map::CMapMesh *, std::share
 
 // One picture's worth of everything; copies are cheap and share the data.
 class CMapScreenEffect;
+
+// What the visibility preview left out of the last frame it worked out, for its panel.
+struct MapCullCounts_t
+{
+	bool m_bOn = false;
+	int m_nShown = 0;     // objects shown before the preview
+	int m_nOccluded = 0;  // hidden by occluders
+	int m_nPortals = 0;   // closed areaportals
+	int m_nByAreas = 0;   // in areas the closed portals cut off (from a compile)
+	int m_nByClusters = 0; // in clusters the eye's can't see (from a compile)
+	int m_nHints = 0;     // hint and skip brushes left out
+	int m_nDrawn = 0;
+	int m_nCluster = -1, m_nClusters = 0, m_nSeenClusters = 0;
+	int m_nArea = 0, m_nAreas = 0, m_nReachedAreas = 0;
+};
 
 struct MapFrame_t
 {
@@ -50,6 +71,7 @@ struct MapFrame_t
 	std::shared_ptr<const vt::map::CMapMesh> m_pSpriteMesh; // facing this frame's camera
 	std::shared_ptr<const vt::map::CMapMesh> m_pModelBoxMesh; // the boxes selected models show instead of their edges
 	std::shared_ptr<const vt::map::CMapMesh> m_pParticleMesh; // the particles, facing this frame's camera
+	std::shared_ptr<const vt::map::CMapMesh> m_pVoidMesh;     // closed areaportals drawn opaque (the portal preview)
 	std::shared_ptr<const std::vector<vt::map::RasterMaterial_t>> m_pMaterials;
 	std::shared_ptr<const void> m_pTextures; // keeps the materials' textures alive
 	std::shared_ptr<const vt::sky::CCube> m_pSky;
@@ -95,6 +117,17 @@ class CMapRenderData
 public:
 	explicit CMapRenderData( const CMapDocument &document );
 	void SetResources( const CMapResources *pResources ) { m_pResources = pResources; }
+	// As the game shows it (the demo viewer's): what renders nothing (rendermode 10, renderamt
+	// 0) stays invisible. Off, as editing wants, it is drawn faintly, to be seen and picked.
+	void SetGameLook( bool bGameLook ) { m_bGameLook = bGameLook; }
+	// A compile of the map (MapVisibility) the preview culls by; null for none.
+	void SetCompiledVis( std::shared_ptr<const vt::bsp::CCompiledVis> pVis )
+	{
+		m_pCompiledVis = std::move( pVis );
+		m_PortalCull.m_bValid = false;
+	}
+	[[nodiscard]] const std::shared_ptr<const vt::bsp::CCompiledVis> &GetCompiledVis() const { return m_pCompiledVis; }
+	[[nodiscard]] const MapCullCounts_t &GetCullCounts() const { return m_CullCounts; }
 	[[nodiscard]] std::uint64_t GetPropsRevision() const { return m_nPropsRevision; }
 	[[nodiscard]] std::uint64_t GetPropMaterialsRevision() const { return m_nPropMaterialsRevision; }
 
@@ -158,7 +191,37 @@ private:
 	const CMapParticles *m_pParticles = nullptr;
 	// The frame's materials with the particles' after them, and what that was made of.
 	std::shared_ptr<const std::vector<vt::map::RasterMaterial_t>> m_pWithParticles;
-	std::pair<const void *, const void *> m_WithParticlesFor{};
+	// The lists m_pWithParticles was made from, held: one freed and another made at its address
+	// would pass for it, and the particles' materials would be another's.
+	std::pair<std::shared_ptr<const std::vector<vt::map::RasterMaterial_t>>, std::shared_ptr<const std::vector<vt::map::RasterMaterial_t>>> m_WithParticlesFor{};
+	// The visibility preview (3D views): what it was worked out for and from.
+	void ApplyPortalCull( MapFrame_t &frame, vt::map::Point_t eye, const MapViewSettings_t &settings );
+	[[nodiscard]] const std::vector<std::uint32_t> &GetHintObjects( const vt::map::CScene &scene );
+	[[nodiscard]] std::shared_ptr<const std::vector<std::array<std::uint8_t, 3>>> GetKindColors( const vt::map::CScene &scene );
+	struct PortalCull_t
+	{
+		vt::map::Point_t m_Eye{};
+		int m_nChoices = -1; // the settings it followed, as bits
+		std::shared_ptr<const vt::bsp::CCompiledVis> m_pVisFrom;
+		// The compile's cull goes by the eye's leaf and the closed portals alone.
+		int m_nVisLeaf = -2;
+		std::vector<std::uint32_t> m_VisClosed;
+		vt::map::VisCull_t m_ByClusters, m_ByAreas;
+		std::shared_ptr<const std::vector<std::uint8_t>> m_pFlagsFrom;
+		std::shared_ptr<const std::vector<vt::map::RasterMaterial_t>> m_pMaterialsFrom;
+		std::shared_ptr<const std::vector<std::uint8_t>> m_pFlags;
+		std::shared_ptr<const std::vector<vt::map::RasterMaterial_t>> m_pMaterials;
+		std::vector<std::uint32_t> m_ClosedPortals;
+		std::shared_ptr<const vt::map::CMapMesh> m_pVoidMesh; // the closed portals, drawn black
+		std::uint64_t m_nScene = 0;
+		bool m_bValid = false;
+	};
+	PortalCull_t m_PortalCull;
+	std::shared_ptr<const vt::bsp::CCompiledVis> m_pCompiledVis;
+	MapCullCounts_t m_CullCounts;
+	std::vector<std::uint32_t> m_HintObjects; // solids with a hint or skip side, sorted
+	std::shared_ptr<const std::vector<std::array<std::uint8_t, 3>>> m_pKindColors;
+	std::pair<const vt::map::CScene *, std::uint64_t> m_HintsFor{}, m_KindColorsFor{};
 	std::shared_ptr<const vt::map::MeshParts_t> m_pEntityBaseParts;
 	std::shared_ptr<const vt::map::MeshParts_t> m_pEntityAllParts;
 	std::unordered_set<std::uint32_t> m_PendingProjections;
@@ -178,6 +241,7 @@ private:
 	const vt::map::CScene *m_pTintsFor = nullptr;
 	std::uint64_t m_nTintsRevision = ~0ull;
 	std::shared_ptr<const std::vector<std::array<std::uint8_t, 4>>> m_pBaseTints; // with renderfx at no time in particular
+	bool m_bGameLook = false;
 	std::vector<std::size_t> m_FxEntities;                                        // whose renderfx moves
 	bool m_bRainbowText = false;                                                  // a world text's hues run
 	double m_flFxTime = 0.0;

@@ -6,6 +6,8 @@
 //===========================================================================//
 #include "MapEditor.h"
 
+#include "FoldHeader.h"
+
 #include "LoadingView.h"
 #include "MapBrushEdit.h"
 #include "map/BrushOperations.h"
@@ -79,6 +81,8 @@
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QAbstractSpinBox>
+#include <QAbstractItemView>
+#include <QKeyEvent>
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QTextEdit>
@@ -114,6 +118,9 @@
 #include "map/MapParticles.h"
 #include "map/MapFogPanel.h"
 #include "map/MapLightingPanel.h"
+#include "map/MapVisibility.h"
+#include "map/MapCutPanel.h"
+#include "map/MapRadar.h"
 #include "map/MapResources.h"
 #include "map/MapView2D.h"
 #include "map/MapView3D.h"
@@ -166,6 +173,7 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 	setObjectName( QStringLiteral( "mapEditor" ) );
 	m_pDocument = new CMapDocument( this );
 	m_pRenderData = std::make_unique<CMapRenderData>( *m_pDocument );
+	m_pVisibility = new CMapVisibility( *this );
 	m_pResources = new CMapResources( this );
 	m_pRenderData->SetResources( m_pResources );
 	connect( m_pResources, &CMapResources::Arrived, this, &CMapEditor::ResourcesArrived );
@@ -252,14 +260,24 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 	connect( m_pAutosaveTimer, &QTimer::timeout, this, &CMapEditor::Autosave );
 	UpdateAutosaveTimer();
 
-	// Hammer's default panes: the camera top left, then top, front and side. A compiled map's
-	// camera starts lit by its own light; switched to Textured, it shows the map unlit.
-	m_Panes = {
-		new CMapPane( *this, MapViewType_t::MAP_VIEW_TYPE_3D_TEXTURED ),
-		new CMapPane( *this, MapViewType_t::MAP_VIEW_TYPE_TOP ),
-		new CMapPane( *this, MapViewType_t::MAP_VIEW_TYPE_FRONT ),
-		new CMapPane( *this, MapViewType_t::MAP_VIEW_TYPE_SIDE ),
-	};
+	// Hammer's default panes: the camera top left (Textured Shaded), then top, front and side;
+	// each pane as it was last left, when that was a view of the same kind (3D or 2D).
+	{
+		std::array<MapViewType_t, 4> types{ MapViewType_t::MAP_VIEW_TYPE_3D_TEXTURED_SHADED, MapViewType_t::MAP_VIEW_TYPE_TOP, MapViewType_t::MAP_VIEW_TYPE_FRONT, MapViewType_t::MAP_VIEW_TYPE_SIDE };
+		const QList<QVariant> saved = QSettings().value( QStringLiteral( "map/paneTypes" ) ).toList();
+		for ( std::size_t i = 0; i < types.size() && i < static_cast<std::size_t>( saved.size() ); i++ )
+		{
+			const int nSaved = saved[ static_cast<qsizetype>( i ) ].toInt();
+			if ( nSaved >= 0 && nSaved <= static_cast<int>( MapViewType_t::MAP_VIEW_TYPE_3D_LIGHTING ) && Is2DView( static_cast<MapViewType_t>( nSaved ) ) == Is2DView( types[ i ] ) )
+				types[ i ] = static_cast<MapViewType_t>( nSaved );
+		}
+		m_Panes = {
+			new CMapPane( *this, types[ 0 ] ),
+			new CMapPane( *this, types[ 1 ] ),
+			new CMapPane( *this, types[ 2 ] ),
+			new CMapPane( *this, types[ 3 ] ),
+		};
+	}
 	m_pSplitter = new CMapQuadSplitter( m_Panes );
 	m_pSplitter->setObjectName( QStringLiteral( "mapPanes" ) );
 	m_pLoading = new CLoadingView( m_pSplitter, LoadingLayout_t::LOADING_LAYOUT_PANES );
@@ -403,17 +421,10 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 		auto *pNewLayout = new QVBoxLayout( pNewObjects );
 		pNewLayout->setContentsMargins( 0, 0, 0, 0 );
 		pNewLayout->addWidget( BuildNewObjects() );
-		m_pBuildingFold = new QToolButton;
+		m_pBuildingFold = new CFoldHeader( tr( "Building Generator" ) );
 		m_pBuildingFold->setObjectName( QStringLiteral( "mapBuildingFold" ) );
-		m_pBuildingFold->setText( tr( "Building Generator" ) );
 		m_pBuildingFold->setToolTip( tr( "Rooms, corridors and stairs from the block tool's box (Tools > Building Generator)" ) );
-		m_pBuildingFold->setCheckable( true );
-		m_pBuildingFold->setAutoRaise( true );
-		m_pBuildingFold->setToolButtonStyle( Qt::ToolButtonTextBesideIcon );
-		m_pBuildingFold->setArrowType( Qt::RightArrow );
-		m_pBuildingFold->setSizePolicy( QSizePolicy::Expanding, QSizePolicy::Fixed );
 		connect( m_pBuildingFold, &QToolButton::toggled, this, [ this ]( bool bOpen ) {
-			m_pBuildingFold->setArrowType( bOpen ? Qt::DownArrow : Qt::RightArrow );
 			m_pBuilding->setVisible( bOpen );
 			QSettings().setValue( QStringLiteral( "map/buildingGeneratorOpen" ), bOpen );
 		} );
@@ -423,7 +434,6 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 		// Open unless it was folded: it keeps the object lists from taking the whole panel.
 		const bool bOpen = QSettings().value( QStringLiteral( "map/buildingGeneratorOpen" ), true ).toBool();
 		m_pBuildingFold->setChecked( bOpen );
-		m_pBuildingFold->setArrowType( bOpen ? Qt::DownArrow : Qt::RightArrow );
 		m_pBuilding->setVisible( bOpen );
 		m_pPanels->AddPanel( QStringLiteral( "newObjects" ), tr( "New Objects" ), EditorIcon( MapIcon_t::MAP_ICON_BLOCK ), pNewObjects );
 		TagIcon( m_pPanels->GetTab( QStringLiteral( "newObjects" ) ), MapIcon_t::MAP_ICON_BLOCK );
@@ -448,6 +458,18 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 	m_pPanels->AddPanel( QStringLiteral( "lighting" ), tr( "Lighting" ), EditorIcon( MapIcon_t::MAP_ICON_LIGHT ), pLighting, true );
 	TagIcon( m_pPanels->GetTab( QStringLiteral( "lighting" ) ), MapIcon_t::MAP_ICON_LIGHT );
 	m_pPanels->SetMenu( QStringLiteral( "lighting" ), [ pLighting ]( QMenu &menu ) { menu.addAction( tr( "Reset to Default" ), pLighting, &CMapLightingPanel::ResetToDefault ); } );
+	auto *pVisibility = new CMapVisibilityPanel( *this );
+	pVisibility->setObjectName( QStringLiteral( "mapVisibilityPanel" ) );
+	pVisibility->layout()->setContentsMargins( 0, 0, 0, 0 );
+	m_pPanels->AddPanel( QStringLiteral( "visibility" ), tr( "Visibility" ), EditorIcon( MapIcon_t::MAP_ICON_PORTAL_CULL ), pVisibility );
+	TagIcon( m_pPanels->GetTab( QStringLiteral( "visibility" ) ), MapIcon_t::MAP_ICON_PORTAL_CULL );
+	m_pPanels->SetHiddenByDefault( QStringLiteral( "visibility" ) );
+	// What the 2D views keep between two heights (or places across): one storey's wireframe.
+	auto *pCut = new CMapCutPanel( *this );
+	pCut->setObjectName( QStringLiteral( "mapCutPanel" ) );
+	pCut->layout()->setContentsMargins( 0, 0, 0, 0 );
+	m_pPanels->AddPanel( QStringLiteral( "cut2D" ), tr( "2D Cut" ), EditorIcon( MapIcon_t::MAP_ICON_CLIP ), pCut );
+	TagIcon( m_pPanels->GetTab( QStringLiteral( "cut2D" ) ), MapIcon_t::MAP_ICON_CLIP );
 	auto *pFog = new CMapFogPanel( *this );
 	pFog->setObjectName( QStringLiteral( "mapFogPanel" ) );
 	pFog->layout()->setContentsMargins( 0, 0, 0, 0 );
@@ -472,8 +494,8 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 	// until a command (Alt+Enter, right-click > Properties, a double-click) asks for them.
 	m_pPanels->SetOnDemand( QStringLiteral( "properties" ) );
 	m_pPanels->SetOnDemand( QStringLiteral( "mapProperties" ) );
-	// Lighting and Fog start folded: their headers are there, their settings out of the way until wanted.
-	m_pPanels->SetState( QSettings{}.value( QLatin1String( SIDE_PANELS_SETTING ), QVariantMap{ { QStringLiteral( "folded" ), QStringList{ QStringLiteral( "lighting" ), QStringLiteral( "fog" ), QStringLiteral( "screenEffect" ) } } } ).toMap() );
+	// Lighting, Fog and the 2D Cut start folded: their headers are there, their settings out of the way until wanted.
+	m_pPanels->SetState( QSettings{}.value( QLatin1String( SIDE_PANELS_SETTING ), QVariantMap{ { QStringLiteral( "folded" ), QStringList{ QStringLiteral( "lighting" ), QStringLiteral( "cut2D" ), QStringLiteral( "fog" ), QStringLiteral( "screenEffect" ) } } } ).toMap() );
 	m_pPanels->SetOnePanel( CPreferences::Instance().GetMapPreferences().m_bOnePanel );
 	PlaceFaceEdit();
 	connect( m_pPanels, &CPanelColumn::StateChanged, this, [ this ] { QSettings{}.setValue( QLatin1String( SIDE_PANELS_SETTING ), m_pPanels->GetState() ); if ( !m_bApplyingSideState ) { m_SideState = GetSideState(); emit SideStateChanged(); } } );
@@ -554,91 +576,56 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 	m_ToolBarSpecs.clear();
 	if ( auto *pBar = m_pToolHost->GetBar( QStringLiteral( "mapTools" ) ) )
 	{
-		pBar->addSeparator()->setProperty( "mapToolSection", true );
-		auto *pHeader = new QToolButton( pBar );
-		pHeader->setObjectName( QStringLiteral( "brushToolsFold" ) );
-		pHeader->setToolTip( tr( "Brush Edit tools" ) );
-		pHeader->setCheckable( true );
-		pHeader->setArrowType( Qt::RightArrow );
-		pHeader->setIconSize( pBar->iconSize() );
-		pBar->addWidget( pHeader )->setProperty( "mapToolSection", true );
-		auto *pScroll = new QScrollArea( pBar );
-		pScroll->setObjectName( QStringLiteral( "brushToolPalette" ) );
-		pScroll->setFrameShape( QFrame::NoFrame );
-		pScroll->setWidgetResizable( true );
-		pScroll->setHorizontalScrollBarPolicy( Qt::ScrollBarAlwaysOff );
-		pScroll->setMinimumHeight( 64 );
-		pScroll->setMaximumHeight( 320 );
-		auto *pPalette = new QWidget( pScroll );
-		auto *pGrid = new QGridLayout( pPalette );
-		pGrid->setContentsMargins( 2, 2, 2, 2 );
-		pGrid->setSpacing( 1 );
-		pGrid->setAlignment( Qt::AlignTop | Qt::AlignLeft );
-		pScroll->setWidget( pPalette );
-		auto *pPaletteAction = pBar->addWidget( pScroll );
-		pPaletteAction->setProperty( "mapToolSection", true );
-		pPaletteAction->setVisible( false );
-		QList<QAction *> brushActions;
-		auto add = [ & ]( MapIcon_t nIcon, const QString &szName, const std::function<void()> &pfnAction, int nOperation = -1, MapAction_t nKey = MapAction_t::MAP_ACTION_COUNT ) {
+		// Edit Mode's tools: the whole section shows only while Brush Edit is the tool (SetTool).
+		QAction *pSectionGap = pBar->addSeparator();
+		pSectionGap->setProperty( "mapToolSection", true );
+		pSectionGap->setVisible( false );
+		// Each button with what says it is on (none: a button that acts once).
+		QList<QPair<QAction *, std::function<bool()>>> brushActions;
+		auto add = [ & ]( MapIcon_t nIcon, const QString &szName, const std::function<void()> &pfnAction, std::function<bool()> pfnChecked, MapAction_t nKey = MapAction_t::MAP_ACTION_COUNT ) {
 			const int nIndex = brushActions.size();
-			auto *pAction = new QAction( szName, pPalette );
+			auto *pAction = new QAction( szName, this );
 			TagIcon( pAction, nIcon );
 			pAction->setProperty( "brushEditAction", true );
-			pAction->setProperty( "brushEditIndex", nIndex );
-			pAction->setProperty( "brushModelOperation", nOperation );
+			pAction->setProperty( "mapToolSection", true );
+			pAction->setVisible( false );
 			SetKeyTip( pAction, szName, nKey );
-			pAction->setCheckable( true );
-			brushActions.append( pAction );
-			auto *pButton = new QToolButton( pPalette );
-			pButton->setDefaultAction( pAction );
-			pButton->setToolButtonStyle( Qt::ToolButtonIconOnly );
-			pButton->setIconSize( pBar->iconSize() );
-			pButton->setAutoRaise( true );
-			pButton->setObjectName( QStringLiteral( "brushToolButton%1" ).arg( nIndex ) );
-			pGrid->addWidget( pButton, nIndex / 3, nIndex % 3 );
+			pAction->setCheckable( static_cast<bool>( pfnChecked ) );
+			pAction->setObjectName( QStringLiteral( "brushToolAction%1" ).arg( nIndex ) );
+			brushActions.append( { pAction, std::move( pfnChecked ) } );
+			// Buttons of the bar's own, under the tools: a bar too short for them all puts the
+			// rest behind its arrow.
+			pBar->addAction( pAction );
 			connect( pAction, &QAction::triggered, this, [ this, pfnAction ] {if(GetTool()!=MapTool_t::MAP_TOOL_BRUSH_EDIT)SetTool(MapTool_t::MAP_TOOL_BRUSH_EDIT);pfnAction(); } );
 		};
-		add( MapIcon_t::MAP_ICON_GIZMO_MOVE, tr( "Move" ), [ this ] { m_pBrushEdit->BeginTransform( MapGizmoMode_t::MAP_GIZMO_MODE_TRANSLATE ); }, -1, MapAction_t::MAP_ACTION_BRUSH_MOVE );
-		add( MapIcon_t::MAP_ICON_GIZMO_ROTATE, tr( "Rotate" ), [ this ] { m_pBrushEdit->BeginTransform( MapGizmoMode_t::MAP_GIZMO_MODE_ROTATE ); }, -1, MapAction_t::MAP_ACTION_BRUSH_ROTATE );
-		add( MapIcon_t::MAP_ICON_GIZMO_SCALE, tr( "Scale" ), [ this ] { m_pBrushEdit->BeginTransform( MapGizmoMode_t::MAP_GIZMO_MODE_SCALE ); }, -1, MapAction_t::MAP_ACTION_BRUSH_SCALE );
-		add( MapIcon_t::MAP_ICON_BRUSH_SPLIT, tr( "Split Face" ), [ this ] { m_pBrushEdit->ApplyOperation( 0 ); }, -1, MapAction_t::MAP_ACTION_BRUSH_SPLIT_FACE );
-		add( MapIcon_t::MAP_ICON_BRUSH_INSET, tr( "Inset" ), [ this ] { m_pBrushEdit->ApplyOperation( 1 ); }, -1, MapAction_t::MAP_ACTION_BRUSH_INSET );
-		for ( int i = 0; i < 3; ++i )
-			add( MapIcon_t::MAP_ICON_BRUSH_RING, tr( "Cut Ring on %1" ).arg( QChar( 'X' + i ) ), [ this, i ] { m_pBrushEdit->ApplyOperation( 2 + i ); } );
-		add( MapIcon_t::MAP_ICON_VERTEX_MERGE, tr( "Merge Vertices at Centre" ), [ this ] { m_pBrushEdit->MergeVertices( true ); } );
-		add( MapIcon_t::MAP_ICON_VERTEX_MERGE, tr( "Merge Vertices by Distance" ), [ this ] {bool bOk=false;const double flDistance=QInputDialog::getDouble(this,tr("Merge Vertices"),tr("Maximum distance:"),1,0.001,16384,3,&bOk);if(bOk)m_pBrushEdit->MergeVertices(false,flDistance); } );
-		add( MapIcon_t::MAP_ICON_MODEL_EXTRUDE, tr( "Extrude" ), [ this ] { m_pBrushEdit->ApplyOperation( 5 ); }, 5, MapAction_t::MAP_ACTION_BRUSH_EXTRUDE );
-		add( MapIcon_t::MAP_ICON_MODEL_BEVEL, CMapBrushEdit::OperationName( 6 ), [ this ] { m_pBrushEdit->ApplyOperation( 6 ); }, 6, MapAction_t::MAP_ACTION_BRUSH_BEVEL );
-		add( MapIcon_t::MAP_ICON_MODEL_LOOP, CMapBrushEdit::OperationName( 7 ), [ this ] { m_pBrushEdit->ApplyOperation( 7 ); }, 7, MapAction_t::MAP_ACTION_BRUSH_LOOP_CUT );
-		add( MapIcon_t::MAP_ICON_MODEL_KNIFE, tr( "Knife" ), [ this ] { m_pBrushEdit->ApplyOperation( 8 ); }, 8, MapAction_t::MAP_ACTION_BRUSH_KNIFE );
-		add( MapIcon_t::MAP_ICON_MODEL_DISSOLVE, CMapBrushEdit::OperationName( 9 ), [ this ] { m_pBrushEdit->ApplyOperation( 9 ); }, 9 );
-		add( MapIcon_t::MAP_ICON_MODEL_HULL, CMapBrushEdit::OperationName( 10 ), [ this ] { m_pBrushEdit->ApplyOperation( 10 ); }, 10 );
-		add( MapIcon_t::MAP_ICON_MODEL_INTERSECT, CMapBrushEdit::OperationName( 11 ), [ this ] { m_pBrushEdit->ApplyOperation( 11 ); }, 11 );
-		add( MapIcon_t::MAP_ICON_MODEL_BRIDGE, CMapBrushEdit::OperationName( 12 ), [ this ] { m_pBrushEdit->ApplyOperation( 12 ); }, 12 );
-		add( MapIcon_t::MAP_ICON_MODEL_MIRROR, CMapBrushEdit::OperationName( 13 ), [ this ] { m_pBrushEdit->ApplyOperation( 13 ); }, 13 );
-		add( MapIcon_t::MAP_ICON_MODEL_ARRAY, CMapBrushEdit::OperationName( 14 ), [ this ] { m_pBrushEdit->ApplyOperation( 14 ); }, 14 );
-		add( MapIcon_t::MAP_ICON_MODEL_SPIN, CMapBrushEdit::OperationName( 15 ), [ this ] { m_pBrushEdit->ApplyOperation( 15 ); }, 15 );
-		add( MapIcon_t::MAP_ICON_MODEL_FLATTEN, CMapBrushEdit::OperationName( 16 ), [ this ] { m_pBrushEdit->ApplyOperation( 16 ); }, 16 );
-		add( MapIcon_t::MAP_ICON_MODEL_ALIGN_FACE, CMapBrushEdit::OperationName( 17 ), [ this ] { m_pBrushEdit->ApplyOperation( 17 ); }, 17 );
-		pScroll->setFixedWidth( pPalette->sizeHint().width() + pScroll->verticalScrollBar()->sizeHint().width() + 2 );
-		connect( m_pBrushEdit, &CMapBrushEdit::ToolChanged, this, [ this, brushActions ] {
-			for ( auto *pAction : brushActions )
-			{
-				const int nIndex = pAction->property( "brushEditIndex" ).toInt(), nOperation = pAction->property( "brushModelOperation" ).toInt();
-				bool bChecked = false;
-				if ( nIndex < 3 )
-				{
-					const MapGizmoMode_t modes[]{ MapGizmoMode_t::MAP_GIZMO_MODE_TRANSLATE, MapGizmoMode_t::MAP_GIZMO_MODE_ROTATE, MapGizmoMode_t::MAP_GIZMO_MODE_SCALE };
-					bChecked = m_pBrushEdit->IsTransformArmed( modes[ nIndex ] );
-				}
-				if ( nIndex >= 3 && nIndex < 8 )
-					bChecked = m_pBrushEdit->GetOperation() == nIndex - 3;
-				if ( nOperation >= 5 )
-					bChecked = m_pBrushEdit->GetOperation() == nOperation;
-				pAction->setChecked( bChecked );
-			}
+		const auto operation = [ this ]( int nOperation ) { return [ this, nOperation ] { return m_pBrushEdit->GetOperation() == nOperation; }; };
+		const auto model = [ & ]( MapIcon_t nIcon, int nOperation, MapAction_t nKey = MapAction_t::MAP_ACTION_COUNT ) { add( nIcon, CMapBrushEdit::OperationName( nOperation ), [ this, nOperation ] { m_pBrushEdit->ApplyOperation( nOperation ); }, operation( nOperation ), nKey ); };
+		// Move, Rotate and Scale are the 3D Gizmo bar's (and G, R, E), which start Brush Edit's
+		// own while it is on.
+		add( MapIcon_t::MAP_ICON_BRUSH_SPLIT, tr( "Split Face" ), [ this ] { m_pBrushEdit->ApplyOperation( 0 ); }, operation( 0 ), MapAction_t::MAP_ACTION_BRUSH_SPLIT_FACE );
+		add( MapIcon_t::MAP_ICON_BRUSH_INSET, tr( "Inset" ), [ this ] { m_pBrushEdit->ApplyOperation( 1 ); }, operation( 1 ), MapAction_t::MAP_ACTION_BRUSH_INSET );
+		// One Cut Ring: its axis is the panel's Cut Ring section.
+		add( MapIcon_t::MAP_ICON_BRUSH_RING, tr( "Cut Ring" ), [ this ] { m_pBrushEdit->ApplyCutRing(); }, [ this ] { return m_pBrushEdit->GetOperation() >= 2 && m_pBrushEdit->GetOperation() <= 4; } );
+		// Merge Vertices as the panel's Merge Vertices section says.
+		add( MapIcon_t::MAP_ICON_VERTEX_MERGE, tr( "Merge Vertices" ), [ this ] { m_pBrushEdit->MergeVerticesAsSet(); }, {} );
+		add( MapIcon_t::MAP_ICON_MODEL_EXTRUDE, tr( "Extrude" ), [ this ] { m_pBrushEdit->ApplyOperation( 5 ); }, operation( 5 ), MapAction_t::MAP_ACTION_BRUSH_EXTRUDE );
+		model( MapIcon_t::MAP_ICON_MODEL_BEVEL, 6, MapAction_t::MAP_ACTION_BRUSH_BEVEL );
+		model( MapIcon_t::MAP_ICON_MODEL_LOOP, 7, MapAction_t::MAP_ACTION_BRUSH_LOOP_CUT );
+		add( MapIcon_t::MAP_ICON_MODEL_KNIFE, tr( "Knife" ), [ this ] { m_pBrushEdit->ApplyOperation( 8 ); }, operation( 8 ), MapAction_t::MAP_ACTION_BRUSH_KNIFE );
+		model( MapIcon_t::MAP_ICON_MODEL_DISSOLVE, 9 );
+		model( MapIcon_t::MAP_ICON_MODEL_HULL, 10 );
+		model( MapIcon_t::MAP_ICON_MODEL_INTERSECT, 11 );
+		model( MapIcon_t::MAP_ICON_MODEL_BRIDGE, 12 );
+		model( MapIcon_t::MAP_ICON_MODEL_MIRROR, 13 );
+		model( MapIcon_t::MAP_ICON_MODEL_ARRAY, 14 );
+		model( MapIcon_t::MAP_ICON_MODEL_SPIN, 15 );
+		model( MapIcon_t::MAP_ICON_MODEL_FLATTEN, 16 );
+		model( MapIcon_t::MAP_ICON_MODEL_ALIGN_FACE, 17 );
+		connect( m_pBrushEdit, &CMapBrushEdit::ToolChanged, this, [ brushActions ] {
+			for ( const auto &[ pAction, pfnChecked ] : brushActions )
+				if ( pfnChecked )
+					pAction->setChecked( pfnChecked() );
 		} );
-		connect( pHeader, &QToolButton::toggled, this, [ pPaletteAction, pHeader ]( bool bOpen ) {pHeader->setArrowType(bOpen?Qt::DownArrow:Qt::RightArrow);pPaletteAction->setVisible(bOpen); } );
 	}
 	auto *pModeBar = new QWidget;
 	pModeBar->setObjectName( QStringLiteral( "brushModeBar" ) );
@@ -860,18 +847,36 @@ QWidget *CMapEditor::BuildNewObjects()
 	m_pPrimitive->addItem( tr( "cylinder" ), static_cast<int>( vt::map::Primitive_t::PRIMITIVE_CYLINDER ) );
 	m_pPrimitive->addItem( tr( "spike" ), static_cast<int>( vt::map::Primitive_t::PRIMITIVE_SPIKE ) );
 	m_pPrimitive->addItem( tr( "sphere" ), static_cast<int>( vt::map::Primitive_t::PRIMITIVE_SPHERE ) );
+	m_pPrimitive->addItem( tr( "torus" ), static_cast<int>( vt::map::Primitive_t::PRIMITIVE_TORUS ) );
 	m_pPrimitive->setToolTip( tr( "The shape the block tool makes in its box" ) );
 	m_pSides = new QSpinBox;
 	m_pSides->setObjectName( QStringLiteral( "mapNewSides" ) );
 	m_pSides->setRange( 3, 64 );
 	m_pSides->setValue( 8 );
-	m_pSides->setToolTip( tr( "How many sides a cylinder or spike gets, and how many slices a sphere" ) );
+	m_pSides->setToolTip( tr( "How many sides a cylinder or spike gets, how many slices a sphere, and how many pieces a torus (and sides its tube)" ) );
 	auto enableSides = [ this ]() {
 		const auto nKind = static_cast<vt::map::Primitive_t>( m_pPrimitive->currentData().toInt() );
 		m_pSides->setEnabled( nKind != vt::map::Primitive_t::PRIMITIVE_BLOCK && nKind != vt::map::Primitive_t::PRIMITIVE_WEDGE );
+		// Hammer++ starts a spike at 4 sides and the round shapes at 8; a number typed in stays
+		// until the shape changes.
+		if ( nKind == vt::map::Primitive_t::PRIMITIVE_SPIKE )
+			m_pSides->setValue( 4 );
+		else if ( nKind == vt::map::Primitive_t::PRIMITIVE_CYLINDER || nKind == vt::map::Primitive_t::PRIMITIVE_SPHERE || nKind == vt::map::Primitive_t::PRIMITIVE_TORUS )
+			m_pSides->setValue( 8 );
 	};
 	connect( m_pPrimitive, &QComboBox::currentIndexChanged, this, enableSides );
 	enableSides();
+	m_pPrimitivePreview = new CBuildingPreview;
+	m_pPrimitivePreview->setObjectName( QStringLiteral( "mapPrimitivePreview" ) );
+	m_pPrimitivePreview->setToolTip( tr( "The block tool's shape in its box" ) );
+	m_pPrimitivePreview->setFixedHeight( 130 );
+	m_pPrimitivePreviewTimer = new QTimer( this );
+	m_pPrimitivePreviewTimer->setSingleShot( true );
+	m_pPrimitivePreviewTimer->setInterval( 30 );
+	connect( m_pPrimitivePreviewTimer, &QTimer::timeout, this, &CMapEditor::UpdatePrimitivePreview );
+	connect( m_pPrimitive, &QComboBox::currentIndexChanged, this, &CMapEditor::AskPrimitivePreview );
+	connect( m_pSides, &QSpinBox::valueChanged, this, &CMapEditor::AskPrimitivePreview );
+	AskPrimitivePreview();
 	// Two to a row: the category and what of it, the shape and its faces, the overlay kind
 	// and making a prefab; a prefab's library on a row of its own, there only for prefabs.
 	m_pOverlayKind = new QComboBox;
@@ -880,13 +885,18 @@ QWidget *CMapEditor::BuildNewObjects()
 	m_pOverlayKind->addItem( tr( "Water transition" ), true );
 	auto *pCreatePrefab = new QPushButton( tr( "Create Prefab..." ) );
 	pCreatePrefab->setObjectName( QStringLiteral( "mapCreatePrefab" ) );
+	m_pRandomYaw = new QCheckBox( tr( "Random yaw" ) );
+	m_pRandomYaw->setObjectName( QStringLiteral( "mapNewRandomYaw" ) );
+	m_pRandomYaw->setToolTip( tr( "Entities placed with the entity tool face a random way" ) );
 	pForm->AddField( tr( "Categories" ), m_pObjectCategory );
 	pForm->AddField( tr( "Objects" ), m_pObjectChoices );
 	pForm->AddWide( tr( "Library" ), m_pPrefabLibrary );
 	pForm->AddField( tr( "Primitive" ), m_pPrimitive );
 	pForm->AddField( tr( "Faces" ), m_pSides );
+	pForm->AddWide( m_pPrimitivePreview );
 	pForm->AddField( tr( "Overlay" ), m_pOverlayKind );
 	pForm->AddField( {}, pCreatePrefab );
+	pForm->AddField( {}, m_pRandomYaw );
 	connect( pCreatePrefab, &QPushButton::clicked, this, &CMapEditor::CreatePrefab );
 	connect( m_pPrefabLibrary, &QComboBox::currentIndexChanged, this, &CMapEditor::FillPrefabObjects );
 	auto categoryChanged = [ this ] {
@@ -932,9 +942,19 @@ QWidget *CMapEditor::BuildTexturePanel()
 	pBrowse->setObjectName( "mapTextureBrowse" );
 	auto *pReplace = new QPushButton( tr( "Replace..." ) );
 	pReplace->setObjectName( "mapTextureReplace" );
+	// The current texture's material and its VTF, in the material editor's tab.
+	auto *pEdit = new QPushButton( tr( "Edit..." ) );
+	pEdit->setObjectName( "mapTextureEdit" );
+	pEdit->setToolTip( tr( "Open the current texture's material and VTF in the material editor" ) );
 	pButtons->addWidget( pBrowse );
 	pButtons->addWidget( pReplace );
+	pButtons->addWidget( pEdit );
 	pColumn->addLayout( pButtons );
+	connect( pEdit, &QPushButton::clicked, this, [ this ] {
+		const QString szName = GetCurrentMaterial().trimmed().toLower();
+		if ( !szName.isEmpty() )
+			emit OpenModelMaterialRequested( QStringLiteral( "materials/" ) + szName + QStringLiteral( ".vmt" ) );
+	} );
 	connect( pBrowse, &QPushButton::clicked, this, &CMapEditor::BrowseMaterial );
 	connect( pReplace, &QPushButton::clicked, this, [ this ] { ShowReplaceTextures( true ); } );
 	auto *pLast = new QHBoxLayout;
@@ -947,23 +967,21 @@ QWidget *CMapEditor::BuildTexturePanel()
 	pLast->addWidget( pSize );
 	pColumn->addLayout( pLast );
 	connect( pHide, &QCheckBox::toggled, this, [ this ]( bool bHide ) { m_bHideFaceMask = bHide; RepaintTools(); } );
+	// Face Edit's Mode and Apply, with the texture they put on faces: shown with any tool (Apply
+	// puts the texture on the selected brushes outside the texture tool). It takes the side's
+	// width rather than setting it, as Face Edit does below.
+	m_pFaceEdit->GetModeRow()->setSizePolicy( QSizePolicy::Ignored, QSizePolicy::Preferred );
+	pColumn->addWidget( m_pFaceEdit->GetModeRow() );
 	pRow->addLayout( pColumn, 1 );
 	pLayout->addLayout( pRow );
 	// Face Edit under it, with the texture tool, folded as the Building Generator is under
 	// New Objects.
-	m_pFaceEditFold = new QToolButton;
+	m_pFaceEditFold = new CFoldHeader( tr( "Face Edit" ) );
 	m_pFaceEditFold->setObjectName( QStringLiteral( "mapFaceEditFold" ) );
-	m_pFaceEditFold->setText( tr( "Face Edit" ) );
 	m_pFaceEditFold->setToolTip( tr( "The selected faces' alignment, scale and material (the texture tool's)" ) );
-	m_pFaceEditFold->setCheckable( true );
-	m_pFaceEditFold->setAutoRaise( true );
-	m_pFaceEditFold->setToolButtonStyle( Qt::ToolButtonTextBesideIcon );
-	m_pFaceEditFold->setSizePolicy( QSizePolicy::Expanding, QSizePolicy::Fixed );
 	const bool bOpen = QSettings().value( QStringLiteral( "map/faceEditOpen" ), true ).toBool();
 	m_pFaceEditFold->setChecked( bOpen );
-	m_pFaceEditFold->setArrowType( bOpen ? Qt::DownArrow : Qt::RightArrow );
 	connect( m_pFaceEditFold, &QToolButton::toggled, this, [ this ]( bool bOpenNow ) {
-		m_pFaceEditFold->setArrowType( bOpenNow ? Qt::DownArrow : Qt::RightArrow );
 		m_pFaceEditHolder->setVisible( bOpenNow && m_nTool == MapTool_t::MAP_TOOL_TEXTURE );
 		QSettings().setValue( QStringLiteral( "map/faceEditOpen" ), bOpenNow );
 	} );
@@ -972,6 +990,9 @@ QWidget *CMapEditor::BuildTexturePanel()
 	// the tool comes and goes.
 	m_pFaceEditHolder->setSizePolicy( QSizePolicy::Ignored, QSizePolicy::Preferred );
 	pLayout->addWidget( m_pFaceEditHolder );
+	// Height the panel is given beyond what it needs goes under everything, not between the
+	// texture's rows or between them and Face Edit.
+	pLayout->addStretch( 1 );
 	m_pFaceEditFold->hide();
 	m_pFaceEditHolder->hide();
 	auto *pLoader = new CMaterialPictureLoader( pPanel );
@@ -1047,7 +1068,7 @@ void CMapEditor::FillNewObjects()
 	QStringList materials;
 	for ( const std::string &szMaterial : pScene->m_Materials )
 	{
-		materials << QString::fromStdString( szMaterial ).toUpper();
+		materials << QString::fromStdString( szMaterial ).toLower();
 	}
 	auto *pCompleter = new QCompleter( materials, m_pMaterial );
 	pCompleter->setCaseSensitivity( Qt::CaseInsensitive );
@@ -1055,7 +1076,11 @@ void CMapEditor::FillNewObjects()
 	delete m_pMaterial->completer();
 	m_pMaterial->setCompleter( pCompleter );
 	const QString szBefore = GetCurrentMaterial();
-	const auto recent = QSettings{}.value( QStringLiteral( "mapTextures/" ) + GetCameraKey() ).toStringList();
+	QStringList recent = QSettings{}.value( QStringLiteral( "mapTextures/" ) + GetCameraKey() ).toStringList();
+	// Lists kept before names were shown in lower case have them in capitals.
+	for ( QString &szName : recent )
+		szName = szName.toLower();
+	recent.removeDuplicates();
 	{
 		const QSignalBlocker blocker( m_pRecentMaterials );
 		m_pRecentMaterials->clear();
@@ -1247,7 +1272,13 @@ void CMapEditor::BuildToolBars()
 		pAction->setChecked( nMode == m_nGizmoMode );
 		m_pGizmoModes->addAction( pAction );
 		const MapGizmoMode_t nThis = nMode;
-		connect( pAction, &QAction::triggered, this, [ this, nThis ] { SetGizmoMode( nThis ); } );
+		connect( pAction, &QAction::triggered, this, [ this, nThis ] {
+			// With Brush Edit on, Move, Rotate and Scale start its transform of the parts.
+			const bool bBrushTransform = nThis == MapGizmoMode_t::MAP_GIZMO_MODE_TRANSLATE || nThis == MapGizmoMode_t::MAP_GIZMO_MODE_ROTATE || nThis == MapGizmoMode_t::MAP_GIZMO_MODE_SCALE;
+			if ( bBrushTransform && m_nTool == MapTool_t::MAP_TOOL_BRUSH_EDIT && m_pBrushEdit )
+				m_pBrushEdit->BeginTransform( nThis );
+			SetGizmoMode( nThis );
+		} );
 	}
 
 	bar( "mapGridBar", tr( "Grid" ) );
@@ -1294,6 +1325,8 @@ void CMapEditor::BuildToolBars()
 	toggle( MapIcon_t::MAP_ICON_SKY_2D, tr( "2D Sky" ), MapAction_t::MAP_ACTION_TOGGLE_SKY_2D, "mapToggleSky2D", m_Settings.m_bSky2D );
 	toggle( MapIcon_t::MAP_ICON_ORIGIN_AXES, tr( "Origin Axes" ), MapAction_t::MAP_ACTION_TOGGLE_ORIGIN_AXES, "mapToggleOriginAxes", m_Settings.m_bOriginAxes );
 	toggle( MapIcon_t::MAP_ICON_ENTITY_ANGLES, tr( "Entity Angles" ), MapAction_t::MAP_ACTION_TOGGLE_ENTITY_ANGLES, "mapToggleEntityAngles", m_Settings.m_bEntityAngles );
+	toggle( MapIcon_t::MAP_ICON_NAMES, tr( "Entity Names in 3D" ), MapAction_t::MAP_ACTION_TOGGLE_ENTITY_LABELS, "mapToggleEntityLabels", m_Settings.m_bEntityLabels );
+	toggle( MapIcon_t::MAP_ICON_NAMES_FRONT, tr( "Entity Names over Walls" ), MapAction_t::MAP_ACTION_TOGGLE_ENTITY_LABELS_FRONT, "mapToggleEntityLabelsFront", m_Settings.m_bEntityLabelsFront );
 	toggle( MapIcon_t::MAP_ICON_FOG, tr( "Fog" ), MapAction_t::MAP_ACTION_TOGGLE_FOG, "mapToggleFog", m_Settings.m_bFog );
 	toggle( MapIcon_t::MAP_ICON_WALKABLE, tr( "Walkable" ), MapAction_t::MAP_ACTION_TOGGLE_WALKABLE, "mapToggleWalkable", m_Settings.m_bWalkable );
 	toggle( MapIcon_t::MAP_ICON_PARTICLES, tr( "Particles" ), MapAction_t::MAP_ACTION_TOGGLE_PARTICLES, "mapToggleParticles", m_Settings.m_bParticles );
@@ -1415,6 +1448,7 @@ void CMapEditor::Loaded()
 //-----------------------------------------------------------------------------
 void CMapEditor::SetTool( MapTool_t nTool )
 {
+	const bool bToolChanged = nTool != m_nTool;
 	if ( nTool != m_nTool )
 		m_pBrushEdit->Cancel();
 	m_pPanels->SetAvailable( QStringLiteral( "brushEdit" ), nTool == MapTool_t::MAP_TOOL_BRUSH_EDIT );
@@ -1468,6 +1502,12 @@ void CMapEditor::SetTool( MapTool_t nTool )
 	{
 		SetNewBox( std::exchange( m_ParkedBox, std::nullopt ), std::exchange( m_ParkedBoxPlane, std::nullopt ) );
 	}
+	// The block and entity tools make what New Objects picks: its tab comes up with them, as
+	// Texture does with the texture tool.
+	if ( bToolChanged && ( nTool == MapTool_t::MAP_TOOL_BLOCK || nTool == MapTool_t::MAP_TOOL_ENTITY ) )
+	{
+		m_pPanels->Reveal( QStringLiteral( "newObjects" ) );
+	}
 	if ( nTool != MapTool_t::MAP_TOOL_ENTITY )
 	{
 		SetEntityMarker( std::nullopt );
@@ -1484,8 +1524,13 @@ void CMapEditor::SetTool( MapTool_t nTool )
 	{
 		pAction->setChecked( pAction->data().toInt() == static_cast<int>( nTool ) );
 	}
-	if ( auto *pHeader = m_pToolHost->findChild<QToolButton *>( QStringLiteral( "brushToolsFold" ) ) )
-		pHeader->setChecked( nTool == MapTool_t::MAP_TOOL_BRUSH_EDIT );
+	// Edit Mode's tools show only in Edit Mode; the rest of the time the tool bar ends at the
+	// tools above them.
+	const bool bBrushEdit = nTool == MapTool_t::MAP_TOOL_BRUSH_EDIT;
+	if ( QToolBar *pBar = m_pToolHost->GetBar( QStringLiteral( "mapTools" ) ) )
+		for ( QAction *pAction : pBar->actions() )
+			if ( pAction->property( "mapToolSection" ).toBool() )
+				pAction->setVisible( bBrushEdit );
 	// The sprinkle settings are its tool's panel, as Face Edit is the texture tool's.
 	const bool bSprinkle = nTool == MapTool_t::MAP_TOOL_SPRINKLE;
 	const bool bWasSprinkle = m_pPanels->IsAvailable( QStringLiteral( "sprinkle" ) );
@@ -1555,6 +1600,41 @@ void CMapEditor::changeEvent( QEvent *pEvent )
 	{
 		RefreshIcons();
 	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: A box on the side (the block tool's Faces, the material, a panel's number) passes
+//          Enter on once it has taken what was typed. It then means what it means in a view
+//          (create the block, place the entity, clip), and the keys go back to the view,
+//          instead of the box keeping them with its text selected. Object Properties keeps
+//          Enter for its own keys, and lists keep it for their editors.
+//-----------------------------------------------------------------------------
+void CMapEditor::keyPressEvent( QKeyEvent *pEvent )
+{
+	QWidget *pFocus = QApplication::focusWidget();
+	const bool bEnter = ( pEvent->key() == Qt::Key_Return || pEvent->key() == Qt::Key_Enter ) && ( pEvent->modifiers() & ~Qt::KeypadModifier ) == Qt::NoModifier;
+	const bool bBox = qobject_cast<QLineEdit *>( pFocus ) || qobject_cast<QAbstractSpinBox *>( pFocus ) || qobject_cast<QComboBox *>( pFocus );
+	bool bOwn = false;
+	for ( QWidget *p = pFocus; p && p != this; p = p->parentWidget() )
+	{
+		bOwn = bOwn || qobject_cast<CMapProperties *>( p ) || qobject_cast<QAbstractItemView *>( p );
+	}
+	CMapView *pView = m_pActiveView;
+	if ( !pView && !GetViews().empty() )
+	{
+		pView = GetViews().front();
+	}
+	if ( !bEnter || !bBox || bOwn || !pView || !m_pSidePanel->isAncestorOf( pFocus ) )
+	{
+		QWidget::keyPressEvent( pEvent );
+		return;
+	}
+	pView->setFocus( Qt::OtherFocusReason );
+	if ( !pView->Run( MapAction_t::MAP_ACTION_ENTER ) )
+	{
+		RunAction( MapAction_t::MAP_ACTION_ENTER, pView );
+	}
+	pEvent->accept();
 }
 
 //-----------------------------------------------------------------------------
@@ -1815,6 +1895,40 @@ void CMapEditor::SetFogController( int nId )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
+void CMapEditor::SetCullChoices( const MapViewSettings_t &choices )
+{
+	m_Settings.m_bPortalCull = choices.m_bPortalCull;
+	m_Settings.m_bCullAreaportals = choices.m_bCullAreaportals;
+	m_Settings.m_bCullOccluders = choices.m_bCullOccluders;
+	m_Settings.m_bCullVis = choices.m_bCullVis;
+	m_Settings.m_bShowHintSkip = choices.m_bShowHintSkip;
+	QSettings settings;
+	settings.setValue( QStringLiteral( "map/portalCull" ), m_Settings.m_bPortalCull );
+	settings.setValue( QStringLiteral( "map/cullAreaportals" ), m_Settings.m_bCullAreaportals );
+	settings.setValue( QStringLiteral( "map/cullOccluders" ), m_Settings.m_bCullOccluders );
+	settings.setValue( QStringLiteral( "map/cullVis" ), m_Settings.m_bCullVis );
+	settings.setValue( QStringLiteral( "map/cullShowHintSkip" ), m_Settings.m_bShowHintSkip );
+	SettingsChanged();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CMapEditor::SetCut2D( const MapViewCut_t &cut )
+{
+	if ( cut == m_Settings.m_Cut2D )
+		return;
+	m_Settings.m_Cut2D = cut;
+	// The 3D views draw everything: only the 2D ones change.
+	for ( CMapView *pView : GetViews() )
+		if ( qobject_cast<CMapView2D *>( pView ) )
+			pView->update();
+	emit Cut2DChanged();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
 void CMapEditor::SettingsChanged()
 {
 	for ( const auto &[ pAction, pSetting ] : m_SettingActions )
@@ -1851,6 +1965,16 @@ void CMapEditor::TakePreferences()
 	m_Settings.m_bSky2D = preferences.m_bSky2D;
 	m_Settings.m_bSkyFaces = preferences.m_bSkyFaces;
 	m_Settings.m_bOriginAxes = preferences.m_bOriginAxes;
+	m_Settings.m_bEntityLabels = QSettings().value( QStringLiteral( "map/entityLabels3D" ), false ).toBool();
+	m_Settings.m_bEntityLabelsFront = QSettings().value( QStringLiteral( "map/entityLabelsFront" ), false ).toBool();
+	{
+		const QSettings settings;
+		m_Settings.m_bPortalCull = settings.value( QStringLiteral( "map/portalCull" ), false ).toBool();
+		m_Settings.m_bCullAreaportals = settings.value( QStringLiteral( "map/cullAreaportals" ), true ).toBool();
+		m_Settings.m_bCullOccluders = settings.value( QStringLiteral( "map/cullOccluders" ), true ).toBool();
+		m_Settings.m_bCullVis = settings.value( QStringLiteral( "map/cullVis" ), true ).toBool();
+		m_Settings.m_bShowHintSkip = settings.value( QStringLiteral( "map/cullShowHintSkip" ), false ).toBool();
+	}
 	m_Settings.m_bFog = preferences.m_bFog;
 	m_Settings.m_bHideSmallGrid = preferences.m_bHideSmallGrid;
 	m_Settings.m_nHighlightEvery = preferences.m_nHighlightEvery;
@@ -2276,14 +2400,56 @@ void CMapEditor::Carve()
 		: preferences.m_nCarve == MapCarve_t::MAP_CARVE_FAN                                                                                                                          ? vt::map::CarveStyle_t::CARVE_STYLE_FAN
 																																													 : vt::map::CarveStyle_t::CARVE_STYLE_AUTO;
 	options.m_bGroup = preferences.m_bGroupCarve;
+	options.m_flGrid = m_Settings.m_bSnapToGrid ? static_cast<double>( m_Settings.m_nGridSize ) : 0.0;
 	std::vector<std::uint32_t> added;
 	vt::map::MapEdit_t edit = vt::map::CarveObjects( *pScene, m_pDocument->GetSelection(), &added, options );
 	if ( edit.IsEmpty() )
 	{
-		emit StatusMessage( tr( "The selection overlaps nothing to carve" ) );
+		emit StatusMessage( WhyNothingCarved( *pScene ) );
 		return;
 	}
 	m_pDocument->Edit( std::move( edit ), tr( "Carve" ), m_pDocument->GetSelection() );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Carve cuts the selection out of what isn't selected. When it cut nothing, the two
+//          usual reasons: the brush to cut was selected too, or the carving brush only touches
+//          it (a shape drawn on a face in the 3D view stands on the face, out of the brush).
+//-----------------------------------------------------------------------------
+QString CMapEditor::WhyNothingCarved( const vt::map::CScene &scene ) const
+{
+	const std::vector<std::uint32_t> carving = vt::map::ObjectsOf( scene, m_pDocument->GetSelection() ).m_Solids;
+	// Overlapping by more than a hair on every axis; touching shares a face or an edge only.
+	const auto overlaps = []( const vt::map::Box_t &a, const vt::map::Box_t &b ) {
+		for ( std::size_t i = 0; i < 3; i++ )
+			if ( std::min( a.m_Maxs[ i ], b.m_Maxs[ i ] ) - std::max( a.m_Mins[ i ], b.m_Mins[ i ] ) <= 1e-3 )
+				return false;
+		return true;
+	};
+	bool bTouching = false;
+	bool bSelectedOverlap = false;
+	for ( std::uint32_t nSolid = 0; nSolid < scene.m_Map.m_Solids.size(); nSolid++ )
+	{
+		if ( scene.m_Map.m_Solids[ nSolid ].m_bDeleted )
+			continue;
+		const bool bSelected = std::ranges::find( carving, nSolid ) != carving.end();
+		for ( const std::uint32_t nCarver : carving )
+		{
+			if ( nCarver == nSolid )
+				continue;
+			const vt::map::Box_t &a = scene.m_Solids[ nCarver ].m_Bounds;
+			const vt::map::Box_t &b = scene.m_Solids[ nSolid ].m_Bounds;
+			if ( bSelected && overlaps( a, b ) )
+				bSelectedOverlap = true;
+			else if ( !bSelected && a.Intersects( b ) )
+				bTouching = true;
+		}
+	}
+	if ( bSelectedOverlap )
+		return tr( "Nothing carved: Carve cuts the selection out of the brushes not selected. Select only the brush to cut with" );
+	if ( bTouching )
+		return tr( "Nothing carved: the selection only touches the brushes beside it. Move it into the brush to cut (a shape drawn on a face in the 3D view stands on it)" );
+	return tr( "The selection overlaps nothing to carve" );
 }
 
 //-----------------------------------------------------------------------------
@@ -2820,6 +2986,19 @@ void CMapEditor::SelectClass( const QString &szClass )
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: Each pane's view, for the next map opened (map/paneTypes).
+//-----------------------------------------------------------------------------
+void CMapEditor::SavePaneTypes() const
+{
+	if ( m_Panes.size() != 4 || std::ranges::any_of( m_Panes, []( const CMapPane *pPane ) { return !pPane || !pPane->GetView(); } ) )
+		return; // still being made
+	QList<QVariant> types;
+	for ( const CMapPane *pPane : m_Panes )
+		types << static_cast<int>( pPane->GetType() );
+	QSettings().setValue( QStringLiteral( "map/paneTypes" ), types );
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: The commands that act on more than one view.
 //-----------------------------------------------------------------------------
 bool CMapEditor::RunAction( MapAction_t nAction, CMapView *pFrom )
@@ -3101,6 +3280,23 @@ bool CMapEditor::RunAction( MapAction_t nAction, CMapView *pFrom )
 		case MapAction_t::MAP_ACTION_TOGGLE_SKY_FACES: return toggle( m_Settings.m_bSkyFaces );
 		case MapAction_t::MAP_ACTION_TOGGLE_ORIGIN_AXES: return toggle( m_Settings.m_bOriginAxes );
 		case MapAction_t::MAP_ACTION_TOGGLE_ENTITY_ANGLES: return toggle( m_Settings.m_bEntityAngles );
+		case MapAction_t::MAP_ACTION_TOGGLE_ENTITY_LABELS:
+			toggle( m_Settings.m_bEntityLabels );
+			QSettings().setValue( QStringLiteral( "map/entityLabels3D" ), m_Settings.m_bEntityLabels );
+			return true;
+		case MapAction_t::MAP_ACTION_TOGGLE_ENTITY_LABELS_FRONT:
+			// Asking for names over walls asks for the names.
+			m_Settings.m_bEntityLabelsFront = !m_Settings.m_bEntityLabelsFront;
+			if ( m_Settings.m_bEntityLabelsFront )
+				m_Settings.m_bEntityLabels = true;
+			SettingsChanged();
+			QSettings().setValue( QStringLiteral( "map/entityLabels3D" ), m_Settings.m_bEntityLabels );
+			QSettings().setValue( QStringLiteral( "map/entityLabelsFront" ), m_Settings.m_bEntityLabelsFront );
+			return true;
+		case MapAction_t::MAP_ACTION_TOGGLE_PORTAL_CULL:
+			toggle( m_Settings.m_bPortalCull );
+			QSettings().setValue( QStringLiteral( "map/portalCull" ), m_Settings.m_bPortalCull );
+			return true;
 		case MapAction_t::MAP_ACTION_TOGGLE_FOG: return toggle( m_Settings.m_bFog );
 		case MapAction_t::MAP_ACTION_TOGGLE_WALKABLE: return toggle( m_Settings.m_bWalkable );
 		case MapAction_t::MAP_ACTION_TOGGLE_PARTICLES: return toggle( m_Settings.m_bParticles );
@@ -3544,6 +3740,54 @@ void CMapEditor::SetNewBox( std::optional<vt::map::Box_t> box, std::optional<Map
 	m_NewBox = box;
 	m_NewBoxPlane = plane;
 	RepaintTools();
+	AskPrimitivePreview();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CMapEditor::AskPrimitivePreview()
+{
+	if ( m_pPrimitivePreviewTimer )
+	{
+		m_pPrimitivePreviewTimer->start();
+	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Made on a map of its own, as the building generator's preview, in the box being
+//          drawn, else the last one made, else a block's worth; a box on a turned plane shows
+//          in its plane's own measures.
+//-----------------------------------------------------------------------------
+void CMapEditor::UpdatePrimitivePreview()
+{
+	if ( !m_pPrimitivePreview )
+	{
+		return;
+	}
+	vt::map::Box_t box{ { 0, 0, 0 }, { 128, 128, 128 } };
+	if ( m_NewBox )
+	{
+		box = *m_NewBox;
+	}
+	else if ( !m_LastBox.IsEmpty() )
+	{
+		box = m_LastBox;
+	}
+	const vt::map::Point_t size = box.GetSize();
+	if ( size[ 0 ] <= 0.0 || size[ 1 ] <= 0.0 || size[ 2 ] <= 0.0 )
+	{
+		m_pPrimitivePreview->SetShapes( {}, box );
+		return;
+	}
+	const vt::map::CMap scratch;
+	const auto nKind = static_cast<vt::map::Primitive_t>( m_pPrimitive->currentData().toInt() );
+	std::vector<vt::map::SolidGeometry_t> shapes;
+	for ( const vt::map::Solid_t &solid : vt::map::MakePrimitiveSolids( scratch, nKind, box, {}, m_pSides->value(), m_NewBoxView ) )
+	{
+		shapes.push_back( vt::map::BuildSolid( solid ) );
+	}
+	m_pPrimitivePreview->SetShapes( std::move( shapes ), box );
 }
 
 //-----------------------------------------------------------------------------
@@ -3600,7 +3844,7 @@ void CMapEditor::CreateBlock()
 	faces.m_Color = { 0, static_cast<std::uint8_t>( pRandom->bounded( 100, 256 ) ), static_cast<std::uint8_t>( pRandom->bounded( 100, 256 ) ) };
 	std::vector<std::uint32_t> added;
 	const auto nKind = static_cast<vt::map::Primitive_t>( m_pPrimitive->currentData().toInt() );
-	vt::map::Solid_t solid = vt::map::MakePrimitive( pScene->m_Map, nKind, box, faces, m_pSides->value() );
+	std::vector<vt::map::Solid_t> solids = vt::map::MakePrimitiveSolids( pScene->m_Map, nKind, box, faces, m_pSides->value(), m_NewBoxView );
 	if ( plane )
 	{
 		// Made along the world's axes, then stood on the plane: its textures turn with it, so
@@ -3610,15 +3854,30 @@ void CMapEditor::CreateBlock()
 			for ( std::size_t nAxis = 0; nAxis < 3; nAxis++ )
 				placement.m_Rotation[ nRow * 3 + nAxis ] = plane->m_Axes[ nAxis ][ nRow ];
 		placement.m_Offset = plane->m_Origin;
-		solid = vt::map::TransformSolid( solid, placement, true );
+		for ( vt::map::Solid_t &solid : solids )
+			solid = vt::map::TransformSolid( solid, placement, true );
 	}
-	vt::map::MapEdit_t edit = vt::map::AddObjects( *pScene, { std::move( solid ) }, {}, &added );
+	vt::map::MapEdit_t edit = vt::map::AddObjects( *pScene, std::move( solids ), {}, &added );
 	if ( !plane )
 	{
 		m_LastBox = box;
 	}
 	SetNewBox( std::nullopt );
-	m_pDocument->Edit( std::move( edit ), tr( "Create %1" ).arg( m_pPrimitive->currentText() ), std::move( added ) );
+	AskPrimitivePreview();
+	const QString szName = tr( "Create %1" ).arg( m_pPrimitive->currentText() );
+	if ( added.size() <= 1 )
+	{
+		m_pDocument->Edit( std::move( edit ), szName, std::move( added ) );
+		return;
+	}
+	// A torus's pieces, grouped so a click takes the whole ring, as the building generator's.
+	QUndoStack *pUndo = m_pDocument->GetUndoStack();
+	pUndo->beginMacro( szName );
+	m_pDocument->Edit( std::move( edit ), szName, added );
+	vt::map::MapEdit_t group = vt::map::GroupObjects( *m_pDocument->GetScene(), added, nullptr );
+	if ( !group.IsEmpty() )
+		m_pDocument->Edit( std::move( group ), tr( "Group" ), added );
+	pUndo->endMacro();
 }
 
 //-----------------------------------------------------------------------------
@@ -3853,7 +4112,7 @@ void CMapEditor::PlaceOverlay( const vt::map::Point_t &origin, const vt::map::Po
 	if ( face.m_nSide >= solid.m_Sides.size() )
 		return;
 	std::vector<std::uint32_t> added;
-	auto overlay = vt::map::MakeOverlay( pScene->m_Map, origin, normal, solid.m_Sides[ face.m_nSide ].m_nId, GetCurrentMaterial().toStdString(), { 64, 64 }, m_pOverlayKind->currentData().toBool() );
+	auto overlay = vt::map::MakeOverlay( pScene->m_Map, origin, normal, solid.m_Sides[ face.m_nSide ].m_nId, GetCurrentMaterial().trimmed().toUpper().toStdString(), { 64, 64 }, m_pOverlayKind->currentData().toBool() );
 	auto edit = vt::map::AddObjects( *pScene, {}, { std::move( overlay ) }, &added );
 	m_pDocument->Edit( std::move( edit ), tr( "Create Overlay" ), std::move( added ) );
 }
@@ -3898,7 +4157,7 @@ void CMapEditor::PlaceDecal( const vt::map::Point_t &origin )
 	if ( !pScene )
 		return;
 	std::vector<std::uint32_t> added;
-	auto edit = vt::map::AddObjects( *pScene, {}, { vt::map::MakeDecal( pScene->m_Map, origin, GetCurrentMaterial().toStdString() ) }, &added );
+	auto edit = vt::map::AddObjects( *pScene, {}, { vt::map::MakeDecal( pScene->m_Map, origin, GetCurrentMaterial().trimmed().toUpper().toStdString() ) }, &added );
 	m_pDocument->Edit( std::move( edit ), tr( "Create Decal" ), std::move( added ) );
 }
 
@@ -3930,7 +4189,17 @@ void CMapEditor::PlaceEntity( const vt::map::Point_t &origin )
 		return;
 	}
 	std::vector<std::uint32_t> added;
-	vt::map::MapEdit_t edit = vt::map::AddObjects( *pScene, {}, { vt::map::MakePointEntity( pScene->m_Map, pScene->m_pFgd.get(), szClass, origin ) }, &added );
+	vt::map::Entity_t entity = vt::map::MakePointEntity( pScene->m_Map, pScene->m_pFgd.get(), szClass, origin );
+	if ( m_pRandomYaw && m_pRandomYaw->isChecked() )
+	{
+		const std::string szAngles = "0 " + std::to_string( QRandomGenerator::global()->bounded( 360 ) ) + " 0";
+		auto it = std::ranges::find_if( entity.m_Keys, []( const auto &key ) { return vt::kv1::EqualsIgnoreCase( key.m_szKey, "angles" ); } );
+		if ( it != entity.m_Keys.end() )
+			it->m_szValue = pScene->m_Map.Store( szAngles );
+		else
+			entity.m_Keys.push_back( { "angles", pScene->m_Map.Store( szAngles ), {} } );
+	}
+	vt::map::MapEdit_t edit = vt::map::AddObjects( *pScene, {}, { std::move( entity ) }, &added );
 	m_pDocument->Edit( std::move( edit ), tr( "Create Entity" ), std::move( added ) );
 	m_pRecent->AddClass( QString::fromStdString( szClass ) );
 }
@@ -4015,11 +4284,12 @@ QString CMapEditor::GetCurrentMaterial() const
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Hammer writes material names in capitals; so does this.
+// Purpose: Shown in lower case, as Hammer++ shows material names; what goes into the map is
+//          written in capitals, as Hammer++ writes them.
 //-----------------------------------------------------------------------------
 void CMapEditor::SetCurrentMaterial( const QString &szMaterial )
 {
-	const QString szClean = szMaterial.trimmed().toUpper();
+	const QString szClean = szMaterial.trimmed().toLower();
 	if ( szClean.isEmpty() )
 	{
 		return;
@@ -4040,7 +4310,7 @@ void CMapEditor::SetCurrentMaterial( const QString &szMaterial )
 	}
 	QStringList suggestions;
 	for ( const auto &szName : m_pDocument->GetScene() ? m_pDocument->GetScene()->m_Materials : std::vector<std::string>{} )
-		suggestions << QString::fromStdString( szName ).toUpper();
+		suggestions << QString::fromStdString( szName ).toLower();
 	if ( m_pRecentMaterials )
 		for ( int i = 0; i < m_pRecentMaterials->count(); ++i )
 			suggestions << m_pRecentMaterials->itemText( i );
@@ -4366,8 +4636,42 @@ void CMapEditor::CommitDisplacements( const vt::map::CScene &scene, const std::v
 //-----------------------------------------------------------------------------
 void CMapEditor::ApplyCurrentTexture( bool bValues )
 {
+	ApplyMaterial( GetCurrentMaterial(), bValues );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Every shown face whose material is the current texture becomes the face selection
+//          (Hammer's Mark), in the texture tool so the faces show picked.
+//-----------------------------------------------------------------------------
+void CMapEditor::MarkCurrentTexture()
+{
 	const vt::map::CScene *pScene = m_pDocument->GetScene();
-	const std::string szMaterial = GetCurrentMaterial().trimmed().toUpper().toStdString();
+	const std::string szMaterial = GetCurrentMaterial().trimmed().toStdString();
+	if ( !pScene || szMaterial.empty() )
+		return;
+	std::vector<vt::map::FaceRef_t> faces;
+	for ( std::size_t s = 0; s < pScene->m_Map.m_Solids.size(); s++ )
+	{
+		const vt::map::Solid_t &solid = pScene->m_Map.m_Solids[ s ];
+		if ( solid.m_bDeleted || !m_pDocument->IsShown( pScene->SolidObject( s ) ) )
+			continue;
+		for ( std::size_t i = 0; i < solid.m_Sides.size(); i++ )
+			if ( vt::kv1::EqualsIgnoreCase( solid.m_Sides[ i ].m_szMaterial, szMaterial ) )
+				faces.push_back( { static_cast<std::uint32_t>( s ), static_cast<std::uint32_t>( i ) } );
+	}
+	if ( m_nTool != MapTool_t::MAP_TOOL_TEXTURE )
+		SetTool( MapTool_t::MAP_TOOL_TEXTURE );
+	SetSelectedFaces( std::move( faces ) );
+	m_pFaceEdit->Refresh();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: See MapEditor.h.
+//-----------------------------------------------------------------------------
+void CMapEditor::ApplyMaterial( const QString &szName, bool bValues )
+{
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
+	const std::string szMaterial = szName.trimmed().toUpper().toStdString();
 	if ( !pScene || szMaterial.empty() )
 	{
 		return;
@@ -4439,7 +4743,7 @@ void CMapEditor::ClickFace( const vt::map::FaceRef_t &face, Qt::KeyboardModifier
 //-----------------------------------------------------------------------------
 // Purpose: The right button's apply: the current texture onto the face under it.
 //-----------------------------------------------------------------------------
-void CMapEditor::ApplyToFace( const vt::map::FaceRef_t &face, bool bValues )
+void CMapEditor::ApplyToFace( const vt::map::FaceRef_t &face, bool bValues, bool bScale )
 {
 	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	const std::string szMaterial = GetCurrentMaterial().trimmed().toUpper().toStdString();
@@ -4452,6 +4756,10 @@ void CMapEditor::ApplyToFace( const vt::map::FaceRef_t &face, bool bValues )
 		if ( bValues )
 		{
 			m_pFaceEdit->ApplyValuesTo( side );
+		}
+		else if ( bScale )
+		{
+			m_pFaceEdit->ApplyScaleTo( side );
 		}
 	} );
 	if ( !edit.IsEmpty() )
@@ -4793,6 +5101,20 @@ CMapEntityReport *CMapEditor::ShowEntityReport()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
+CMapRadarDialog *CMapEditor::ShowRadarGenerator()
+{
+	if ( !m_pRadar )
+		m_pRadar = new CMapRadarDialog( *this, this );
+	m_pRadar->setWindowFlag( Qt::Window );
+	m_pRadar->show();
+	m_pRadar->raise();
+	m_pRadar->activateWindow();
+	return m_pRadar;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
 CMapCheckPanel *CMapEditor::ShowCheckForProblems()
 {
 	OpenSide();
@@ -5095,7 +5417,9 @@ void CMapEditor::SceneEdited( const std::vector<std::uint32_t> &changed )
 		StartResources();
 	}
 	// Projected textures also depend on the receiving solids, including decals not selected.
-	else if ( pScene && !changed.empty() )
+	// A preview's steps leave them as they were (as a move's own preview does); its end says
+	// the scene was edited, with everything it changed.
+	else if ( pScene && !changed.empty() && !m_pDocument->IsPreviewing() )
 	{
 		m_pResources->Refresh( m_pDocument->GetSharedScene(), changed );
 	}
@@ -5111,8 +5435,12 @@ void CMapEditor::SceneEdited( const std::vector<std::uint32_t> &changed )
 		}
 		pView->update();
 	}
-	m_pDocument->MeasureEditListener( tr( "Object Properties" ), [ this ] { m_pProperties->Refresh(); } );
-	m_pDocument->MeasureEditListener( tr( "Face Edit" ), [ this ] { m_pFaceEdit->Refresh(); } );
+	// The sheets catch up when a preview ends: its end says the scene was edited too.
+	if ( !m_pDocument->IsPreviewing() )
+	{
+		m_pDocument->MeasureEditListener( tr( "Object Properties" ), [ this ] { m_pProperties->Refresh(); } );
+		m_pDocument->MeasureEditListener( tr( "Face Edit" ), [ this ] { m_pFaceEdit->Refresh(); } );
+	}
 	UpdateStatus();
 }
 
@@ -5285,7 +5613,41 @@ void CMapEditor::AnimateMaterials()
 		return;
 	if ( bParticles && !shown.empty() )
 	{
-		m_pParticles->Advance( flStep );
+		// Only what a shown 3D view can see is simulated: in front of its camera, within its
+		// field of view (and a margin for a particle system's size), or near it.
+		struct Looking_t
+		{
+			vt::map::CViewCamera m_Camera;
+			double m_flCos = -1.0; // the cone's half angle, as a cosine; -1: everything
+		};
+		std::vector<Looking_t> looking;
+		for ( CMapView3D *p3D : shown )
+		{
+			const vt::map::CViewCamera camera = p3D->GetCamera();
+			double flCos = -1.0;
+			if ( camera.m_flOrthoScale <= 0.0 && p3D->width() > 0 )
+			{
+				const double flAspect = static_cast<double>( p3D->height() ) / p3D->width();
+				const double flHalf = std::atan( std::tan( camera.GetHorizontalFov() * std::numbers::pi / 360.0 ) * std::sqrt( 1.0 + flAspect * flAspect ) );
+				flCos = std::cos( std::min( flHalf + mapstyle::PARTICLE_SIGHT_MARGIN * std::numbers::pi / 180.0, std::numbers::pi / 2 ) );
+			}
+			looking.push_back( { camera, flCos } );
+		}
+		const bool bSelectedOnly = m_Settings.m_bParticlesSelected;
+		m_pParticles->Advance( flStep, [ & ]( std::uint32_t nObject, const vt::CVec3 &vecAt, float flReach ) {
+			if ( bSelectedOnly && !m_pDocument->IsSelected( nObject ) )
+				return false;
+			const vt::map::Point_t at{ vecAt.m_flX, vecAt.m_flY, vecAt.m_flZ };
+			return std::ranges::any_of( looking, [ & ]( const Looking_t &view ) {
+				const vt::map::Point_t to = vt::map::Subtract( at, view.m_Camera.m_Eye );
+				const double flDistance = vt::map::Length( to );
+				if ( flDistance < mapstyle::PARTICLE_SIGHT_NEAR + flReach || view.m_flCos <= -1.0 )
+					return true;
+				// Widened by the angle its particles' reach makes at that distance.
+				const double flCone = std::acos( view.m_flCos ) + std::asin( std::min( 1.0, flReach / flDistance ) );
+				return flDistance - flReach < view.m_Camera.m_flFar && ( flCone >= std::numbers::pi || vt::map::Dot( to, view.m_Camera.GetForward() ) / flDistance > std::cos( flCone ) );
+			} );
+		} );
 	}
 	const bool bMaterials = m_pResources->HasAnimated() && m_pResources->Animate( flNow );
 	if ( !bMaterials && !bParticles && !bEffect && !bFx && !bModels )

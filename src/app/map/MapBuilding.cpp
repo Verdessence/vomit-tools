@@ -17,6 +17,7 @@
 #include <QGridLayout>
 #include <QLabel>
 #include <QPainter>
+#include <QKeyEvent>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QAbstractSpinBox>
@@ -342,6 +343,26 @@ void CMapBuildingPanel::showEvent( QShowEvent *pEvent )
 		for ( QAbstractSpinBox *pSpin : findChildren<QAbstractSpinBox *>() )
 			pSpin->setMinimumWidth( NUMBER_WIDTH );
 	} );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The box has taken its number by the time Enter gets here, so Create makes what the
+//          preview shows.
+//-----------------------------------------------------------------------------
+void CMapBuildingPanel::keyPressEvent( QKeyEvent *pEvent )
+{
+	const bool bEnter = ( pEvent->key() == Qt::Key_Return || pEvent->key() == Qt::Key_Enter ) && ( pEvent->modifiers() & ~Qt::KeypadModifier ) == Qt::NoModifier;
+	if ( !bEnter )
+	{
+		QWidget::keyPressEvent( pEvent );
+		return;
+	}
+	Update();
+	if ( m_pOk->isEnabled() )
+	{
+		m_pOk->click();
+	}
+	pEvent->accept();
 }
 
 //-----------------------------------------------------------------------------

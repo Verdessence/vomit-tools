@@ -23,6 +23,7 @@
 #include "map/Materials.h"
 #include "map/Overlay.h"
 #include "map/Props.h"
+#include "model/Mdl.h"
 #include "model/Model.h"
 #include "map/Raster.h"
 #include "map/Scene.h"
@@ -163,9 +164,17 @@ private:
 	// Reads materials (their index and name) through read, textures decoded on every core.
 	[[nodiscard]] static std::vector<Loaded_t> ReadMaterials( const std::vector<std::pair<std::uint32_t, std::string>> &todo, MaterialUse_t nUse, const vt::material::Reader_t &read, int nMaxSize, bool bDecoded, const std::vector<bool> &additive, const std::vector<float> &spriteRates = {} );
 	void Take( std::vector<Loaded_t> batch );
+	// Runs pfnJob on a thread of its own (LoadMaterials', Refresh's), first joining those
+	// finished: every edit starts one, and a thread never joined keeps its stack.
+	void StartExtra( std::function<void()> pfnJob );
 
+	struct Extra_t
+	{
+		std::thread m_Thread;
+		std::shared_ptr<std::atomic<bool>> m_pDone;
+	};
 	std::thread m_Worker;
-	std::vector<std::thread> m_Extras; // LoadMaterials'
+	std::vector<Extra_t> m_Extras;
 	std::optional<vt::vfs::CGameInfo> m_Game;
 	int m_nMaxSize = 1024;
 	std::uint32_t m_nEntityMaterial = MAP_MATERIAL_RESERVE;
@@ -216,3 +225,8 @@ private:
 // A DXT texture keeps those mips as they are for the card; bDecode also decodes them (any other
 // format is decoded regardless, there being nothing smaller to keep).
 [[nodiscard]] std::shared_ptr<vt::map::RasterTexture_t> ReadMapTexture( std::span<const std::byte> vtf, int nMaxSize, bool bDecode = true, int nFrame = 0 );
+
+// The sequence a model plays when its entity names none, as Hammer++ shows it: the first idle
+// (ACT_IDLE) in the model, then in the models it includes, else the model's first. The file
+// it is in (one of includes, or file) and its number; nullopt when the model has none.
+[[nodiscard]] std::optional<std::pair<const vt::model::CStudioFile *, std::size_t>> MapIdleSequence( const vt::model::CStudioFile &file, const std::vector<vt::model::CStudioFile> &includes );

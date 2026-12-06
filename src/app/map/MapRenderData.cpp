@@ -5,6 +5,8 @@
 //
 //===========================================================================//
 #include "MapRenderData.h"
+
+#include "bsp/Vis.h"
 #include "map/RenderFx.h"
 #include "MapParticles.h"
 
@@ -15,6 +17,7 @@
 
 #include "Preferences.h"
 #include "kv1/Kv1.h"
+#include "map/Cull.h"
 #include "map/MapResources.h"
 #include "map/MapConstants.h"
 #include "map/MapDocument.h"
@@ -133,6 +136,8 @@ vt::map::RasterScene_t MapFrame_t::MakeScene() const
 	if ( m_pEntityPreviewMesh )
 		scene.m_Meshes.push_back( m_pEntityPreviewMesh.get() );
 	// Last: they are see-through, drawn over what is behind them.
+	if ( m_pVoidMesh )
+		scene.m_Meshes.push_back( m_pVoidMesh.get() );
 	if ( m_pParticleMesh )
 		scene.m_Meshes.push_back( m_pParticleMesh.get() );
 	if ( m_pModelBoxMesh )
@@ -213,7 +218,8 @@ bool MapSelectedModelEdges( const vt::map::CScene &scene, std::uint32_t nObject 
 //-----------------------------------------------------------------------------
 // Purpose: Hammer's precedence for line colours (the selection's red is the caller's): broken
 //          solids, then (with group colours on) the outermost group's colour, the first
-//          visgroup's, then the entity's, then the world's.
+//          visgroup's (when chosen), then the entity's, then the world brush's own (Hammer++'s),
+//          then the world's.
 //-----------------------------------------------------------------------------
 std::vector<std::array<std::uint8_t, 3>> MapLineColors( const vt::map::CScene &scene, const MapViewSettings_t &settings )
 {
@@ -269,7 +275,7 @@ std::vector<std::array<std::uint8_t, 3>> MapLineColors( const vt::map::CScene &s
 		{
 			color = *grouped;
 		}
-		else if ( settings.m_bUseGroupColors && !editor.m_Visgroups.empty() && visgroups.contains( editor.m_Visgroups.front() ) )
+		else if ( settings.m_bUseGroupColors && preferences.m_bVisgroupColors && !editor.m_Visgroups.empty() && visgroups.contains( editor.m_Visgroups.front() ) )
 		{
 			color = visgroups.at( editor.m_Visgroups.front() );
 		}
@@ -277,6 +283,11 @@ std::vector<std::array<std::uint8_t, 3>> MapLineColors( const vt::map::CScene &s
 		{
 			const vt::map::EntityVisual_t &visual = scene.m_Entities[ static_cast<std::size_t>( nEntity ) ];
 			color = visual.m_bClassColor ? QColor{ visual.m_Color.m_nR, visual.m_Color.m_nG, visual.m_Color.m_nB } : preferences.m_Colors.m_Entity;
+		}
+		else if ( preferences.m_bBrushColors && editor.m_bHasColor )
+		{
+			// Hammer++ draws a world brush in the colour its editor block gives it.
+			color = QColor{ editor.m_Color.m_nR, editor.m_Color.m_nG, editor.m_Color.m_nB };
 		}
 		colors[ n ] = { static_cast<std::uint8_t>( color.red() ), static_cast<std::uint8_t>( color.green() ), static_cast<std::uint8_t>( color.blue() ) };
 	}
@@ -796,7 +807,11 @@ bool CMapRenderData::HasRenderFx()
 void CMapRenderData::UpdateTints()
 {
 	const vt::map::CScene *pScene = m_Document.GetScene();
-	const auto give = []( const vt::map::CScene &scene, std::vector<std::array<std::uint8_t, 4>> &tints, std::size_t nEntity, const std::array<std::uint8_t, 4> &tint ) {
+	// Editing, nothing goes wholly unseen: an entity the game doesn't draw (rendermode 10, or
+	// faded to nothing) is drawn faintly, so it can be found and picked.
+	const std::uint8_t nFloor = m_bGameLook ? 0 : mapstyle::INVISIBLE_ENTITY_ALPHA;
+	const auto give = [ nFloor ]( const vt::map::CScene &scene, std::vector<std::array<std::uint8_t, 4>> &tints, std::size_t nEntity, std::array<std::uint8_t, 4> tint ) {
+		tint[ 3 ] = std::max( tint[ 3 ], nFloor );
 		tints[ scene.EntityObject( nEntity ) ] = tint;
 		for ( const std::uint32_t nSolid : scene.m_Map.m_Entities[ nEntity ].m_Solids )
 			tints[ scene.SolidObject( nSolid ) ] = tint;
@@ -868,6 +883,214 @@ std::shared_ptr<const std::vector<std::array<std::uint8_t, 3>>> CMapRenderData::
 		m_nGeneration++;
 	}
 	return m_Frame.m_pLineColors;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: What the game wouldn't draw from the eye, as the Visibility panel chooses: what
+//          occluders hide (map/Cull.h); closed areaportals drawn opaque black in place of
+//          their tool faces, and, with a compile of the map (bsp/Vis.h), what lies in the
+//          areas they cut off; what is in clusters the eye's can't see; hint and skip
+//          brushes, which draw nothing. Worked out again when the eye, the choices or what is
+//          shown changes; the compile's part only when the eye's leaf or the closed portals do.
+//-----------------------------------------------------------------------------
+void CMapRenderData::ApplyPortalCull( MapFrame_t &frame, vt::map::Point_t eye, const MapViewSettings_t &settings )
+{
+	const vt::map::CScene &scene = *frame.m_pScene;
+	PortalCull_t &cull = m_PortalCull;
+	const int nChoices = ( settings.m_bCullAreaportals ? 1 : 0 ) | ( settings.m_bCullOccluders ? 2 : 0 ) | ( settings.m_bCullVis ? 4 : 0 ) | ( settings.m_bShowHintSkip ? 8 : 0 );
+	if ( !cull.m_bValid || cull.m_Eye != eye || cull.m_pFlagsFrom != frame.m_pFlags || cull.m_nScene != scene.m_nRevision || cull.m_pMaterialsFrom != frame.m_pMaterials || cull.m_nChoices != nChoices || cull.m_pVisFrom != m_pCompiledVis )
+	{
+		const bool bSameBase = cull.m_bValid && cull.m_pFlagsFrom == frame.m_pFlags && cull.m_nScene == scene.m_nRevision && cull.m_nChoices == nChoices && cull.m_pVisFrom == m_pCompiledVis;
+		const std::vector<std::uint8_t> &before = *frame.m_pFlags;
+		const auto shown = [ &before ]( std::uint32_t n ) { return n < before.size() && ( before[ n ] & vt::map::RASTER_OBJECT_SHOWN ) != 0; };
+		const auto bounds = [ this ]( std::uint32_t n ) { return m_Document.GetObjectBounds( n ); };
+		const vt::map::PortalCull_t found = vt::map::CullFromPoint( scene, eye, bounds, shown );
+		auto pFlags = std::make_shared<std::vector<std::uint8_t>>( before );
+		const auto hide = [ &flags = *pFlags ]( std::uint32_t n ) {
+			if ( n >= flags.size() || !( flags[ n ] & vt::map::RASTER_OBJECT_SHOWN ) )
+				return 0;
+			flags[ n ] &= static_cast<std::uint8_t>( ~vt::map::RASTER_OBJECT_SHOWN );
+			return 1;
+		};
+		MapCullCounts_t counts;
+		counts.m_bOn = true;
+		counts.m_nShown = static_cast<int>( std::ranges::count_if( before, []( std::uint8_t n ) { return ( n & vt::map::RASTER_OBJECT_SHOWN ) != 0; } ) );
+		if ( settings.m_bCullOccluders )
+			for ( const std::uint32_t n : found.m_Occluded )
+				counts.m_nOccluded += hide( n );
+		const std::vector<std::uint32_t> closed = settings.m_bCullAreaportals ? found.m_ClosedPortals : std::vector<std::uint32_t>{};
+		counts.m_nPortals = static_cast<int>( closed.size() );
+		for ( const std::uint32_t e : closed )
+			for ( const std::uint32_t nSolid : scene.m_Map.m_Entities[ e ].m_Solids )
+				if ( nSolid < scene.m_SolidObjects.size() )
+					hide( scene.SolidObject( nSolid ) );
+		if ( !settings.m_bShowHintSkip )
+			for ( const std::uint32_t n : GetHintObjects( scene ) )
+				counts.m_nHints += hide( n );
+		const vt::bsp::CCompiledVis *pVis = m_pCompiledVis.get();
+		const bool bVisAreas = pVis && settings.m_bCullAreaportals && pVis->GetAreaCount() > 2;
+		const bool bVisClusters = pVis && settings.m_bCullVis && pVis->IsVised();
+		if ( bVisAreas || bVisClusters )
+		{
+			const int nLeaf = pVis->LeafAt( eye );
+			if ( !bSameBase || nLeaf != cull.m_nVisLeaf || closed != cull.m_VisClosed )
+			{
+				// The 3D skybox is drawn from its own camera, whatever the eye's leaf.
+				const auto drawable = [ &before ]( std::uint32_t n ) { return n < before.size() && ( before[ n ] & vt::map::RASTER_OBJECT_SHOWN ) && !( before[ n ] & vt::map::RASTER_OBJECT_SKYBOX ); };
+				cull.m_ByClusters = bVisClusters ? vt::map::CullByVis( *pVis, scene, eye, {}, true, false, bounds, drawable ) : vt::map::VisCull_t{};
+				cull.m_ByAreas = bVisAreas ? vt::map::CullByVis( *pVis, scene, eye, closed, false, true, bounds, drawable ) : vt::map::VisCull_t{};
+				cull.m_nVisLeaf = nLeaf;
+				cull.m_VisClosed = closed;
+			}
+			for ( const std::uint32_t n : cull.m_ByAreas.m_Unseen )
+				counts.m_nByAreas += hide( n );
+			for ( const std::uint32_t n : cull.m_ByClusters.m_Unseen )
+				counts.m_nByClusters += hide( n );
+			const vt::map::VisCull_t &any = bVisClusters ? cull.m_ByClusters : cull.m_ByAreas;
+			counts.m_nCluster = any.m_nCluster;
+			counts.m_nClusters = pVis->GetClusterCount();
+			counts.m_nSeenClusters = bVisClusters ? cull.m_ByClusters.m_nSeenClusters : pVis->GetClusterCount();
+			counts.m_nArea = any.m_nArea;
+			counts.m_nAreas = std::max( 0, pVis->GetAreaCount() - 1 ); // area 0 is no area
+			counts.m_nReachedAreas = bVisAreas ? std::max( 0, cull.m_ByAreas.m_nReachedAreas - ( cull.m_ByAreas.m_nArea > 0 ? 0 : 1 ) ) : counts.m_nAreas;
+		}
+		else
+		{
+			cull.m_nVisLeaf = -2;
+		}
+		counts.m_nDrawn = static_cast<int>( std::ranges::count_if( *pFlags, []( std::uint8_t n ) { return ( n & vt::map::RASTER_OBJECT_SHOWN ) != 0; } ) );
+		m_CullCounts = counts;
+		// The same flags as the frame before keep the renderer from uploading them again.
+		if ( !cull.m_pFlags || *cull.m_pFlags != *pFlags )
+			cull.m_pFlags = std::move( pFlags );
+		if ( cull.m_pMaterialsFrom != frame.m_pMaterials || !cull.m_pMaterials )
+		{
+			auto pMaterials = std::make_shared<std::vector<vt::map::RasterMaterial_t>>( frame.m_pMaterials ? *frame.m_pMaterials : std::vector<vt::map::RasterMaterial_t>{} );
+			vt::map::RasterMaterial_t material;
+			material.m_Shade.m_bUnlit = true;
+			material.m_Shade.m_bVertexColor = true;
+			material.m_bNoCull = true;
+			pMaterials->push_back( material );
+			cull.m_pMaterials = std::move( pMaterials );
+			cull.m_pVoidMesh.reset();
+		}
+		if ( !bSameBase || closed != cull.m_ClosedPortals || !cull.m_pVoidMesh )
+		{
+			auto pMesh = std::make_shared<vt::map::CMapMesh>();
+			const auto nMaterial = static_cast<std::uint32_t>( cull.m_pMaterials->size() - 1 );
+			for ( const std::uint32_t e : closed )
+			{
+				const std::uint32_t nObject = scene.EntityObject( e );
+				for ( const std::uint32_t nSolid : scene.m_Map.m_Entities[ e ].m_Solids )
+				{
+					if ( nSolid >= scene.m_Solids.size() || scene.m_Map.m_Solids[ nSolid ].m_bDeleted )
+						continue;
+					for ( const vt::map::FaceGeometry_t &face : scene.m_Solids[ nSolid ].m_Faces )
+					{
+						if ( face.m_Points.size() < 3 )
+							continue;
+						const auto nBase = static_cast<std::uint32_t>( pMesh->m_Vertices.size() );
+						for ( const vt::map::Point_t &point : face.m_Points )
+						{
+							vt::map::MeshVertex_t vertex;
+							vertex.m_vecPosition = vt::map::ToVec3( point );
+							vertex.m_vecNormal = {}; // the colour: black
+							vertex.m_flAlpha = 1.0f;
+							vertex.m_nObject = nObject;
+							pMesh->m_Vertices.push_back( vertex );
+						}
+						if ( pMesh->m_Batches.empty() )
+							pMesh->m_Batches.push_back( { nMaterial, ~0u, 0, 0 } );
+						for ( std::uint32_t k = 1; k + 1 < face.m_Points.size(); k++ )
+							pMesh->m_Indices.insert( pMesh->m_Indices.end(), { nBase, nBase + k, nBase + k + 1 } );
+						pMesh->m_Batches.back().m_nIndexCount = static_cast<std::uint32_t>( pMesh->m_Indices.size() );
+					}
+				}
+			}
+			cull.m_pVoidMesh = pMesh->m_Indices.empty() ? nullptr : std::shared_ptr<const vt::map::CMapMesh>( std::move( pMesh ) );
+		}
+		cull.m_ClosedPortals = closed;
+		cull.m_Eye = eye;
+		cull.m_pFlagsFrom = frame.m_pFlags;
+		cull.m_pMaterialsFrom = frame.m_pMaterials;
+		cull.m_nScene = scene.m_nRevision;
+		cull.m_nChoices = nChoices;
+		cull.m_pVisFrom = m_pCompiledVis;
+		cull.m_bValid = true;
+	}
+	frame.m_pFlags = cull.m_pFlags;
+	frame.m_pMaterials = cull.m_pMaterials;
+	frame.m_pVoidMesh = cull.m_pVoidMesh;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The solids with a hint or skip side: vvis cuts the map up along them, and the
+//          game draws neither.
+//-----------------------------------------------------------------------------
+const std::vector<std::uint32_t> &CMapRenderData::GetHintObjects( const vt::map::CScene &scene )
+{
+	if ( m_HintsFor != std::pair{ &scene, scene.m_nRevision } )
+	{
+		m_HintsFor = { &scene, scene.m_nRevision };
+		m_HintObjects.clear();
+		for ( std::size_t nSolid = 0; nSolid < scene.m_Map.m_Solids.size() && nSolid < scene.m_SolidObjects.size(); nSolid++ )
+		{
+			const vt::map::Solid_t &solid = scene.m_Map.m_Solids[ nSolid ];
+			const bool bHint = !solid.m_bDeleted && std::ranges::any_of( solid.m_Sides, []( const vt::map::Side_t &side ) {
+				return vt::kv1::EqualsIgnoreCase( side.m_szMaterial, "TOOLS/TOOLSHINT" ) || vt::kv1::EqualsIgnoreCase( side.m_szMaterial, "TOOLS/TOOLSSKIP" );
+			} );
+			if ( bHint )
+				m_HintObjects.push_back( scene.SolidObject( nSolid ) );
+		}
+		std::ranges::sort( m_HintObjects );
+	}
+	return m_HintObjects;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The wireframe preview's colours, as mat_wireframe draws each kind of thing:
+//          world brushes pink, models (props and brush entities) cyan, displacements and
+//          sprites green, overlays and decals yellow; hint and skip brushes, which it never
+//          draws, orange, and what only the editor shows grey.
+//-----------------------------------------------------------------------------
+std::shared_ptr<const std::vector<std::array<std::uint8_t, 3>>> CMapRenderData::GetKindColors( const vt::map::CScene &scene )
+{
+	if ( m_pKindColors && m_KindColorsFor == std::pair{ &scene, scene.m_nRevision } )
+		return m_pKindColors;
+	m_KindColorsFor = { &scene, scene.m_nRevision };
+	auto pColors = std::make_shared<std::vector<std::array<std::uint8_t, 3>>>( scene.GetObjectCount(), mapstyle::WIREFRAME_EDITOR_ONLY );
+	const std::vector<std::uint32_t> &hints = GetHintObjects( scene );
+	for ( std::uint32_t n = 0; n < scene.GetObjectCount(); n++ )
+	{
+		const int nEntity = scene.GetObjectEntity( n );
+		const vt::map::Entity_t *pEntity = nEntity >= 0 && static_cast<std::size_t>( nEntity ) < scene.m_Map.m_Entities.size() ? &scene.m_Map.m_Entities[ static_cast<std::size_t>( nEntity ) ] : nullptr;
+		const std::string_view szClass = pEntity ? pEntity->GetClassname() : std::string_view{ "worldspawn" };
+		std::array<std::uint8_t, 3> &color = ( *pColors )[ n ];
+		if ( scene.IsSolidObject( n ) )
+		{
+			const vt::map::Solid_t &solid = scene.m_Map.m_Solids[ scene.GetIndex( n ) ];
+			const bool bDisplaced = std::ranges::any_of( solid.m_Sides, []( const vt::map::Side_t &side ) { return static_cast<bool>( side.m_pDisp ); } );
+			if ( std::ranges::binary_search( hints, n ) )
+				color = mapstyle::WIREFRAME_HINT;
+			else if ( bDisplaced )
+				color = mapstyle::WIREFRAME_DISPLACEMENT;
+			else if ( vt::kv1::EqualsIgnoreCase( szClass, "worldspawn" ) || vt::kv1::EqualsIgnoreCase( szClass, "func_detail" ) )
+				color = mapstyle::WIREFRAME_WORLD;
+			else
+				color = mapstyle::WIREFRAME_MODEL;
+			continue;
+		}
+		if ( !pEntity )
+			continue;
+		if ( vt::kv1::EqualsIgnoreCase( szClass, "info_overlay" ) || vt::kv1::EqualsIgnoreCase( szClass, "infodecal" ) )
+			color = mapstyle::WIREFRAME_DECAL;
+		else if ( vt::kv1::EqualsIgnoreCase( szClass, "env_sprite" ) || vt::kv1::EqualsIgnoreCase( szClass, "env_glow" ) )
+			color = mapstyle::WIREFRAME_SPRITE;
+		else if ( const std::string_view szModel = pEntity->GetValue( "model" ); !szModel.empty() && !szModel.starts_with( '*' ) )
+			color = mapstyle::WIREFRAME_MODEL;
+	}
+	m_pKindColors = std::move( pColors );
+	return m_pKindColors;
 }
 
 //-----------------------------------------------------------------------------
@@ -969,14 +1192,15 @@ MapFrame_t CMapRenderData::Snapshot( const vt::map::CViewCamera &camera, const v
 	if ( m_pParticles && ( settings.m_bParticles || settings.m_bDetailProps ) && bTextured && pScene )
 	{
 		const std::uint32_t nFirst = m_Frame.m_pMaterials ? static_cast<std::uint32_t>( m_Frame.m_pMaterials->size() ) : 0;
-		pParticles = m_pParticles->BuildMesh( camera.m_Eye, camera.GetRight(), camera.GetUp(), nFirst, settings.m_bParticlesSelected ? &m_Document.GetSelection() : nullptr, settings.m_bParticles, settings.m_bDetailProps );
+		const vt::map::CViewFrustum frustum = camera.GetFrustum();
+		pParticles = m_pParticles->BuildMesh( camera.m_Eye, camera.GetRight(), camera.GetUp(), nFirst, settings.m_bParticlesSelected ? &m_Document.GetSelection() : nullptr, settings.m_bParticles, settings.m_bDetailProps, &frustum );
 		const auto &pOwn = m_pParticles->GetMaterials();
-		if ( pParticles && std::pair<const void *, const void *>{ m_Frame.m_pMaterials.get(), pOwn.get() } != m_WithParticlesFor )
+		if ( pParticles && ( m_Frame.m_pMaterials != m_WithParticlesFor.first || pOwn != m_WithParticlesFor.second ) )
 		{
 			auto pAll = std::make_shared<std::vector<vt::map::RasterMaterial_t>>( m_Frame.m_pMaterials ? *m_Frame.m_pMaterials : std::vector<vt::map::RasterMaterial_t>{} );
 			pAll->insert( pAll->end(), pOwn->begin(), pOwn->end() );
 			m_pWithParticles = std::move( pAll );
-			m_WithParticlesFor = { m_Frame.m_pMaterials.get(), pOwn.get() };
+			m_WithParticlesFor = { m_Frame.m_pMaterials, pOwn };
 		}
 	}
 	MapFrame_t frame = m_Frame;
@@ -985,6 +1209,10 @@ MapFrame_t CMapRenderData::Snapshot( const vt::map::CViewCamera &camera, const v
 		frame.m_pParticleMesh = std::move( pParticles );
 		frame.m_pMaterials = m_pWithParticles;
 	}
+	if ( settings.m_bPortalCull && pScene && frame.m_pFlags )
+		ApplyPortalCull( frame, camera.m_Eye, settings );
+	else
+		m_CullCounts.m_bOn = false;
 	frame.m_Camera = camera;
 	frame.m_Options = options;
 	frame.m_Options.m_bToolTextures = settings.m_bToolTextures;
@@ -997,6 +1225,13 @@ MapFrame_t CMapRenderData::Snapshot( const vt::map::CViewCamera &camera, const v
 	frame.m_Options.m_Shade.m_bLightHdr = preferences.m_bLightHdr;
 	frame.m_Options.m_Shade.m_bLightOnly = preferences.m_bLightOnly;
 	frame.m_Options.m_Shade.m_flMonitorGamma = static_cast<float>( std::clamp( preferences.m_flLightMonitorGamma, 1.6, 2.6 ) );
+	// The visibility preview is mat_wireframe 3: the edges of what is drawn, through each other
+	// and through the faces, coloured by kind; over the textured, flat and lighting views too.
+	if ( settings.m_bPortalCull && pScene )
+	{
+		frame.m_pLineColors = GetKindColors( *pScene );
+		frame.m_Options.m_bEdgesOverFaces = options.m_Shade.m_nMode != vt::map::RasterMode_t::RASTER_MODE_WIREFRAME;
+	}
 	const vt::map::RasterMode_t nMode = options.m_Shade.m_nMode;
 	if ( nMode == vt::map::RasterMode_t::RASTER_MODE_LIGHTING && pScene && m_pLighting )
 	{

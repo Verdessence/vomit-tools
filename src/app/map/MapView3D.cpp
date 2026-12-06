@@ -288,6 +288,7 @@ CMapView3D::CMapView3D( CMapEditor &editor, MapViewType_t nType, QWidget *pParen
 	m_Camera.m_flNear = mapstyle::NEAR_PLANE;
 	// Not ApplyPreferences: that tells the editor, which is still making its panes.
 	m_Camera.m_flFov = CPreferences::Instance().GetMapPreferences().m_flFov;
+	m_Camera.m_bHorPlus = CPreferences::Instance().GetMapPreferences().m_bFovHorPlus;
 	m_Camera.m_flFar = CPreferences::Instance().GetMapPreferences().m_flRenderDistance;
 	static_cast<void>( CMapEventClock::Get() );
 	m_pPaintPreview = new QTimer( this );
@@ -470,7 +471,8 @@ MapFrame_t CMapView3D::MakeFrame( QSize size )
 	options.m_Shade.m_nMode = GetMode();
 	options.m_Shade.m_vecSelection = vector( colors.m_Selection3D );
 	options.m_Shade.m_flSelectionTint = static_cast<float>( preferences.m_flSelectionTint );
-	options.m_Shade.m_vecFaceShade = { mapstyle::FACE_SHADE[ 0 ], mapstyle::FACE_SHADE[ 1 ], mapstyle::FACE_SHADE[ 2 ] };
+	options.m_Shade.m_vecFaceShade = { static_cast<float>( preferences.m_flFaceShadeX ), static_cast<float>( preferences.m_flFaceShadeY ), static_cast<float>( preferences.m_flFaceShadeZ ) };
+	options.m_Shade.m_vecFaceShadeBack = { static_cast<float>( preferences.m_flFaceShadeBackX ), static_cast<float>( preferences.m_flFaceShadeBackY ), static_cast<float>( preferences.m_flFaceShadeBackZ ) };
 	options.m_Shade.m_flLuxelShade = static_cast<float>( preferences.m_flLightmapGridShade );
 	options.m_Shade.m_vecInstance = vector( colors.m_Instance );
 	options.m_Shade.m_flInstanceTint = static_cast<float>( preferences.m_flInstanceTint );
@@ -489,7 +491,7 @@ MapFrame_t CMapView3D::MakeFrame( QSize size )
 		if ( camera.IsOrthographic() )
 			options.m_Shade.m_flGridPixel = static_cast<float>( 1.0 / camera.m_flOrthoScale );
 		else
-			options.m_Shade.m_flGridPerDistance = static_cast<float>( 2.0 * std::tan( std::clamp( camera.m_flFov, 1.0, 179.0 ) * std::numbers::pi / 360.0 ) / camera.m_nWidth );
+			options.m_Shade.m_flGridPerDistance = static_cast<float>( 2.0 * std::tan( camera.GetHorizontalFov() * std::numbers::pi / 360.0 ) / camera.m_nWidth );
 	}
 	// The world grid (Shift+P): the same lines on a plane of its own, in any look.
 	if ( const MapViewSettings_t &settings = m_Editor.GetSettings(); settings.m_bWorldGrid )
@@ -1015,6 +1017,207 @@ void CMapView3D::PaintOriginAxes( QPainter &painter ) const
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: Each shown entity near the camera labelled with its classname, and its targetname
+//          under it when it has one: over a point entity's box, or over the middle of a brush
+//          entity's top. One that something else drawn stands in front of is left out, so the
+//          labels don't pile up through walls, unless they are asked for over walls; the
+//          nearest go first when there are many.
+//-----------------------------------------------------------------------------
+void CMapView3D::PaintEntityLabels( QPainter &painter )
+{
+	const vt::map::CScene *pScene = GetDocument().GetScene();
+	if ( !m_Editor.GetSettings().m_bEntityLabels || !pScene )
+		return;
+	const vt::map::CViewCamera camera = GetSizedCamera();
+	const MapViewSettings_t &settings = m_Editor.GetSettings();
+	// Where each shown entity's label goes, worked out again only when the map or what is
+	// shown changes: over a point entity's box, over the middle of a brush entity's top.
+	const std::uint64_t nState = GetDocument().GetStateGeneration();
+	if ( pScene != m_pLabelAnchorsFor || pScene->m_nRevision != m_nLabelAnchorsRevision || nState != m_nLabelAnchorsState )
+	{
+		m_pLabelAnchorsFor = pScene;
+		m_nLabelAnchorsRevision = pScene->m_nRevision;
+		m_nLabelAnchorsState = nState;
+		m_LabelAnchors.clear();
+		m_ShownLabels.clear();
+		m_VisibleLabelAnchors.clear();
+		m_bShownLabelsValid = false;
+		for ( std::size_t e = 0; e < pScene->m_Map.m_Entities.size(); e++ )
+		{
+			const vt::map::Entity_t &entity = pScene->m_Map.m_Entities[ e ];
+			const std::uint32_t nObject = pScene->EntityObject( e );
+			// func_detail is world geometry grouped for the compile: thousands of them in a
+			// decompiled map would bury the entities worth naming.
+			if ( entity.m_bDeleted || !GetDocument().IsShown( nObject ) || vt::kv1::EqualsIgnoreCase( entity.GetClassname(), "func_detail" ) )
+				continue;
+			vt::map::Point_t at = pScene->m_Entities[ e ].m_Origin;
+			if ( pScene->m_Entities[ e ].m_bPoint )
+			{
+				// The box is around the origin, not in the world.
+				const vt::map::Box_t &box = pScene->m_Entities[ e ].m_Box;
+				if ( !box.IsEmpty() )
+					at[ 2 ] += box.m_Maxs[ 2 ];
+			}
+			else
+			{
+				const vt::map::Box_t box = GetDocument().GetObjectBounds( nObject );
+				if ( box.IsEmpty() )
+					continue;
+				at = box.GetCenter();
+				at[ 2 ] = box.m_Maxs[ 2 ];
+			}
+			m_LabelAnchors.push_back( { e, at } );
+		}
+	}
+	// Which of them show from here, worked out again only when the camera, the view's size or
+	// what may hide them changes (a repaint for a hover or a tool's handles reuses it).
+	const std::array<double, 9> key{ camera.m_Eye[ 0 ], camera.m_Eye[ 1 ], camera.m_Eye[ 2 ], camera.m_flYaw, camera.m_flPitch, camera.m_flFov, camera.m_flOrthoScale, static_cast<double>( camera.m_nWidth ), static_cast<double>( camera.m_nHeight ) };
+	const int nFlags = ( settings.m_bEntityLabelsFront ? 1 : 0 ) | ( settings.m_bToolTextures ? 2 : 0 ) | ( settings.m_bNodraw ? 4 : 0 );
+	const bool bCameraMoved = m_bShownLabelsValid && nFlags == m_nShownLabelsFlags && key != m_ShownLabelsKey;
+	if ( bCameraMoved && !m_bLabelsSettled )
+	{
+		// While the camera moves, the labels found last follow it on screen and the rays wait
+		// till it rests: a busy map's few hundred traces a frame would make the view lag.
+		m_ShownLabels.clear();
+		std::vector<std::pair<double, std::size_t>> order;
+		for ( std::size_t i = 0; i < m_VisibleLabelAnchors.size(); i++ )
+		{
+			const LabelAnchor_t &anchor = m_LabelAnchors[ m_VisibleLabelAnchors[ i ] ];
+			const double flDistance = vt::map::Length( vt::map::Subtract( anchor.m_At, camera.m_Eye ) );
+			if ( flDistance <= mapstyle::ENTITY_LABEL_RANGE && flDistance >= 1.0 )
+				order.emplace_back( flDistance, i );
+		}
+		std::ranges::sort( order );
+		for ( const auto &[ flDistance, i ] : order )
+		{
+			const LabelAnchor_t &anchor = m_LabelAnchors[ m_VisibleLabelAnchors[ i ] ];
+			if ( const auto projected = camera.Project( anchor.m_At ) )
+			{
+				const QPointF point{ ( *projected )[ 0 ], ( *projected )[ 1 ] };
+				if ( rect().contains( point.toPoint() ) )
+					m_ShownLabels.push_back( { anchor.m_nEntity, point } );
+			}
+		}
+		if ( !m_pLabelTimer )
+		{
+			m_pLabelTimer = new QTimer( this );
+			m_pLabelTimer->setSingleShot( true );
+			connect( m_pLabelTimer, &QTimer::timeout, this, [ this ] {
+				m_bLabelsSettled = true;
+				RedrawLabels();
+			} );
+		}
+		m_pLabelTimer->start( mapstyle::ENTITY_LABEL_SETTLE_MS );
+	}
+	else if ( !m_bShownLabelsValid || key != m_ShownLabelsKey || nFlags != m_nShownLabelsFlags )
+	{
+		m_bLabelsSettled = false;
+		m_bShownLabelsValid = true;
+		m_ShownLabelsKey = key;
+		m_nShownLabelsFlags = nFlags;
+		m_ShownLabels.clear();
+		m_VisibleLabelAnchors.clear();
+		struct Near_t
+		{
+			std::size_t m_nAnchor;
+			double m_flDistance;
+		};
+		std::vector<Near_t> nearby;
+		const double flRange2 = mapstyle::ENTITY_LABEL_RANGE * mapstyle::ENTITY_LABEL_RANGE;
+		for ( std::size_t i = 0; i < m_LabelAnchors.size(); i++ )
+		{
+			const vt::map::Point_t to = vt::map::Subtract( m_LabelAnchors[ i ].m_At, camera.m_Eye );
+			const double flDistance2 = vt::map::Dot( to, to );
+			if ( flDistance2 <= flRange2 && flDistance2 >= 1.0 )
+				nearby.push_back( { i, std::sqrt( flDistance2 ) } );
+		}
+		std::ranges::sort( nearby, {}, &Near_t::m_flDistance );
+		std::optional<MapFrame_t> frame;
+		std::optional<vt::map::RasterScene_t> scene;
+		std::vector<const vt::map::CMapMesh *> occluders;
+		for ( const Near_t &near : nearby )
+		{
+			if ( m_ShownLabels.size() >= static_cast<std::size_t>( mapstyle::ENTITY_LABEL_MAX ) )
+				break;
+			const LabelAnchor_t &anchor = m_LabelAnchors[ near.m_nAnchor ];
+			const auto projected = camera.Project( anchor.m_At );
+			if ( !projected )
+				continue;
+			const QPointF point{ ( *projected )[ 0 ], ( *projected )[ 1 ] };
+			if ( !rect().contains( point.toPoint() ) )
+				continue;
+			// Its own faces (a brush entity's) don't hide it; anything else nearer does, unless
+			// the names are asked for over walls. The scene to trace is made only once one is
+			// on screen.
+			if ( !settings.m_bEntityLabelsFront )
+			{
+				if ( !scene )
+				{
+					frame = MakeFrame( size() );
+					scene = frame->MakeScene();
+					occluders = scene->m_Meshes;
+				}
+				bool bHidden = false;
+				const vt::map::Point_t dir = vt::map::Scale( vt::map::Subtract( anchor.m_At, camera.m_Eye ), 1.0 / near.m_flDistance );
+				if ( pScene->m_Entities[ anchor.m_nEntity ].m_bPoint )
+				{
+					// A point entity is one object: the first thing hit that isn't it hides it.
+					if ( vt::map::TraceBlocked( *scene, settings.m_bToolTextures, settings.m_bNodraw, camera.m_Eye, dir, near.m_flDistance - 1.0, occluders, pScene->EntityObject( anchor.m_nEntity ) ) )
+						continue;
+				}
+				else
+				{
+					for ( const vt::map::TraceHit_t &hit : vt::map::TraceScene( *scene, settings.m_bToolTextures, settings.m_bNodraw, camera.m_Eye, dir, near.m_flDistance - 1.0 ) )
+					{
+						if ( hit.m_nObject == pScene->EntityObject( anchor.m_nEntity ) )
+							continue;
+						if ( hit.m_nObject < pScene->m_Objects.size() && pScene->m_Objects[ hit.m_nObject ].m_bSolid )
+						{
+							const std::size_t nSolid = pScene->m_Objects[ hit.m_nObject ].m_nIndex;
+							if ( nSolid < pScene->m_Map.m_Solids.size() && pScene->m_Map.m_Solids[ nSolid ].m_nEntity == static_cast<int>( anchor.m_nEntity ) )
+								continue;
+						}
+						bHidden = true;
+						break;
+					}
+				}
+				if ( bHidden )
+					continue;
+			}
+			m_ShownLabels.push_back( { anchor.m_nEntity, point } );
+			m_VisibleLabelAnchors.push_back( near.m_nAnchor );
+		}
+	}
+	if ( m_ShownLabels.empty() )
+		return;
+	painter.save();
+	QFont font = painter.font();
+	font.setPointSizeF( std::max( 7.0, font.pointSizeF() * 0.85 ) );
+	painter.setFont( font );
+	const QFontMetrics metrics( font );
+	// The farthest first, so nearer ones are drawn over them.
+	for ( auto it = m_ShownLabels.rbegin(); it != m_ShownLabels.rend(); ++it )
+	{
+		const QPointF point = it->m_Point;
+		const vt::map::Entity_t &entity = pScene->m_Map.m_Entities[ it->m_nEntity ];
+		const QString szClass = QString::fromUtf8( entity.GetClassname() );
+		const QString szName = QString::fromUtf8( entity.GetValue( "targetname" ) );
+		const int nWidth = std::max( metrics.horizontalAdvance( szClass ), szName.isEmpty() ? 0 : metrics.horizontalAdvance( szName ) );
+		const int nLines = szName.isEmpty() ? 1 : 2;
+		const QRectF back{ point.x() - nWidth / 2.0 - 3.0, point.y() - nLines * metrics.height() - 6.0, nWidth + 6.0, nLines * metrics.height() + 2.0 };
+		painter.fillRect( back, mapstyle::ENTITY_LABEL_BACK );
+		painter.setPen( Qt::white );
+		painter.drawText( QRectF{ back.left(), back.top() + 1.0, back.width(), static_cast<double>( metrics.height() ) }, Qt::AlignCenter, szClass );
+		if ( !szName.isEmpty() )
+		{
+			painter.setPen( mapstyle::ENTITY_LABEL_NAME );
+			painter.drawText( QRectF{ back.left(), back.top() + 1.0 + metrics.height(), back.width(), static_cast<double>( metrics.height() ) }, Qt::AlignCenter, szName );
+		}
+	}
+	painter.restore();
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: Which way each shown point entity near the camera faces, from its angles (or angle):
 //          its own forward (long), left and up (short) in the axes' colours, so a turn that
 //          went wrong shows. A light shows where the compile aims it instead, which reads the
@@ -1139,6 +1342,7 @@ void CMapView3D::PaintLabels( QPainter &painter )
 	PaintGameTexts( painter );
 	PaintOriginAxes( painter );
 	PaintEntityAngles( painter );
+	PaintEntityLabels( painter );
 	PaintTools( painter );
 	PaintPortals( painter );
 	// The axes as the camera sees them, in the bottom left corner: which way is which.
@@ -1404,6 +1608,8 @@ void CMapView3D::mousePressEvent( QMouseEvent *pEvent )
 				UpdateCursor();
 			}
 		}
+		// Off the gizmo, a drag draws a box to select with (a click still picks).
+		m_bSelectBoxArmed = m_nGizmoDrag < 0 && !m_Editor.IsWorldGridEdited() && m_Editor.GetTool() == MapTool_t::MAP_TOOL_SELECT;
 	}
 	// The sprinkle tool paints with the left button; the right one drags the radius.
 	if ( IsSprinkling() && !m_bSpaceHeld && !m_bMouselook )
@@ -1487,12 +1693,13 @@ void CMapView3D::mousePressEvent( QMouseEvent *pEvent )
 		}
 		return;
 	}
-	// The texture tool's right click puts the current texture on the face (Alt: its values too).
+	// The texture tool's right click puts the current texture on the face at the sheet's scale
+	// (the lifted face's: a texture made for scale 6 looks wrong at 0.25), Alt its alignment too.
 	if ( pEvent->button() == Qt::RightButton && m_Editor.GetTool() == MapTool_t::MAP_TOOL_TEXTURE )
 	{
 		if ( const auto face = FaceAt( pEvent->position() ) )
 		{
-			m_Editor.ApplyToFace( *face, pEvent->modifiers().testFlag( Qt::AltModifier ) );
+			m_Editor.ApplyToFace( *face, pEvent->modifiers().testFlag( Qt::AltModifier ), true );
 		}
 	}
 	// Hammer++'s right click on the gizmo goes round its modes; anywhere else, the menu of what
@@ -1938,6 +2145,8 @@ void CMapView3D::DragBlock( QPointF at, Qt::KeyboardModifiers modifiers )
 	vt::map::Point_t to = plane.ToLocal( vt::map::Add( origin, vt::map::Scale( direction, flGap / flAlong ) ) );
 	if ( flGrid > 0.0 )
 		to = { std::round( to[ 0 ] / flGrid ) * flGrid, std::round( to[ 1 ] / flGrid ) * flGrid, 0.0 };
+	// Drawn on a plane, the shapes stand on it: the top view's frame, turned with the plane.
+	m_Editor.SetNewBoxView( {} );
 	vt::map::Box_t local;
 	local.Add( vt::map::Point_t{ m_BlockFrom[ 0 ], m_BlockFrom[ 1 ], 0.0 } );
 	local.Add( vt::map::Point_t{ to[ 0 ], to[ 1 ], m_flBlockDepth } );
@@ -2054,7 +2263,7 @@ void CMapView3D::SetOrthographic( bool bOrthographic )
 	{
 		flDistance = std::max( 16.0, vt::map::Dot( vt::map::Subtract( surface->first, m_Camera.m_Eye ), m_Camera.GetForward() ) );
 	}
-	const double flFocal = std::max( 1, width() ) / 2.0 / std::tan( std::clamp( m_Camera.m_flFov, 1.0, 179.0 ) * std::numbers::pi / 360.0 );
+	const double flFocal = std::max( 1, width() ) / 2.0 / std::tan( GetSizedCamera().GetHorizontalFov() * std::numbers::pi / 360.0 );
 	m_Camera.m_flOrthoScale = std::clamp( flFocal / flDistance, ORTHO_SMALLEST, ORTHO_LARGEST );
 	Changed();
 }
@@ -2349,6 +2558,15 @@ void CMapView3D::mouseMoveEvent( QMouseEvent *pEvent )
 	if ( m_nGizmoDrag >= 0 && ( pEvent->buttons() & Qt::LeftButton ) )
 	{
 		PreviewGizmo( pEvent->position(), pEvent->modifiers() );
+		return;
+	}
+	if ( m_bSelectBoxArmed && pEvent->buttons() == Qt::LeftButton && !m_bSpaceHeld && !m_bMouselook )
+	{
+		if ( m_SelectBox || ( at - m_PressAt ).manhattanLength() > 4 )
+		{
+			m_SelectBox = QRect( m_PressAt, at ).normalized();
+			RedrawLabels();
+		}
 		return;
 	}
 	if ( ( m_nBoxFace >= 0 || m_nBoxPlane >= 0 ) && ( pEvent->buttons() & Qt::LeftButton ) )
@@ -2656,6 +2874,16 @@ void CMapView3D::mouseReleaseEvent( QMouseEvent *pEvent )
 		EndSprinkle( true );
 		return;
 	}
+	if ( pEvent->button() == Qt::LeftButton && m_bSelectBoxArmed )
+	{
+		m_bSelectBoxArmed = false;
+		if ( const std::optional<QRect> box = std::exchange( m_SelectBox, std::nullopt ) )
+		{
+			SelectInBox( *box, pEvent->modifiers().testFlag( Qt::ControlModifier ) );
+			RedrawLabels();
+			return;
+		}
+	}
 	if ( !bWasLeft || m_bMoved || m_bSpaceHeld || m_bMouselook || pEvent->button() != Qt::LeftButton )
 	{
 		return;
@@ -2766,24 +2994,14 @@ std::optional<vt::map::FaceRef_t> CMapView3D::FaceAt( QPointF at, bool bThroughO
 //-----------------------------------------------------------------------------
 std::vector<bool> CMapView3D::BrushesHide( std::span<const vt::map::Point_t> points, std::span<const std::uint32_t> objects )
 {
-	std::vector<bool> hidden( points.size(), false );
 	const MapFrame_t frame = MakeFrame( size() );
 	if ( !frame.m_pScene )
-		return hidden;
+		return std::vector<bool>( points.size(), false );
 	const vt::map::RasterScene_t scene = frame.MakeScene();
 	std::vector<const vt::map::CMapMesh *> brushes{ &frame.m_pScene->GetMesh(), &frame.m_pScene->GetEditMesh() };
 	for ( const auto &entry : frame.m_pScene->m_SolidMeshes )
 		brushes.push_back( entry.second.get() );
-	for ( std::size_t i = 0; i < points.size(); i++ )
-	{
-		const auto screen = frame.m_Camera.Project( points[ i ] );
-		if ( !screen )
-			continue;
-		const auto [ from, dir ] = frame.m_Camera.Ray( ( *screen )[ 0 ], ( *screen )[ 1 ] );
-		const double flDistance = vt::map::Dot( vt::map::Subtract( points[ i ], from ), dir ) - 0.1;
-		hidden[ i ] = flDistance > 0 && vt::map::TraceBlocked( scene, m_Editor.GetSettings().m_bToolTextures, m_Editor.GetSettings().m_bNodraw, from, dir, flDistance, brushes, objects[ i ] );
-	}
-	return hidden;
+	return vt::map::TraceBlockedFromCamera( scene, m_Editor.GetSettings().m_bToolTextures, m_Editor.GetSettings().m_bNodraw, frame.m_Camera, points, objects, brushes, 0.1 );
 }
 
 //-----------------------------------------------------------------------------
@@ -3270,6 +3488,14 @@ CMapView::PortalProjection_t CMapView3D::PortalProjection() const
 void CMapView3D::PaintTools( QPainter &painter )
 {
 	UpdateCollapsibleVertices();
+	if ( m_SelectBox )
+	{
+		painter.save();
+		painter.setPen( QPen( Qt::white, 1.0, Qt::DashLine ) );
+		painter.setBrush( QColor( 255, 255, 255, 24 ) );
+		painter.drawRect( QRectF( *m_SelectBox ).adjusted( 0.5, 0.5, -0.5, -0.5 ) );
+		painter.restore();
+	}
 	const std::optional<vt::map::Box_t> &box = m_Editor.GetBlockBox();
 	const std::optional<vt::map::Point_t> &marker = m_Editor.GetEntityMarker();
 	const std::optional<CMapGizmo> gizmo = m_DragGizmo ? m_DragGizmo : GetGizmo();
@@ -3741,6 +3967,46 @@ void CMapView3D::Select( QPointF at, bool bToggle )
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: See MapView3D.h. An object counts when every corner of its bounds is in front of the
+//          camera and inside the box, as the 2D views take what the box wholly holds.
+//-----------------------------------------------------------------------------
+void CMapView3D::SelectInBox( const QRect &box, bool bAdd )
+{
+	CMapDocument &document = GetDocument();
+	const vt::map::CScene *pScene = document.GetScene();
+	if ( !pScene )
+		return;
+	const vt::map::CViewCamera camera = GetSizedCamera();
+	const QRectF area( box );
+	std::vector<std::uint32_t> objects;
+	for ( std::uint32_t n = 0; n < pScene->m_Objects.size(); n++ )
+	{
+		if ( pScene->IsDeleted( n ) || !document.IsShown( n ) )
+			continue;
+		const vt::map::Box_t bounds = document.GetObjectBounds( n );
+		if ( bounds.IsEmpty() )
+			continue;
+		bool bInside = true;
+		for ( int c = 0; c < 8 && bInside; c++ )
+		{
+			const vt::map::Point_t corner{ ( c & 1 ) ? bounds.m_Maxs[ 0 ] : bounds.m_Mins[ 0 ], ( c & 2 ) ? bounds.m_Maxs[ 1 ] : bounds.m_Mins[ 1 ], ( c & 4 ) ? bounds.m_Maxs[ 2 ] : bounds.m_Mins[ 2 ] };
+			const auto projected = camera.Project( corner );
+			bInside = projected && area.contains( QPointF( ( *projected )[ 0 ], ( *projected )[ 1 ] ) );
+		}
+		if ( !bInside )
+			continue;
+		const std::vector<std::uint32_t> expanded = document.Expand( n );
+		objects.insert( objects.end(), expanded.begin(), expanded.end() );
+	}
+	std::ranges::sort( objects );
+	objects.erase( std::unique( objects.begin(), objects.end() ), objects.end() );
+	if ( bAdd )
+		document.AddToSelection( objects );
+	else
+		document.SetSelection( std::move( objects ) );
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: A notch moves the camera a step along its view.
 //-----------------------------------------------------------------------------
 void CMapView3D::wheelEvent( QWheelEvent *pEvent )
@@ -3969,6 +4235,7 @@ void CMapView3D::ApplyPreferences()
 {
 	const MapPreferences_t &preferences = CPreferences::Instance().GetMapPreferences();
 	m_Camera.m_flFov = preferences.m_flFov;
+	m_Camera.m_bHorPlus = preferences.m_bFovHorPlus;
 	m_Camera.m_flFar = preferences.m_flRenderDistance;
 	Changed();
 }
@@ -4048,7 +4315,7 @@ void CMapView3D::CenterOn( const vt::map::Box_t &box )
 	}
 	const vt::map::Point_t center = box.GetCenter();
 	const double flRadius = vt::map::Length( box.GetSize() ) * 0.5;
-	const double flDistance = std::max( 64.0, flRadius / std::tan( m_Camera.m_flFov * 3.14159265358979 / 360.0 ) ) + flRadius * 0.25;
+	const double flDistance = std::max( 64.0, flRadius / std::tan( std::min( m_Camera.m_flFov, GetSizedCamera().GetHorizontalFov() ) * 3.14159265358979 / 360.0 ) ) + flRadius * 0.25;
 	m_Camera.m_Eye = vt::map::Subtract( center, vt::map::Scale( m_Camera.GetForward(), flDistance ) );
 	Changed();
 }

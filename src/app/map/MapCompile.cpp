@@ -8,9 +8,21 @@
 
 #include <QDir>
 #include <QFile>
+#include <QCoreApplication>
 #include <QFileInfo>
+#include <QPointer>
 #include <QProcess>
 #include <QTimer>
+
+namespace
+{
+
+// The game last started, while it runs, and its program: one for the whole app, as the game
+// allows one of itself at a time, whichever map's compile window started it.
+QPointer<QProcess> g_pGame;
+QString g_szGameProgram;
+
+} // namespace
 
 //-----------------------------------------------------------------------------
 // Purpose:
@@ -132,6 +144,16 @@ void CCompileRunner::RunNext()
 			CommandDone( false );
 			return;
 		}
+		// The game is still up from the last run: a second one would only be refused (one
+		// instance at a time); the running one loads the new map with "map" in its console.
+		if ( g_pGame && g_pGame->state() != QProcess::NotRunning && g_szGameProgram == szProgram )
+		{
+			const auto it = std::ranges::find( arguments, QStringLiteral( "+map" ) );
+			const QString szMap = it != arguments.end() && std::next( it ) != arguments.end() ? *std::next( it ) : QString{};
+			Append( szMap.isEmpty() ? tr( "The game is still running: it wasn't started again.\n" ) : tr( "The game is still running: it wasn't started again. Type \"map %1\" in its console for the new compile.\n" ).arg( szMap ) );
+			CommandDone( true );
+			return;
+		}
 		StartGame( szProgram, arguments );
 		return;
 	}
@@ -144,7 +166,9 @@ void CCompileRunner::RunNext()
 //-----------------------------------------------------------------------------
 void CCompileRunner::StartGame( const QString &szProgram, const QStringList &arguments )
 {
-	auto *pGame = new QProcess( this );
+	// The app's rather than the runner's: closing the compile window (which deletes the runner)
+	// mustn't take the game down with it. Its lines reach the log while the window is open.
+	auto *pGame = new QProcess( QCoreApplication::instance() );
 	pGame->setProgram( szProgram );
 	pGame->setArguments( arguments );
 	pGame->setWorkingDirectory( QFileInfo( szProgram ).absolutePath() );
@@ -160,10 +184,8 @@ void CCompileRunner::StartGame( const QString &szProgram, const QStringList &arg
 			}
 		}
 	} );
-	connect( pGame, &QProcess::finished, this, [ this, pGame, szName ]( int nCode, QProcess::ExitStatus nStatus ) {
-		Append( nStatus == QProcess::NormalExit ? tr( "%1 ended with code %2.\n" ).arg( szName ).arg( nCode ) : tr( "%1 crashed.\n" ).arg( szName ) );
-		pGame->deleteLater();
-	} );
+	connect( pGame, &QProcess::finished, this, [ this, szName ]( int nCode, QProcess::ExitStatus nStatus ) { Append( nStatus == QProcess::NormalExit ? tr( "%1 ended with code %2.\n" ).arg( szName ).arg( nCode ) : tr( "%1 crashed.\n" ).arg( szName ) ); } );
+	connect( pGame, &QProcess::finished, pGame, &QObject::deleteLater );
 	connect( pGame, &QProcess::errorOccurred, this, [ this, pGame, szProgram ]( QProcess::ProcessError nError ) {
 		if ( nError == QProcess::FailedToStart )
 		{
@@ -173,6 +195,11 @@ void CCompileRunner::StartGame( const QString &szProgram, const QStringList &arg
 	} );
 	pGame->start();
 	const bool bStarted = pGame->waitForStarted( 5000 );
+	if ( bStarted )
+	{
+		g_pGame = pGame;
+		g_szGameProgram = szProgram;
+	}
 	if ( bStarted )
 	{
 		Append( tr( "%1 started (process %2); what it prints follows.\n" ).arg( szName ).arg( pGame->processId() ) );

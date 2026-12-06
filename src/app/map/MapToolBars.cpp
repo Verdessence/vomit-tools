@@ -147,6 +147,8 @@ QColor MapIconColor( MapIcon_t nIcon, const QColor &text )
 			return grid;
 		case MapIcon_t::MAP_ICON_MODELS_2D:
 		case MapIcon_t::MAP_ICON_NAMES:
+		case MapIcon_t::MAP_ICON_NAMES_FRONT:
+		case MapIcon_t::MAP_ICON_PORTAL_CULL:
 		case MapIcon_t::MAP_ICON_HELPERS:
 		case MapIcon_t::MAP_ICON_SKYBOX:
 		case MapIcon_t::MAP_ICON_SKY_FACES:
@@ -622,6 +624,27 @@ QIcon MakeMapIcon( MapIcon_t nIcon, const QColor &color )
 			// A tag.
 			painter.drawPolygon( QPolygonF{ { QPointF{ 4, 10 }, QPointF{ 20, 10 }, QPointF{ 28, 16 }, QPointF{ 20, 22 }, QPointF{ 4, 22 } } } );
 			painter.drawLine( QPointF{ 8, 16 }, QPointF{ 16, 16 } );
+			break;
+		}
+		case MapIcon_t::MAP_ICON_NAMES_FRONT:
+		{
+			// A wall, and a tag in front of it.
+			painter.setPen( QPen{ color, 2.0, Qt::DashLine } );
+			painter.drawLine( QPointF{ 22, 3 }, QPointF{ 22, 29 } );
+			painter.setPen( QPen{ color, 2.0 } );
+			painter.setBrush( painter.background() );
+			painter.drawPolygon( QPolygonF{ { QPointF{ 3, 10 }, QPointF{ 19, 10 }, QPointF{ 27, 16 }, QPointF{ 19, 22 }, QPointF{ 3, 22 } } } );
+			painter.drawLine( QPointF{ 7, 16 }, QPointF{ 15, 16 } );
+			break;
+		}
+		case MapIcon_t::MAP_ICON_PORTAL_CULL:
+		{
+			// A doorway shut off: nothing seen through it, and a box half behind its edge.
+			painter.setBrush( color );
+			painter.drawRect( QRectF{ 12, 6, 12, 22 } );
+			painter.setBrush( Qt::NoBrush );
+			painter.drawPolyline( QPolygonF{ { QPointF{ 9, 29 }, QPointF{ 9, 3 }, QPointF{ 27, 3 }, QPointF{ 27, 29 } } } );
+			painter.drawRect( QRectF{ 3, 18, 7, 7 } );
 			break;
 		}
 		case MapIcon_t::MAP_ICON_HELPERS:

@@ -97,6 +97,7 @@ void CMapPane::SetType( MapViewType_t nType )
 		m_pView->setFocus();
 	}
 	UpdateCaption();
+	m_Editor.SavePaneTypes();
 }
 
 //-----------------------------------------------------------------------------
@@ -105,7 +106,8 @@ void CMapPane::SetType( MapViewType_t nType )
 void CMapPane::UpdateCaption()
 {
 	const MapViewType_t nType = GetType();
-	m_pCaption->setText( Is2DView( nType ) ? TypeName( nType ) : tr( "Camera" ) );
+	// Hammer++ writes its panes' captions in lower case.
+	m_pCaption->setText( ( Is2DView( nType ) ? TypeName( nType ) : tr( "Camera" ) ).toLower() );
 	m_pCaption->setToolTip( tr( "%1; click to change what this pane shows" ).arg( TypeName( nType ) ) );
 	m_pCaption->adjustSize();
 	m_pCaption->move( 2, 2 );

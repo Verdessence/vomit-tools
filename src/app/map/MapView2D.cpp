@@ -7,6 +7,7 @@
 #include "MapView2D.h"
 #include "MapBrushEdit.h"
 #include <QHideEvent>
+#include "map/Entities.h"
 #include "map/Edit.h"
 
 #include <algorithm>
@@ -42,12 +43,43 @@
 namespace
 {
 
+// The 2D cut's handles, a side in pixels.
+constexpr double CUT_HANDLE = 10.0;
+
 constexpr std::uint32_t NO_OBJECT = ~0u;
 constexpr int SCROLLBAR_SIZE = 14;
 constexpr int DRAG_THRESHOLD = 3;
 // The room an entity's name may take above its box and to the right of its left edge, pixels.
 constexpr double NAME_ROOM_UP = 24.0;
 constexpr double NAME_ROOM_RIGHT = 600.0;
+
+//-----------------------------------------------------------------------------
+// Purpose: The points' convex hull, counter-clockwise (Andrew's monotone chain).
+//-----------------------------------------------------------------------------
+QPolygonF ConvexHull( std::vector<QPointF> points )
+{
+	std::ranges::sort( points, []( const QPointF &a, const QPointF &b ) { return a.x() < b.x() || ( a.x() == b.x() && a.y() < b.y() ); } );
+	if ( points.size() < 3 )
+		return QPolygonF{ points.begin(), points.end() };
+	auto cross = []( const QPointF &o, const QPointF &a, const QPointF &b ) { return ( a.x() - o.x() ) * ( b.y() - o.y() ) - ( a.y() - o.y() ) * ( b.x() - o.x() ); };
+	std::vector<QPointF> hull( points.size() * 2 );
+	std::size_t n = 0;
+	for ( const QPointF &p : points )
+	{
+		while ( n >= 2 && cross( hull[ n - 2 ], hull[ n - 1 ], p ) <= 0.0 )
+			n--;
+		hull[ n++ ] = p;
+	}
+	const std::size_t nLower = n + 1;
+	for ( auto it = points.rbegin() + 1; it != points.rend(); ++it )
+	{
+		while ( n >= nLower && cross( hull[ n - 2 ], hull[ n - 1 ], *it ) <= 0.0 )
+			n--;
+		hull[ n++ ] = *it;
+	}
+	hull.resize( n - 1 );
+	return QPolygonF{ hull.begin(), hull.end() };
+}
 
 //-----------------------------------------------------------------------------
 // Purpose: Whether two rectangles overlap, counting lines and points (zero width or height),
@@ -162,7 +194,8 @@ bool HandleInMode( QPoint where, MapEditMode_t nMode )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Hammer's handles drawn round box: squares to resize, circles to turn, bars to shear.
+// Purpose: Hammer's handles drawn round box: squares to resize, circles to turn, squares at the
+//          sides' middles to shear (Hammer++'s).
 //-----------------------------------------------------------------------------
 void PaintHandles( QPainter &painter, const QRectF &box, MapEditMode_t nMode = MapEditMode_t::MAP_EDIT_MODE_RESIZE )
 {
@@ -187,10 +220,7 @@ void PaintHandles( QPainter &painter, const QRectF &box, MapEditMode_t nMode = M
 				painter.setBrush( Look().m_Colors.m_ToolHandle );
 				painter.setRenderHint( QPainter::Antialiasing, false );
 				break;
-			case MapEditMode_t::MAP_EDIT_MODE_SHEAR:
-				// A bar along the side it slides.
-				painter.drawRect( where.x() == 0 ? handle.adjusted( -handle.width(), 0, handle.width(), 0 ) : handle.adjusted( 0, -handle.height(), 0, handle.height() ) );
-				break;
+			case MapEditMode_t::MAP_EDIT_MODE_SHEAR: painter.drawRect( handle ); break;
 		}
 	}
 }
@@ -727,7 +757,7 @@ std::optional<QRegion> CMapView2D::ChangedPart( bool bPreviewFlipped )
 		QRectF pixels = QRectF{ ToWidget( box.topLeft() ), ToWidget( box.bottomRight() ) }.normalized().adjusted( -flMargin, -flMargin, flMargin, flMargin );
 		if ( bPoint && bNames )
 		{
-			pixels.adjust( 0.0, -NAME_ROOM_UP, NAME_ROOM_RIGHT, 0.0 );
+			pixels.adjust( 0.0, -NAME_ROOM_UP, NAME_ROOM_RIGHT, NAME_ROOM_UP );
 		}
 		pixels = pixels.intersected( view );
 		if ( pixels.isEmpty() )
@@ -943,6 +973,18 @@ void CMapView2D::PaintGrid( QPainter &painter, const QRectF &all ) const
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: Shown, and kept by the 2D Cut panel's cut.
+//-----------------------------------------------------------------------------
+bool CMapView2D::IsDrawn( std::uint32_t nObject ) const
+{
+	const CMapDocument &document = GetDocument();
+	if ( !document.IsShown( nObject ) )
+		return false;
+	const MapViewCut_t &cut = m_Editor.GetSettings().m_Cut2D;
+	return !cut.IsOn() || cut.Keeps( document.GetObjectBounds( nObject ) );
+}
+
+//-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
 double CMapView2D::GetWorldLimit() const
@@ -986,7 +1028,7 @@ void CMapView2D::PaintModels( QPainter &painter ) const
 	bool bAny = false;
 	for ( const MapFlatObject_t &object : m_Objects )
 	{
-		if ( !bModels || ( document.GetGeometryPreviewBase() && std::ranges::binary_search( document.GetPreviewObjects(), object.m_nObject ) ) || object.m_nModelLineCount == 0 || !Overlaps( object.m_Bounds, all ) || !document.IsShown( object.m_nObject ) || !document.IsSelected( object.m_nObject ) )
+		if ( !bModels || ( document.GetGeometryPreviewBase() && std::ranges::binary_search( document.GetPreviewObjects(), object.m_nObject ) ) || object.m_nModelLineCount == 0 || !Overlaps( object.m_Bounds, all ) || !IsDrawn( object.m_nObject ) || !document.IsSelected( object.m_nObject ) )
 		{
 			continue;
 		}
@@ -1004,7 +1046,7 @@ void CMapView2D::PaintModels( QPainter &painter ) const
 	{
 		for ( const vt::map::SpritePlacement_t &sprite : *pSprites )
 		{
-			if ( sprite.m_nObject < flags.size() && document.IsSelected( sprite.m_nObject ) && document.IsShown( sprite.m_nObject ) && !( document.GetGeometryPreviewBase() && std::ranges::binary_search( document.GetPreviewObjects(), sprite.m_nObject ) ) )
+			if ( sprite.m_nObject < flags.size() && document.IsSelected( sprite.m_nObject ) && IsDrawn( sprite.m_nObject ) && !( document.GetGeometryPreviewBase() && std::ranges::binary_search( document.GetPreviewObjects(), sprite.m_nObject ) ) )
 			{
 				selected.push_back( sprite );
 				flags[ sprite.m_nObject ] = vt::map::RASTER_OBJECT_SHOWN;
@@ -1171,12 +1213,14 @@ void CMapView2D::PaintObjects( QPainter &painter, const QRectF &visible, bool bP
 		if ( bModel && !bTextured && !bBoxed )
 		{
 			const vt::map::CMapMesh &props = *m_pProps;
+			// Hammer++ draws a model's edges in a colour of their own; selected, they are red.
+			Batch_t &edges = !bSelected && look.m_bModelColor2D ? batchFor( look.m_Colors.m_Model2D ) : batch;
 			for ( std::uint32_t k = 0; k < object.m_nModelLineCount; k++ )
 			{
 				const std::uint32_t nLine = ( object.m_nFirstModelLine + k ) * 2;
 				const vt::CVec3 &a = props.m_Vertices[ props.m_Lines[ nLine ] ].m_vecPosition;
 				const vt::CVec3 &b = props.m_Vertices[ props.m_Lines[ nLine + 1 ] ].m_vecPosition;
-				batch.m_Lines.emplace_back( ToWidget( Flatten( { a.m_flX, a.m_flY, a.m_flZ } ) ), ToWidget( Flatten( { b.m_flX, b.m_flY, b.m_flZ } ) ) );
+				edges.m_Lines.emplace_back( ToWidget( Flatten( { a.m_flX, a.m_flY, a.m_flZ } ) ), ToWidget( Flatten( { b.m_flX, b.m_flY, b.m_flZ } ) ) );
 			}
 		}
 		if ( bBoxed || ( !bModel && object.m_bPointEntity && object.m_nInstanceLineCount == 0 ) )
@@ -1199,8 +1243,10 @@ void CMapView2D::PaintObjects( QPainter &painter, const QRectF &visible, bool bP
 		if ( settings.m_bCenterHandles && box.width() > look.m_nCenterHandlesFromPixels && box.height() > look.m_nCenterHandlesFromPixels )
 		{
 			const QPointF c = box.center();
-			handles.emplace_back( c.x() - flHalfHandle, c.y() - flHalfHandle, c.x() + flHalfHandle, c.y() + flHalfHandle );
-			handles.emplace_back( c.x() - flHalfHandle, c.y() + flHalfHandle, c.x() + flHalfHandle, c.y() - flHalfHandle );
+			// Hammer++ draws the × in the object's own colour.
+			std::vector<QLineF> &cross = look.m_bCenterHandlesOwnColor ? batch.m_Lines : handles;
+			cross.emplace_back( c.x() - flHalfHandle, c.y() - flHalfHandle, c.x() + flHalfHandle, c.y() + flHalfHandle );
+			cross.emplace_back( c.x() - flHalfHandle, c.y() + flHalfHandle, c.x() + flHalfHandle, c.y() - flHalfHandle );
 		}
 	};
 	for ( const MapFlatObject_t &object : m_Objects )
@@ -1209,7 +1255,7 @@ void CMapView2D::PaintObjects( QPainter &painter, const QRectF &visible, bool bP
 		{
 			continue;
 		}
-		if ( !document.IsShown( object.m_nObject ) )
+		if ( !IsDrawn( object.m_nObject ) )
 		{
 			continue;
 		}
@@ -1279,7 +1325,7 @@ void CMapView2D::PaintObjects( QPainter &painter, const QRectF &visible, bool bP
 	{
 		for ( const vt::map::PathLink_t &link : document.GetPathLinks() )
 		{
-			if ( !document.IsShown( pScene->EntityObject( link.m_nFrom ) ) || !document.IsShown( pScene->EntityObject( link.m_nTo ) ) )
+			if ( !IsDrawn( pScene->EntityObject( link.m_nFrom ) ) || !IsDrawn( pScene->EntityObject( link.m_nTo ) ) )
 				continue;
 			for ( const vt::map::HelperLine_t &line : link.m_Lines )
 			{
@@ -1304,16 +1350,20 @@ void CMapView2D::PaintObjects( QPainter &painter, const QRectF &visible, bool bP
 		painter.setFont( font );
 		for ( const MapFlatObject_t &object : m_Objects )
 		{
-			if ( !object.m_bPointEntity || !Overlaps( object.m_Bounds, names.value_or( visible ) ) || !document.IsShown( object.m_nObject ) )
+			if ( !object.m_bPointEntity || !Overlaps( object.m_Bounds, names.value_or( visible ) ) || !IsDrawn( object.m_nObject ) )
 			{
 				continue;
 			}
 			const std::size_t nEntity = pScene->GetIndex( object.m_nObject );
 			const vt::map::Entity_t &entity = pScene->m_Map.m_Entities[ nEntity ];
-			const std::string_view szName = entity.GetValue( "targetname" ).empty() ? entity.GetClassname() : entity.GetValue( "targetname" );
+			// Hammer++'s: the class above the box and the targetname, if any, under it.
+			const std::string_view szClass = entity.GetClassname();
+			const std::string_view szName = entity.GetValue( "targetname" );
 			const QRectF box = QRectF{ ToWidget( object.m_Bounds.topLeft() ), ToWidget( object.m_Bounds.bottomRight() ) }.normalized();
 			painter.setPen( ColorOf( object ) );
-			painter.drawText( QPointF{ box.left(), box.top() - 3.0 }, QString::fromUtf8( szName.data(), static_cast<qsizetype>( szName.size() ) ) );
+			painter.drawText( QPointF{ box.left(), box.top() - 3.0 }, QString::fromUtf8( szClass.data(), static_cast<qsizetype>( szClass.size() ) ) );
+			if ( !szName.empty() )
+				painter.drawText( QPointF{ box.left(), box.bottom() + 3.0 + painter.fontMetrics().ascent() }, QString::fromUtf8( szName.data(), static_cast<qsizetype>( szName.size() ) ) );
 		}
 	}
 }
@@ -1328,7 +1378,8 @@ void CMapView2D::PaintEntityHelpers( QPainter &painter, std::uint32_t nObject ) 
 	if ( !pScene || !m_Editor.GetSettings().m_bHelpers || !m_pLineColors || nObject >= m_pLineColors->size() || pScene->IsSolidObject( nObject ) )
 		return;
 	const vt::map::EntityVisual_t &visual = pScene->m_Entities[ pScene->GetIndex( nObject ) ];
-	painter.setPen( QPen{ ToColor( ( *m_pLineColors )[ nObject ] ), 0 } );
+	const bool bOwnColor = Look().m_bSphereColor;
+	painter.setPen( QPen{ bOwnColor ? Look().m_Colors.m_Sphere : ToColor( ( *m_pLineColors )[ nObject ] ), 0 } );
 	const QPointF centre = ToWidget( Flatten( visual.m_Origin ) );
 	for ( const double flRadius : visual.m_Spheres )
 	{
@@ -1339,7 +1390,7 @@ void CMapView2D::PaintEntityHelpers( QPainter &painter, std::uint32_t nObject ) 
 	for ( const RadiusHandle_t &handle : GetRadiusHandles() )
 	{
 		if ( handle.m_nObject == nObject )
-			painter.fillRect( QRectF{ handle.m_At.x() - flHalf, handle.m_At.y() - flHalf, flHalf * 2.0, flHalf * 2.0 }, painter.pen().color() );
+			painter.fillRect( QRectF{ handle.m_At.x() - flHalf, handle.m_At.y() - flHalf, flHalf * 2.0, flHalf * 2.0 }, bOwnColor ? Look().m_Colors.m_ToolHandle : painter.pen().color() );
 	}
 	for ( const vt::map::HelperLine_t &helper : GetDocument().GetHelpers( pScene->GetIndex( nObject ) ).m_Lines )
 	{
@@ -1358,9 +1409,11 @@ void CMapView2D::PaintSelection( QPainter &painter ) const
 		return;
 	const CMapDocument &document = GetDocument();
 	auto dotted = [ & ]( const QRectF &box ) {
-		QPen pen{ Look().m_Colors.m_ToolSelection, 0, Qt::DotLine };
-		painter.setPen( pen );
+		// Hammer++'s: dashes of the selection's red over the box's yellow.
 		painter.setBrush( Qt::NoBrush );
+		painter.setPen( QPen{ Look().m_Colors.m_ToolSelection, 0 } );
+		painter.drawRect( box );
+		painter.setPen( QPen{ Look().m_Colors.m_Selection, 0, Qt::DashLine } );
 		painter.drawRect( box );
 	};
 	if ( !document.GetSelection().empty() )
@@ -1369,10 +1422,33 @@ void CMapView2D::PaintSelection( QPainter &painter ) const
 		if ( !bounds.IsEmpty() )
 		{
 			const QRectF box = RectOf( bounds );
-			painter.fillRect( box, Look().m_Colors.m_SelectionFill );
+			// Hammer++ fills each selected brush, not the selection's box: a solid's outline in a
+			// view is the hull of its corners there.
+			painter.setPen( Qt::NoPen );
+			painter.setBrush( Look().m_Colors.m_SelectionFill );
+			for ( const std::uint32_t nObject : document.GetSelection() )
+			{
+				if ( nObject >= m_ObjectIndex.size() || m_ObjectIndex[ nObject ] == ~0u )
+					continue;
+				const MapFlatObject_t &object = m_Objects[ m_ObjectIndex[ nObject ] ];
+				if ( object.m_bPointEntity || object.m_nSegmentCount == 0 )
+					continue;
+				std::vector<QPointF> corners;
+				corners.reserve( object.m_nSegmentCount * 2 );
+				for ( std::uint32_t k = 0; k < object.m_nSegmentCount; k++ )
+				{
+					const QLineF &segment = m_Segments[ object.m_nFirstSegment + k ];
+					corners.push_back( ToWidget( segment.p1() ) );
+					corners.push_back( ToWidget( segment.p2() ) );
+				}
+				const QPolygonF hull = ConvexHull( std::move( corners ) );
+				painter.drawPolygon( hull );
+			}
+			painter.setBrush( Qt::NoBrush );
 			dotted( box );
 			PaintHandles( painter, box, m_Editor.GetEditMode() );
-			if ( const std::optional<vt::map::Point_t> pivot = GetShownPivot() )
+			// Hammer++ shows the pivot in rotate mode only.
+			if ( const std::optional<vt::map::Point_t> pivot = m_Editor.GetEditMode() == MapEditMode_t::MAP_EDIT_MODE_ROTATE ? GetShownPivot() : std::nullopt )
 			{
 				// A ring with a dot in it, a little bigger than the handles.
 				const QPointF at = ToWidget( Flatten( *pivot ) );
@@ -1389,7 +1465,7 @@ void CMapView2D::PaintSelection( QPainter &painter ) const
 				painter.setRenderHint( QPainter::Antialiasing, false );
 			}
 			// Its size on two sides, as Hammer shows it while selecting.
-			PaintSizes( painter, box, Flatten( bounds.m_Maxs ) - Flatten( bounds.m_Mins ), Look().m_Colors.m_ToolSelection );
+			PaintSizes( painter, box, Flatten( bounds.m_Maxs ) - Flatten( bounds.m_Mins ), Look().m_Colors.m_ToolHandle );
 		}
 	}
 	if ( m_BoxFrom && m_PressAt != QPoint{} && !m_pMoveScene )
@@ -1533,7 +1609,23 @@ void CMapView2D::PaintCamera( QPainter &painter ) const
 	}
 	const MapPreferences_t &look = Look();
 	const double flLength = look.m_nCameraPixels / std::max( m_flZoom, 1e-9 );
-	const double flHalfWidth = flLength * std::tan( std::clamp( camera->m_flFov, 1.0, 179.0 ) * std::numbers::pi / 360.0 );
+	if ( look.m_nCamera2D == MapCamera2D_t::MAP_CAMERA_2D_EYE )
+	{
+		// Hammer++'s: only with the camera tool, a circle at the eye and a dashed line ahead.
+		if ( m_Editor.GetTool() != MapTool_t::MAP_TOOL_CAMERA )
+			return;
+		const QPointF eye = ToWidget( Flatten( camera->m_Eye ) );
+		const QPointF ahead = ToWidget( Flatten( vt::map::Add( camera->m_Eye, vt::map::Scale( camera->GetForward(), flLength * 2.0 ) ) ) );
+		painter.setRenderHint( QPainter::Antialiasing, true );
+		painter.setBrush( Qt::NoBrush );
+		painter.setPen( QPen{ look.m_Colors.m_Camera, 0, Qt::DashLine } );
+		painter.drawLine( eye, ahead );
+		painter.setPen( QPen{ look.m_Colors.m_CameraEye, 0 } );
+		painter.drawEllipse( eye, 5.0, 5.0 );
+		painter.setRenderHint( QPainter::Antialiasing, false );
+		return;
+	}
+	const double flHalfWidth = flLength * std::tan( camera->GetHorizontalFov() * std::numbers::pi / 360.0 );
 	const double flHalfHeight = flHalfWidth * std::max( camera->m_nHeight, 1 ) / std::max( camera->m_nWidth, 1 );
 	const vt::map::Point_t forward = camera->GetForward();
 	const vt::map::Point_t right = camera->GetRight();
@@ -1842,8 +1934,9 @@ void CMapView2D::PaintLayer()
 			// the pixels at its edge.
 			const double flSlack = 2.0 / m_flZoom;
 			const QRectF area = QRectF{ ToMap( bounds.topLeft() ), ToMap( bounds.bottomRight() ) }.normalized().adjusted( -flSlack, -flSlack, flSlack, flSlack );
-			// Names to the left of the part and below it can reach into it.
-			const QRectF names = area.adjusted( -NAME_ROOM_RIGHT / m_flZoom, -NAME_ROOM_UP / m_flZoom, 0.0, 0.0 );
+			// Names to the left of the part, below it and above it (targetnames hang under their
+			// box) can reach into it.
+			const QRectF names = area.adjusted( -NAME_ROOM_RIGHT / m_flZoom, -NAME_ROOM_UP / m_flZoom, 0.0, NAME_ROOM_UP / m_flZoom );
 			PaintGrid( painter, GetVisible() );
 			PaintModels( painter );
 			PaintObjects( painter, area, false, true, names );
@@ -1866,6 +1959,114 @@ void CMapView2D::PaintLayer()
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: The 2D cut's values on this view's own two axes: what lies beyond them dimmed, and
+//          a line in the axis's colour at each (x red, y green, z blue, as the demo
+//          viewer's paths draw their cut). An axis this view looks along has nothing to show.
+//-----------------------------------------------------------------------------
+void CMapView2D::PaintCut( QPainter &painter ) const
+{
+	static const std::array<QColor, 3> COLORS{ QColor( 230, 106, 96 ), QColor( 117, 201, 124 ), QColor( 108, 163, 246 ) };
+	const MapViewCut_t &cut = m_Editor.GetSettings().m_Cut2D;
+	if ( !cut.IsOn() )
+		return;
+	const QRectF view = QRectF( rect() ).adjusted( 0, 0, -SCROLLBAR_SIZE, -SCROLLBAR_SIZE );
+	QColor dim = Look().m_Colors.m_Background;
+	dim.setAlpha( 150 );
+	for ( int nIndex = 0; nIndex < 2; nIndex++ )
+	{
+		const auto nAxis = static_cast<std::size_t>( GetAxis( nIndex ) );
+		if ( !cut.m_bOn[ nAxis ] )
+			continue;
+		const auto at = [ & ]( double flValue ) {
+			const QPointF point = ToWidget( nIndex == 0 ? QPointF{ flValue, 0 } : QPointF{ 0, flValue } );
+			return nIndex == 0 ? point.x() : point.y();
+		};
+		const double flLow = at( cut.m_flMin[ nAxis ] );
+		const double flHigh = at( cut.m_flMax[ nAxis ] );
+		const double flFirst = std::min( flLow, flHigh ), flLast = std::max( flLow, flHigh );
+		if ( nIndex == 0 )
+		{
+			painter.fillRect( QRectF( QPointF( view.left(), view.top() ), QPointF( std::clamp( flFirst, view.left(), view.right() ), view.bottom() ) ), dim );
+			painter.fillRect( QRectF( QPointF( std::clamp( flLast, view.left(), view.right() ), view.top() ), view.bottomRight() ), dim );
+		}
+		else
+		{
+			painter.fillRect( QRectF( view.topLeft(), QPointF( view.right(), std::clamp( flFirst, view.top(), view.bottom() ) ) ), dim );
+			painter.fillRect( QRectF( QPointF( view.left(), std::clamp( flLast, view.top(), view.bottom() ) ), view.bottomRight() ), dim );
+		}
+		painter.setPen( QPen( COLORS[ nAxis ], 1.0, Qt::DashLine ) );
+		for ( const double flAt : { flLow, flHigh } )
+		{
+			const double flLine = std::round( flAt ) + 0.5;
+			if ( nIndex == 0 )
+				painter.drawLine( QLineF( flLine, view.top(), flLine, view.bottom() ) );
+			else
+				painter.drawLine( QLineF( view.left(), flLine, view.right(), flLine ) );
+		}
+	}
+	painter.setPen( QPen( palette().color( QPalette::Base ), 1.5 ) );
+	for ( const CutHandle_t &handle : CutHandles() )
+	{
+		painter.setBrush( COLORS[ handle.m_nAxis ] );
+		painter.drawRoundedRect( QRectF( handle.m_At - QPointF( CUT_HANDLE / 2.0, CUT_HANDLE / 2.0 ), QSizeF( CUT_HANDLE, CUT_HANDLE ) ), 2, 2 );
+	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: As the demo viewer's paths place their cut's handles: on its line, the lower
+//          value's two fifths of the way along the view and the upper's three fifths, so the
+//          two can't sit on each other.
+//-----------------------------------------------------------------------------
+std::vector<CMapView2D::CutHandle_t> CMapView2D::CutHandles() const
+{
+	std::vector<CutHandle_t> handles;
+	const MapViewCut_t &cut = m_Editor.GetSettings().m_Cut2D;
+	const QRectF view = QRectF( rect() ).adjusted( 0, 0, -SCROLLBAR_SIZE, -SCROLLBAR_SIZE );
+	for ( int nIndex = 0; nIndex < 2; nIndex++ )
+	{
+		const auto nAxis = static_cast<std::size_t>( GetAxis( nIndex ) );
+		if ( !cut.m_bOn[ nAxis ] )
+			continue;
+		for ( const bool bUpper : { false, true } )
+		{
+			const double flValue = bUpper ? cut.m_flMax[ nAxis ] : cut.m_flMin[ nAxis ];
+			const double flFraction = bUpper ? 0.60 : 0.40;
+			CutHandle_t handle{ nAxis, bUpper, nIndex == 0, {} };
+			if ( nIndex == 0 )
+				handle.m_At = { ToWidget( { flValue, 0 } ).x(), view.top() + view.height() * flFraction };
+			else
+				handle.m_At = { view.left() + view.width() * flFraction, ToWidget( { 0, flValue } ).y() };
+			if ( view.contains( handle.m_At ) )
+				handles.push_back( handle );
+		}
+	}
+	return handles;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+std::optional<CMapView2D::CutHandle_t> CMapView2D::CutHandleAt( QPointF at ) const
+{
+	const double flReach = CUT_HANDLE / 2.0 + 2.0;
+	for ( const CutHandle_t &handle : CutHandles() )
+		if ( std::abs( handle.m_At.x() - at.x() ) <= flReach && std::abs( handle.m_At.y() - at.y() ) <= flReach )
+			return handle;
+	return std::nullopt;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+std::optional<QPointF> CMapView2D::GetCutHandle( std::size_t nAxis, bool bUpper ) const
+{
+	for ( const CutHandle_t &handle : CutHandles() )
+		if ( handle.m_nAxis == nAxis && handle.m_bUpper == bUpper )
+			return handle.m_At;
+	return std::nullopt;
+}
+
+//-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
 void CMapView2D::paintEvent( QPaintEvent * )
@@ -1884,6 +2085,7 @@ void CMapView2D::paintEvent( QPaintEvent * )
 	{
 		PaintObjects( painter, GetVisible(), true );
 	}
+	PaintCut( painter );
 	PaintSavedCameras( painter );
 	PaintCamera( painter );
 	PaintSelection( painter );
@@ -1959,7 +2161,7 @@ std::optional<std::uint32_t> CMapView2D::HitAt( QPointF at ) const
 	double flBestArea = 0.0;
 	for ( const MapFlatObject_t &object : m_Objects )
 	{
-		if ( !Overlaps( object.m_Bounds.adjusted( -near.width(), -near.height(), near.width(), near.height() ), near ) || !document.IsShown( object.m_nObject ) )
+		if ( !Overlaps( object.m_Bounds.adjusted( -near.width(), -near.height(), near.width(), near.height() ), near ) || !IsDrawn( object.m_nObject ) )
 		{
 			continue;
 		}
@@ -1994,10 +2196,9 @@ std::optional<std::uint32_t> CMapView2D::HitAt( QPointF at ) const
 std::vector<std::uint32_t> CMapView2D::ObjectsIn( const QRectF &box ) const
 {
 	std::vector<std::uint32_t> found;
-	const CMapDocument &document = GetDocument();
 	for ( const MapFlatObject_t &object : m_Objects )
 	{
-		if ( Overlaps( object.m_Bounds, box ) && document.IsShown( object.m_nObject ) )
+		if ( Overlaps( object.m_Bounds, box ) && IsDrawn( object.m_nObject ) )
 		{
 			found.push_back( object.m_nObject );
 		}
@@ -2022,6 +2223,15 @@ void CMapView2D::mousePressEvent( QMouseEvent *pEvent )
 		m_PanFrom = pEvent->position().toPoint();
 		setCursor( Qt::ClosedHandCursor );
 		return;
+	}
+	// The 2D cut's handles come before any tool's: they are only there while the cut is on.
+	if ( pEvent->button() == Qt::LeftButton )
+	{
+		if ( const std::optional<CutHandle_t> handle = CutHandleAt( at ) )
+		{
+			m_CutDrag = std::pair{ handle->m_nAxis, handle->m_bUpper };
+			return;
+		}
 	}
 	const MapTool_t nTool = m_Editor.GetTool();
 	if ( nTool == MapTool_t::MAP_TOOL_CAMERA )
@@ -2133,6 +2343,21 @@ void CMapView2D::mousePressEvent( QMouseEvent *pEvent )
 			{
 				m_MoveFrom = ToMap( at );
 				m_MoveCorner = Flatten( bounds.m_Mins );
+				// Point entities alone snap by the first one's origin: their boxes reach out
+				// around it, so their corner on the grid would leave the origin between lines.
+				if ( const vt::map::CScene *pScene = GetDocument().GetScene() )
+				{
+					const std::vector<std::uint32_t> &selection = GetDocument().GetSelection();
+					const bool bPoints = !selection.empty() && std::ranges::none_of( selection, [ & ]( std::uint32_t nObject ) {
+						if ( pScene->IsSolidObject( nObject ) )
+							return true;
+						const vt::map::Entity_t &entity = pScene->m_Map.m_Entities[ pScene->GetIndex( nObject ) ];
+						return !entity.m_Solids.empty() || !entity.HasKey( "origin" );
+					} );
+					if ( bPoints )
+						if ( const auto origin = vt::map::ParseTriple( pScene->m_Map.m_Entities[ pScene->GetIndex( selection.front() ) ].GetValue( "origin" ) ) )
+							m_MoveCorner = Flatten( *origin );
+				}
 			}
 		}
 	}
@@ -2502,6 +2727,7 @@ void CMapView2D::DragBlock( QPointF at, Qt::KeyboardModifiers modifiers )
 				return;
 			}
 			m_bBoxDragMoved = true;
+			m_Editor.SetNewBoxView( { GetAxis( 0 ), GetAxis( 1 ) } );
 			const QPointF from{ Snap( m_BoxDragFrom.x(), modifiers ), Snap( m_BoxDragFrom.y(), modifiers ) };
 			const QPointF to{ Snap( map.x(), modifiers ), Snap( map.y(), modifiers ) };
 			const auto [ flLow, flHigh ] = m_Editor.GetNewBoxDepth( static_cast<int>( a2 ) );
@@ -2779,6 +3005,12 @@ void CMapView2D::UpdateCursor( QPointF at )
 	{
 		return;
 	}
+	if ( const std::optional<CutHandle_t> handle = m_CutDrag ? std::nullopt : CutHandleAt( at ); handle || m_CutDrag )
+	{
+		const bool bAcross = handle ? handle->m_bAcross : GetAxis( 0 ) == static_cast<int>( m_CutDrag->first );
+		setCursor( bAcross ? Qt::SizeHorCursor : Qt::SizeVerCursor );
+		return;
+	}
 	Qt::CursorShape nShape = Qt::ArrowCursor;
 	const vt::map::Box_t bounds = GetDocument().GetSelectionBounds();
 	if ( m_Editor.GetTool() == MapTool_t::MAP_TOOL_SELECT && RadiusHandleAt( at ) )
@@ -2847,6 +3079,20 @@ void CMapView2D::mouseMoveEvent( QMouseEvent *pEvent )
 		const QPoint delta = pEvent->position().toPoint() - *m_PanFrom;
 		m_PanFrom = pEvent->position().toPoint();
 		SetCenter( m_Center + QPointF{ -delta.x() / m_flZoom, delta.y() / m_flZoom } );
+		return;
+	}
+	if ( m_CutDrag && ( pEvent->buttons() & Qt::LeftButton ) )
+	{
+		// On the grid, and never past the other value.
+		const auto [ nAxis, bUpper ] = *m_CutDrag;
+		const QPointF map = ToMap( pEvent->position() );
+		const double flValue = Snap( GetAxis( 0 ) == static_cast<int>( nAxis ) ? map.x() : map.y(), pEvent->modifiers() );
+		MapViewCut_t cut = m_Editor.GetSettings().m_Cut2D;
+		if ( bUpper )
+			cut.m_flMax[ nAxis ] = std::max( flValue, cut.m_flMin[ nAxis ] );
+		else
+			cut.m_flMin[ nAxis ] = std::min( flValue, cut.m_flMax[ nAxis ] );
+		m_Editor.SetCut2D( cut );
 		return;
 	}
 	if ( m_nBoxDrag != BoxDrag_t::BOX_DRAG_NONE && ( pEvent->buttons() & Qt::LeftButton ) )
@@ -2925,6 +3171,11 @@ void CMapView2D::mouseReleaseEvent( QMouseEvent *pEvent )
 	{
 		m_PanFrom.reset();
 		setCursor( m_bSpaceHeld ? Qt::OpenHandCursor : Qt::ArrowCursor );
+		return;
+	}
+	if ( m_CutDrag && pEvent->button() == Qt::LeftButton )
+	{
+		m_CutDrag.reset();
 		return;
 	}
 	if ( m_nBoxDrag != BoxDrag_t::BOX_DRAG_NONE && pEvent->button() == Qt::LeftButton )

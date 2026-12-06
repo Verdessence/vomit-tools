@@ -60,6 +60,8 @@ signals:
 
 protected:
 	void showEvent( QShowEvent *pEvent ) override;
+	// Enter in one of its boxes presses Create.
+	void keyPressEvent( QKeyEvent *pEvent ) override;
 
 private:
 	void Update();

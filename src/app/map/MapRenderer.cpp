@@ -33,6 +33,7 @@ struct FrameUniforms_t
 	float m_Selection[ 4 ];
 	float m_SelectionEdge[ 4 ];
 	float m_FaceShade[ 4 ];
+	float m_FaceShadeBack[ 4 ];
 	float m_State[ 4 ];
 	float m_Instance[ 4 ];
 	float m_Pass[ 4 ];
@@ -281,10 +282,10 @@ void CMapRenderer::Release()
 	m_pSkyBehindBindings.reset();
 	m_pSkyView.reset();
 	m_pNoBindings.reset();
-	m_pMaterialsFor = nullptr;
+	m_pMaterialsFor.reset();
 	m_bRemakeMaterials = true;
-	m_pStateFlags = nullptr;
-	m_pStateColors = nullptr;
+	m_pStateFlags.reset();
+	m_pStateColors.reset();
 	m_pStateLines = nullptr;
 	m_Held = {};
 	m_pRhi = nullptr;
@@ -462,21 +463,21 @@ void CMapRenderer::UploadState( const MapFrame_t &frame, QRhiResourceUpdateBatch
 		m_pState->create();
 		m_pLineColors.reset( m_pRhi->newTexture( QRhiTexture::RGBA8, { m_nStateWidth, nHeight } ) );
 		m_pLineColors->create();
-		m_pStateFlags = nullptr;
+		m_pStateFlags.reset();
 		m_pStateLines = nullptr;
 		m_Materials.clear(); // bound to the old textures
-		m_pMaterialsFor = nullptr;
+		m_pMaterialsFor.reset();
 		m_bRemakeMaterials = true;
 		m_LinesAll = {};
 		m_LinesSelected = {};
 		m_ModelLinesAll = {};
 		m_ModelLinesSelected = {};
 	}
-	if ( frame.m_pFlags.get() != m_pStateFlags || frame.m_pFlatColors.get() != m_pStateColors || frame.m_pTints.get() != m_pStateTints )
+	if ( frame.m_pFlags != m_pStateFlags || frame.m_pFlatColors != m_pStateColors || frame.m_pTints != m_pStateTints )
 	{
-		m_pStateFlags = frame.m_pFlags.get();
-		m_pStateColors = frame.m_pFlatColors.get();
-		m_pStateTints = frame.m_pTints.get();
+		m_pStateFlags = frame.m_pFlags;
+		m_pStateColors = frame.m_pFlatColors;
+		m_pStateTints = frame.m_pTints;
 		QImage image( m_nStateWidth, nHeight * 2, QImage::Format_RGBA8888 );
 		image.fill( Qt::transparent );
 		{
@@ -740,7 +741,7 @@ void CMapRenderer::UploadMaterials( const MapFrame_t &frame, QRhiResourceUpdateB
 		m_LinesSelected.m_pBindings.reset();
 		m_ModelLinesAll.m_pBindings.reset();
 		m_ModelLinesSelected.m_pBindings.reset();
-		m_pMaterialsFor = nullptr;
+		m_pMaterialsFor.reset();
 		m_bRemakeMaterials = true;
 		if ( m_pSkyBehindBindings )
 		{
@@ -762,14 +763,14 @@ void CMapRenderer::UploadMaterials( const MapFrame_t &frame, QRhiResourceUpdateB
 	{
 		// The materials bind their samplers.
 		m_bMipBlend = frame.m_Options.m_Shade.m_bMipBlend;
-		m_pMaterialsFor = nullptr;
+		m_pMaterialsFor.reset();
 		m_bRemakeMaterials = true;
 	}
-	if ( frame.m_pMaterials.get() == m_pMaterialsFor )
+	if ( frame.m_pMaterials == m_pMaterialsFor )
 	{
 		return;
 	}
-	m_pMaterialsFor = frame.m_pMaterials.get();
+	m_pMaterialsFor = frame.m_pMaterials;
 	const std::size_t nCount = frame.m_pMaterials ? frame.m_pMaterials->size() : 0;
 	m_Materials.resize( nCount );
 	// Only the materials that changed are made again (animated ones change every few frames).
@@ -1197,6 +1198,9 @@ void CMapRenderer::Render( QRhiCommandBuffer *pCommands, QRhiRenderTarget *pTarg
 		uniforms.m_FaceShade[ 0 ] = shade.m_vecFaceShade.m_flX;
 		uniforms.m_FaceShade[ 1 ] = shade.m_vecFaceShade.m_flY;
 		uniforms.m_FaceShade[ 2 ] = shade.m_vecFaceShade.m_flZ;
+		uniforms.m_FaceShadeBack[ 0 ] = shade.m_vecFaceShadeBack.m_flX;
+		uniforms.m_FaceShadeBack[ 1 ] = shade.m_vecFaceShadeBack.m_flY;
+		uniforms.m_FaceShadeBack[ 2 ] = shade.m_vecFaceShadeBack.m_flZ;
 		uniforms.m_State[ 0 ] = static_cast<float>( m_nStateWidth );
 		uniforms.m_State[ 1 ] = static_cast<float>( shade.m_nAnisotropy );
 		uniforms.m_State[ 2 ] = static_cast<float>( m_nTintRow );
@@ -1471,7 +1475,7 @@ void CMapRenderer::Render( QRhiCommandBuffer *pCommands, QRhiRenderTarget *pTarg
 			m_nDrawCalls++;
 		}
 	};
-	if ( shade.m_nMode == vt::map::RasterMode_t::RASTER_MODE_WIREFRAME )
+	if ( shade.m_nMode == vt::map::RasterMode_t::RASTER_MODE_WIREFRAME || frame.m_Options.m_bEdgesOverFaces )
 	{
 		edges( m_LinesAll, m_ModelLinesAll, true );
 	}

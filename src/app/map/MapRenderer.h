@@ -121,7 +121,9 @@ private:
 	QRhi *m_pRhi = nullptr;
 	std::vector<Mesh_t> m_Meshes;
 	std::vector<Material_t> m_Materials;
-	const void *m_pMaterialsFor = nullptr;
+	// The table they were made for, held: one freed and another made at its address would pass
+	// for it, and a frame's new materials draw with another's textures.
+	std::shared_ptr<const std::vector<vt::map::RasterMaterial_t>> m_pMaterialsFor;
 	bool m_bRemakeMaterials = true; // the bindings everything shares changed: every material made again
 	Material_t m_LinesAll;       // the wireframe's edges
 	Material_t m_LinesSelected;  // the selection's
@@ -149,9 +151,11 @@ private:
 	std::array<std::unique_ptr<QRhiSampler>, 4> m_NearestMipSamplers; // the same, from the nearest mip (bilinear filtering)
 	bool m_bMipBlend = true; // trilinear, else bilinear: the materials' bindings follow it
 	std::unique_ptr<QRhiSampler> m_pNearest;
-	const void *m_pStateFlags = nullptr;
-	const void *m_pStateColors = nullptr;
-	const void *m_pStateTints = nullptr;
+	// What the state texture was made from, held so that a list freed and another made at its
+	// address isn't taken for it.
+	std::shared_ptr<const std::vector<std::uint8_t>> m_pStateFlags;
+	std::shared_ptr<const std::vector<std::array<std::uint8_t, 3>>> m_pStateColors;
+	std::shared_ptr<const std::vector<std::array<std::uint8_t, 4>>> m_pStateTints;
 	int m_nTintRow = 1; // where the state texture's tints start
 	const void *m_pStateLines = nullptr;
 	int m_nStateWidth = 1024;

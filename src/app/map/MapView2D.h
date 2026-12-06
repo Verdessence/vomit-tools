@@ -95,6 +95,10 @@ public:
 	[[nodiscard]] std::optional<std::uint32_t> HitAt( QPointF at ) const;
 	// The objects a dragged box (in map units) takes in: those whose bounds cross it.
 	[[nodiscard]] std::vector<std::uint32_t> ObjectsIn( const QRectF &box ) const;
+	// Shown in the document and kept by the 2D views' cut (MapViewCut_t): drawn and picked here.
+	[[nodiscard]] bool IsDrawn( std::uint32_t nObject ) const;
+	// For tests: where the 2D cut's handle for an axis's lower or upper value is, if shown.
+	[[nodiscard]] std::optional<QPointF> GetCutHandle( std::size_t nAxis, bool bUpper ) const;
 	[[nodiscard]] std::optional<QRectF> GetPendingBox() const { return m_PendingBox; }
 	// Milliseconds the last full repaint took.
 	[[nodiscard]] double GetLastPatchTime() const { return m_flPatchMs; }
@@ -149,6 +153,17 @@ private:
 	[[nodiscard]] std::optional<QRegion> ChangedPart( bool bPreviewFlipped );
 	// A selected entity's FGD helpers: its radii (with their handles), lines to its targets, cones.
 	void PaintEntityHelpers( QPainter &painter, std::uint32_t nObject ) const;
+	// A handle on each of the 2D cut's lines this view shows, to drag its value.
+	struct CutHandle_t
+	{
+		std::size_t m_nAxis = 0;
+		bool m_bUpper = false;
+		bool m_bAcross = false; // the line runs up the view (a value across it, along x)
+		QPointF m_At;           // in the widget
+	};
+	[[nodiscard]] std::vector<CutHandle_t> CutHandles() const;
+	[[nodiscard]] std::optional<CutHandle_t> CutHandleAt( QPointF at ) const;
+	void PaintCut( QPainter &painter ) const;
 	void PaintSelection( QPainter &painter ) const;
 	// The block tool's box and the entity tool's marker.
 	void PaintTools( QPainter &painter ) const;
@@ -264,6 +279,8 @@ private:
 	// The key's value for the mouse at at: its distance from the centre, in whole units.
 	[[nodiscard]] std::string RadiusAt( QPointF at ) const;
 	std::optional<RadiusHandle_t> m_RadiusDrag;
+	// A 2D cut's value being dragged by its handle: the axis, and whether its upper value.
+	std::optional<std::pair<std::size_t, bool>> m_CutDrag;
 	std::shared_ptr<const vt::map::CScene> m_pMoveScene;
 	std::vector<std::uint32_t> m_MoveSelection;
 	// The block tool's drag: what it does, where it began (map units) and the box then.

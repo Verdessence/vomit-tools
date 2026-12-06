@@ -31,6 +31,7 @@ class CLoadingView;
 #include "map/Clip.h"
 #include "map/DispEdit.h"
 #include "map/Prefab.h"
+#include "map/Primitives.h"
 #include "map/Faces.h"
 #include "map/Vertex.h"
 #include "map/BrushMesh.h"
@@ -43,6 +44,8 @@ class CLoadingView;
 
 class CMapBrushEdit;
 class CMapCheckPanel;
+class CMapVisibility;
+class CMapRadarDialog;
 class CMapEntityReport;
 class CMapFaceEdit;
 class CMapSprinklePanel;
@@ -50,6 +53,7 @@ class CMapSplineTool;
 class CMapPhysicsTool;
 class CMapRecentPanel;
 class CMapBuildingPanel;
+class CBuildingPreview;
 class CMapFilterControl;
 class CMapPane;
 class CMapProperties;
@@ -132,6 +136,13 @@ public:
 	[[nodiscard]] CMapResources &GetResources() { return *m_pResources; }
 	[[nodiscard]] CMapLighting &GetLighting() { return *m_pLighting; }
 	[[nodiscard]] CMapParticles &GetParticles() { return *m_pParticles; }
+	[[nodiscard]] CMapVisibility &GetVisibility() { return *m_pVisibility; }
+	// The Visibility panel's choices (the cull fields of choices), saved; the views follow.
+	void SetCullChoices( const MapViewSettings_t &choices );
+	// The 2D views' cut (MapViewCut_t); they draw again.
+	void SetCut2D( const MapViewCut_t &cut );
+	// The views drawn again and the toggles set after the settings changed.
+	void SettingsChanged();
 	// A view shows the lighting preview: the map is baked (again, if it changed since), soon.
 	void WantLighting();
 	// The world grid in the 3D views: shown or not, and its plane's height (its origin's z).
@@ -182,6 +193,13 @@ public:
 	[[nodiscard]] const std::optional<vt::map::Box_t> &GetBlockBox() const { return m_NewBox; }
 	[[nodiscard]] const std::optional<MapGridPlane_t> &GetNewBoxPlane() const { return m_NewBoxPlane; }
 	void SetNewBox( std::optional<vt::map::Box_t> box, std::optional<MapGridPlane_t> plane = std::nullopt );
+	// The view the new box was drawn in: the shapes made from it take its axes (Hammer++'s).
+	void SetNewBoxView( vt::map::PrimitiveView_t view )
+	{
+		m_NewBoxView = view;
+		AskPrimitivePreview();
+	}
+	[[nodiscard]] vt::map::PrimitiveView_t GetNewBoxView() const { return m_NewBoxView; }
 	// The box sized or moved, on the plane it has.
 	void SetBlockBox( std::optional<vt::map::Box_t> box ) { SetNewBox( std::move( box ), std::optional<MapGridPlane_t>{ m_NewBoxPlane } ); }
 	// How far a new box reaches along an axis its 2D view doesn't show: as far as the box there
@@ -189,6 +207,8 @@ public:
 	[[nodiscard]] std::pair<double, double> GetNewBoxDepth( int nAxis ) const;
 	// The box made a block with the current texture, and selected.
 	void CreateBlock();
+	// Why Carve cut nothing, for the status bar.
+	[[nodiscard]] QString WhyNothingCarved( const vt::map::CScene &scene ) const;
 	// The entity tool's marker, placed in a 2D view; Enter puts an entity there.
 	[[nodiscard]] const std::optional<vt::map::Point_t> &GetEntityMarker() const { return m_EntityMarker; }
 	void SetEntityMarker( std::optional<vt::map::Point_t> at );
@@ -217,6 +237,8 @@ public:
 	void ShowLighting();
 	// Map > Run Map (F9): Hammer's compile window, one per map.
 	void RunMap();
+	// Each pane's view kept for the next map (the panes call it when theirs changes).
+	void SavePaneTypes() const;
 	// Map > Load Pointfile / Unload / Go to Leak: a leak's line (the .lin beside the map).
 	void LoadPointfile();
 	void UnloadPointfile();
@@ -273,6 +295,8 @@ public:
 	std::size_t ReplaceTextures( const vt::map::ReplaceTextures_t &how, bool bMarkOnly, bool bSelectedOnly, bool bHiddenToo );
 	// The Entity Report and Check for Problems (Alt+P) windows, one of each, beside the views.
 	CMapEntityReport *ShowEntityReport();
+	// Map > Radar Generator…: its window, made the first time.
+	CMapRadarDialog *ShowRadarGenerator();
 	CMapCheckPanel *ShowCheckForProblems();
 	// Gives the world's faces facing the void nodraw (one undo step), or says where the map leaks.
 	// The number of faces changed; -1 when the map leaks or has no entity inside (pszLeak then says so).
@@ -323,9 +347,15 @@ public:
 	// Shift+T: the current texture (and, bValues, the sheet's values) onto the selected faces, or
 	// every face of the selected objects when no face is.
 	void ApplyCurrentTexture( bool bValues );
+	// A material (and, bValues, the sheet's values) onto the selected faces, or every face of the
+	// selected objects when no face is.
+	void ApplyMaterial( const QString &szMaterial, bool bValues );
+	// Face Edit's Mark: every shown face wearing the current texture selected.
+	void MarkCurrentTexture();
 	// A click on a face with the texture tool, in the sheet's mode (Lift, Select, Apply...).
 	void ClickFace( const vt::map::FaceRef_t &face, Qt::KeyboardModifiers modifiers );
-	void ApplyToFace( const vt::map::FaceRef_t &face, bool bValues );
+	// bValues: the sheet's values too; bScale: its scale alone, when not all of them.
+	void ApplyToFace( const vt::map::FaceRef_t &face, bool bValues, bool bScale = false );
 	// The select tool's right-click menu in a view, at a screen point: the object under the
 	// cursor (selected first when it isn't) or the selection, and in 3D the face hit.
 	void ShowObjectMenu( CMapView *pView, QPoint globalAt, std::optional<std::uint32_t> nObject, std::optional<vt::map::FaceRef_t> face = std::nullopt );
@@ -417,12 +447,15 @@ protected:
 	void hideEvent( QHideEvent *pEvent ) override;
 	// A new palette (light or dark) draws the icons again in its text colour.
 	void changeEvent( QEvent *pEvent ) override;
+	// Enter in one of the side's boxes, which the box passes on once it has taken its value.
+	void keyPressEvent( QKeyEvent *pEvent ) override;
 
 signals:
 	void SideStateChanged();
 	void OpenInstanceRequested( const QString &szPath );
 	void FacePickChanged( const QString &szKey );
 	void StatusMessage( const QString &szText );
+	// A material ("materials/x.vmt") to open in its editor: a model's, or the current texture's.
 	void OpenModelMaterialRequested( const QString &szPath );
 	// The tab's title changed (saved under another name, or modified).
 	void TitleChanged();
@@ -430,6 +463,8 @@ signals:
 	void TextureGameChanged();
 	void FogControllerChanged();
 	void ScreenEffectChanged();
+	// The 2D views' cut changed (the 2D Cut panel, or a handle dragged in a view).
+	void Cut2DChanged();
 
 private:
 	void BuildToolBars();
@@ -459,7 +494,6 @@ private:
 	void RepaintViews();
 	void RepaintTools();
 	void Loaded();
-	void SettingsChanged();
 	void UpdateStatus();
 	void UpdateGameStatus();
 	void ResourcesArrived();
@@ -556,6 +590,7 @@ private:
 	std::optional<vt::map::Box_t> m_NewBox;
 	std::optional<vt::map::Box_t> m_ParkedBox; // the block tool's, while another tool is in use
 	std::optional<MapGridPlane_t> m_NewBoxPlane;    // the turned plane the box stands on, if any
+	vt::map::PrimitiveView_t m_NewBoxView;
 	std::optional<MapGridPlane_t> m_ParkedBoxPlane; // and the parked box's
 	std::optional<vt::map::Box_t> m_NoBox;          // what GetNewBox gives for a turned box
 	vt::map::Box_t m_LastBox{ { 0, 0, 0 }, { 64, 64, 64 } };
@@ -581,9 +616,12 @@ private:
 	MapVertexMode_t m_nVertexMode = MapVertexMode_t::MAP_VERTEX_MODE_BOTH;
 	std::vector<vt::map::VertexRef_t> m_VertexHandles;
 	QPointer<CMapEntityReport> m_pEntityReport;
+	QPointer<CMapRadarDialog> m_pRadar;
 	CMapCheckPanel *m_pCheck = nullptr;
+	CMapVisibility *m_pVisibility = nullptr;
 	QComboBox *m_pPrimitive = nullptr; // the block tool's shape (Hammer's Objects box)
 	QSpinBox *m_pSides = nullptr;      // its Faces box
+	QCheckBox *m_pRandomYaw = nullptr; // the entity tool turns what it places a random way (Hammer++'s Random Yaw)
 	QPointer<QDialog> m_pCompileDialog;
 	// Face Edit where Preferences wants it: its window, or the side panel under Object Properties.
 	void PlaceFaceEdit();
@@ -613,6 +651,13 @@ private:
 	std::vector<std::uint32_t> m_FollowedEntities; // the entities the selection held, for Object Properties to follow
 	CMapRecentPanel *m_pRecent = nullptr;
 	CMapBuildingPanel *m_pBuilding = nullptr;
+	// The block tool's shape in its box (or the last one), from above and from the front, under
+	// the Primitive and Faces boxes; drawn again a moment after the last change, not on every
+	// step of a drag.
+	CBuildingPreview *m_pPrimitivePreview = nullptr;
+	QTimer *m_pPrimitivePreviewTimer = nullptr;
+	void AskPrimitivePreview();
+	void UpdatePrimitivePreview();
 	QToolButton *m_pBuildingFold = nullptr; // its fold in New Objects
 	CMapProperties *m_pWorldProperties = nullptr; // Map Properties: the world's keys
 	QWidget *m_pFaceEditHolder = nullptr; // Face Edit, folded under the Texture panel with the texture tool

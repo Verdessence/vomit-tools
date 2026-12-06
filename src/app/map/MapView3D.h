@@ -184,10 +184,14 @@ private:
 	void ReleasePointer();
 	void WarpToMiddle();
 	void Select( QPointF at, bool bToggle );
+	// The select tool's box: every shown object wholly inside it on screen (in front of the
+	// camera) selected; Ctrl adds to the selection.
+	void SelectInBox( const QRect &box, bool bAdd );
 	// The block tool's box, the entity tool's marker and the gizmo, over the picture.
 	void PaintTools( QPainter &painter );
 	void PaintOriginAxes( QPainter &painter ) const;
 	void PaintEntityAngles( QPainter &painter ) const;
+	void PaintEntityLabels( QPainter &painter );
 	// A selected game_text's message as the game shows it on a player's screen (each channel's
 	// last one selected), faded in and held.
 	void PaintGameTexts( QPainter &painter ) const;
@@ -303,6 +307,31 @@ private:
 	std::vector<std::uint32_t> m_GizmoSelection;
 	// The block tool's box while it is dragged or moved by the keys: the box as it was.
 	std::optional<vt::map::Box_t> m_BoxFrom;
+	// Entity Names in 3D: where each label goes (by scene and what is shown), and which show
+	// from the camera as it was last drawn (by camera, size and what may hide them).
+	struct LabelAnchor_t
+	{
+		std::size_t m_nEntity;
+		vt::map::Point_t m_At;
+	};
+	struct ShownLabel_t
+	{
+		std::size_t m_nEntity;
+		QPointF m_Point;
+	};
+	std::vector<LabelAnchor_t> m_LabelAnchors;
+	const vt::map::CScene *m_pLabelAnchorsFor = nullptr;
+	std::uint64_t m_nLabelAnchorsRevision = 0;
+	std::uint64_t m_nLabelAnchorsState = 0;
+	std::vector<ShownLabel_t> m_ShownLabels;
+	std::array<double, 9> m_ShownLabelsKey{};
+	int m_nShownLabelsFlags = 0;
+	bool m_bShownLabelsValid = false;
+	std::vector<std::size_t> m_VisibleLabelAnchors; // of m_LabelAnchors, those the rays found unhidden
+	QTimer *m_pLabelTimer = nullptr;                // the camera at rest: the rays again
+	bool m_bLabelsSettled = false;
+	bool m_bSelectBoxArmed = false;     // a left press with the select tool on nothing else
+	std::optional<QRect> m_SelectBox;  // the box being dragged out from it, in pixels
 	int m_nBoxFace = -1;      // the face dragged by its arrow
 	int m_nBoxFaceHover = -1; // the face whose arrow is under the pointer
 	int m_nBoxPlane = -1;     // the axis the box slides across, dragged by itself

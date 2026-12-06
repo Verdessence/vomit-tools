@@ -27,6 +27,28 @@
 #include "util/Parallel.h"
 #include "util/Numbers.h"
 
+//-----------------------------------------------------------------------------
+// Purpose: See MapResources.h. A player model keeps only its ragdoll pose; its idle is in the
+//          animations it includes.
+//-----------------------------------------------------------------------------
+std::optional<std::pair<const vt::model::CStudioFile *, std::size_t>> MapIdleSequence( const vt::model::CStudioFile &file, const std::vector<vt::model::CStudioFile> &includes )
+{
+	const auto idle = []( const vt::model::CStudioFile &source ) -> std::optional<std::size_t> {
+		for ( std::size_t n = 0; n < source.m_Sequences.size(); n++ )
+			if ( vt::kv1::EqualsIgnoreCase( source.m_Sequences[ n ].m_szActivity, "ACT_IDLE" ) )
+				return n;
+		return std::nullopt;
+	};
+	if ( const auto found = idle( file ) )
+		return std::pair{ &file, *found };
+	for ( const vt::model::CStudioFile &include : includes )
+		if ( const auto found = idle( include ) )
+			return std::pair{ &include, *found };
+	if ( file.m_Sequences.empty() )
+		return std::nullopt;
+	return std::pair{ &file, std::size_t{ 0 } };
+}
+
 namespace
 {
 
@@ -181,10 +203,11 @@ std::shared_ptr<vt::map::RasterTexture_t> ReadTextureFrames( std::span<const std
 	return pBase;
 }
 
+
 //-----------------------------------------------------------------------------
 // Purpose: A model as the game shows an entity's: posed by the sequence it names (prop_dynamic's
-//          DefaultAnim, found in the model or the models it includes), else the model's first,
-//          at the first frame. A lever's idle may hold it turned from how it was modelled.
+//          DefaultAnim, found in the model or the models it includes), else its idle
+//          (MapIdleSequence), at the first frame. A lever's idle may hold it turned from how it was modelled.
 //          Null when that is the bind pose (most props), or the sequence can't be read.
 //-----------------------------------------------------------------------------
 std::shared_ptr<const vt::model::CModel> PoseForMap( const vt::model::CModel &model, const vt::map::PropKey_t &key, const vt::model::Reader_t &pfnRead )
@@ -203,7 +226,16 @@ std::shared_ptr<const vt::model::CModel> PoseForMap( const vt::model::CModel &mo
 	};
 	const vt::model::CStudioFile *pSource = &*file;
 	std::size_t nSequence = 0;
-	if ( !key.m_szSequence.empty() )
+	if ( key.m_szSequence.empty() )
+	{
+		std::vector<std::string> problems;
+		includes = vt::model::LoadIncludes( *file, pfnRead, problems );
+		const auto idle = MapIdleSequence( *file, includes );
+		if ( !idle )
+			return nullptr;
+		std::tie( pSource, nSequence ) = *idle;
+	}
+	else
 	{
 		if ( const auto found = find( *file ) )
 			nSequence = *found;
@@ -276,11 +308,30 @@ void CMapResources::Stop()
 	{
 		m_Worker.join();
 	}
-	for ( std::thread &extra : m_Extras )
+	for ( Extra_t &extra : m_Extras )
 	{
-		extra.join();
+		extra.m_Thread.join();
 	}
 	m_Extras.clear();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: See MapResources.h.
+//-----------------------------------------------------------------------------
+void CMapResources::StartExtra( std::function<void()> pfnJob )
+{
+	std::erase_if( m_Extras, []( Extra_t &extra ) {
+		if ( !extra.m_pDone->load() )
+			return false;
+		extra.m_Thread.join();
+		return true;
+	} );
+	auto pDone = std::make_shared<std::atomic<bool>>( false );
+	m_Extras.push_back( { std::thread( [ pfnJob = std::move( pfnJob ), pDone ] {
+							 pfnJob();
+							 pDone->store( true );
+						 } ),
+		pDone } );
 }
 
 //-----------------------------------------------------------------------------
@@ -896,7 +947,7 @@ void CMapResources::Refresh( std::shared_ptr<const vt::map::CScene> pScene, std:
 	} );
 	m_bRefreshing = true;
 	const int nGeneration = m_nGeneration;
-	m_Extras.emplace_back( [ this, pScene = std::move( pScene ), changed = std::move( changed ), bPlaceEntities, placing = m_Placing, game = *m_Game, nMaxSize = m_nMaxSize, bDecoded = m_bDecoded, nGeneration ]() mutable {
+	StartExtra( [ this, pScene = std::move( pScene ), changed = std::move( changed ), bPlaceEntities, placing = m_Placing, game = *m_Game, nMaxSize = m_nMaxSize, bDecoded = m_bDecoded, nGeneration ]() mutable {
 		const auto post = [ this, nGeneration ]( auto pfnCall ) {
 			QMetaObject::invokeMethod(
 				this, [ this, nGeneration, pfnCall = std::move( pfnCall ) ]() mutable {
@@ -1032,7 +1083,7 @@ bool CMapResources::LoadMaterials( std::shared_ptr<const vt::map::CScene> pScene
 	}
 	m_nTotal += static_cast<int>( todo.size() );
 	const int nGeneration = m_nGeneration;
-	m_Extras.emplace_back( [ this, todo = std::move( todo ), game = *m_Game, nMaxSize = m_nMaxSize, bDecoded = m_bDecoded, nGeneration ] {
+	StartExtra( [ this, todo = std::move( todo ), game = *m_Game, nMaxSize = m_nMaxSize, bDecoded = m_bDecoded, nGeneration ] {
 		vt::vfs::CFileSystem fileSystem;
 		MountForMap( fileSystem, game );
 		const vt::material::Reader_t read = [ &fileSystem ]( std::string_view szPath ) { return fileSystem.Read( szPath ); };
@@ -1160,8 +1211,9 @@ void CMapResources::Take( std::vector<Loaded_t> batch )
 		}
 		if ( loaded.m_bSprite )
 		{
-			// Hammer blends sprites whatever their material says.
-			shade.m_bAdditive = loaded.m_bAdditive || info.m_bAdditive;
+			// Hammer blends sprites whatever their material says, adding them when the entity's
+			// rendermode or the material's $spriterendermode says to.
+			shade.m_bAdditive = loaded.m_bAdditive || info.m_bAdditive || info.m_bSpriteAdditive;
 			shade.m_bTranslucent = !shade.m_bAdditive;
 			shade.m_bAlphaTest = false;
 		}

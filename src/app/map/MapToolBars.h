@@ -80,6 +80,8 @@ enum class MapIcon_t
 	MAP_ICON_PIVOT,
 	MAP_ICON_MODELS_2D,
 	MAP_ICON_NAMES,
+	MAP_ICON_NAMES_FRONT, // entity names drawn over walls
+	MAP_ICON_PORTAL_CULL, // what areaportals and occluders hide
 	MAP_ICON_HELPERS,
 	MAP_ICON_TOOL_TEXTURES,
 	MAP_ICON_NODRAW,
