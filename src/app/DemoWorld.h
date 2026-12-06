@@ -348,7 +348,9 @@ private:
 	bool m_bEntitySprites = false;
 	bool m_bViewModel = true;
 	int m_nEntitySpritesDrawn = 0;
-	const void *m_pSprayMaterialsFor = nullptr;
+	// Held, not just its address: a list freed and another made at the same address would
+	// otherwise pass for the old one, and new materials' indices run into the next list's.
+	std::shared_ptr<const std::vector<vt::map::RasterMaterial_t>> m_pSprayMaterialsFor;
 	int m_nSpraysDrawn = 0;
 	int m_nPropsPosed = 0;
 	vt::demo::LogicMap_t m_LogicMap;
@@ -417,8 +419,9 @@ private:
 
 	// The players' material after the map's own, made again when those change.
 	std::shared_ptr<const std::vector<vt::map::RasterMaterial_t>> m_pMaterials; // the map's, the particles', the figures'
-	const void *m_pMaterialsFor = nullptr;
-	const void *m_pParticleMaterialsFor = nullptr;
+	// What m_pMaterials was made from, held (see m_pSprayMaterialsFor).
+	std::shared_ptr<const std::vector<vt::map::RasterMaterial_t>> m_pMaterialsFor;
+	std::shared_ptr<const std::vector<vt::map::RasterMaterial_t>> m_pParticleMaterialsFor;
 	// The demo's particle systems (H7), and the playhead they were last stepped to.
 	CMapParticles *m_pParticles = nullptr;
 	double m_flParticlesTick = -1.0;

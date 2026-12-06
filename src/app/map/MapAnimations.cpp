@@ -23,6 +23,8 @@ namespace
 
 // The sequence flag the game loops by.
 constexpr int STUDIO_LOOPING = 1;
+// Models further from the camera than this hold their pose.
+constexpr double ANIMATION_DISTANCE = 4096.0;
 
 //-----------------------------------------------------------------------------
 // Purpose: Classes whose model never moves in the game, whatever their sequence.
@@ -101,7 +103,7 @@ const CMapAnimations::Studio_t &CMapAnimations::StudioFor( const std::string &sz
 
 //-----------------------------------------------------------------------------
 // Purpose: The entities that play: a model the map has loaded, a class that moves, and a
-//          sequence (the one named, else the model's first) that loops and lasts.
+//          sequence (the one named, else its idle: MapIdleSequence) that loops and lasts.
 //-----------------------------------------------------------------------------
 void CMapAnimations::Scan( const vt::map::CScene &scene, const CMapResources &resources )
 {
@@ -123,7 +125,13 @@ void CMapAnimations::Scan( const vt::map::CScene &scene, const CMapResources &re
 		const vt::model::CStudioFile *pFile = &*studio.m_File;
 		std::optional<std::size_t> sequence;
 		if ( visual.m_szSequence.empty() )
-			sequence = pFile->m_Sequences.empty() ? std::nullopt : std::optional<std::size_t>{ 0 };
+		{
+			if ( const auto idle = MapIdleSequence( *studio.m_File, studio.m_Includes ) )
+			{
+				pFile = idle->first;
+				sequence = idle->second;
+			}
+		}
 		else
 		{
 			const auto find = [ & ]( const vt::model::CStudioFile &source ) -> std::optional<std::size_t> {
@@ -182,10 +190,38 @@ void CMapAnimations::Apply( MapFrame_t &frame, const CMapResources &resources, d
 	std::shared_ptr<vt::map::MeshParts_t> pParts;
 	// Props of one model at one frame of one sequence share their pose.
 	std::map<std::tuple<const void *, const vt::model::CStudioFile *, std::size_t, int>, std::shared_ptr<const vt::model::CModel>> poses;
+	const vt::map::CViewFrustum frustum = frame.m_Camera.GetFrustum();
+	const vt::map::Point_t eye = frame.m_Camera.m_Eye;
 	for ( const Animated_t &animated : m_Animated )
 	{
-		if ( !frame.m_pPropParts->contains( animated.m_nObject ) || animated.m_nObject >= scene.GetObjectCount() || scene.IsDeleted( animated.m_nObject ) )
+		const auto part = frame.m_pPropParts->find( animated.m_nObject );
+		if ( part == frame.m_pPropParts->end() || !part->second || animated.m_nObject >= scene.GetObjectCount() || scene.IsDeleted( animated.m_nObject ) )
 			continue;
+		// Only what this view can see, near enough for its moving to show, is posed again; the
+		// rest keep the pose they last had (a big map plays a hundred, each a new mesh to upload
+		// each frame of its animation). Its still mesh's bounds, grown for how far a pose reaches.
+		vt::map::Box_t bounds;
+		for ( const vt::map::MeshChunk_t &chunk : part->second->m_Chunks )
+			bounds.Add( chunk.m_Bounds );
+		if ( !bounds.IsEmpty() )
+		{
+			const vt::map::Point_t size = vt::map::Subtract( bounds.m_Maxs, bounds.m_Mins );
+			const double flGrow = std::max( { size[ 0 ], size[ 1 ], size[ 2 ] } ) * 0.5;
+			bounds.m_Mins = vt::map::Subtract( bounds.m_Mins, { flGrow, flGrow, flGrow } );
+			bounds.m_Maxs = vt::map::Add( bounds.m_Maxs, { flGrow, flGrow, flGrow } );
+		}
+		const vt::map::Point_t middle = vt::map::Scale( vt::map::Add( bounds.m_Mins, bounds.m_Maxs ), 0.5 );
+		const bool bPosed = !bounds.IsEmpty() && frustum.CanSee( bounds ) && vt::map::Length( vt::map::Subtract( middle, eye ) ) <= ANIMATION_DISTANCE;
+		if ( !bPosed )
+		{
+			if ( const auto held = m_Posed.find( animated.m_nObject ); held != m_Posed.end() && held->second.m_pMesh )
+			{
+				if ( !pParts )
+					pParts = std::make_shared<vt::map::MeshParts_t>( *frame.m_pPropParts );
+				( *pParts )[ animated.m_nObject ] = held->second.m_pMesh;
+			}
+			continue;
+		}
 		const vt::map::EntityVisual_t &visual = scene.m_Entities[ scene.GetIndex( animated.m_nObject ) ];
 		const vt::map::PropModel_t *pModel = resources.FindPropModel( { vt::vfs::NormalizePath( visual.m_szModel ), visual.m_nSkin, visual.m_nBody, visual.m_szSequence } );
 		if ( !pModel || !pModel->m_pModel )

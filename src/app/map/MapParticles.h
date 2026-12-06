@@ -28,6 +28,7 @@
 #include "map/Dust.h"
 #include "map/Raster.h"
 #include "map/Scene.h"
+#include "map/ViewCamera.h"
 #include "particles/Render.h"
 #include "map/Check.h"
 #include "particles/Simulation.h"
@@ -70,8 +71,11 @@ public:
 	// every one); those that can't aren't simulated or drawn until they can.
 	void PlayDemo( const std::vector<Wanted_t> &wanted, float flStep, bool bJumped, vt::CVec3 vecViewer, std::uint32_t nObject, const std::function<bool( const vt::CVec3 & )> &pfnSeen = {} );
 	// Every system and dust on by seconds (a system that has finished starts again); false when
-	// none plays.
-	bool Advance( float flSeconds );
+	// none plays. pfnSeen (none: every one) says whether a system, by its object, its first
+	// control point and how far its particles reached from it, can be seen now: one that
+	// can't waits, keeping up to a few seconds it missed for when it can, and isn't drawn (a
+	// map can place dozens of busy systems).
+	bool Advance( float flSeconds, const std::function<bool( std::uint32_t nObject, const vt::CVec3 &vecAt, float flReach )> &pfnSeen = {} );
 	[[nodiscard]] bool IsPlaying() const { return !m_Playing.empty() || !m_Dust.empty(); }
 	[[nodiscard]] std::size_t GetPlayingCount() const { return m_Playing.size(); }
 	[[nodiscard]] std::size_t GetDustCount() const { return m_Dust.size(); }
@@ -105,7 +109,8 @@ public:
 	// The particles (and dust), and the detail props, seen from an eye (right and up of unit
 	// length), their materials numbered from nFirstMaterial on; with pOnly (sorted object
 	// numbers), only those systems' and dust's. Null when there are none.
-	[[nodiscard]] std::shared_ptr<const vt::map::CMapMesh> BuildMesh( vt::map::Point_t eye, vt::map::Point_t right, vt::map::Point_t up, std::uint32_t nFirstMaterial, const std::vector<std::uint32_t> *pOnly = nullptr, bool bParticles = true, bool bDetail = true ) const;
+	// pFrustum: systems whose particles all lie outside it aren't laid out (they still play).
+	[[nodiscard]] std::shared_ptr<const vt::map::CMapMesh> BuildMesh( vt::map::Point_t eye, vt::map::Point_t right, vt::map::Point_t up, std::uint32_t nFirstMaterial, const std::vector<std::uint32_t> *pOnly = nullptr, bool bParticles = true, bool bDetail = true, const vt::map::CViewFrustum *pFrustum = nullptr ) const;
 
 signals:
 	void Ready();
@@ -128,6 +133,10 @@ private:
 		// DEMO_CATCH_UP) for when it is seen again, and isn't drawn.
 		bool m_bSeen = true;
 		float m_flOwed = 0.0f;
+		// Switched off: emits no more, and goes once its particles have (up to DEMO_FADE_MOST).
+		bool m_bStopping = false;
+		float m_flReach = 0.0f; // how far its particles were from its first control point, last stepped
+		float m_flStopped = 0.0f;
 	};
 
 	// Every system playing on by its step (one step: all by it), in parallel when busy.

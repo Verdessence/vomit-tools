@@ -7,6 +7,7 @@
 #include "MapParticles.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <format>
 #include <set>
 
@@ -22,6 +23,10 @@
 namespace
 {
 
+// A system's least reach, for culling it by the view: its particles before its first step,
+// and those its reach measured none of.
+constexpr double PARTICLE_REACH_LEAST = 64.0;
+
 // The most systems played at once: a preview, not the game.
 constexpr std::size_t MAX_PLAYING = 256;
 // The seconds a system is given to start with, so it shows as it looks once going.
@@ -29,6 +34,8 @@ constexpr float WARM_UP = 1.0f;
 // A demo's system started late (it was switched on before the playhead, or the playhead
 // jumped) is simulated for this much of its age at most.
 constexpr float DEMO_CATCH_UP = 3.0f;
+// The longest a switched-off demo system's particles are left to die out.
+constexpr float DEMO_FADE_MOST = 10.0f;
 // Particles alive from which systems are stepped on several threads.
 constexpr std::size_t PARALLEL_PARTICLES = 2000;
 // ...or from which a step is long enough to be worth it (systems catching up on their age).
@@ -351,6 +358,26 @@ void CMapParticles::PlayDemo( const std::vector<Wanted_t> &wanted, float flStep,
 		system.m_flOwed = system.m_bSeen ? 0.0f : flAge;
 		playing.push_back( std::move( system ) );
 	}
+	// Those switched off stop emitting and fade out as the game's do, unless the play jumped.
+	if ( !bJumped )
+	{
+		for ( Playing_t &old : m_Playing )
+		{
+			if ( !old.m_pSimulation || playing.size() >= MAX_PLAYING || std::ranges::find( playing, old.m_szKey, &Playing_t::m_szKey ) != playing.end() )
+				continue;
+			if ( !old.m_bStopping )
+			{
+				old.m_pSimulation->StopEmission();
+				old.m_bStopping = true;
+			}
+			old.m_flStopped += std::max( 0.0f, flStep );
+			if ( old.m_flStopped > DEMO_FADE_MOST || old.m_pSimulation->GetFinished() )
+				continue;
+			old.m_pSimulation->SetViewer( vecViewer );
+			steps.push_back( old.m_bSeen ? std::max( 0.0f, flStep ) : 0.0f );
+			playing.push_back( std::move( old ) );
+		}
+	}
 	m_Playing = std::move( playing );
 	AdvanceAll( steps );
 }
@@ -455,9 +482,33 @@ void CMapParticles::UpdateDetail()
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-bool CMapParticles::Advance( float flSeconds )
+bool CMapParticles::Advance( float flSeconds, const std::function<bool( std::uint32_t nObject, const vt::CVec3 &vecAt, float flReach )> &pfnSeen )
 {
-	AdvanceAll( { flSeconds } );
+	std::vector<float> steps;
+	steps.reserve( m_Playing.size() );
+	for ( Playing_t &system : m_Playing )
+	{
+		system.m_bSeen = !pfnSeen || pfnSeen( system.m_nObject, system.m_pSimulation->ControlPoint( 0 ), system.m_flReach );
+		const float flDue = std::max( 0.0f, flSeconds ) + system.m_flOwed;
+		steps.push_back( system.m_bSeen ? flDue : 0.0f );
+		system.m_flOwed = system.m_bSeen ? 0.0f : std::min( flDue, DEMO_CATCH_UP );
+	}
+	AdvanceAll( steps );
+	for ( Playing_t &system : m_Playing )
+	{
+		if ( !system.m_bSeen )
+			continue;
+		const vt::CVec3 vecAt = system.m_pSimulation->ControlPoint( 0 );
+		float flReach = 0.0f;
+		std::function<void( const vt::particles::CSimulation::Instance_t & )> pfnReach = [ & ]( const vt::particles::CSimulation::Instance_t &instance ) {
+			for ( const auto &p : instance.m_Particles )
+				flReach = std::max( flReach, vt::Length( p.m_vecPosition - vecAt ) + p.m_flRadius );
+			for ( const auto &child : instance.m_Children )
+				pfnReach( child );
+		};
+		pfnReach( system.m_pSimulation->GetRoot() );
+		system.m_flReach = flReach;
+	}
 	for ( Playing_t &system : m_Playing )
 	{
 		// Effects that end (a burst) go round again, as they would placed over and over.
@@ -594,7 +645,7 @@ void CMapParticles::MakeMaterial( Sprite_t &sprite )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-std::shared_ptr<const vt::map::CMapMesh> CMapParticles::BuildMesh( vt::map::Point_t eye, vt::map::Point_t right, vt::map::Point_t up, std::uint32_t nFirstMaterial, const std::vector<std::uint32_t> *pOnly, bool bParticles, bool bDetail ) const
+std::shared_ptr<const vt::map::CMapMesh> CMapParticles::BuildMesh( vt::map::Point_t eye, vt::map::Point_t right, vt::map::Point_t up, std::uint32_t nFirstMaterial, const std::vector<std::uint32_t> *pOnly, bool bParticles, bool bDetail, const vt::map::CViewFrustum *pFrustum ) const
 {
 	const bool bDetailProps = bDetail && GetDetailPropCount() > 0;
 	if ( !( bParticles && IsPlaying() ) && !bDetailProps )
@@ -636,21 +687,41 @@ std::shared_ptr<const vt::map::CMapMesh> CMapParticles::BuildMesh( vt::map::Poin
 			continue;
 		if ( !system.m_bSeen )
 			continue;
+		// Its particles lie within its reach of its first control point (measured each step; a
+		// little more before the first, and for what moves between steps).
+		if ( pFrustum )
+		{
+			const vt::map::Point_t at = vt::map::ToPoint( system.m_pSimulation->ControlPoint( 0 ) );
+			const double flReach = std::max( system.m_flReach * 1.25, PARTICLE_REACH_LEAST );
+			vt::map::Box_t box;
+			box.Add( vt::map::Subtract( at, { flReach, flReach, flReach } ) );
+			box.Add( vt::map::Add( at, { flReach, flReach, flReach } ) );
+			if ( !pFrustum->CanSee( box ) )
+				continue;
+		}
 		const vt::particles::CLibrary *pLibrary = system.m_pLibrary.get();
 		const auto quads = vt::particles::WorldLayout( *system.m_pSimulation, vt::map::ToVec3( eye ), vt::map::ToVec3( right ), vt::map::ToVec3( up ), [ pSelf, pLibrary ]( std::size_t nDefinition ) { return pSelf->SpriteFor( *pLibrary, nDefinition ); } );
+		// A system's quads come in runs of one definition: its sprite looked up once a run.
+		std::size_t nDefinition = SIZE_MAX;
+		const Sprite_t *pSprite = nullptr;
+		sprites.reserve( sprites.size() + quads.size() );
 		for ( const vt::particles::WorldQuad_t &quad : quads )
 		{
-			const auto found = m_Sprites.find( { pLibrary, quad.m_nDefinition } );
-			if ( found == m_Sprites.end() )
+			if ( quad.m_nDefinition != nDefinition )
+			{
+				nDefinition = quad.m_nDefinition;
+				const auto found = m_Sprites.find( { pLibrary, nDefinition } );
+				pSprite = found == m_Sprites.end() ? nullptr : &found->second;
+			}
+			if ( !pSprite )
 				continue;
-			vt::map::ParticleSprite_t sprite;
+			vt::map::ParticleSprite_t &sprite = sprites.emplace_back();
 			sprite.m_Corners = quad.m_Corners;
 			sprite.m_Rect = quad.m_Rect;
 			sprite.m_Color = { quad.m_vecColor[ 0 ], quad.m_vecColor[ 1 ], quad.m_vecColor[ 2 ], quad.m_flAlpha };
-			sprite.m_nMaterial = nFirstMaterial + found->second.m_nMaterial;
-			sprite.m_TextureSize = { std::max( 1, found->second.m_pTexture->m_nWidth ), std::max( 1, found->second.m_pTexture->m_nHeight ) };
+			sprite.m_nMaterial = nFirstMaterial + pSprite->m_nMaterial;
+			sprite.m_TextureSize = { std::max( 1, pSprite->m_pTexture->m_nWidth ), std::max( 1, pSprite->m_pTexture->m_nHeight ) };
 			sprite.m_nObject = system.m_nObject;
-			sprites.push_back( sprite );
 		}
 	}
 	return sprites.empty() ? nullptr : std::make_shared<const vt::map::CMapMesh>( vt::map::BuildParticleMesh( sprites ) );

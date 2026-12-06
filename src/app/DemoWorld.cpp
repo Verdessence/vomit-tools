@@ -590,6 +590,7 @@ void CDemoWorld::MakeMapObjects()
 {
 	m_pDocument = new CMapDocument( this );
 	m_pRenderData = std::make_unique<CMapRenderData>( *m_pDocument );
+	m_pRenderData->SetGameLook( true );
 	m_pResources = new CMapResources( this );
 	// No 2D views here: the props are drawn from their parts alone.
 	m_pResources->SetCombiningProps( false );
@@ -1305,11 +1306,11 @@ MapFrame_t CDemoWorld::MakeFrame( QSize size )
 		// The sprays' materials go after the particles': their images may load now.
 		const std::uint32_t nSprayFirst = static_cast<std::uint32_t>( frame.m_pMaterials->size() + pParticleMaterials->size() );
 		pSprays = MergeMeshes( m_bSprays ? BuildSprayMesh( nSprayFirst ) : nullptr, m_bEntitySprites ? BuildEntitySpriteMesh( camera, nSprayFirst ) : nullptr );
-		if ( frame.m_pMaterials.get() != m_pMaterialsFor || pParticleMaterials.get() != m_pParticleMaterialsFor || m_pSprayMaterials.get() != m_pSprayMaterialsFor )
+		if ( frame.m_pMaterials != m_pMaterialsFor || pParticleMaterials != m_pParticleMaterialsFor || m_pSprayMaterials != m_pSprayMaterialsFor )
 		{
-			m_pMaterialsFor = frame.m_pMaterials.get();
-			m_pParticleMaterialsFor = pParticleMaterials.get();
-			m_pSprayMaterialsFor = m_pSprayMaterials.get();
+			m_pMaterialsFor = frame.m_pMaterials;
+			m_pParticleMaterialsFor = pParticleMaterials;
+			m_pSprayMaterialsFor = m_pSprayMaterials;
 			auto pMaterials = std::make_shared<std::vector<vt::map::RasterMaterial_t>>( *frame.m_pMaterials );
 			pMaterials->insert( pMaterials->end(), pParticleMaterials->begin(), pParticleMaterials->end() );
 			pMaterials->insert( pMaterials->end(), m_pSprayMaterials->begin(), m_pSprayMaterials->end() );
@@ -1542,7 +1543,8 @@ std::shared_ptr<const vt::map::CMapMesh> CDemoWorld::StepParticles( const vt::ma
 	// Object zero can be a hidden editor brush. Use the compiled geometry's visible object.
 	m_pParticles->PlayDemo( wanted, static_cast<float>( std::max( 0.0, flStep ) ), bJumped, vt::map::ToVec3( camera.m_Eye ),
 		m_pCompiled && m_pCompiled->IsBuilt() ? m_pCompiled->GetObject() : 0, m_pfnSeen );
-	return m_pParticles->BuildMesh( camera.m_Eye, camera.GetRight(), camera.GetUp(), nFirstMaterial, nullptr, true, false );
+	const vt::map::CViewFrustum frustum = camera.GetFrustum();
+	return m_pParticles->BuildMesh( camera.m_Eye, camera.GetRight(), camera.GetUp(), nFirstMaterial, nullptr, true, false, &frustum );
 }
 
 //-----------------------------------------------------------------------------
