@@ -179,7 +179,8 @@ public:
 		std::vector<bool> m_Done;       // per emitter: finished emitting
 		bool m_bInitialEmitted = false;
 		std::vector<Instance_t> m_Children;
-		// Control points its parent set from particle positions, in place of the shared ones.
+		// Control points set for it, in place of the shared ones: by its parent from particle
+		// positions, or by a Set Control Point Positions of its own or above it.
 		std::array<std::optional<CVec3>, CONTROL_POINTS> m_OwnControlPoints{};
 		std::array<std::optional<CVec3>, CONTROL_POINTS> m_PreviousOwnControlPoints{};
 		std::map<std::size_t, int> m_Counters; // per operator: particles placed so far, for sequences
@@ -243,8 +244,12 @@ public:
 	[[nodiscard]] std::size_t GetParticleCount() const;
 	// Nothing alive, and nothing left to emit.
 	[[nodiscard]] bool GetFinished() const;
+	// Nothing more is emitted, by it or its children; what is out lives out its life (a
+	// switched-off info_particle_system).
+	void StopEmission();
 
 private:
+	static void SetOwnControlPoint( Instance_t &instance, int nIndex, CVec3 vecPosition );
 	void Step( Instance_t &instance, const Instance_t *pParent, float flDt );
 	void Spawn( Instance_t &instance, int nCount );
 	void Initialize( Instance_t &instance, Particle_t &particle, const CCompiledOperator &op, std::size_t nOpIndex );

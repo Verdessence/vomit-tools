@@ -1004,6 +1004,17 @@ std::vector<int> CSimulation::GetSharedControlPoints( const Instance_t &instance
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: A control point set for an instance and every instance under it, in place of the
+//          shared one.
+//-----------------------------------------------------------------------------
+void CSimulation::SetOwnControlPoint( Instance_t &instance, int nIndex, CVec3 vecPosition )
+{
+	instance.m_OwnControlPoints[ static_cast<std::size_t>( nIndex ) ] = vecPosition;
+	for ( Instance_t &child : instance.m_Children )
+		SetOwnControlPoint( child, nIndex, vecPosition );
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: A control point as the instance being stepped sees it.
 //-----------------------------------------------------------------------------
 CVec3 CSimulation::Point( int nIndex ) const
@@ -1188,6 +1199,20 @@ bool CSimulation::GetFinished() const
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: Stops every instance's emitters, children's included, keeping their particles.
+//-----------------------------------------------------------------------------
+void CSimulation::StopEmission()
+{
+	std::function<void( Instance_t & )> pfnStop = [ & ]( Instance_t &instance ) {
+		instance.m_bStopped = true;
+		instance.m_bInitialEmitted = true;
+		for ( Instance_t &child : instance.m_Children )
+			pfnStop( child );
+	};
+	pfnStop( m_Root );
+}
+
+//-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
 void CSimulation::Spawn( Instance_t &instance, int nCount )
@@ -1207,12 +1232,18 @@ void CSimulation::Spawn( Instance_t &instance, int nCount )
 		p.m_flRotationSpeed = definition.m_flRotationSpeed;
 		p.m_nSequence = definition.m_nSequence;
 		p.m_flCreationTime = instance.m_flTime;
-		for ( std::size_t nOp = 0; nOp < definition.operators.size(); nOp++ )
+		// The "Position Modify" initializers move the particle from where it was placed, so they
+		// come after whatever places it, even when listed before (ze_mist's lines of sparks list
+		// the offset first, and the game still spreads them along it).
+		for ( bool bModifiers : { false, true } )
 		{
-			const CCompiledOperator &compiled = definition.operators[ nOp ];
-			if ( compiled.m_nCategory == Category_t::CATEGORY_INITIALIZERS && compiled.m_bSimulated && compiled.Weight( instance.m_flTime ) > 0.0f )
+			for ( std::size_t nOp = 0; nOp < definition.operators.size(); nOp++ )
 			{
-				Initialize( instance, p, compiled, nOp );
+				const CCompiledOperator &compiled = definition.operators[ nOp ];
+				if ( compiled.m_nCategory == Category_t::CATEGORY_INITIALIZERS && compiled.m_bSimulated && compiled.m_szFunction.starts_with( "Position Modify" ) == bModifiers && compiled.Weight( instance.m_flTime ) > 0.0f )
+				{
+					Initialize( instance, p, compiled, nOp );
+				}
 			}
 		}
 		// What it started as, for the operators that work from there.
@@ -1260,12 +1291,26 @@ void CSimulation::Initialize( Instance_t &instance, Particle_t &p, const CCompil
 		{
 			vecDirection.m_flZ = std::abs( vecDirection.m_flZ );
 		}
-		// The bias squashes the sphere along the point's own axes when bias_in_local_system is
+		// The bias squashes the sphere along the point's own axes when "bias in local system" is
 		// set, else the world's.
 		const ControlPointAxes_t &axes = ControlPointAxes( op.Integer( "control_point_number" ) );
-		if ( op.Flag( "bias_in_local_system" ) )
+		if ( op.Flag( "bias in local system" ) )
 		{
 			vecDirection = axes.ToWorld( vecDirection );
+		}
+		// The bias shapes where particles go, not how far: back to unit length, so distance_min
+		// and distance_max still hold (1 1 0 makes a ring, not a filled disc).
+		const float flLength = Length( vecDirection );
+		if ( flLength > 1e-6f )
+		{
+			vecDirection *= 1.0f / flLength;
+		}
+		else
+		{
+			// Squashed to nothing (a pole on a flattened axis): any direction on the plane left.
+			vecDirection = { vecBias.m_flX != 0.0f ? std::cos( flAngle ) : 0.0f, vecBias.m_flY != 0.0f ? std::sin( flAngle ) : 0.0f, vecBias.m_flZ != 0.0f ? 1.0f : 0.0f };
+			const float flFallback = Length( vecDirection );
+			vecDirection = flFallback > 1e-6f ? vecDirection * ( 1.0f / flFallback ) : CVec3{};
 		}
 		const float flDistance = Lerp( op.Number( "distance_min" ), op.Number( "distance_max" ), r( 3 ) );
 		p.m_vecPosition = vecCenter + vecDirection * flDistance;
@@ -1944,8 +1989,15 @@ void CSimulation::Operate( Instance_t &instance, const CCompiledOperator &op, st
 			const int nNumber = op.Integer( std::string{ szWhich } + " Control Point Number", -1 );
 			if ( nNumber > 0 && nNumber < CONTROL_POINTS && !m_HeldControlPoints[ static_cast<std::size_t>( nNumber ) ] )
 			{
-				m_ControlPoints[ static_cast<std::size_t>( nNumber ) ] = vecOrigin + axes.ToWorld( op.Vector( std::string{ szWhich } + " Control Point Location" ) );
+				const CVec3 vecAt = vecOrigin + axes.ToWorld( op.Vector( std::string{ szWhich } + " Control Point Location" ) );
 				m_ControlPointAxes[ static_cast<std::size_t>( nNumber ) ] = axes;
+				// The game sets a system's point for it and the systems under it, not for its
+				// siblings or its parent: children that each place points 1 and 2 elsewhere
+				// mustn't move each other's. The top system's are the shared ones.
+				if ( &instance == &m_Root )
+					m_ControlPoints[ static_cast<std::size_t>( nNumber ) ] = vecAt;
+				else
+					SetOwnControlPoint( instance, nNumber, vecAt );
 			}
 		}
 	}
