@@ -9,6 +9,7 @@
 #include <QPointF>
 #include <memory>
 #include <optional>
+#include <span>
 #include <unordered_map>
 #include <vector>
 #include "map/BrushMesh.h"
@@ -29,6 +30,7 @@ class QUndoCommand;
 class QPushButton;
 class QLabel;
 class QMenu;
+class QToolButton;
 
 // What parts turn and scale about.
 enum class BrushPivot_t
@@ -53,6 +55,16 @@ public:
 	void SetMode( int nMode );
 	void SyncLegacyParts();
 	void MergeVertices( bool bAtCenter, double flDistance = 1 );
+	// Merge Vertices as the panel's Merge Vertices section says (at the centre, or by distance).
+	void MergeVerticesAsSet();
+	// Cut Ring's axis (0 X, 1 Y, 2 Z), the panel's Cut Ring section; one changed while the
+	// tool is out switches the cut over.
+	void SetRingAxis( int nAxis );
+	[[nodiscard]] int GetRingAxis() const { return m_nRingAxis; }
+	void ApplyCutRing() { ApplyOperation( 2 + m_nRingAxis ); }
+	// The views' right-click menu in Edit Mode: the kinds of part, what the selected parts
+	// can do, the selection extras.
+	void FillContextMenu( QMenu &menu );
 	void Paint( CMapView &view, QPainter &painter ) const;
 	bool HandleEvent( CMapView &view, QEvent *pEvent );
 	// The view's camera for typed transforms: a 2D view's as a camera looking along its axis.
@@ -125,6 +137,12 @@ private:
 		QPointF m_Screen;
 	};
 	[[nodiscard]] std::vector<Handle_t> Handles( CMapView &view ) const;
+	// The selected solids' parts of these kinds a view shows (in 3D without x-ray, not those
+	// behind a brush).
+	[[nodiscard]] std::vector<Handle_t> Handles( CMapView &view, std::span<const vt::map::BrushPartKind_t> kinds ) const;
+	// The selected brushes' faces, edges and corners drawn as Blender's edit mode does for the
+	// kind of part picked: corners in vertex mode, edges in vertex and edge modes, faces in each.
+	void PaintParts( CMapView &view, QPainter &painter ) const;
 	void Refresh();
 	[[nodiscard]] std::optional<CMapGizmo> Gizmo() const;
 	void PreviewTransform( CMapView &view, Qt::KeyboardModifiers modifiers );
@@ -160,6 +178,9 @@ private:
 	void ShowSimilarMenu( const QPoint &globalAt );
 	void FillSelectMenu( QMenu &menu );
 	void RefreshCursorLabel();
+	void CreateRingControls( QFormLayout &layout );
+	void CreateMergeControls( QFormLayout &layout );
+	void ShowContextMenu( CMapView &view, QPointF at );
 	// A solid's mesh (by its index in the scene), built once per scene snapshot: painting and
 	// hovering ask for the selected solids' meshes many times a frame, and a fine sphere's
 	// takes milliseconds to build.
@@ -240,6 +261,14 @@ private:
 	QComboBox *m_pFalloff = nullptr;
 	QComboBox *m_pPivot = nullptr;
 	QLabel *m_pCursorLabel = nullptr;
+	int m_nRingAxis = 0;
+	QToolButton *m_pRingAxes[ 3 ]{};
+	QComboBox *m_pMergeMode = nullptr;
+	QDoubleSpinBox *m_pMergeDistance = nullptr;
+	// A right click opens the menu when the button comes up where it went down (a drag is the
+	// view's own).
+	CMapView *m_pMenuView = nullptr;
+	QPointF m_MenuAt;
 	vt::map::Point_t m_Cursor{};
 	bool m_bCursorPlaced = false;
 	std::optional<vt::map::BrushPart_t> m_Active; // the part picked last (the Active pivot)

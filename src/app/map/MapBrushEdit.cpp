@@ -12,11 +12,13 @@
 #include <limits>
 #include <set>
 #include <unordered_map>
+#include <QApplication>
 #include <QCheckBox>
 #include <QCursor>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
+#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
@@ -25,6 +27,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QToolButton>
 #include <QUndoStack>
 #include <QWheelEvent>
 #include "Preferences.h"
@@ -68,6 +71,8 @@ CMapBrushEdit::CMapBrushEdit( CMapEditor &editor )
 	connect( m_pDistance, &QDoubleSpinBox::valueChanged, this, [ this ] { ModelParametersChanged(); } );
 	connect( m_pDistance, &QDoubleSpinBox::editingFinished, this, [ this ] {if(m_bAdjustingLast)AdjustLastOperation(true); } );
 	CreateModelControls( *pLayout );
+	CreateRingControls( *pLayout );
+	CreateMergeControls( *pLayout );
 	// Selection extras: loops, rings, grow and shrink, linked, similar, by material.
 	auto *pSelect = new QPushButton( tr( "Select" ), this );
 	pSelect->setObjectName( QStringLiteral( "brushSelectMenu" ) );
@@ -285,12 +290,8 @@ void CMapBrushEdit::Refresh()
 //-----------------------------------------------------------------------------
 std::vector<CMapBrushEdit::Handle_t> CMapBrushEdit::Handles( CMapView &view ) const
 {
-	std::vector<Handle_t> result;
-	const auto *pScene = m_pBase && m_nOperation >= 0 ? m_pBase.get() : m_Editor.GetDocument().GetScene();
-	if ( !pScene || ( m_pMode->currentIndex() == 0 && m_Editor.GetTool() != MapTool_t::MAP_TOOL_VERTEX ) )
-		return result;
-	auto *p2D = qobject_cast<CMapView2D *>( &view );
-	auto *p3D = qobject_cast<CMapView3D *>( &view );
+	if ( m_pMode->currentIndex() == 0 && m_Editor.GetTool() != MapTool_t::MAP_TOOL_VERTEX )
+		return {};
 	std::vector<BrushPartKind_t> kinds;
 	if ( m_Editor.GetTool() == MapTool_t::MAP_TOOL_VERTEX )
 	{
@@ -301,8 +302,27 @@ std::vector<CMapBrushEdit::Handle_t> CMapBrushEdit::Handles( CMapView &view ) co
 	}
 	else
 		kinds.push_back( static_cast<BrushPartKind_t>( m_pMode->currentIndex() - 1 ) );
+	return Handles( view, kinds );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: See MapBrushEdit.h.
+//-----------------------------------------------------------------------------
+std::vector<CMapBrushEdit::Handle_t> CMapBrushEdit::Handles( CMapView &view, std::span<const BrushPartKind_t> kinds ) const
+{
+	std::vector<Handle_t> result;
+	const auto *pScene = m_pBase && m_nOperation >= 0 ? m_pBase.get() : m_Editor.GetDocument().GetScene();
+	if ( !pScene )
+		return result;
+	auto *p2D = qobject_cast<CMapView2D *>( &view );
+	auto *p3D = qobject_cast<CMapView3D *>( &view );
 	const auto objects = ObjectsOf( *pScene, m_Editor.GetDocument().GetSelection() );
 	const CViewCamera camera = p3D ? p3D->GetSizedCamera() : CViewCamera{};
+	// Drawn as a square at its place, a part out of the 3D view shows nothing and can't be
+	// clicked, and finding what hides it would cost a ray: corners, and the vertex tool's edges.
+	// Brush Edit's edges and faces are lines and polygons, which may cross the view from outside.
+	const QRectF shown = QRectF( view.rect() ).adjusted( -4, -4, 4, 4 );
+	const bool bVertexTool = m_Editor.GetTool() == MapTool_t::MAP_TOOL_VERTEX;
 	for ( const auto nKind : kinds )
 		for ( const auto nSolid : objects.m_Solids )
 		{
@@ -352,6 +372,9 @@ std::vector<CMapBrushEdit::Handle_t> CMapBrushEdit::Handles( CMapView &view ) co
 					if ( !screen )
 						continue;
 					at = { ( *screen )[ 0 ], ( *screen )[ 1 ] };
+					const bool bSquare = nKind == BrushPartKind_t::BRUSH_PART_VERTEX || ( bVertexTool && nKind == BrushPartKind_t::BRUSH_PART_EDGE );
+					if ( bSquare && !shown.contains( at ) )
+						continue;
 				}
 				result.push_back( { { pScene->SolidObject( nSolid ), nKind, i }, point, at } );
 			}
@@ -418,6 +441,8 @@ void CMapBrushEdit::Paint( CMapView &view, QPainter &painter ) const
 	if ( m_Editor.GetTool() != MapTool_t::MAP_TOOL_BRUSH_EDIT && !( m_Editor.GetTool() == MapTool_t::MAP_TOOL_VERTEX && qobject_cast<CMapView3D *>( &view ) ) )
 		return;
 	painter.save();
+	if ( m_Editor.GetTool() == MapTool_t::MAP_TOOL_BRUSH_EDIT )
+		PaintParts( view, painter );
 	const auto *pScene = m_pBase && m_nOperation >= 0 ? m_pBase.get() : m_Editor.GetDocument().GetScene();
 	if ( pScene )
 		for ( const auto &part : m_Parts )
@@ -437,8 +462,8 @@ void CMapBrushEdit::Paint( CMapView &view, QPainter &painter ) const
 				else if ( const auto projected = Camera( view ).Project( point ) )
 					polygon << QPointF( ( *projected )[ 0 ], ( *projected )[ 1 ] );
 			}
-			painter.setPen( QPen( QColor( 255, 80, 70 ), 3 ) );
-			painter.setBrush( QColor( 255, 80, 70, 60 ) );
+			painter.setPen( QPen( mapstyle::BRUSH_EDIT_SELECTED, 3 ) );
+			painter.setBrush( mapstyle::BRUSH_EDIT_SELECTED_FILL );
 			if ( part.m_nKind == BrushPartKind_t::BRUSH_PART_EDGE )
 				painter.drawPolyline( polygon );
 			else
@@ -458,7 +483,7 @@ void CMapBrushEdit::Paint( CMapView &view, QPainter &painter ) const
 	if ( m_Editor.GetTool() == MapTool_t::MAP_TOOL_VERTEX || GetMode() == 1 )
 		for ( const auto &handle : Handles( view ) )
 		{
-			painter.setBrush( std::ranges::find( m_Parts, handle.m_Part ) != m_Parts.end() ? QColor( 255, 80, 70 ) : QColor( 255, 230, 100 ) );
+			painter.setBrush( std::ranges::find( m_Parts, handle.m_Part ) != m_Parts.end() ? mapstyle::BRUSH_EDIT_SELECTED : mapstyle::BRUSH_EDIT_PART );
 			painter.drawRect( QRectF( handle.m_Screen - QPointF( 3, 3 ), QSizeF( 6, 6 ) ) );
 		}
 	PaintSelectionExtras( view, painter );
@@ -480,6 +505,81 @@ void CMapBrushEdit::Paint( CMapView &view, QPainter &painter ) const
 				painter.drawLine( QPointF( projected->first[ 0 ], projected->first[ 1 ] ), QPointF( projected->second[ 0 ], projected->second[ 1 ] ) );
 		}
 
+	painter.restore();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: See MapBrushEdit.h. Faces are drawn where they face the view (in 3D without x-ray,
+//          not behind another brush), faintly, so the parts over them stay readable.
+//-----------------------------------------------------------------------------
+void CMapBrushEdit::PaintParts( CMapView &view, QPainter &painter ) const
+{
+	const int nMode = GetMode();
+	const auto *pScene = m_pBase && m_nOperation >= 0 ? m_pBase.get() : m_Editor.GetDocument().GetScene();
+	if ( nMode < 1 || !pScene )
+		return;
+	auto *p2D = qobject_cast<CMapView2D *>( &view );
+	const CViewCamera camera = Camera( view );
+	const auto project = [ & ]( const Point_t &point ) -> std::optional<QPointF> {
+		if ( p2D )
+			return p2D->ToWidget( p2D->Flatten( point ) );
+		return Project( view, point );
+	};
+	const auto selected = [ & ]( const BrushPart_t &part ) { return std::ranges::binary_search( m_Parts, part ); };
+	painter.save();
+	painter.setRenderHint( QPainter::Antialiasing );
+	const BrushPartKind_t faceKind[]{ BrushPartKind_t::BRUSH_PART_FACE };
+	const auto faces = Handles( view, faceKind );
+	painter.setPen( Qt::NoPen );
+	painter.setBrush( mapstyle::BRUSH_EDIT_FACE );
+	for ( const Handle_t &face : faces )
+	{
+		const auto pMeshParts = MeshOf( *pScene, pScene->GetIndex( face.m_Part.m_nObject ) );
+		const CBrushMesh &mesh = pMeshParts->m_Mesh;
+		const auto plane = mesh.FacePlane( face.m_Part.m_nIndex );
+		// A 2D view sees a box's top and bottom in one place: only the face towards it.
+		if ( !plane || ( p2D && Dot( plane->m_Normal, camera.GetForward() ) >= 0 ) )
+			continue;
+		QPolygonF polygon;
+		for ( const auto n : mesh.m_Faces[ face.m_Part.m_nIndex ].m_Corners )
+		{
+			const auto at = project( mesh.m_Vertices[ n ] );
+			if ( !at )
+			{
+				polygon.clear();
+				break;
+			}
+			polygon << *at;
+		}
+		if ( polygon.size() >= 3 )
+			painter.drawPolygon( polygon );
+	}
+	if ( nMode == 3 )
+	{
+		// Blender's face dots: something to aim at in a face, which has no handle of its own.
+		painter.setPen( QPen( Qt::black, 1 ) );
+		for ( const Handle_t &face : faces )
+		{
+			painter.setBrush( selected( face.m_Part ) ? mapstyle::BRUSH_EDIT_SELECTED : mapstyle::BRUSH_EDIT_PART );
+			painter.drawRect( QRectF( face.m_Screen - QPointF( 2.5, 2.5 ), QSizeF( 5, 5 ) ) );
+		}
+	}
+	if ( nMode <= 2 )
+	{
+		const BrushPartKind_t edgeKind[]{ BrushPartKind_t::BRUSH_PART_EDGE };
+		painter.setPen( QPen( mapstyle::BRUSH_EDIT_EDGE, nMode == 2 ? 2.0 : 1.0 ) );
+		painter.setBrush( Qt::NoBrush );
+		for ( const Handle_t &edge : Handles( view, edgeKind ) )
+		{
+			const auto pMeshParts = MeshOf( *pScene, pScene->GetIndex( edge.m_Part.m_nObject ) );
+			const auto &[ a, b ] = pMeshParts->m_Edges[ edge.m_Part.m_nIndex ];
+			const Point_t &from = pMeshParts->m_Mesh.m_Vertices[ a ], &to = pMeshParts->m_Mesh.m_Vertices[ b ];
+			if ( p2D )
+				painter.drawLine( p2D->ToWidget( p2D->Flatten( from ) ), p2D->ToWidget( p2D->Flatten( to ) ) );
+			else if ( const auto line = camera.ProjectLine( from, to ) )
+				painter.drawLine( QPointF( line->first[ 0 ], line->first[ 1 ] ), QPointF( line->second[ 0 ], line->second[ 1 ] ) );
+		}
+	}
 	painter.restore();
 }
 
@@ -801,6 +901,27 @@ bool CMapBrushEdit::HandleEvent( CMapView &view, QEvent *pEvent )
 		{
 			PlaceCursor( view, pMouse->position(), pMouse->modifiers().testFlag( Qt::AltModifier ) );
 			return true;
+		}
+	}
+	// A right click with nothing under way: the menu, when the button comes up where it went
+	// down. The press stays the view's, so a right drag still does what it does there.
+	if ( m_Editor.GetTool() == MapTool_t::MAP_TOOL_BRUSH_EDIT && !m_Modal && !m_bSlide && !m_From && m_nOperation < 0 && !m_ArmedTransform &&
+		( pEvent->type() == QEvent::MouseButtonPress || pEvent->type() == QEvent::MouseButtonRelease ) )
+	{
+		auto *pMouse = static_cast<QMouseEvent *>( pEvent );
+		if ( pMouse->button() == Qt::RightButton && pEvent->type() == QEvent::MouseButtonPress )
+		{
+			m_pMenuView = pMouse->modifiers() == Qt::NoModifier ? &view : nullptr;
+			m_MenuAt = pMouse->position();
+		}
+		else if ( pMouse->button() == Qt::RightButton && m_pMenuView == &view )
+		{
+			m_pMenuView = nullptr;
+			if ( ( pMouse->position() - m_MenuAt ).manhattanLength() <= QApplication::startDragDistance() )
+			{
+				ShowContextMenu( view, m_MenuAt );
+				return true;
+			}
 		}
 	}
 	if ( m_Editor.GetTool() == MapTool_t::MAP_TOOL_POLYGON )
@@ -1492,6 +1613,8 @@ void CMapBrushEdit::ApplyOperation( int nOperation )
 			SetMode( 2 );
 	}
 	m_nOperation = nOperation;
+	if ( nOperation >= 2 && nOperation <= 4 && nOperation != 2 + m_nRingAxis )
+		SetRingAxis( nOperation - 2 );
 	m_pDistance->setEnabled( false );
 	if ( nOperation >= 5 )
 	{
@@ -1716,4 +1839,89 @@ void CMapBrushEdit::MergeVertices( bool bAtCenter, double flDistance )
 		return;
 	}
 	Commit( std::move( edit ), tr( "Merge Vertices" ) );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Cut Ring's section: which axis the cut is across, one button for each.
+//-----------------------------------------------------------------------------
+void CMapBrushEdit::CreateRingControls( QFormLayout &layout )
+{
+	auto *pBox = new QGroupBox( tr( "Cut Ring" ), this );
+	pBox->setObjectName( QStringLiteral( "brushCutRingSection" ) );
+	auto *pRow = new QHBoxLayout( pBox );
+	pRow->setContentsMargins( 6, 2, 6, 2 );
+	pRow->addWidget( new QLabel( tr( "Across" ), pBox ) );
+	for ( int i = 0; i < 3; i++ )
+	{
+		auto *pButton = new QToolButton( pBox );
+		pButton->setObjectName( QStringLiteral( "brushCutRingAxis%1" ).arg( QChar( 'X' + i ) ) );
+		pButton->setText( QChar( 'X' + i ) );
+		pButton->setToolTip( tr( "Cut Ring makes its cut across the %1 axis" ).arg( QChar( 'X' + i ) ) );
+		pButton->setCheckable( true );
+		pButton->setChecked( i == m_nRingAxis );
+		pButton->setAutoExclusive( true );
+		pRow->addWidget( pButton );
+		m_pRingAxes[ i ] = pButton;
+		connect( pButton, &QToolButton::clicked, this, [ this, i ] { SetRingAxis( i ); } );
+	}
+	pRow->addStretch();
+	layout.addRow( pBox );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Merge Vertices' section: at the selection's centre, or those within a distance.
+//-----------------------------------------------------------------------------
+void CMapBrushEdit::CreateMergeControls( QFormLayout &layout )
+{
+	auto *pBox = new QGroupBox( tr( "Merge Vertices" ), this );
+	pBox->setObjectName( QStringLiteral( "brushMergeSection" ) );
+	auto *pForm = new QFormLayout( pBox );
+	m_pMergeMode = new QComboBox( pBox );
+	m_pMergeMode->setObjectName( QStringLiteral( "brushMergeMode" ) );
+	m_pMergeMode->addItems( { tr( "At the centre" ), tr( "By distance" ) } );
+	m_pMergeMode->setToolTip( tr( "At the centre: the selected vertices become one, at their middle. By distance: those closer than the distance to each other become one." ) );
+	pForm->addRow( tr( "Merge" ), m_pMergeMode );
+	m_pMergeDistance = new QDoubleSpinBox( pBox );
+	m_pMergeDistance->setObjectName( QStringLiteral( "brushMergeDistance" ) );
+	m_pMergeDistance->setRange( 0.001, 16384 );
+	m_pMergeDistance->setDecimals( 3 );
+	m_pMergeDistance->setValue( 1 );
+	m_pMergeDistance->setSuffix( tr( " units" ) );
+	pForm->addRow( tr( "Distance" ), m_pMergeDistance );
+	auto *pMerge = new QPushButton( tr( "Merge Vertices" ), pBox );
+	pMerge->setObjectName( QStringLiteral( "brushMergeApply" ) );
+	pForm->addRow( pMerge );
+	const auto showDistance = [ pForm, this ] { pForm->setRowVisible( m_pMergeDistance, m_pMergeMode->currentIndex() == 1 ); };
+	connect( m_pMergeMode, &QComboBox::currentIndexChanged, this, showDistance );
+	connect( pMerge, &QPushButton::clicked, this, [ this ] {
+		if ( m_Editor.GetTool() != MapTool_t::MAP_TOOL_BRUSH_EDIT )
+			m_Editor.SetTool( MapTool_t::MAP_TOOL_BRUSH_EDIT );
+		MergeVerticesAsSet();
+	} );
+	showDistance();
+	layout.addRow( pBox );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: See MapBrushEdit.h.
+//-----------------------------------------------------------------------------
+void CMapBrushEdit::MergeVerticesAsSet()
+{
+	MergeVertices( m_pMergeMode->currentIndex() == 0, m_pMergeDistance->value() );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: See MapBrushEdit.h.
+//-----------------------------------------------------------------------------
+void CMapBrushEdit::SetRingAxis( int nAxis )
+{
+	m_nRingAxis = std::clamp( nAxis, 0, 2 );
+	for ( int i = 0; i < 3; i++ )
+		if ( m_pRingAxes[ i ] )
+		{
+			const QSignalBlocker blocker( m_pRingAxes[ i ] );
+			m_pRingAxes[ i ]->setChecked( i == m_nRingAxis );
+		}
+	if ( m_nOperation >= 2 && m_nOperation <= 4 && m_nOperation != 2 + m_nRingAxis )
+		ApplyOperation( 2 + m_nRingAxis );
 }

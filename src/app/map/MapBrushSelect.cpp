@@ -721,3 +721,88 @@ void CMapBrushEdit::FillSelectMenu( QMenu &menu )
 	}
 	add( tr( "All Faces in These Materials" ), {}, [ this ] { SelectByMaterial(); }, nMode == 3 && bParts );
 }
+
+//-----------------------------------------------------------------------------
+// Purpose: See MapBrushEdit.h. Blender's edit-mode menu, Hammer's way: what the selected kind
+//          of part can do first, then the selection's extras.
+//-----------------------------------------------------------------------------
+void CMapBrushEdit::FillContextMenu( QMenu &menu )
+{
+	const int nMode = GetMode();
+	const bool bParts = !m_Parts.empty();
+	const auto add = [ & ]( QMenu &into, const QString &szText, auto pfn, bool bEnabled = true, MapAction_t nKey = MapAction_t::MAP_ACTION_COUNT ) {
+		QAction *pAction = into.addAction( szText, this, pfn );
+		if ( nKey != MapAction_t::MAP_ACTION_COUNT )
+		{
+			pAction->setShortcut( MapActionKey( nKey ) );
+			pAction->setShortcutVisibleInContextMenu( true );
+		}
+		pAction->setEnabled( bEnabled );
+		return pAction;
+	};
+	const MapAction_t modeKeys[]{ MapAction_t::MAP_ACTION_BRUSH_MODE_VERTEX, MapAction_t::MAP_ACTION_BRUSH_MODE_EDGE, MapAction_t::MAP_ACTION_BRUSH_MODE_FACE };
+	const QString modeNames[]{ tr( "Vertices" ), tr( "Edges" ), tr( "Faces" ) };
+	for ( int i = 1; i <= 3; i++ )
+	{
+		QAction *pMode = add( menu, modeNames[ i - 1 ], [ this, i ] { SetMode( i ); }, true, modeKeys[ i - 1 ] );
+		pMode->setCheckable( true );
+		pMode->setChecked( nMode == i );
+	}
+	menu.addSeparator();
+	add( menu, tr( "Move" ), [ this ] { BeginTransform( MapGizmoMode_t::MAP_GIZMO_MODE_TRANSLATE ); }, bParts, MapAction_t::MAP_ACTION_BRUSH_MOVE );
+	add( menu, tr( "Rotate" ), [ this ] { BeginTransform( MapGizmoMode_t::MAP_GIZMO_MODE_ROTATE ); }, bParts, MapAction_t::MAP_ACTION_BRUSH_ROTATE );
+	add( menu, tr( "Scale" ), [ this ] { BeginTransform( MapGizmoMode_t::MAP_GIZMO_MODE_SCALE ); }, bParts, MapAction_t::MAP_ACTION_BRUSH_SCALE );
+	menu.addSeparator();
+	if ( nMode == 1 )
+	{
+		const bool bSeveral = m_Parts.size() >= 2;
+		add( menu, tr( "Merge Vertices at Centre" ), [ this ] { MergeVertices( true ); }, bSeveral );
+		add( menu, tr( "Merge Vertices by Distance (%1)" ).arg( m_pMergeDistance->value() ), [ this ] { MergeVertices( false, m_pMergeDistance->value() ); }, bParts );
+		add( menu, tr( "Split Face" ), [ this ] { Commit( BuildOperation( 0 ), tr( "Split Face" ) ); }, m_Parts.size() == 2, MapAction_t::MAP_ACTION_BRUSH_SPLIT_FACE );
+	}
+	else if ( nMode == 2 )
+	{
+		add( menu, OperationName( 6 ), [ this ] { ApplyOperation( 6 ); }, bParts, MapAction_t::MAP_ACTION_BRUSH_BEVEL );
+		add( menu, OperationName( 7 ), [ this ] { ApplyOperation( 7 ); }, true, MapAction_t::MAP_ACTION_BRUSH_LOOP_CUT );
+		add( menu, tr( "Split Face" ), [ this ] { Commit( BuildOperation( 0 ), tr( "Split Face" ) ); }, m_Parts.size() == 2, MapAction_t::MAP_ACTION_BRUSH_SPLIT_FACE );
+		add( menu, OperationName( 12 ), [ this ] { ApplyOperation( 12 ); }, bParts );
+	}
+	else if ( nMode == 3 )
+	{
+		add( menu, tr( "Extrude" ), [ this ] { ApplyOperation( 5 ); }, bParts, MapAction_t::MAP_ACTION_BRUSH_EXTRUDE );
+		add( menu, tr( "Inset" ), [ this ] { ApplyOperation( 1 ); }, m_Parts.size() == 1, MapAction_t::MAP_ACTION_BRUSH_INSET );
+		add( menu, OperationName( 16 ), [ this ] { ApplyOperation( 16 ); }, bParts );
+		add( menu, OperationName( 17 ), [ this ] { ApplyOperation( 17 ); }, bParts );
+	}
+	if ( nMode >= 2 )
+		add( menu, OperationName( 9 ), [ this ] { ApplyOperation( 9 ); }, bParts );
+	add( menu, tr( "Knife" ), [ this ] { ApplyOperation( 8 ); }, true, MapAction_t::MAP_ACTION_BRUSH_KNIFE );
+	QMenu *pRing = menu.addMenu( tr( "Cut Ring" ) );
+	pRing->setObjectName( QStringLiteral( "brushContextCutRing" ) );
+	for ( int i = 0; i < 3; i++ )
+	{
+		QAction *pAxis = add( *pRing, tr( "Across %1" ).arg( QChar( 'X' + i ) ), [ this, i ] {
+			SetRingAxis( i );
+			ApplyCutRing();
+		} );
+		pAxis->setCheckable( true );
+		pAxis->setChecked( i == m_nRingAxis );
+	}
+	menu.addSeparator();
+	QMenu *pSelect = menu.addMenu( tr( "Select" ) );
+	pSelect->setObjectName( QStringLiteral( "brushContextSelect" ) );
+	FillSelectMenu( *pSelect );
+	menu.addSeparator();
+	add( menu, tr( "Brush Mode" ), [ this ] { m_Editor.SetTool( MapTool_t::MAP_TOOL_SELECT ); }, true, MapAction_t::MAP_ACTION_BRUSH_LEAVE );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The right-click menu, where the click was.
+//-----------------------------------------------------------------------------
+void CMapBrushEdit::ShowContextMenu( CMapView &view, QPointF at )
+{
+	QMenu menu( &view );
+	menu.setObjectName( QStringLiteral( "brushContextMenu" ) );
+	FillContextMenu( menu );
+	menu.exec( view.mapToGlobal( at.toPoint() ) );
+}
