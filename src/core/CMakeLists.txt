@@ -8,6 +8,7 @@ add_library(vomit_tools_core STATIC
         bsp/Decompile.cpp
         bsp/Decompile.h
         bsp/Faces.cpp
+        bsp/Vis.cpp
         bsp/Faces.h
         bsp/Missing.cpp
         bsp/Missing.h
@@ -88,8 +89,11 @@ add_library(vomit_tools_core STATIC
         map/Check.cpp
         map/Check.h
         map/Clip.cpp
+        map/Radar.cpp
+        map/Radar.h
         map/Clip.h
         map/Cordon.cpp
+        map/Cull.cpp
         map/Cordon.h
         map/Physics.cpp
         map/Physics.h
