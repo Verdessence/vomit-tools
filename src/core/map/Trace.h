@@ -31,5 +31,13 @@ struct TraceHit_t
 // Whether anything of the meshes in occluders but object nSkip lies along the ray within flMax
 // (passing through what TraceScene passes through): stops at the first hit.
 [[nodiscard]] bool TraceBlocked( const RasterScene_t &scene, bool bToolTextures, bool bNodraw, Point_t from, Point_t dir, double flMax, std::span<const CMapMesh *const> occluders, std::uint32_t nSkip );
+// TraceBlocked for many points seen from one camera: for each, the ray through the pixel it is
+// at (camera.Ray), up to flShort short of it, past object skips[ i ]. The occluders' triangles
+// in view are sorted once by where they fall in the image and each ray tries only those about
+// its pixel, so thousands of rays (the vertex tool's handles) cost about as much as one pass
+// over the triangles. A point behind the camera is not blocked (no ray through the view
+// reaches it).
+[[nodiscard]] std::vector<bool> TraceBlockedFromCamera( const RasterScene_t &scene, bool bToolTextures, bool bNodraw, const CViewCamera &camera, std::span<const Point_t> points, std::span<const std::uint32_t> skips,
+	std::span<const CMapMesh *const> occluders, double flShort );
 
 } // namespace vt::map

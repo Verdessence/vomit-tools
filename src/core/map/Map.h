@@ -55,6 +55,7 @@ struct EditorInfo_t
 	bool m_bVisgroupShown = true;
 	bool m_bAutoShown = true;
 	std::string_view m_szComments;
+	std::string_view m_szLogicalPos; // Hammer's "[x y]" for a new entity; read ones keep theirs in the text
 	Span_t m_Span;
 	bool m_bChanged = false; // written again when saved
 };

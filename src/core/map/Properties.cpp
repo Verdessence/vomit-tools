@@ -381,6 +381,18 @@ void ChangeClass( const CMap &map, const CFgd *pFgd, Entity_t &entity, std::stri
 			RemoveKey( entity, szKey );
 	}
 	SetKeyValue( map, entity, "classname", szClass );
+	if ( !pNew )
+		return;
+	// The new class's keys it hasn't yet, at their defaults, as Hammer gives them; its flags
+	// ticked by default when it has none (a brush made a trigger has to be touchable).
+	for ( const FgdKey_t &key : pNew->m_Keys )
+	{
+		if ( key.m_szType == "flags" || key.m_szDefault.empty() || entity.HasKey( key.m_szName ) || kv1::EqualsIgnoreCase( key.m_szName, "classname" ) || kv1::EqualsIgnoreCase( key.m_szName, "origin" ) )
+			continue;
+		SetKeyValue( map, entity, key.m_szName, key.m_szDefault );
+	}
+	if ( const std::uint32_t nFlags = pNew->GetDefaultFlags(); nFlags != 0 && !entity.HasKey( "spawnflags" ) )
+		SetKeyValue( map, entity, "spawnflags", std::to_string( nFlags ) );
 }
 
 } // namespace vt::map

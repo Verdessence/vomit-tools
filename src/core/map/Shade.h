@@ -155,6 +155,7 @@ struct ShadeOptions_t
 	bool m_bMipBlend = true;                   // trilinear: between mips; else the nearest mip (bilinear)
 	int m_nAnisotropy = 1;                     // samples along a pixel's footprint at most (anisotropic filtering)
 	CVec3 m_vecFaceShade{ 0.65f, 0.8f, 1.0f }; // brightness of faces facing along x, y and z
+	CVec3 m_vecFaceShadeBack{ 0.65f, 0.8f, 1.0f }; // and of those facing the other way, along -x, -y and -z
 	float m_flLuxelShade = 0.75f;              // the lightmap grid's darker squares
 	const sky::CCube *m_pSky = nullptr;        // Hammer++'s 2D skybox on sky faces; null: none
 	bool m_bSkyFaces = true;                                // sky faces show that sky; off, their own texture (tools/toolsskybox as Hammer draws it)
@@ -228,7 +229,7 @@ void AddGrid( std::array<float, 4> &color, const ShadeInput_t &input, const Shad
 // alpha it comes with (0: no line here). mapgrid.frag does the same.
 [[nodiscard]] std::array<float, 4> WorldGridAt( std::array<float, 2> at, std::array<float, 2> footprint, float flGrid, const std::array<std::array<float, 4>, 3> &colors );
 // The fixed light Hammer's shaded modes use: by how much a face looks along each axis.
-[[nodiscard]] float FaceShade( CVec3 vecNormal, CVec3 vecShade );
+[[nodiscard]] float FaceShade( CVec3 vecNormal, CVec3 vecShade, CVec3 vecBack );
 // RGBA 0-1; nullopt where alpha testing throws the point away.
 [[nodiscard]] std::optional<std::array<float, 4>> ShadeFragment( const ShadeMaterial_t &material, const ShadeInput_t &input, const ShadeOptions_t &options );
 

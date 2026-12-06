@@ -116,6 +116,9 @@ struct ObjectSet_t
 [[nodiscard]] MapEdit_t RenameVisgroup( const CScene &scene, int nId, std::string_view szName );
 // The visgroup gone, its members out of it and its own visgroups moved up to its parent.
 [[nodiscard]] MapEdit_t DeleteVisgroup( const CScene &scene, int nId );
+// The visgroup moved one place among those beside it (same parent): nStep -1 up, +1 down; empty
+// at the end of the list.
+[[nodiscard]] MapEdit_t MoveVisgroup( const CScene &scene, int nId, int nStep );
 
 // The objects as VMF text, for the clipboard: the world's solids in a world block, entities with
 // theirs. What other editors (and Hammer) read too.

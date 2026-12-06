@@ -27,7 +27,8 @@ public:
 	Point_t m_Eye{};
 	double m_flYaw = 90.0;  // degrees about +Z; 0 looks along +X (east), 90 along +Y (north)
 	double m_flPitch = 0.0; // degrees; positive looks down, as in Source
-	double m_flFov = 90.0;  // horizontal, in degrees
+	double m_flFov = 90.0;  // horizontal, in degrees: across the image, or across a 4:3 frame of its height when m_bHorPlus
+	bool m_bHorPlus = false; // Source's widescreen rule: a wider image sees more, not less above and below
 	double m_flNear = 4.0;
 	double m_flFar = 32768.0;
 	int m_nWidth = 1;
@@ -35,6 +36,8 @@ public:
 	// Above 0: an orthographic view (a 2D view's), this many pixels a unit, looking from m_Eye.
 	double m_flOrthoScale = 0.0;
 
+	// The field of view across the whole image, in degrees.
+	[[nodiscard]] double GetHorizontalFov() const;
 	[[nodiscard]] bool IsOrthographic() const
 	{
 		return m_flOrthoScale > 0.0;

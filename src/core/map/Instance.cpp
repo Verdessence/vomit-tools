@@ -500,6 +500,26 @@ void LoadInstances( CScene &scene, const SceneOptions_t &options )
 	auto problem = [ & ]( const Entity_t &entity, const std::string &szWhat ) {
 		scene.m_Problems.push_back( "func_instance " + std::to_string( entity.m_nId ) + ": " + szWhat );
 	};
+	// Hammer++ draws an instance whose file it couldn't read as a light grey box; one read again
+	// takes its own colour back.
+	const auto missing = [ &scene ]( std::size_t e, bool bMissing ) {
+		if ( bMissing == std::as_const( scene.m_Entities )[ e ].m_bInstanceMissing )
+			return;
+		EntityVisual_t &visual = scene.m_Entities[ e ];
+		if ( bMissing )
+		{
+			visual.m_InstanceColor = visual.m_Color;
+			visual.m_bInstanceClassColor = visual.m_bClassColor;
+			visual.m_Color = MISSING_INSTANCE_COLOR;
+			visual.m_bClassColor = true;
+		}
+		else
+		{
+			visual.m_Color = visual.m_InstanceColor;
+			visual.m_bClassColor = visual.m_bInstanceClassColor;
+		}
+		visual.m_bInstanceMissing = bMissing;
+	};
 	for ( std::size_t e = 0; e < scene.m_Map.m_Entities.size(); e++ )
 	{
 		const Entity_t &entity = scene.m_Map.m_Entities[ e ];
@@ -523,6 +543,7 @@ void LoadInstances( CScene &scene, const SceneOptions_t &options )
 			break;
 		}
 		const std::optional<std::filesystem::path> path = FindInstanceFile( szFile, instances );
+		missing( e, !path );
 		if ( !path )
 		{
 			problem( entity, std::string{ szFile } + " wasn't found" );

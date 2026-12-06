@@ -1095,11 +1095,20 @@ MapEdit_t TieToEntity( const CScene &scene, const std::vector<std::uint32_t> &ob
 	entity.m_Editor.m_bHasColor = true;
 	const FgdClass_t *pClass = scene.m_pFgd ? scene.m_pFgd->Find( szClass ) : nullptr;
 	entity.m_Keys.push_back( { "classname", map.Store( std::string{ pClass ? std::string_view{ pClass->m_szName } : szClass } ), {} } );
-	for ( const FgdKey_t &key : pClass ? pClass->m_Keys : std::vector<FgdKey_t>{} )
+	if ( pClass )
 	{
-		if ( !key.m_szDefault.empty() && key.m_szType != "flags" && !kv1::EqualsIgnoreCase( key.m_szName, "classname" ) )
+		for ( const FgdKey_t &key : pClass->m_Keys )
 		{
-			entity.m_Keys.push_back( { map.Store( key.m_szName ), map.Store( key.m_szDefault ), {} } );
+			if ( !key.m_szDefault.empty() && key.m_szType != "flags" && !kv1::EqualsIgnoreCase( key.m_szName, "classname" ) )
+			{
+				entity.m_Keys.push_back( { map.Store( key.m_szName ), map.Store( key.m_szDefault ), {} } );
+			}
+		}
+		// Hammer writes the flags ticked by default: a trigger without its Clients flag is never
+		// touched by anything.
+		if ( const std::uint32_t nFlags = pClass->GetDefaultFlags(); nFlags != 0 )
+		{
+			entity.m_Keys.push_back( { "spawnflags", map.Store( std::to_string( nFlags ) ), {} } );
 		}
 	}
 	if ( const FgdHelper_t *pColor = pClass ? pClass->FindHelper( "color" ) : nullptr; pColor && !pColor->m_Arguments.empty() )

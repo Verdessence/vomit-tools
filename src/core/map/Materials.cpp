@@ -136,6 +136,11 @@ MaterialInfo_t DescribeMaterial( const material::CMaterial &material )
 	info.m_szDetailType = material.Value( "%detailtype" );
 	info.m_bTranslucent = material.Flag( "$translucent" );
 	info.m_bAdditive = material.Flag( "$additive" );
+	if ( material.Has( "$spriterendermode" ) )
+	{
+		const int nMode = static_cast<int>( material.Number( "$spriterendermode", 0.0f ) );
+		info.m_bSpriteAdditive = nMode == 3 || nMode == 5 || nMode == 7 || nMode == 9;
+	}
 	info.m_bModulate = info.m_szShader == "decalmodulate" || info.m_szShader == "modulate";
 	info.m_bAlphaTest = material.Flag( "$alphatest" );
 	info.m_flAlphaReference = material.Has( "$alphatestreference" ) && material.Number( "$alphatestreference", 0.0f ) > 0.0f ? material.Number( "$alphatestreference", 0.7f ) : 0.7f;

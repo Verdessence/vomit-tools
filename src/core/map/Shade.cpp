@@ -269,11 +269,13 @@ std::array<float, 4> SampleFiltered( const RasterTexture_t &texture, std::array<
 }
 
 //-----------------------------------------------------------------------------
-// Purpose:
+// Purpose: Each axis's brightness by the side the face is turned to, weighted by how much it
+//          faces that axis (Hammer++ darkens the faces turned toward -x and -y).
 //-----------------------------------------------------------------------------
-float FaceShade( CVec3 vecNormal, CVec3 vecShade )
+float FaceShade( CVec3 vecNormal, CVec3 vecShade, CVec3 vecBack )
 {
-	return vecNormal.m_flX * vecNormal.m_flX * vecShade.m_flX + vecNormal.m_flY * vecNormal.m_flY * vecShade.m_flY + vecNormal.m_flZ * vecNormal.m_flZ * vecShade.m_flZ;
+	const auto part = []( float n, float flFront, float flBack ) { return n * n * ( n >= 0.0f ? flFront : flBack ); };
+	return part( vecNormal.m_flX, vecShade.m_flX, vecBack.m_flX ) + part( vecNormal.m_flY, vecShade.m_flY, vecBack.m_flY ) + part( vecNormal.m_flZ, vecShade.m_flZ, vecBack.m_flZ );
 }
 
 //-----------------------------------------------------------------------------
@@ -561,7 +563,7 @@ std::optional<std::array<float, 4>> ShadeFragment( const ShadeMaterial_t &materi
 		else if ( flKind < 0.5f || !options.m_pLighting )
 		{
 			// Not baked (yet): the shaded look. Fullbright faces (tool textures) stay as they are.
-			const float flShade = FaceShade( input.m_vecNormal, options.m_vecFaceShade );
+			const float flShade = FaceShade( input.m_vecNormal, options.m_vecFaceShade, options.m_vecFaceShadeBack );
 			color[ 0 ] *= flShade;
 			color[ 1 ] *= flShade;
 			color[ 2 ] *= flShade;
@@ -609,7 +611,7 @@ std::optional<std::array<float, 4>> ShadeFragment( const ShadeMaterial_t &materi
 	}
 	if ( ( options.m_nMode == RasterMode_t::RASTER_MODE_FLAT || options.m_nMode == RasterMode_t::RASTER_MODE_TEXTURED_SHADED ) && !material.m_bUnlit )
 	{
-		const float flShade = FaceShade( input.m_vecNormal, options.m_vecFaceShade );
+		const float flShade = FaceShade( input.m_vecNormal, options.m_vecFaceShade, options.m_vecFaceShadeBack );
 		color[ 0 ] *= flShade;
 		color[ 1 ] *= flShade;
 		color[ 2 ] *= flShade;
@@ -630,7 +632,9 @@ std::optional<std::array<float, 4>> ShadeFragment( const ShadeMaterial_t &materi
 		color[ 1 ] += ( options.m_vecInvalid.m_flY - color[ 1 ] ) * options.m_flInvalidTint;
 		color[ 2 ] += ( options.m_vecInvalid.m_flZ - color[ 2 ] ) * options.m_flInvalidTint;
 	}
-	if ( input.m_bSelected )
+	// A particle's quad is mostly see-through: tinted, the whole square would show, not the
+	// particle. Its system shows it is selected by its own handles.
+	if ( input.m_bSelected && !material.m_bVertexColor )
 	{
 		color[ 0 ] += ( options.m_vecSelection.m_flX - color[ 0 ] ) * options.m_flSelectionTint;
 		color[ 1 ] += ( options.m_vecSelection.m_flY - color[ 1 ] ) * options.m_flSelectionTint;

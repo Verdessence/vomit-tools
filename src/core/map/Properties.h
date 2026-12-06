@@ -91,8 +91,9 @@ inline constexpr std::uint32_t WORLD_OBJECT = ~0u;
 [[nodiscard]] bool TargetMatches( std::string_view szTarget, std::string_view szName );
 
 // The entity made szClass: the keys its old class has and the new one hasn't go (they meant
-// something only to the old class); keys neither class knows (added by hand) stay. Without the
-// classes in pFgd, only the classname changes.
+// something only to the old class); keys neither class knows (added by hand) stay; the new
+// class's keys it lacks come at their defaults, and its default flags when it has none. Without
+// the classes in pFgd, only the classname changes.
 void ChangeClass( const CMap &map, const CFgd *pFgd, Entity_t &entity, std::string_view szClass );
 
 } // namespace vt::map

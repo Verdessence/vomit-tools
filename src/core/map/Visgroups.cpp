@@ -133,12 +133,15 @@ AutoVisgroup_t BuildAutoVisgroups( const CScene &scene )
 	AutoVisgroup_t root;
 	root.m_szName = "Auto";
 	// The tree is laid out first, so the references taken below stay put while objects go in.
-	Child( Child( root, "Brush Entities" ), "Triggers" );
-	Child( root, "Displacements" );
+	// Hammer++'s order: the world's, then the entities', then the rest.
+	Child( root, "World Geometry" );
+	Child( Child( root, "World Details" ), "Func Detail" );
 	for ( const std::string_view szName : { "Lights", "Nodes", "NPCs" } )
 	{
-		Child( Child( root, "Point Entities" ), szName );
+		Child( Child( Child( root, "Entities" ), "Point Entities" ), szName );
 	}
+	Child( Child( Child( root, "Entities" ), "Brush Entities" ), "Triggers" );
+	Child( root, "Displacements" );
 	std::array<std::string_view, TOOL_GROUPS.size()> toolNames{};
 	std::ranges::transform( TOOL_GROUPS, toolNames.begin(), []( const ToolGroup_t &group ) { return group.m_szName; } );
 	std::ranges::sort( toolNames );
@@ -146,30 +149,30 @@ AutoVisgroup_t BuildAutoVisgroups( const CScene &scene )
 	{
 		Child( Child( root, "Tool Brushes" ), szName );
 	}
-	Child( root, "World Details" );
-	Child( root, "World Geometry" );
 
-	AutoVisgroup_t &brushEntities = Child( root, "Brush Entities" );
-	AutoVisgroup_t &triggers = Child( brushEntities, "Triggers" );
-	AutoVisgroup_t &displacements = Child( root, "Displacements" );
-	AutoVisgroup_t &pointEntities = Child( root, "Point Entities" );
+	AutoVisgroup_t &worldGeometry = Child( root, "World Geometry" );
+	AutoVisgroup_t &worldDetails = Child( root, "World Details" );
+	AutoVisgroup_t &funcDetail = Child( worldDetails, "Func Detail" );
+	AutoVisgroup_t &entities = Child( root, "Entities" );
+	AutoVisgroup_t &pointEntities = Child( entities, "Point Entities" );
 	AutoVisgroup_t &lights = Child( pointEntities, "Lights" );
 	AutoVisgroup_t &nodes = Child( pointEntities, "Nodes" );
 	AutoVisgroup_t &npcs = Child( pointEntities, "NPCs" );
+	AutoVisgroup_t &brushEntities = Child( entities, "Brush Entities" );
+	AutoVisgroup_t &triggers = Child( brushEntities, "Triggers" );
+	AutoVisgroup_t &displacements = Child( root, "Displacements" );
 	AutoVisgroup_t &toolBrushes = Child( root, "Tool Brushes" );
 	std::array<AutoVisgroup_t *, TOOL_GROUPS.size()> toolGroups{};
 	for ( std::size_t i = 0; i < TOOL_GROUPS.size(); i++ )
 	{
 		toolGroups[ i ] = &Child( toolBrushes, TOOL_GROUPS[ i ].m_szName );
 	}
-	AutoVisgroup_t &worldDetails = Child( root, "World Details" );
-	AutoVisgroup_t &worldGeometry = Child( root, "World Geometry" );
 
 	// A brush entity and its solids go together, so hiding the group hides both.
 	auto brushEntity = [ & ]( std::string_view szClass, std::uint32_t nObject ) {
 		if ( kv1::EqualsIgnoreCase( szClass, "func_detail" ) )
 		{
-			worldDetails.m_Objects.push_back( nObject );
+			funcDetail.m_Objects.push_back( nObject );
 			return;
 		}
 		brushEntities.m_Objects.push_back( nObject );
@@ -440,6 +443,35 @@ MapEdit_t DeleteVisgroup( const CScene &scene, int nId )
 			group.m_nParent--;
 		visgroups.push_back( group );
 	}
+	edit.m_Visgroups = std::move( visgroups );
+	return edit;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Swapped with the next sibling that way; the parents that named either follow it.
+//-----------------------------------------------------------------------------
+MapEdit_t MoveVisgroup( const CScene &scene, int nId, int nStep )
+{
+	std::vector<Visgroup_t> visgroups = scene.m_Map.m_Visgroups;
+	const auto found = std::ranges::find( visgroups, nId, &Visgroup_t::m_nId );
+	if ( found == visgroups.end() || nStep == 0 )
+		return {};
+	const int nFrom = static_cast<int>( found - visgroups.begin() );
+	const int nCount = static_cast<int>( visgroups.size() );
+	int nTo = nFrom + ( nStep < 0 ? -1 : 1 );
+	while ( nTo >= 0 && nTo < nCount && visgroups[ static_cast<std::size_t>( nTo ) ].m_nParent != found->m_nParent )
+		nTo += nStep < 0 ? -1 : 1;
+	if ( nTo < 0 || nTo >= nCount )
+		return {};
+	std::swap( visgroups[ static_cast<std::size_t>( nFrom ) ], visgroups[ static_cast<std::size_t>( nTo ) ] );
+	for ( Visgroup_t &group : visgroups )
+	{
+		if ( group.m_nParent == nFrom )
+			group.m_nParent = nTo;
+		else if ( group.m_nParent == nTo )
+			group.m_nParent = nFrom;
+	}
+	MapEdit_t edit;
 	edit.m_Visgroups = std::move( visgroups );
 	return edit;
 }

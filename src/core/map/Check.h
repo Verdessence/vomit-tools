@@ -35,6 +35,7 @@ enum class ProblemKind_t
 	PROBLEM_NO_PLAYER_START,     // no info_player_* entity
 	PROBLEM_PARTICLE_UNLISTED,   // an effect only a .pcf no particle manifest lists has
 	PROBLEM_PARTICLE_MISSING,    // an effect no .pcf has
+	PROBLEM_TRIGGER_NO_FLAGS,    // a trigger_ with none of its flags ticked: nothing can touch it (fix: its defaults)
 };
 
 // Where an effect name is found among the game's particle files.

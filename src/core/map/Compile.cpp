@@ -492,6 +492,9 @@ std::vector<ResolvedCommand_t> ResolveSequence( const CompileSequence_t &sequenc
 		if ( command.m_nSpecial == COMPILE_SPECIAL_RUN && !variables.m_szGameExe.empty() && !program.empty() && std::filesystem::path( program.front() ).lexically_normal() == std::filesystem::path( variables.m_szGameExe ).lexically_normal() )
 		{
 			effective.m_szGameDir = LaunchGameDir( variables );
+			// The game is never waited for, whatever the sequence says (Hammer++'s files may
+			// tick it): a sequence waiting on it can't compile again until the game is quit.
+			out.m_bWait = false;
 		}
 		const std::string szParms = ExpandParameters( command.m_szParms, effective );
 		const std::vector<std::string> arguments = SplitArguments( szParms );

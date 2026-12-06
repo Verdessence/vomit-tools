@@ -10,6 +10,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -88,6 +89,9 @@ struct FgdClass_t
 	[[nodiscard]] std::vector<const FgdHelper_t *> FindHelpers( std::string_view szName ) const;
 	[[nodiscard]] const FgdKey_t *FindKey( std::string_view szName ) const;
 	[[nodiscard]] bool IsPointClass() const;
+	// The spawnflags a new entity of the class has: its flags ticked by default added up
+	// (a trigger's Clients, which it needs to be touched at all).
+	[[nodiscard]] std::uint32_t GetDefaultFlags() const;
 };
 
 // Groups for the Filter Control's Auto tab: m_Classes go in m_szName, under m_szParent.

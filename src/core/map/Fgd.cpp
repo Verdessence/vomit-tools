@@ -753,6 +753,20 @@ const FgdKey_t *FgdClass_t::FindKey( std::string_view szName ) const
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: See Fgd.h.
+//-----------------------------------------------------------------------------
+std::uint32_t FgdClass_t::GetDefaultFlags() const
+{
+	const FgdKey_t *pFlags = FindKey( "spawnflags" );
+	std::uint32_t nFlags = 0;
+	if ( pFlags && pFlags->m_szType == "flags" )
+		for ( const FgdChoice_t &choice : pFlags->m_Choices )
+			if ( choice.m_bDefault )
+				nFlags |= static_cast<std::uint32_t>( ParseNumber<long long>( choice.m_szValue ).value_or( 0 ) );
+	return nFlags;
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: Whether entities of the class stand at a point (rather than being brushes).
 //-----------------------------------------------------------------------------
 bool FgdClass_t::IsPointClass() const

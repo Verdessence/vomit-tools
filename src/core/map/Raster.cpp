@@ -903,6 +903,7 @@ void CRasterizer::Run()
 	DrawWorldGrid();
 	// Wireframe: every shown object's edges in its colour, through each other as in Hammer.
 	const bool bWireframe = m_Options.m_Shade.m_nMode == RasterMode_t::RASTER_MODE_WIREFRAME;
+	const bool bEdges = bWireframe || m_Options.m_bEdgesOverFaces;
 	for ( const CMapMesh *pMesh : m_Scene.m_Meshes )
 	{
 		if ( m_Scene.m_NoWireframe.contains( pMesh ) )
@@ -920,7 +921,7 @@ void CRasterizer::Run()
 			}
 			// Selected and broken solids' edges come later, over everything.
 			const bool bLater = ( nFlags & RASTER_OBJECT_INVALID ) != 0 || ( m_Options.m_bSelectionEdges && IsSelectionEdge( m_Scene, pMesh, nFlags ) );
-			if ( bWireframe && !bLater )
+			if ( bEdges && !bLater )
 			{
 				const std::array<std::uint8_t, 3> color = a.m_nObject < m_Scene.m_LineColors.size() ? m_Scene.m_LineColors[ a.m_nObject ] : std::array<std::uint8_t, 3>{ 255, 255, 255 };
 				AddLine( ToPoint( a.m_vecPosition ), ToPoint( b.m_vecPosition ), color, true );

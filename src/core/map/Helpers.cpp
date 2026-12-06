@@ -36,6 +36,11 @@ constexpr int RING_SEGMENTS = 48;
 constexpr Color_t MOVEMENT_COLOR{ 80, 200, 255 };
 constexpr Color_t PATH_COLOR{ 255, 170, 40 };
 constexpr std::size_t MAX_PATH_LINKS = 512;
+// What an entity's keys name (its target, parent, filter...), and what its outputs fire at.
+constexpr Color_t TARGET_COLOR{ 150, 255, 150 };
+constexpr Color_t OUTPUT_COLOR{ 255, 120, 210 };
+// Keys that name an entity when the game data doesn't say what a key is.
+constexpr std::string_view TARGET_KEYS[] = { "target", "parentname", "filtername", "damagefilter", "landmark" };
 
 //-----------------------------------------------------------------------------
 // Purpose: An entity name as the I/O system matches it: without case, a trailing * matching
@@ -357,6 +362,56 @@ void TrainPath( const CScene &scene, std::uint32_t nEntity, std::vector<HelperLi
 	}
 }
 
+//-----------------------------------------------------------------------------
+// Purpose: The entities a name points at: by name, and by class when bOrClass (outputs, and
+//          keys the game data calls target_name_or_class), by their origins.
+//-----------------------------------------------------------------------------
+std::vector<Point_t> EntitiesNamed( const CScene &scene, std::string_view szName, bool bOrClass )
+{
+	std::vector<Point_t> out = EntitiesWhere( scene, "targetname", szName );
+	if ( bOrClass && out.empty() )
+		out = EntitiesWhere( scene, "classname", szName );
+	return out;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: An arrow to every entity the entity's keys name (the game data's
+//          target_destination and target_name_or_class keys, else the usual names), and one to
+//          every entity its outputs fire at. Keys a line() helper, the teleport or the train
+//          path already draws are left to them.
+//-----------------------------------------------------------------------------
+void Targets( const CScene &scene, const Entity_t &entity, const EntityVisual_t &visual, std::vector<HelperLine_t> &out )
+{
+	const std::string_view szClass = entity.GetClassname();
+	const bool bTargetDrawn = kv1::EqualsIgnoreCase( szClass, "trigger_teleport" ) || kv1::EqualsIgnoreCase( szClass, "func_tracktrain" ) || kv1::EqualsIgnoreCase( szClass, "func_train" ) || kv1::EqualsIgnoreCase( szClass, "path_track" ) || kv1::EqualsIgnoreCase( szClass, "path_corner" );
+	std::vector<Point_t> drawn;
+	const auto arrow = [ & ]( Point_t to, Color_t color ) {
+		// One arrow to each place, and none to itself.
+		if ( Length( Subtract( to, visual.m_Origin ) ) < 1.0 || std::ranges::any_of( drawn, [ & ]( const Point_t &p ) { return Length( Subtract( p, to ) ) < 1e-3; } ) )
+			return;
+		drawn.push_back( to );
+		Arrow( out, visual.m_Origin, to, color );
+	};
+	for ( const EntityKey_t &key : entity.m_Keys )
+	{
+		if ( key.m_bDeleted || key.m_szValue.empty() || ( bTargetDrawn && kv1::EqualsIgnoreCase( key.m_szKey, "target" ) ) )
+			continue;
+		const FgdKey_t *pKey = visual.m_pClass ? visual.m_pClass->FindKey( key.m_szKey ) : nullptr;
+		const bool bOrClass = pKey && pKey->m_szType == "target_name_or_class";
+		const bool bNames = pKey ? pKey->m_szType == "target_destination" || bOrClass : std::ranges::any_of( TARGET_KEYS, [ & ]( std::string_view szKey ) { return kv1::EqualsIgnoreCase( szKey, key.m_szKey ); } );
+		if ( !bNames )
+			continue;
+		const bool bHelper = visual.m_pClass && std::ranges::any_of( visual.m_pClass->FindHelpers( "line" ), [ & ]( const FgdHelper_t *pHelper ) { return pHelper->m_Arguments.size() >= 3 && kv1::EqualsIgnoreCase( pHelper->m_Arguments[ 2 ], key.m_szKey ); } );
+		if ( bHelper )
+			continue;
+		for ( const Point_t &to : EntitiesNamed( scene, key.m_szValue, bOrClass ) )
+			arrow( to, TARGET_COLOR );
+	}
+	for ( const Connection_t &connection : entity.m_Connections )
+		for ( const Point_t &to : EntitiesNamed( scene, connection.m_szTarget, true ) )
+			arrow( to, OUTPUT_COLOR );
+}
+
 } // namespace
 
 //-----------------------------------------------------------------------------
@@ -381,6 +436,7 @@ EntityHelpers_t DescribeHelpers( const CScene &scene, std::uint32_t nEntity )
 	Turning( scene, entity, helpers.m_Lines );
 	Teleport( scene, entity, origin, helpers.m_Lines );
 	TrainPath( scene, nEntity, helpers.m_Lines );
+	Targets( scene, entity, visual, helpers.m_Lines );
 	if ( !visual.m_pClass )
 		return helpers;
 	for ( const FgdHelper_t &helper : visual.m_pClass->m_Helpers )

@@ -12,6 +12,7 @@
 
 #include "kv1/Kv1.h"
 #include "map/Fgd.h"
+#include "util/Numbers.h"
 
 namespace vt::map
 {
@@ -98,6 +99,7 @@ ProblemSeverity_t SeverityOf( ProblemKind_t nKind )
 		case ProblemKind_t::PROBLEM_UNUSED_KEY:
 		case ProblemKind_t::PROBLEM_MISSING_TARGET:
 		case ProblemKind_t::PROBLEM_OVERLAY_NO_FACES:
+		case ProblemKind_t::PROBLEM_TRIGGER_NO_FLAGS:
 		case ProblemKind_t::PROBLEM_PARTICLE_UNLISTED: return ProblemSeverity_t::PROBLEM_SEVERITY_WARNING;
 	}
 	return ProblemSeverity_t::PROBLEM_SEVERITY_ERROR;
@@ -182,6 +184,13 @@ std::vector<Problem_t> CheckMap( const CScene &scene, const std::function<bool( 
 					problems.push_back( { ProblemKind_t::PROBLEM_UNUSED_KEY, nObject, "Entity (" + NameOf( entity ) + ") has unused keyvalue \"" + std::string{ key.m_szKey } + "\".", std::string{ key.m_szKey }, true } );
 				}
 			}
+			// A trigger's flags say what may touch it (clients, NPCs, physics objects...): with
+			// none ticked it compiles and never fires, which nothing else says.
+			const bool bTrigger = szClass.size() > 8 && kv1::EqualsIgnoreCase( szClass.substr( 0, 8 ), "trigger_" );
+			if ( bTrigger && pClass->GetDefaultFlags() != 0 && ParseNumber<long long>( entity.GetValue( "spawnflags" ) ).value_or( 0 ) == 0 )
+			{
+				problems.push_back( { ProblemKind_t::PROBLEM_TRIGGER_NO_FLAGS, nObject, "Trigger (" + NameOf( entity ) + ") has no flags ticked: nothing can touch it.", "spawnflags", true } );
+			}
 		}
 		else if ( scene.m_pFgd )
 		{
@@ -220,7 +229,8 @@ MapEdit_t FixProblem( const CScene &scene, const Problem_t &problem )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Empty brush entities deleted together; unused keys removed from each entity once.
+// Purpose: Empty brush entities deleted together; unused keys removed from each entity once;
+//          triggers given their class's default flags.
 //-----------------------------------------------------------------------------
 MapEdit_t FixProblems( const CScene &scene, const std::vector<Problem_t> &problems, ProblemKind_t nKind )
 {
@@ -263,6 +273,24 @@ MapEdit_t FixProblems( const CScene &scene, const std::vector<Problem_t> &proble
 						RemoveKey( entity, problem.m_szKey );
 					}
 				}
+				edit.m_Entities.emplace_back( nEntity, std::move( entity ) );
+			}
+			return edit;
+		}
+		case ProblemKind_t::PROBLEM_TRIGGER_NO_FLAGS:
+		{
+			std::vector<std::uint32_t> done;
+			for ( const Problem_t &problem : problems )
+			{
+				if ( problem.m_nKind != nKind || !problem.m_nObject || scene.IsDeleted( *problem.m_nObject ) || scene.IsSolidObject( *problem.m_nObject ) || std::ranges::find( done, *problem.m_nObject ) != done.end() )
+					continue;
+				done.push_back( *problem.m_nObject );
+				const std::uint32_t nEntity = scene.GetIndex( *problem.m_nObject );
+				Entity_t entity = map.m_Entities[ nEntity ];
+				const FgdClass_t *pClass = scene.m_pFgd ? scene.m_pFgd->Find( entity.GetClassname() ) : nullptr;
+				if ( !pClass )
+					continue;
+				SetKeyValue( map, entity, "spawnflags", std::to_string( pClass->GetDefaultFlags() ) );
 				edit.m_Entities.emplace_back( nEntity, std::move( entity ) );
 			}
 			return edit;

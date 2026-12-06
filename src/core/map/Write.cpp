@@ -425,10 +425,18 @@ std::string CWriter::Editor( const EditorInfo_t &editor, std::string_view szInde
 	{
 		line( "comments", editor.m_szComments );
 	}
+	if ( !editor.m_szLogicalPos.empty() )
+	{
+		line( "logicalpos", editor.m_szLogicalPos );
+	}
 	static constexpr std::string_view KNOWN[] = { "color", "visgroupid", "groupid", "visgroupshown", "visgroupautoshown", "comments" };
 	for ( std::size_t i = 0; pOriginal && i < pOriginal->m_Children.size(); i++ )
 	{
 		const Node_t &child = pOriginal->m_Children[ i ];
+		if ( !editor.m_szLogicalPos.empty() && Is( child.m_szName, "logicalpos" ) )
+		{
+			continue;
+		}
 		if ( !std::ranges::any_of( KNOWN, [ & ]( std::string_view szKnown ) { return Is( child.m_szName, szKnown ); } ) )
 		{
 			sz += szIn + std::string{ m_szText.substr( child.m_nAt, child.m_nEnd - child.m_nAt ) } + std::string{ nl };

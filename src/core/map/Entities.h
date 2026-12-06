@@ -22,6 +22,7 @@ namespace vt::map
 
 // Hammer's colour for entities whose class gives none.
 inline constexpr Color_t ENTITY_COLOR{ 220, 30, 220 };
+inline constexpr Color_t MISSING_INSTANCE_COLOR{ 220, 220, 220 }; // Hammer++'s light grey for a func_instance whose file isn't there
 
 struct EntityVisual_t
 {
@@ -49,6 +50,9 @@ struct EntityVisual_t
 	bool m_bDecal = false;                // decal(): the "texture" key projected on the faces near it
 	bool m_bOverlay = false;              // overlay(): an info_overlay
 	bool m_bInstance = false;             // instance(): a func_instance
+	bool m_bInstanceMissing = false;      // its file couldn't be read: drawn grey, its own colour kept below
+	Color_t m_InstanceColor{};            // the colour (and whether the class gave it) before it went grey
+	bool m_bInstanceClassColor = false;
 	bool m_bSkyCamera = false;            // Hammer++'s skycamera(): sky_camera
 	std::vector<double> m_Spheres;        // sphere() radii, shown on the selected entity
 	std::vector<std::string_view> m_SphereKeys; // the key each radius is read from (the game data's text)

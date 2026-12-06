@@ -83,11 +83,26 @@ void CViewCamera::LookAlongAxis( Point_t centre, Point_t forward, double flScale
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: With Hor+, m_flFov spans a 4:3 frame as tall as the image, which the image's own
+//          width then widens (or narrows).
+//-----------------------------------------------------------------------------
+double CViewCamera::GetHorizontalFov() const
+{
+	const double flFov = std::clamp( m_flFov, 1.0, 179.0 );
+	if ( !m_bHorPlus )
+	{
+		return flFov;
+	}
+	const double flAspect = static_cast<double>( std::max( m_nWidth, 1 ) ) / static_cast<double>( std::max( m_nHeight, 1 ) );
+	return std::clamp( 2.0 * std::atan( std::tan( flFov * DEGREES / 2.0 ) * flAspect * 0.75 ) / DEGREES, 1.0, 179.0 );
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: The horizontal field of view sets x; y follows the image's shape.
 //-----------------------------------------------------------------------------
 std::array<double, 2> CViewCamera::GetFocal() const
 {
-	const double flX = 1.0 / std::tan( std::clamp( m_flFov, 1.0, 179.0 ) * DEGREES / 2.0 );
+	const double flX = 1.0 / std::tan( GetHorizontalFov() * DEGREES / 2.0 );
 	return { flX, flX * static_cast<double>( std::max( m_nWidth, 1 ) ) / static_cast<double>( std::max( m_nHeight, 1 ) ) };
 }
 

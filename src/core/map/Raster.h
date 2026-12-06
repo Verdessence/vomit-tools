@@ -98,6 +98,9 @@ struct RasterOptions_t
 	bool m_bToolTextures = true;
 	bool m_bNodraw = true;
 	bool m_bSelectionEdges = true;
+	// Every shown object's edges in its line colour over the faces, through them, as the
+	// wireframe view draws them (the visibility preview's mat_wireframe 3 in a textured view).
+	bool m_bEdgesOverFaces = false;
 	std::array<std::uint8_t, 3> m_SelectionEdge{ 255, 255, 0 };
 	std::array<std::uint8_t, 3> m_InvalidEdge{ 255, 0, 0 }; // broken solids' edges, over everything
 	// The 3D skybox, drawn first from here (map::SkyboxCamera): its objects behind everything,

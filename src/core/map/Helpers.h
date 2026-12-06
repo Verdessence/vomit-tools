@@ -8,7 +8,8 @@
 //          (sphere()) as rings, as segments the 2D and 3D views draw for selected entities.
 //          Besides the FGD's: where moving brushes go (doors, buttons, func_movelinear) and the
 //          way along a train's path, which way rotating doors and func_rotating turn, where
-//          a trigger_teleport sends things, and every path's links, selected or not.
+//          a trigger_teleport sends things, every path's links (selected or not), and an arrow to
+//          each entity the entity's keys name (target, parent, filter...) or its outputs fire at.
 //
 //===========================================================================//
 #pragma once
