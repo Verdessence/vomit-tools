@@ -33,6 +33,8 @@
 #include "map/MapFieldGrid.h"
 #include "map/Materials.h"
 #include "texture/Vtf.h"
+#include "sky/Sky.h"
+#include "sound/SoundSchema.h"
 #include "vfs/Vfs.h"
 
 #include <algorithm>
@@ -384,15 +386,16 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 	{
 		pSheet->SetNameSource( [ this ]( const std::string &szType ) { return KeyNames( szType ); } );
 		pSheet->SetSoundPreview( [ this ]( const QString &szName, std::optional<double> pitch, std::optional<double> volume ) { PlayPropertySound( szName, pitch, volume ); }, [ this ] { StopPropertySound(); } );
+		pSheet->SetOpener( [ this ]( MapAsset_t nAsset, const QString &szValue ) { OpenKeyAsset( nAsset, szValue ); } );
 		pSheet->SetPicker( [ this ]( const std::string &szType, const QString &szCurrent ) -> std::optional<QString> {
 			if ( szType == "particlesystem" )
-				return CParticleBrowser::Pick( this, *m_pParticles, szCurrent );
+				return CParticleBrowser::Pick( this, *m_pParticles, szCurrent, [ this ]( const QString &szSystem ) { OpenKeyAsset( MapAsset_t::MAP_ASSET_PARTICLE, szSystem ); } );
 			const std::optional<vt::vfs::CGameInfo> &game = m_pDocument->GetGame();
 			if ( !game )
 				return std::nullopt;
 			if ( szType == "studio" )
 			{
-				std::optional<QString> picked = CModelBrowser::Pick( this, *game, szCurrent );
+				std::optional<QString> picked = CModelBrowser::Pick( this, *game, szCurrent, [ this ]( const QString &szModel ) { OpenKeyAsset( MapAsset_t::MAP_ASSET_MODEL, szModel ); } );
 				if ( picked )
 					m_pRecent->AddModel( *picked );
 				return picked;
@@ -2857,6 +2860,11 @@ QStringList CMapEditor::KeyNames( const std::string &szType )
 		for ( const std::string &szName : m_pParticles->GetSystemNames() )
 			names << QString::fromStdString( szName );
 	}
+	else if ( pFileSystem && szType == "sky" )
+	{
+		for ( const std::string &szName : vt::sky::SkyNames( *pFileSystem ) )
+			names << QString::fromStdString( szName );
+	}
 	else if ( pFileSystem && szType == "sound" )
 	{
 		QApplication::setOverrideCursor( Qt::WaitCursor );
@@ -2869,6 +2877,82 @@ QStringList CMapEditor::KeyNames( const std::string &szType )
 	}
 	m_KeyNames[ szType ] = names;
 	return names;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Models, details and materials are files of their own; a particle system is found
+//          in the file the map's particles read it from; soundscapes and soundscript entries in
+//          the files the engine reads them from, the map's own first; vscripts' first script
+//          under scripts/vscripts/ (.nut when it names none).
+//-----------------------------------------------------------------------------
+void CMapEditor::OpenKeyAsset( MapAsset_t nAsset, const QString &szValue )
+{
+	const QString szName = szValue.trimmed();
+	if ( szName.isEmpty() )
+		return;
+	const auto normalized = []( const QString &szPath ) { return QString::fromStdString( vt::vfs::NormalizePath( szPath.toStdString() ) ); };
+	switch ( nAsset )
+	{
+		case MapAsset_t::MAP_ASSET_MODEL:
+		case MapAsset_t::MAP_ASSET_DETAIL:
+			emit OpenAssetRequested( nAsset, normalized( szName ), {} );
+			return;
+		case MapAsset_t::MAP_ASSET_SKY:
+			emit OpenAssetRequested( nAsset, {}, szName );
+			return;
+		case MapAsset_t::MAP_ASSET_MATERIAL:
+		{
+			QString szPath = normalized( szName );
+			if ( !szPath.startsWith( u"materials/" ) )
+				szPath.prepend( QStringLiteral( "materials/" ) );
+			if ( !szPath.endsWith( u".vmt" ) )
+				szPath += QStringLiteral( ".vmt" );
+			emit OpenAssetRequested( nAsset, szPath, {} );
+			return;
+		}
+		case MapAsset_t::MAP_ASSET_SCRIPT:
+		{
+			QString szPath = normalized( szName.split( QRegularExpression( QStringLiteral( "\\s+" ) ), Qt::SkipEmptyParts ).value( 0 ) );
+			if ( !szPath.startsWith( u"scripts/vscripts/" ) )
+				szPath.prepend( QStringLiteral( "scripts/vscripts/" ) );
+			if ( QFileInfo( szPath ).suffix().isEmpty() )
+				szPath += QStringLiteral( ".nut" );
+			emit OpenAssetRequested( nAsset, szPath, {} );
+			return;
+		}
+		case MapAsset_t::MAP_ASSET_PARTICLE:
+		{
+			const auto source = m_pParticles->GetSystemSource( szName.toStdString() );
+			if ( !source || source->m_szFile.empty() )
+			{
+				emit StatusMessage( tr( "No particle file in the game has a system named %1." ).arg( szName ) );
+				return;
+			}
+			emit OpenAssetRequested( nAsset, QString::fromStdString( source->m_szFile ), szName );
+			return;
+		}
+		case MapAsset_t::MAP_ASSET_SOUND:
+		case MapAsset_t::MAP_ASSET_SOUNDSCAPE:
+		{
+			const std::shared_ptr<const vt::vfs::CFileSystem> pFiles = m_pParticles->GetFileSystem();
+			if ( !pFiles )
+			{
+				emit StatusMessage( tr( "Open the map's game to find its sounds." ) );
+				return;
+			}
+			const bool bSoundscape = nAsset == MapAsset_t::MAP_ASSET_SOUNDSCAPE;
+			const auto found = vt::sound::FindEntry( bSoundscape ? vt::sound::FileKind_t::FILE_KIND_SOUNDSCAPE : vt::sound::FileKind_t::FILE_KIND_SOUNDSCRIPT, szName.toStdString(), QFileInfo( m_szPath ).completeBaseName().toStdString(), [ pFiles ]( const std::string &szPath ) { return pFiles->ReadText( szPath ); } );
+			if ( !found )
+			{
+				emit StatusMessage( bSoundscape ? tr( "No soundscape file in the game has %1." ).arg( szName ) : tr( "No soundscript in the game has %1." ).arg( szName ) );
+				return;
+			}
+			emit OpenAssetRequested( nAsset, QString::fromStdString( found->m_szFile ), szName );
+			return;
+		}
+		case MapAsset_t::MAP_ASSET_NONE:
+			return;
+	}
 }
 
 //-----------------------------------------------------------------------------

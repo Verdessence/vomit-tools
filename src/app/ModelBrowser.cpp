@@ -23,6 +23,8 @@
 #include <QCryptographicHash>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QMetaMethod>
+#include <QPushButton>
 #include <QDir>
 #include <QFile>
 #include <QHBoxLayout>
@@ -571,7 +573,8 @@ CModelBrowser::CModelBrowser( const vt::vfs::CGameInfo &game, QWidget *pParent )
 		QMenu menu;
 		if ( m_bPicking )
 			menu.addAction( tr( "Use" ), this, [ this, szPath ] { emit ModelPicked( szPath ); } );
-		else
+		// A picker opens models only when whoever runs it takes them.
+		if ( !m_bPicking || isSignalConnected( QMetaMethod::fromSignal( &CModelBrowser::OpenModelRequested ) ) )
 			menu.addAction( tr( "Open in Model Viewer" ), this, [ this, szPath ] { emit OpenModelRequested( szPath ); } );
 		menu.addAction( tr( "Copy Path" ), this, [ szPath ] { QApplication::clipboard()->setText( szPath ); } );
 		menu.exec( m_pView->viewport()->mapToGlobal( point ) );
@@ -645,7 +648,7 @@ void CModelBrowser::SelectPath( const QString &szPath )
 // Purpose: The browser in a window of its own, with OK and Cancel; its details panel is kept
 //          as the browser tab leaves it.
 //-----------------------------------------------------------------------------
-std::optional<QString> CModelBrowser::Pick( QWidget *pParent, const vt::vfs::CGameInfo &game, const QString &szCurrent )
+std::optional<QString> CModelBrowser::Pick( QWidget *pParent, const vt::vfs::CGameInfo &game, const QString &szCurrent, const std::function<void( const QString & )> &pfnOpen )
 {
 	QDialog dialog( pParent );
 	dialog.setObjectName( QStringLiteral( "modelPicker" ) );
@@ -667,7 +670,29 @@ std::optional<QString> CModelBrowser::Pick( QWidget *pParent, const vt::vfs::CGa
 		dialog.accept();
 	} );
 	connect( pButtons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject );
-	if ( dialog.exec() != QDialog::Accepted || szPicked.isEmpty() )
+	// Opening a model leaves the key as it was: the picker closes and the model's tab shows.
+	QString szOpen;
+	if ( pfnOpen )
+	{
+		QPushButton *pOpen = pButtons->addButton( tr( "Open in Model Viewer" ), QDialogButtonBox::ActionRole );
+		pOpen->setObjectName( QStringLiteral( "modelPickerOpen" ) );
+		connect( pOpen, &QPushButton::clicked, &dialog, [ & ] {
+			szOpen = pBrowser->GetCurrent();
+			if ( !szOpen.isEmpty() )
+				dialog.reject();
+		} );
+		connect( pBrowser, &CModelBrowser::OpenModelRequested, &dialog, [ & ]( const QString &szPath ) {
+			szOpen = szPath;
+			dialog.reject();
+		} );
+	}
+	const int nResult = dialog.exec();
+	if ( !szOpen.isEmpty() )
+	{
+		pfnOpen( szOpen );
+		return std::nullopt;
+	}
+	if ( nResult != QDialog::Accepted || szPicked.isEmpty() )
 		return std::nullopt;
 	return szPicked;
 }

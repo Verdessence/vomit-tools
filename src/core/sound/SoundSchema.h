@@ -7,8 +7,13 @@
 //===========================================================================//
 #pragma once
 
+#include <cstddef>
+#include <functional>
+#include <optional>
 #include <span>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace vt::kv1
 {
@@ -30,6 +35,20 @@ enum class FileKind_t
 // then by which keys the entries use.
 [[nodiscard]] FileKind_t GuessFileKind( std::string_view szFileName, const kv1::CDocument &document );
 [[nodiscard]] std::string_view ManifestPathFor( FileKind_t nKind );
+
+// Where a soundscape or soundscript entry is written: its file and its root's place there.
+struct EntryLocation_t
+{
+	std::string m_szFile;
+	std::size_t m_nRoot = 0;
+};
+using ReadText_t = std::function<std::optional<std::string>( const std::string &szPath )>;
+// The files a kind's entries are read from, in the order the engine reads them: the map's own
+// (scripts/soundscapes_<map>.txt, maps/<map>_level_sounds.txt; none without szMap), then the
+// manifest's.
+[[nodiscard]] std::vector<std::string> EntryFiles( FileKind_t nKind, std::string_view szMap, const ReadText_t &pfnRead );
+// The first of those files with an entry named szName (any case); nullopt for none.
+[[nodiscard]] std::optional<EntryLocation_t> FindEntry( FileKind_t nKind, std::string_view szName, std::string_view szMap, const ReadText_t &pfnRead );
 
 enum class ValueKind_t
 {

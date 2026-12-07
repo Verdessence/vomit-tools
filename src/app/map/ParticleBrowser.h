@@ -10,6 +10,7 @@
 //===========================================================================//
 #pragma once
 
+#include <functional>
 #include <map>
 #include <optional>
 
@@ -19,6 +20,7 @@
 
 class CMapParticles;
 class CParticlePreview;
+class QDialogButtonBox;
 class QLabel;
 class QLineEdit;
 class QListView;
@@ -36,7 +38,12 @@ public:
 	~CParticleBrowser() override;
 
 	// Runs the browser; the system picked, if one was.
-	static std::optional<QString> Pick( QWidget *pParent, const CMapParticles &particles, const QString &szCurrent );
+	// With pfnOpen, Open in Particle Editor closes the browser, picking nothing, and hands it
+	// the system.
+	static std::optional<QString> Pick( QWidget *pParent, const CMapParticles &particles, const QString &szCurrent, const std::function<void( const QString & )> &pfnOpen = {} );
+	// An Open in Particle Editor button and menu entry: the system opened is GetOpened's.
+	void AddOpenButton();
+	[[nodiscard]] QString GetOpened() const { return m_szOpened; }
 
 	[[nodiscard]] QString GetPicked() const { return m_szPicked; }
 	[[nodiscard]] QListView *GetView() const { return m_pView; }
@@ -64,6 +71,8 @@ private:
 
 	const CMapParticles &m_Particles;
 	QString m_szPicked;
+	QString m_szOpened;
+	QDialogButtonBox *m_pButtons = nullptr;
 	QString m_szPlaying;
 	QString m_szPending; // under the mouse, waiting for it to rest
 	QStandardItemModel *m_pModel = nullptr;

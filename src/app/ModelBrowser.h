@@ -11,6 +11,8 @@
 //===========================================================================//
 #pragma once
 
+#include <functional>
+
 class CLoadingView;
 
 #include "model/Model.h"
@@ -77,7 +79,8 @@ public:
 
 	// Runs the browser as a picker (for a map's model keys): a double click or OK picks; the
 	// path picked ("models/props_c17/oildrum001.mdl"), if one was. szCurrent starts selected.
-	static std::optional<QString> Pick( QWidget *pParent, const vt::vfs::CGameInfo &game, const QString &szCurrent );
+	// With pfnOpen, Open in Model Viewer closes the picker, picking nothing, and hands it the model.
+	static std::optional<QString> Pick( QWidget *pParent, const vt::vfs::CGameInfo &game, const QString &szCurrent, const std::function<void( const QString & )> &pfnOpen = {} );
 	// A double click picks the model (ModelPicked) in place of opening it, and the menus offer
 	// Use in place of opening; szCurrent is selected once it is listed.
 	void SetPicking( const QString &szCurrent );

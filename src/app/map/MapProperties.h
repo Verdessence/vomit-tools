@@ -28,6 +28,20 @@
 #include "map/Properties.h"
 
 class CMapProperties;
+
+// What a key's value names that has an editor of its own: Object Properties opens it there.
+enum class MapAsset_t : int
+{
+	MAP_ASSET_NONE,
+	MAP_ASSET_MODEL,      // studio keys: "models/x.mdl"
+	MAP_ASSET_PARTICLE,   // particlesystem keys: a system's name
+	MAP_ASSET_SOUND,      // sound keys naming a soundscript entry
+	MAP_ASSET_SOUNDSCAPE, // env_soundscape's soundscape
+	MAP_ASSET_SKY,        // worldspawn's skyname
+	MAP_ASSET_DETAIL,     // worldspawn's detailvbsp
+	MAP_ASSET_MATERIAL,   // material, decal and sprite keys, worldspawn's detailmaterial
+	MAP_ASSET_SCRIPT,     // vscripts: the first script, under scripts/vscripts/
+};
 class CMapModelProperties;
 class CCodeEdit;
 class QStackedWidget;
@@ -162,6 +176,12 @@ public:
 	void SetSoundPlaying( bool bPlaying );
 	void BrowseKey( std::size_t nRow );
 	[[nodiscard]] static bool IsBrowsable( const std::string &szType );
+	// What a row's value names that opens in an editor, and that editor's button text.
+	[[nodiscard]] MapAsset_t AssetOf( const vt::map::PropertyRow_t &row ) const;
+	[[nodiscard]] static QString OpenText( MapAsset_t nAsset );
+	// Open in its editor, for keys AssetOf names: the asset and the key's value.
+	void SetOpener( std::function<void( MapAsset_t nAsset, const QString &szValue )> pfnOpen ) { m_pfnOpen = std::move( pfnOpen ); }
+	void OpenKey( std::size_t nRow );
 
 signals:
 	void FacesHighlighted( const QString &szKey, const QString &szValue );
@@ -227,6 +247,8 @@ private:
 	QPushButton *m_pPickFaces = nullptr;
 	QPushButton *m_pBrowseKey = nullptr;
 	QPushButton *m_pPlaySound = nullptr;
+	QPushButton *m_pOpenKey = nullptr;
+	std::function<void( MapAsset_t, const QString & )> m_pfnOpen;
 	SoundPreview_t m_pfnPlaySound;
 	std::function<void()> m_pfnStopSound;
 	bool m_bSoundPlaying = false;

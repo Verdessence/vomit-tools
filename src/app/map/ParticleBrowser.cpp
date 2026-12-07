@@ -9,6 +9,8 @@
 
 #include <QCoreApplication>
 #include <QDialogButtonBox>
+#include <QPushButton>
+#include <QMenu>
 #include <QElapsedTimer>
 #include <QEvent>
 #include <QHBoxLayout>
@@ -193,6 +195,7 @@ CParticleBrowser::CParticleBrowser( const CMapParticles &particles, const QStrin
 	pSplitter->setStretchFactor( 1, 1 );
 	pLayout->addWidget( pSplitter, 1 );
 	auto *pButtons = new QDialogButtonBox( QDialogButtonBox::Ok | QDialogButtonBox::Cancel );
+	m_pButtons = pButtons;
 	pLayout->addWidget( pButtons );
 
 	// The pictures are drawn by a preview of their own, so the one playing keeps playing.
@@ -251,14 +254,57 @@ CParticleBrowser::~CParticleBrowser() = default;
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-std::optional<QString> CParticleBrowser::Pick( QWidget *pParent, const CMapParticles &particles, const QString &szCurrent )
+std::optional<QString> CParticleBrowser::Pick( QWidget *pParent, const CMapParticles &particles, const QString &szCurrent, const std::function<void( const QString & )> &pfnOpen )
 {
 	CParticleBrowser browser( particles, szCurrent, pParent );
-	if ( browser.exec() != QDialog::Accepted || browser.GetPicked().isEmpty() )
+	if ( pfnOpen )
+		browser.AddOpenButton();
+	const int nResult = browser.exec();
+	if ( !browser.GetOpened().isEmpty() )
+	{
+		pfnOpen( browser.GetOpened() );
+		return std::nullopt;
+	}
+	if ( nResult != QDialog::Accepted || browser.GetPicked().isEmpty() )
 	{
 		return std::nullopt;
 	}
 	return browser.GetPicked();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The selected system (or the one under the mouse, by its menu) opened in place of
+//          picked: the browser closes so its tab can show.
+//-----------------------------------------------------------------------------
+void CParticleBrowser::AddOpenButton()
+{
+	const auto open = [ this ]( const QString &szName ) {
+		if ( szName.isEmpty() )
+			return;
+		m_szOpened = szName;
+		reject();
+	};
+	QPushButton *pOpen = m_pButtons->addButton( tr( "Open in Particle Editor" ), QDialogButtonBox::ActionRole );
+	pOpen->setObjectName( QStringLiteral( "particleBrowserOpen" ) );
+	connect( pOpen, &QPushButton::clicked, this, [ this, open ] {
+		const QModelIndex current = m_pView->currentIndex();
+		open( current.isValid() ? current.data( ROLE_NAME ).toString() : m_szPlaying );
+	} );
+	m_pView->setContextMenuPolicy( Qt::CustomContextMenu );
+	connect( m_pView, &QListView::customContextMenuRequested, this, [ this, open ]( const QPoint &at ) {
+		const QModelIndex index = m_pView->indexAt( at );
+		if ( !index.isValid() )
+			return;
+		const QString szName = index.data( ROLE_NAME ).toString();
+		QMenu menu( this );
+		menu.addAction( tr( "Use" ), this, [ this, index ] {
+			m_pView->setCurrentIndex( index );
+			PickCurrent();
+			accept();
+		} );
+		menu.addAction( tr( "Open in Particle Editor" ), this, [ open, szName ] { open( szName ); } );
+		menu.exec( m_pView->viewport()->mapToGlobal( at ) );
+	} );
 }
 
 //-----------------------------------------------------------------------------

@@ -42,6 +42,7 @@ class CLoadingView;
 #include "map/MapToolBars.h"
 #include "map/MapView.h"
 
+enum class MapAsset_t : int;
 class CMapBrushEdit;
 class CMapCheckPanel;
 class CMapVisibility;
@@ -367,9 +368,12 @@ public:
 	// The Recent panel's model onto the selected entities (copied, with none).
 	void ApplyModel( const QString &szModel );
 	[[nodiscard]] CMapRecentPanel *GetRecent() const { return m_pRecent; }
-	// What Object Properties' Browse lists for a key type ("sound", "particlesystem"); materials,
-	// sprites and models have browsers of their own.
+	// What Object Properties' Browse lists for a key type ("sound", "particlesystem"), and the
+	// skies skyname's box offers ("sky"); materials, sprites and models have browsers of their own.
 	[[nodiscard]] QStringList KeyNames( const std::string &szType );
+	// A key's value made into the file (and entry) its editor opens: OpenAssetRequested, or a
+	// message saying what wasn't found.
+	void OpenKeyAsset( MapAsset_t nAsset, const QString &szValue );
 	void LoadPropertySounds( std::shared_ptr<const vt::vfs::CFileSystem> pFiles );
 	void PlayPropertySound( const QString &szSound, std::optional<double> pitch, std::optional<double> volume );
 	void StopPropertySound();
@@ -457,6 +461,10 @@ signals:
 	void StatusMessage( const QString &szText );
 	// A material ("materials/x.vmt") to open in its editor: a model's, or the current texture's.
 	void OpenModelMaterialRequested( const QString &szPath );
+	// A key's value to open in its editor (Object Properties, the model and particle browsers):
+	// the game file it is in, and the entry there (a particle system, a soundscape or
+	// soundscript entry, a sky's name; empty for files that are the asset).
+	void OpenAssetRequested( MapAsset_t nAsset, const QString &szFile, const QString &szEntry );
 	// The tab's title changed (saved under another name, or modified).
 	void TitleChanged();
 	void CurrentMaterialChanged( const QString &szMaterial );

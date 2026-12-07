@@ -32,6 +32,7 @@ class CDiscordPresence;
 class CHomePage;
 class CLogoPlaceholder;
 class CMapEditor;
+enum class MapAsset_t : int;
 class CModelBrowser;
 class CStripperEditor;
 class CScriptEditor;
@@ -231,6 +232,10 @@ private:
 	const std::vector<vt::vfs::SteamGame_t> &FindSteamGames();
 	void FillRecentMenu( QMenu *pMenu );
 	void AddMapTab( CMapEditor *pEditor );
+	// A map key's value in its editor: the game file, and the entry to select there.
+	void OpenMapAsset( MapAsset_t nAsset, const QString &szFile, const QString &szEntry );
+	// A particle file's tab (open already or opened) with one of its systems selected.
+	CParticleEditor *OpenParticleSystem( const QString &szFile, const QString &szSystem );
 	QVariantMap m_MapSideState;
 	void FillSkyMenu( QMenu *pMenu );
 	// The Map menu shows while a map tab is current.

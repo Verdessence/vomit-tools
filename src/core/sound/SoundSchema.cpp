@@ -105,6 +105,11 @@ constexpr CSchema SOUNDSCRIPT_SCHEMA{ FileKind_t::FILE_KIND_SOUNDSCRIPT, "sound"
 //-----------------------------------------------------------------------------
 FileKind_t FileKindForPath( std::string_view szPath )
 {
+	// The engine reads a map's own soundscripts from beside it.
+	if ( szPath.starts_with( "maps/" ) && szPath.ends_with( "_level_sounds.txt" ) )
+	{
+		return FileKind_t::FILE_KIND_SOUNDSCRIPT;
+	}
 	if ( !szPath.starts_with( "scripts/" ) || !szPath.ends_with( ".txt" ) || szPath.ends_with( "_manifest.txt" ) )
 	{
 		return FileKind_t::FILE_KIND_UNKNOWN;
@@ -176,6 +181,51 @@ std::string_view ManifestPathFor( FileKind_t nKind )
 		case FileKind_t::FILE_KIND_SOUNDSCRIPT: return "scripts/game_sounds_manifest.txt";
 		default: return {};
 	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The map's own file first, then every "file" the manifest's blocks list, each once.
+//-----------------------------------------------------------------------------
+std::vector<std::string> EntryFiles( FileKind_t nKind, std::string_view szMap, const ReadText_t &pfnRead )
+{
+	std::vector<std::string> files;
+	const auto add = [ &files ]( std::string szFile ) {
+		if ( std::ranges::none_of( files, [ &szFile ]( const std::string &szHad ) { return kv1::EqualsIgnoreCase( szHad, szFile ); } ) )
+			files.push_back( std::move( szFile ) );
+	};
+	if ( !szMap.empty() )
+		add( nKind == FileKind_t::FILE_KIND_SOUNDSCAPE ? "scripts/soundscapes_" + std::string{ szMap } + ".txt" : "maps/" + std::string{ szMap } + "_level_sounds.txt" );
+	const std::string_view szManifest = ManifestPathFor( nKind );
+	if ( szManifest.empty() || !pfnRead )
+		return files;
+	if ( const std::optional<std::string> text = pfnRead( std::string{ szManifest } ) )
+		for ( const kv1::CNode &root : kv1::Parse( *text ).m_Document.m_Roots )
+			if ( root.IsBlock() )
+				for ( const kv1::CNode &file : root.GetChildren() )
+					if ( file.IsPair() && !file.GetValue().empty() )
+						add( std::string{ file.GetValue() } );
+	return files;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Each file read in turn until one has a root block of that name.
+//-----------------------------------------------------------------------------
+std::optional<EntryLocation_t> FindEntry( FileKind_t nKind, std::string_view szName, std::string_view szMap, const ReadText_t &pfnRead )
+{
+	if ( szName.empty() || !pfnRead )
+		return std::nullopt;
+	for ( const std::string &szFile : EntryFiles( nKind, szMap, pfnRead ) )
+	{
+		const std::optional<std::string> text = pfnRead( szFile );
+		if ( !text )
+			continue;
+		const kv1::CParseResult parsed = kv1::Parse( *text );
+		const std::vector<kv1::CNode> &roots = parsed.m_Document.m_Roots;
+		for ( std::size_t i = 0; i < roots.size(); i++ )
+			if ( roots[ i ].IsBlock() && kv1::EqualsIgnoreCase( roots[ i ].GetKey(), szName ) )
+				return EntryLocation_t{ szFile, i };
+	}
+	return std::nullopt;
 }
 
 //-----------------------------------------------------------------------------

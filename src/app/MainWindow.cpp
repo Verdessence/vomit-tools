@@ -105,6 +105,7 @@
 #include "DiscordPresence.h"
 #include "map/MapAutosave.h"
 #include "map/MapEditor.h"
+#include "map/MapProperties.h"
 #include "map/MapBrushEdit.h"
 #include "map/Write.h"
 #include "PreferencesDialog.h"
@@ -3904,21 +3905,7 @@ CParticleSearch *CMainWindow::FindParticleSystem( const QString &szQuery )
 			return systems;
 		},
 			this );
-		connect( m_pParticleSearch, &CParticleSearch::OpenRequested, this, [ this ]( const QString &szFile, const QString &szSystem ) {
-			CParticleEditor *pEditor = ParticleEditorFor( szFile );
-			if ( !pEditor )
-			{
-				pEditor = OpenParticleFile( szFile );
-			}
-			if ( pEditor )
-			{
-				m_pTabs->setCurrentWidget( pEditor );
-				if ( const auto found = vt::particles::FindSystem( pEditor->GetDocument()->GetDocument(), szSystem.toStdString() ) )
-				{
-					pEditor->SelectSystem( *found );
-				}
-			}
-		} );
+		connect( m_pParticleSearch, &CParticleSearch::OpenRequested, this, &CMainWindow::OpenParticleSystem );
 	}
 	m_pParticleSearch->show();
 	m_pParticleSearch->raise();
@@ -3928,6 +3915,61 @@ CParticleSearch *CMainWindow::FindParticleSystem( const QString &szQuery )
 		m_pParticleSearch->SetQuery( szQuery );
 	}
 	return m_pParticleSearch;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The file's tab as it is, if open (it may hold unsaved systems), else opened.
+//-----------------------------------------------------------------------------
+CParticleEditor *CMainWindow::OpenParticleSystem( const QString &szFile, const QString &szSystem )
+{
+	CParticleEditor *pEditor = ParticleEditorFor( szFile );
+	if ( !pEditor )
+	{
+		pEditor = OpenParticleFile( szFile );
+	}
+	if ( pEditor )
+	{
+		m_pTabs->setCurrentWidget( pEditor );
+		if ( const auto found = vt::particles::FindSystem( pEditor->GetDocument()->GetDocument(), szSystem.toStdString() ) )
+		{
+			pEditor->SelectSystem( *found );
+		}
+	}
+	return pEditor;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Each asset in the editor the game file browser would open it in; soundscapes and
+//          soundscripts with their entry selected, found again by name in the tab, which
+//          may have been edited since the file was read.
+//-----------------------------------------------------------------------------
+void CMainWindow::OpenMapAsset( MapAsset_t nAsset, const QString &szFile, const QString &szEntry )
+{
+	switch ( nAsset )
+	{
+		case MapAsset_t::MAP_ASSET_MODEL: OpenModelFile( szFile ); break;
+		case MapAsset_t::MAP_ASSET_PARTICLE: OpenParticleSystem( szFile, szEntry ); break;
+		case MapAsset_t::MAP_ASSET_SKY: OpenSky( szEntry ); break;
+		case MapAsset_t::MAP_ASSET_DETAIL: OpenDetailFile( szFile ); break;
+		case MapAsset_t::MAP_ASSET_MATERIAL: OpenMaterialFile( szFile ); break;
+		case MapAsset_t::MAP_ASSET_SCRIPT: OpenScriptFile( szFile ); break;
+		case MapAsset_t::MAP_ASSET_SOUND:
+		case MapAsset_t::MAP_ASSET_SOUNDSCAPE:
+			if ( CSoundEditor *pEditor = OpenSoundFile( szFile ) )
+			{
+				const auto &roots = pEditor->GetDocument()->GetDocument().m_Roots;
+				for ( std::size_t i = 0; i < roots.size(); i++ )
+				{
+					if ( roots[ i ].IsBlock() && vt::kv1::EqualsIgnoreCase( roots[ i ].GetKey(), szEntry.toStdString() ) )
+					{
+						pEditor->SelectEntry( i );
+						break;
+					}
+				}
+			}
+			break;
+		case MapAsset_t::MAP_ASSET_NONE: break;
+	}
 }
 
 //-----------------------------------------------------------------------------
@@ -7217,6 +7259,7 @@ void CMainWindow::AddMapTab( CMapEditor *pEditor )
 				pOther->SetSideState( m_MapSideState );
 	} );
 	connect( pEditor, &CMapEditor::OpenInstanceRequested, this, [ this ]( const QString &szPath ) { OpenMapFile( szPath ); } );
+	connect( pEditor, &CMapEditor::OpenAssetRequested, this, &CMainWindow::OpenMapAsset );
 	connect( &pEditor->GetDocument(), &CMapDocument::Saved, this, [ this ]( const QString &szPath ) {
 		AddRecent( szPath, true );
 		for ( int n = 0; n < m_pTabs->count(); ++n )

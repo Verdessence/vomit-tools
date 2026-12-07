@@ -619,6 +619,14 @@ CMapProperties::CMapProperties( CMapDocument &document, QWidget *pParent )
 		if ( const QTreeWidgetItem *pItem = m_pKeys->currentItem() )
 			BrowseKey( pItem->data( 0, ROLE_ROW ).toULongLong() );
 	} );
+	m_pOpenKey = new QPushButton;
+	m_pOpenKey->setObjectName( QStringLiteral( "mapPropertiesOpenKey" ) );
+	m_pOpenKey->hide();
+	pKeyButtons->addWidget( m_pOpenKey );
+	connect( m_pOpenKey, &QPushButton::clicked, this, [ this ] {
+		if ( const QTreeWidgetItem *pItem = m_pKeys->currentItem() )
+			OpenKey( pItem->data( 0, ROLE_ROW ).toULongLong() );
+	} );
 	m_pPlaySound = new QPushButton( tr( "Play Sound" ) );
 	m_pPlaySound->setObjectName( QStringLiteral( "mapPropertiesPlaySound" ) );
 	m_pPlaySound->hide();
@@ -1644,6 +1652,79 @@ void CMapProperties::BrowseKey( std::size_t nRow )
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: Keys by their FGD type, and the few that name something by their class and key
+//          alone (the FGDs type them as plain strings). A sound key naming a file rather than
+//          a soundscript entry has nothing to open.
+//-----------------------------------------------------------------------------
+MapAsset_t CMapProperties::AssetOf( const vt::map::PropertyRow_t &row ) const
+{
+	using vt::kv1::EqualsIgnoreCase;
+	const std::string &szKey = row.m_szKey;
+	const std::string &szClass = m_Sheet.m_szClass;
+	if ( row.m_szType == "studio" )
+		return MapAsset_t::MAP_ASSET_MODEL;
+	if ( row.m_szType == "particlesystem" )
+		return MapAsset_t::MAP_ASSET_PARTICLE;
+	if ( IsSoundKey( row ) )
+	{
+		const QString szValue = FromStd( row.m_szValue );
+		for ( const char *pszExtension : { ".wav", ".mp3", ".ogg" } )
+			if ( szValue.endsWith( QLatin1String( pszExtension ), Qt::CaseInsensitive ) )
+				return MapAsset_t::MAP_ASSET_NONE;
+		return MapAsset_t::MAP_ASSET_SOUND;
+	}
+	if ( row.m_szType == "material" || row.m_szType == "decal" || row.m_szType == "sprite" )
+		return MapAsset_t::MAP_ASSET_MATERIAL;
+	if ( EqualsIgnoreCase( szKey, "soundscape" ) && FromStd( szClass ).startsWith( u"env_soundscape", Qt::CaseInsensitive ) )
+		return MapAsset_t::MAP_ASSET_SOUNDSCAPE;
+	if ( EqualsIgnoreCase( szKey, "vscripts" ) )
+		return MapAsset_t::MAP_ASSET_SCRIPT;
+	if ( m_bWorld || EqualsIgnoreCase( szClass, "worldspawn" ) )
+	{
+		if ( EqualsIgnoreCase( szKey, "skyname" ) )
+			return MapAsset_t::MAP_ASSET_SKY;
+		if ( EqualsIgnoreCase( szKey, "detailvbsp" ) )
+			return MapAsset_t::MAP_ASSET_DETAIL;
+		if ( EqualsIgnoreCase( szKey, "detailmaterial" ) )
+			return MapAsset_t::MAP_ASSET_MATERIAL;
+	}
+	return MapAsset_t::MAP_ASSET_NONE;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The editors as the game file browser's buttons name them.
+//-----------------------------------------------------------------------------
+QString CMapProperties::OpenText( MapAsset_t nAsset )
+{
+	switch ( nAsset )
+	{
+		case MapAsset_t::MAP_ASSET_MODEL: return tr( "Open in Model Viewer" );
+		case MapAsset_t::MAP_ASSET_PARTICLE: return tr( "Open in Particle Editor" );
+		case MapAsset_t::MAP_ASSET_SOUND: return tr( "Open Soundscript in Editor" );
+		case MapAsset_t::MAP_ASSET_SOUNDSCAPE: return tr( "Open Soundscape in Editor" );
+		case MapAsset_t::MAP_ASSET_SKY: return tr( "Open Sky in Editor" );
+		case MapAsset_t::MAP_ASSET_DETAIL: return tr( "Open in Details Editor" );
+		case MapAsset_t::MAP_ASSET_MATERIAL: return tr( "Edit Material" );
+		case MapAsset_t::MAP_ASSET_SCRIPT: return tr( "Open in Script Editor" );
+		case MapAsset_t::MAP_ASSET_NONE: break;
+	}
+	return {};
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The row's value to its editor, through the map tab.
+//-----------------------------------------------------------------------------
+void CMapProperties::OpenKey( std::size_t nRow )
+{
+	if ( nRow >= m_Sheet.m_Rows.size() || !m_pfnOpen )
+		return;
+	const vt::map::PropertyRow_t &row = m_Sheet.m_Rows[ nRow ];
+	const MapAsset_t nAsset = AssetOf( row );
+	if ( nAsset != MapAsset_t::MAP_ASSET_NONE && !row.m_bDiffers && !row.m_szValue.empty() )
+		m_pfnOpen( nAsset, FromStd( row.m_szValue ) );
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: Connect the sheet and its picker to the map tab's shared sound player.
 //-----------------------------------------------------------------------------
 void CMapProperties::SetSoundPreview( SoundPreview_t pfnPlay, std::function<void()> pfnStop )
@@ -1873,6 +1954,10 @@ void CMapProperties::ShowHelp()
 		const bool bColor = IsColorType( row.m_szType );
 		m_pBrowseKey->setVisible( bColor || ( ( bSound || IsBrowsable( row.m_szType ) ) && ( m_pfnNames || m_pfnPick ) ) );
 		m_pBrowseKey->setText( bColor ? tr( "Pick Color…" ) : tr( "Browse…" ) );
+		const MapAsset_t nAsset = m_pfnOpen ? AssetOf( row ) : MapAsset_t::MAP_ASSET_NONE;
+		m_pOpenKey->setVisible( nAsset != MapAsset_t::MAP_ASSET_NONE );
+		m_pOpenKey->setText( OpenText( nAsset ) );
+		m_pOpenKey->setEnabled( !row.m_bDiffers && !row.m_szValue.empty() );
 		m_pPlaySound->setVisible( bPlaying || ( bSound && static_cast<bool>( m_pfnPlaySound ) ) );
 		m_pPlaySound->setEnabled( bPlaying || ( !row.m_bDiffers && !row.m_szValue.empty() ) );
 		const bool bSides = ( row.m_szKey == "sides" || row.m_szKey == "sides2" ) && ( m_Sheet.m_szClass == "info_overlay" || m_Sheet.m_szClass == "info_overlay_transition" );
@@ -1888,6 +1973,7 @@ void CMapProperties::ShowHelp()
 	m_pPickFaces->hide();
 	m_pBrowseInstance->hide();
 	m_pBrowseKey->hide();
+	m_pOpenKey->hide();
 	if ( !m_szFacePickKey.isEmpty() )
 		emit FacePickRequested( {} );
 	m_pHelp->setText( FromStd( m_Sheet.m_szClassHelp ) );
@@ -2180,6 +2266,13 @@ void CMapProperties::ShowKeyMenu( std::optional<std::size_t> nRow, const QPoint 
 		const vt::map::PropertyRow_t &row = m_Sheet.m_Rows[ *nRow ];
 		const std::optional<std::string> szDefault = GetKeyDefault( *nRow );
 		const std::size_t n = *nRow;
+		if ( const MapAsset_t nAsset = m_pfnOpen ? AssetOf( row ) : MapAsset_t::MAP_ASSET_NONE; nAsset != MapAsset_t::MAP_ASSET_NONE )
+		{
+			QAction *pOpen = menu.addAction( OpenText( nAsset ), this, [ this, n ] { OpenKey( n ); } );
+			pOpen->setObjectName( QStringLiteral( "mapKeyOpen" ) );
+			pOpen->setEnabled( !row.m_bDiffers && !row.m_szValue.empty() );
+			menu.addSeparator();
+		}
 		QAction *pReset = menu.addAction( szDefault ? tr( "Reset to Default (%1)" ).arg( FromStd( szDefault->empty() ? std::string{ "empty" } : *szDefault ) ) : tr( "Reset to Default" ), this, [ this, n, szDefault ] { CommitKey( n, *szDefault ); } );
 		pReset->setObjectName( QStringLiteral( "mapKeyReset" ) );
 		pReset->setEnabled( szDefault.has_value() && ( row.m_bDiffers || row.m_szValue != *szDefault || row.m_bDefault ) );
@@ -2436,7 +2529,16 @@ std::vector<std::pair<std::string, std::string>> CMapProperties::GetKeyChoices( 
 	{
 		return {};
 	}
-	return m_Sheet.m_Rows[ nRow ].m_Choices;
+	const vt::map::PropertyRow_t &row = m_Sheet.m_Rows[ nRow ];
+	// The game's skies to pick from or type, as any choice key has it.
+	if ( row.m_Choices.empty() && m_pfnNames && AssetOf( row ) == MapAsset_t::MAP_ASSET_SKY )
+	{
+		std::vector<std::pair<std::string, std::string>> skies;
+		for ( const QString &szSky : m_pfnNames( "sky" ) )
+			skies.emplace_back( szSky.toStdString(), szSky.toStdString() );
+		return skies;
+	}
+	return row.m_Choices;
 }
 
 //-----------------------------------------------------------------------------
