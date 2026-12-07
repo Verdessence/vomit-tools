@@ -1451,6 +1451,8 @@ void CMainWindow::BuildMenus( QAction *pSearchPathsToggle )
 	pCreatePrefab->setObjectName( QStringLiteral( "mapCreatePrefabAction" ) );
 	auto *pBuilding = pTools->addAction( tr( "&Building Generator…" ), this, [ this ] { if ( auto *pMap = GetCurrentMap() ) pMap->ShowBuildingGenerator(); } );
 	pBuilding->setObjectName( QStringLiteral( "mapBuildingAction" ) );
+	auto *pTerrain = pTools->addAction( tr( "&Terrain Generator…" ), this, [ this ] { if ( auto *pMap = GetCurrentMap() ) pMap->ShowTerrainGenerator(); } );
+	pTerrain->setObjectName( QStringLiteral( "mapTerrainAction" ) );
 	auto *pSprinkle = pTools->addAction( tr( "Sprinkle" ), this, [ this ] { if ( auto *pMap = GetCurrentMap() ) pMap->RunAction( MapAction_t::MAP_ACTION_TOOL_SPRINKLE, pMap->GetActiveView() ); } );
 	pSprinkle->setObjectName( QStringLiteral( "mapSprinkleAction" ) );
 	pTools->addSeparator();

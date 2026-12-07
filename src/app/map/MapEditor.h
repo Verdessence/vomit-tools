@@ -54,6 +54,7 @@ class CMapSplineTool;
 class CMapPhysicsTool;
 class CMapRecentPanel;
 class CMapBuildingPanel;
+class CMapTerrainPanel;
 class CBuildingPreview;
 class CMapFilterControl;
 class CMapPane;
@@ -382,6 +383,11 @@ public:
 	// bounds); Create adds the template's brushes as one group in one undo step.
 	void ShowBuildingGenerator();
 	void CreateBuilding();
+	// Tools > Terrain Generator: its panel, folded under New Objects with the same box; Create
+	// adds the displacements, with the current texture, as one group in one undo step.
+	void ShowTerrainGenerator();
+	void CreateTerrain();
+	[[nodiscard]] CMapTerrainPanel &GetTerrain() { return *m_pTerrain; }
 	// Opened from a .vmm: its submaps are instances, and saving asks for a VMF.
 	[[nodiscard]] bool IsManifest() const { return m_szPath.endsWith( u".vmm", Qt::CaseInsensitive ); }
 	// Opened from a compiled map (.bsp): its text read back (bsp/Decompile.h), edited as any
@@ -659,6 +665,8 @@ private:
 	std::vector<std::uint32_t> m_FollowedEntities; // the entities the selection held, for Object Properties to follow
 	CMapRecentPanel *m_pRecent = nullptr;
 	CMapBuildingPanel *m_pBuilding = nullptr;
+	CMapTerrainPanel *m_pTerrain = nullptr;
+	QToolButton *m_pTerrainFold = nullptr;
 	// The block tool's shape in its box (or the last one), from above and from the front, under
 	// the Primitive and Faces boxes; drawn again a moment after the last change, not on every
 	// step of a drag.

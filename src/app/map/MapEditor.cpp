@@ -29,6 +29,7 @@
 #include "map/MapSplineTool.h"
 #include "map/MapSprinkle.h"
 #include "map/MapBuilding.h"
+#include "map/MapTerrain.h"
 #include "map/MapAnimations.h"
 #include "map/MapFieldGrid.h"
 #include "map/Materials.h"
@@ -378,6 +379,8 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 	m_pPanels->SetAvailable( QStringLiteral( "physics" ), false );
 	m_pBuilding = new CMapBuildingPanel;
 	connect( m_pBuilding, &CMapBuildingPanel::CreateRequested, this, &CMapEditor::CreateBuilding );
+	m_pTerrain = new CMapTerrainPanel;
+	connect( m_pTerrain, &CMapTerrainPanel::CreateRequested, this, &CMapEditor::CreateTerrain );
 	m_pWorldProperties = new CMapProperties( *m_pDocument );
 	m_pWorldProperties->setObjectName( QStringLiteral( "mapWorldProperties" ) );
 	m_pWorldProperties->SetWorld( true );
@@ -433,6 +436,19 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 		} );
 		pNewLayout->addWidget( m_pBuildingFold );
 		pNewLayout->addWidget( m_pBuilding );
+		// The Terrain Generator under it, folded until asked for.
+		m_pTerrainFold = new CFoldHeader( tr( "Terrain Generator" ) );
+		m_pTerrainFold->setObjectName( QStringLiteral( "mapTerrainFold" ) );
+		m_pTerrainFold->setToolTip( tr( "Hills, mountains, ravines, mesas and caves as displacements, from the block tool's box (Tools > Terrain Generator)" ) );
+		connect( m_pTerrainFold, &QToolButton::toggled, this, [ this ]( bool bOpen ) {
+			m_pTerrain->setVisible( bOpen );
+			QSettings().setValue( QStringLiteral( "map/terrainGeneratorOpen" ), bOpen );
+		} );
+		pNewLayout->addWidget( m_pTerrainFold );
+		pNewLayout->addWidget( m_pTerrain );
+		const bool bTerrainOpen = QSettings().value( QStringLiteral( "map/terrainGeneratorOpen" ), false ).toBool();
+		m_pTerrainFold->setChecked( bTerrainOpen );
+		m_pTerrain->setVisible( bTerrainOpen );
 		pNewLayout->addStretch();
 		// Open unless it was folded: it keeps the object lists from taking the whole panel.
 		const bool bOpen = QSettings().value( QStringLiteral( "map/buildingGeneratorOpen" ), true ).toBool();
@@ -1113,6 +1129,67 @@ void CMapEditor::ShowBuildingGenerator()
 	m_pBuilding->SetBox( box );
 	m_pBuildingFold->setChecked( true );
 	m_pPanels->Reveal( QStringLiteral( "newObjects" ) );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: New Objects shown with the Terrain Generator unfolded in it, given the box the
+//          block tool or the selection has; without either, the panel's own.
+//-----------------------------------------------------------------------------
+void CMapEditor::ShowTerrainGenerator()
+{
+	if ( !m_pDocument->GetScene() )
+		return;
+	if ( GetNewBox() && !GetNewBox()->IsEmpty() )
+		m_pTerrain->SetBox( *GetNewBox() );
+	else if ( m_ParkedBox && !m_ParkedBoxPlane && !m_ParkedBox->IsEmpty() )
+		m_pTerrain->SetBox( *m_ParkedBox );
+	else if ( !m_pDocument->GetSelection().empty() && !m_pDocument->GetSelectionBounds().IsEmpty() )
+		m_pTerrain->SetBox( m_pDocument->GetSelectionBounds() );
+	m_pTerrainFold->setChecked( true );
+	m_pPanels->Reveal( QStringLiteral( "newObjects" ) );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The panel's displacements, one group in one undo step; the block tool's box is
+//          used up.
+//-----------------------------------------------------------------------------
+void CMapEditor::CreateTerrain()
+{
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
+	if ( !pScene )
+		return;
+	const vt::map::HammerDefaults_t &defaults = m_pDocument->GetDefaults();
+	const std::string szMaterial = GetCurrentMaterial().trimmed().toUpper().toStdString();
+	vt::map::FaceDefaults_t faces;
+	if ( !szMaterial.empty() )
+		faces.m_szMaterial = szMaterial;
+	faces.m_flTextureScale = defaults.m_flTextureScale;
+	faces.m_nLightmapScale = defaults.m_nLightmapScale;
+	std::string szError;
+	QApplication::setOverrideCursor( Qt::WaitCursor );
+	std::vector<vt::map::Solid_t> solids = vt::map::GenerateTerrain( pScene->m_Map, m_pTerrain->GetBox(), m_pTerrain->GetParams(), faces, &szError );
+	QApplication::restoreOverrideCursor();
+	if ( solids.empty() )
+	{
+		emit StatusMessage( QString::fromStdString( szError ) );
+		return;
+	}
+	std::vector<std::uint32_t> added;
+	vt::map::MapEdit_t edit = vt::map::AddObjects( *pScene, std::move( solids ), {}, &added );
+	QUndoStack *pUndo = m_pDocument->GetUndoStack();
+	pUndo->beginMacro( tr( "Terrain Generator" ) );
+	m_pDocument->Edit( std::move( edit ), tr( "Terrain Generator" ), added );
+	if ( added.size() > 1 )
+	{
+		vt::map::MapEdit_t group = vt::map::GroupObjects( *m_pDocument->GetScene(), added, nullptr );
+		if ( !group.IsEmpty() )
+			m_pDocument->Edit( std::move( group ), tr( "Group" ), added );
+	}
+	pUndo->endMacro();
+	SetNewBox( std::nullopt );
+	m_ParkedBox.reset();
+	m_ParkedBoxPlane.reset();
+	emit StatusMessage( added.size() == 1 ? tr( "Terrain Generator: 1 displacement added" ) : tr( "Terrain Generator: %1 displacements added" ).arg( added.size() ) );
 }
 
 //-----------------------------------------------------------------------------

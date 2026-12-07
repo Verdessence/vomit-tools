@@ -224,11 +224,13 @@ add_library(vomit_tools_ui STATIC
         map/MapAutosave.cpp
         map/MapAutosave.h
         map/MapBuilding.cpp
+        map/MapTerrain.cpp
         map/MapAnimations.cpp
         map/MapAnimations.h
         map/MapFieldGrid.cpp
         map/MapFieldGrid.h
         map/MapBuilding.h
+        map/MapTerrain.h
         map/MapCompile.cpp
         map/MapCompile.h
         map/MapCompileDialog.cpp
