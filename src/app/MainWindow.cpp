@@ -1453,6 +1453,8 @@ void CMainWindow::BuildMenus( QAction *pSearchPathsToggle )
 	pBuilding->setObjectName( QStringLiteral( "mapBuildingAction" ) );
 	auto *pTerrain = pTools->addAction( tr( "&Terrain Generator…" ), this, [ this ] { if ( auto *pMap = GetCurrentMap() ) pMap->ShowTerrainGenerator(); } );
 	pTerrain->setObjectName( QStringLiteral( "mapTerrainAction" ) );
+	auto *pWalk = pTools->addAction( tr( "&Walk as the Player" ), this, [ this ] { if ( auto *pMap = GetCurrentMap() ) pMap->Walk(); } );
+	pWalk->setObjectName( QStringLiteral( "mapWalkAction" ) );
 	auto *pSprinkle = pTools->addAction( tr( "Sprinkle" ), this, [ this ] { if ( auto *pMap = GetCurrentMap() ) pMap->RunAction( MapAction_t::MAP_ACTION_TOOL_SPRINKLE, pMap->GetActiveView() ); } );
 	pSprinkle->setObjectName( QStringLiteral( "mapSprinkleAction" ) );
 	pTools->addSeparator();

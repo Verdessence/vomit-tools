@@ -4058,6 +4058,26 @@ void CMapView3D::wheelEvent( QWheelEvent *pEvent )
 //-----------------------------------------------------------------------------
 void CMapView3D::keyPressEvent( QKeyEvent *pEvent )
 {
+	// Walking takes the game's keys first; Shift and Ctrl are held as the player's, so a
+	// movement key pressed with them still walks.
+	if ( m_bWalking )
+	{
+		switch ( pEvent->key() )
+		{
+			case Qt::Key_Escape: SetWalking( false ); return;
+			case Qt::Key_Space: m_bWalkJump = true; return;
+			case Qt::Key_Control: m_bWalkDuck = true; return;
+			case Qt::Key_Shift: m_bWalkShift = true; return;
+			default: break;
+		}
+		QKeyEvent walkEvent( pEvent->type(), pEvent->key(), Qt::NoModifier );
+		if ( const auto nAction = MapActionFor( walkEvent, MapKeyContext_t::MAP_KEY_CONTEXT_3D ); nAction && IsHeldMapAction( *nAction ) )
+		{
+			if ( !pEvent->isAutoRepeat() && std::ranges::find( m_Held, *nAction ) == m_Held.end() )
+				m_Held.push_back( *nAction );
+			return;
+		}
+	}
 	if ( m_Editor.GetBrushEdit().HandleEvent( *this, pEvent ) )
 	{
 		pEvent->accept();
@@ -4189,6 +4209,16 @@ void CMapView3D::keyReleaseEvent( QKeyEvent *pEvent )
 	{
 		return;
 	}
+	if ( m_bWalking )
+	{
+		switch ( pEvent->key() )
+		{
+			case Qt::Key_Space: m_bWalkJump = false; return;
+			case Qt::Key_Control: m_bWalkDuck = false; return;
+			case Qt::Key_Shift: m_bWalkShift = false; return;
+			default: break;
+		}
+	}
 	if ( pEvent->key() == Qt::Key_Space )
 	{
 		m_bSpaceHeld = false;
@@ -4198,7 +4228,7 @@ void CMapView3D::keyReleaseEvent( QKeyEvent *pEvent )
 	if ( const auto nAction = MapActionFor( flightEvent, MapKeyContext_t::MAP_KEY_CONTEXT_3D ); nAction && IsHeldMapAction( *nAction ) )
 	{
 		std::erase( m_Held, *nAction );
-		if ( m_Held.empty() )
+		if ( m_Held.empty() && !m_bWalking )
 		{
 			m_pTick->stop();
 			m_flSpeed = 0.0;
@@ -4221,6 +4251,7 @@ void CMapView3D::focusOutEvent( QFocusEvent *pEvent )
 	m_bSpaceHeld = false;
 	EndSpaceDrag();
 	EndOrbit();
+	SetWalking( false );
 	if ( m_bMouselook )
 	{
 		SetMouselook( false );
@@ -4275,18 +4306,114 @@ void CMapView3D::Fly( double flSeconds )
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: The player is put at the camera, on the map as it is now, with the movement of the
+//          game whose folder the map's game is.
+//-----------------------------------------------------------------------------
+bool CMapView3D::SetWalking( bool bOn )
+{
+	if ( bOn == m_bWalking )
+		return true;
+	m_bWalkJump = false;
+	m_bWalkDuck = false;
+	m_bWalkShift = false;
+	if ( !bOn )
+	{
+		m_bWalking = false;
+		m_pWalkWorld.reset();
+		m_pWalkScene.reset();
+		if ( m_bMouselook )
+			SetMouselook( false );
+		if ( m_Held.empty() )
+			m_pTick->stop();
+		emit m_Editor.StatusMessage( tr( "Stopped walking" ) );
+		RequestRender();
+		return true;
+	}
+	m_pWalkScene = GetDocument().GetSharedScene();
+	if ( !m_pWalkScene )
+		return false;
+	const std::optional<vt::vfs::CGameInfo> &game = GetDocument().GetGame();
+	m_WalkRules = vt::map::MovementRulesFor( game ? game->m_GameDir.filename().string() : std::string{} );
+	m_pWalkWorld = std::make_unique<vt::map::CWalkWorld>( *m_pWalkScene );
+	if ( !vt::map::PlaceWalker( *m_pWalkWorld, m_WalkRules, m_Camera.m_Eye, m_Walk ) )
+	{
+		m_pWalkWorld.reset();
+		m_pWalkScene.reset();
+		emit m_Editor.StatusMessage( tr( "No room to stand here: move the camera into the open to walk" ) );
+		return false;
+	}
+	if ( m_Camera.IsOrthographic() )
+		SetOrthographic( false );
+	m_bWalking = true;
+	SetMouselook( true );
+	m_Clock.start();
+	if ( m_pGpu )
+		m_pGpu->update();
+	else
+		m_pTick->start();
+	const bool bShiftWalks = m_WalkRules.m_flShiftSpeed < m_WalkRules.m_flRunSpeed;
+	emit m_Editor.StatusMessage( tr( "Walking as in %1: the movement keys walk, Space jumps, Ctrl crouches, Shift %2; Escape stops" ).arg( QString::fromStdString( m_WalkRules.m_szGame ), bShiftWalks ? tr( "walks" ) : tr( "sprints" ) ) );
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The held movement keys as the game's, turned the way the camera faces; an edit
+//          meanwhile gives the player the new map to walk on.
+//-----------------------------------------------------------------------------
+void CMapView3D::Walk( double flSeconds )
+{
+	if ( !m_bWalking )
+		return;
+	if ( const std::shared_ptr<const vt::map::CScene> pScene = GetDocument().GetSharedScene(); pScene && pScene != m_pWalkScene )
+	{
+		m_pWalkScene = pScene;
+		m_pWalkWorld = std::make_unique<vt::map::CWalkWorld>( *pScene );
+	}
+	vt::map::WalkInput_t input;
+	for ( const MapAction_t nAction : m_Held )
+	{
+		switch ( nAction )
+		{
+			case MapAction_t::MAP_ACTION_MOVE_FORWARD: input.m_flForward += 1.0; break;
+			case MapAction_t::MAP_ACTION_MOVE_BACK: input.m_flForward -= 1.0; break;
+			case MapAction_t::MAP_ACTION_MOVE_LEFT:
+			case MapAction_t::MAP_ACTION_STRAFE_LEFT: input.m_flSide -= 1.0; break;
+			case MapAction_t::MAP_ACTION_MOVE_RIGHT:
+			case MapAction_t::MAP_ACTION_STRAFE_RIGHT: input.m_flSide += 1.0; break;
+			default: break;
+		}
+	}
+	input.m_flForward = std::clamp( input.m_flForward, -1.0, 1.0 );
+	input.m_flSide = std::clamp( input.m_flSide, -1.0, 1.0 );
+	input.m_flYaw = m_Camera.m_flYaw;
+	input.m_bJump = m_bWalkJump;
+	input.m_bDuck = m_bWalkDuck;
+	input.m_bShift = m_bWalkShift;
+	vt::map::StepWalk( *m_pWalkWorld, m_WalkRules, m_Walk, input, flSeconds );
+	const vt::map::Point_t eye = vt::map::SmoothEyeOf( m_WalkRules, m_Walk );
+	if ( eye != m_Camera.m_Eye )
+	{
+		m_Camera.m_Eye = eye;
+		Changed();
+	}
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: The card's frame is about to be made: held keys move the camera by the time since the
 //          last one, and ask for the next frame.
 //-----------------------------------------------------------------------------
 void CMapView3D::StepFlight()
 {
-	if ( m_Held.empty() )
+	if ( m_Held.empty() && !m_bWalking )
 	{
 		return;
 	}
 	const double flSeconds = std::min( 0.1, static_cast<double>( m_Clock.nsecsElapsed() ) / 1e9 );
 	m_Clock.restart();
-	Fly( flSeconds );
+	if ( m_bWalking )
+		Walk( flSeconds );
+	else
+		Fly( flSeconds );
 	m_pGpu->update();
 }
 
@@ -4300,7 +4427,10 @@ void CMapView3D::Tick()
 	{
 		m_bReduced = true;
 	}
-	Fly( flSeconds );
+	if ( m_bWalking )
+		Walk( flSeconds );
+	else
+		Fly( flSeconds );
 	m_pSettle->start();
 }
 
@@ -4329,6 +4459,9 @@ bool CMapView3D::Run( MapAction_t nAction )
 	{
 		case MapAction_t::MAP_ACTION_MOUSELOOK:
 			SetMouselook( !m_bMouselook );
+			return true;
+		case MapAction_t::MAP_ACTION_WALK:
+			SetWalking( !m_bWalking );
 			return true;
 		case MapAction_t::MAP_ACTION_RENDER_CLOSER:
 			m_Camera.m_flFar = std::max( 256.0, m_Camera.m_flFar / CPreferences::Instance().GetMapPreferences().m_flFarStep );

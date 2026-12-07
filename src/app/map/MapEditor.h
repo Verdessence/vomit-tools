@@ -386,6 +386,9 @@ public:
 	// Tools > Terrain Generator: its panel, folded under New Objects with the same box; Create
 	// adds the displacements, with the current texture, as one group in one undo step.
 	void ShowTerrainGenerator();
+	// Walking as the game's player in the active 3D view, or the first one; false when no pane
+	// shows one or there is nowhere to stand.
+	bool Walk();
 	void CreateTerrain();
 	[[nodiscard]] CMapTerrainPanel &GetTerrain() { return *m_pTerrain; }
 	// Opened from a .vmm: its submaps are instances, and saving asks for a VMF.

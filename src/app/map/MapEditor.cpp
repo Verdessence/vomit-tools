@@ -1132,6 +1132,23 @@ void CMapEditor::ShowBuildingGenerator()
 }
 
 //-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+bool CMapEditor::Walk()
+{
+	auto *p3D = qobject_cast<CMapView3D *>( m_pActiveView ? m_pActiveView : qobject_cast<CMapView *>( focusWidget() ) );
+	for ( std::size_t i = 0; !p3D && i < m_Panes.size(); i++ )
+		p3D = m_Panes[ i ] ? qobject_cast<CMapView3D *>( m_Panes[ i ]->GetView() ) : nullptr;
+	if ( !p3D )
+	{
+		emit StatusMessage( tr( "Show a 3D view to walk in" ) );
+		return false;
+	}
+	p3D->setFocus();
+	return p3D->SetWalking( true );
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: New Objects shown with the Terrain Generator unfolded in it, given the box the
 //          block tool or the selection has; without either, the panel's own.
 //-----------------------------------------------------------------------------
@@ -3194,6 +3211,11 @@ bool CMapEditor::RunAction( MapAction_t nAction, CMapView *pFrom )
 		case MapAction_t::MAP_ACTION_VIEW_FRONT: return switchTo( MapViewType_t::MAP_VIEW_TYPE_FRONT );
 		case MapAction_t::MAP_ACTION_VIEW_TEXTURED: return switchTo( MapViewType_t::MAP_VIEW_TYPE_3D_TEXTURED );
 		case MapAction_t::MAP_ACTION_VIEW_TEXTURED_SHADED: return switchTo( MapViewType_t::MAP_VIEW_TYPE_3D_TEXTURED_SHADED );
+		case MapAction_t::MAP_ACTION_WALK:
+			if ( auto *p3D = qobject_cast<CMapView3D *>( pPane ? pPane->GetView() : pFrom ); p3D && p3D->IsWalking() )
+				return p3D->SetWalking( false );
+			Walk();
+			return true;
 		case MapAction_t::MAP_ACTION_TOGGLE_ORTHOGRAPHIC:
 			if ( auto *p3D = qobject_cast<CMapView3D *>( pPane ? pPane->GetView() : pFrom ) )
 			{

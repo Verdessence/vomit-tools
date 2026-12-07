@@ -34,6 +34,7 @@
 #include "map/Sprinkle.h"
 #include "map/Trace.h"
 #include "map/ViewCamera.h"
+#include "map/Walk.h"
 
 class CGpuView;
 class CMapView3D;
@@ -97,6 +98,15 @@ public:
 	[[nodiscard]] double GetLastRenderTime() const { return m_flRenderMs; }
 	// Moves the camera as held keys would over flSeconds (the fly logic, without the clock).
 	void Fly( double flSeconds );
+	// Walking as the game's player (Blender's walk navigation, with the movement of the game the
+	// map is for): the mouse looks, the movement keys walk, Space jumps, Ctrl crouches, Shift
+	// is the game's walk or sprint, Escape stops. False when there is nowhere to stand.
+	bool SetWalking( bool bOn );
+	[[nodiscard]] bool IsWalking() const { return m_bWalking; }
+	[[nodiscard]] const vt::map::WalkState_t &GetWalkState() const { return m_Walk; }
+	[[nodiscard]] const vt::map::MovementRules_t &GetWalkRules() const { return m_WalkRules; }
+	// The player moved by flSeconds of the held keys, the camera at its eyes.
+	void Walk( double flSeconds );
 	[[nodiscard]] double GetSpeed() const { return m_flSpeed; }
 	// The frame the view draws next: the document's state with this view's camera and look.
 	[[nodiscard]] MapFrame_t MakeFrame( QSize size );
@@ -282,6 +292,16 @@ private:
 	QPoint m_LookFrom;          // where the cursor goes when the capture ends (mouselook: the middle)
 	CPointerLock m_PointerLock; // Wayland: pins the pointer meanwhile
 	bool m_bSpaceHeld = false;
+
+	// Walking.
+	bool m_bWalking = false;
+	std::shared_ptr<const vt::map::CScene> m_pWalkScene; // what m_pWalkWorld was built from
+	std::unique_ptr<vt::map::CWalkWorld> m_pWalkWorld;
+	vt::map::MovementRules_t m_WalkRules;
+	vt::map::WalkState_t m_Walk;
+	bool m_bWalkJump = false;
+	bool m_bWalkDuck = false;
+	bool m_bWalkShift = false;
 	bool m_bSpaceDrag = false; // a drag begun with Space held: the camera's, whatever the tool
 	bool m_bBothDrag = false;  // one begun by both buttons together (the preference)
 	bool m_bOrbit = false;     // Alt and a right drag: round m_OrbitCenter

@@ -69,6 +69,7 @@ add_library(vomit_tools_core STATIC
         map/Helpers.h
         map/Generator.cpp
         map/Terrain.cpp
+        map/Walk.cpp
         map/Generator.h
         map/Instance.cpp
         map/Instance.h

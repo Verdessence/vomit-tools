@@ -147,6 +147,7 @@ const MapActionInfo_t ACTIONS[] = {
 	{ A::MAP_ACTION_STRAFE_DOWN, "Camera_Strafe_Down", QT_TRANSLATE_NOOP( "MapKeys", "Down" ), "3D views", ONLY_3D },
 	{ A::MAP_ACTION_STRAFE_LEFT, "Camera_Strafe_Left", QT_TRANSLATE_NOOP( "MapKeys", "Strafe left" ), "3D views", ONLY_3D },
 	{ A::MAP_ACTION_STRAFE_RIGHT, "Camera_Strafe_Right", QT_TRANSLATE_NOOP( "MapKeys", "Strafe right" ), "3D views", ONLY_3D },
+	{ A::MAP_ACTION_WALK, "Camera_Walk", QT_TRANSLATE_NOOP( "MapKeys", "Walk as the game's player" ), "3D views", ONLY_3D },
 	{ A::MAP_ACTION_RENDER_CLOSER, "View_Render_Closer", QT_TRANSLATE_NOOP( "MapKeys", "Draw less far" ), "3D views", ONLY_3D },
 	{ A::MAP_ACTION_RENDER_FURTHER, "View_Render_Further", QT_TRANSLATE_NOOP( "MapKeys", "Draw further" ), "3D views", ONLY_3D },
 	{ A::MAP_ACTION_STATISTICS, "View_Statistics", QT_TRANSLATE_NOOP( "MapKeys", "Frame statistics" ), "3D views", ONLY_3D },
@@ -353,6 +354,7 @@ const Default_t BLENDER[] = {
 	{ A::MAP_ACTION_BRUSH_MODE_EDGE, NONE, Qt::Key_2 },
 	{ A::MAP_ACTION_BRUSH_MODE_FACE, NONE, Qt::Key_3 },
 	{ A::MAP_ACTION_TOGGLE_ORTHOGRAPHIC, Qt::KeypadModifier, Qt::Key_5 },
+	{ A::MAP_ACTION_WALK, SHIFT, Qt::Key_AsciiTilde }, // Shift+` on a US keyboard: Blender's walk
 };
 
 constexpr Qt::KeyboardModifiers MODIFIERS = Qt::ShiftModifier | Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier;
