@@ -242,6 +242,9 @@ void CMapLighting::Run()
 		}
 		options.m_Rad = m_Rad;
 		options.m_pCancel = &m_bCancel;
+		// A big map's whole bake shows a coarse draft first. VOMIT_TOOLS_LIGHTING_DRAFT=0 turns
+		// it off, for timing the bake alone.
+		options.m_bDraftFirst = qEnvironmentVariable( "VOMIT_TOOLS_LIGHTING_DRAFT" ) != u"0";
 		// The bake kept from the last time the map was open, among the earlier ones.
 		if ( request.m_CacheFile != m_ReadFile )
 		{
@@ -270,8 +273,8 @@ void CMapLighting::Run()
 				},
 				Qt::QueuedConnection );
 		};
-		// The direct light alone first, so a big map shows something while its light bounces;
-		// after an edit, the chunks lit so far, now and then.
+		// The direct light alone first (or a big map's draft), so it shows something while its
+		// light bounces; after an edit, the chunks lit so far, now and then.
 		options.m_pfnPartial = [ this, nGeneration ]( std::shared_ptr<const vt::map::CLighting> pPartial ) {
 			QMetaObject::invokeMethod(
 				this, [ this, nGeneration, pPartial = std::move( pPartial ) ]() mutable {

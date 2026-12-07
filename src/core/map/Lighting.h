@@ -179,6 +179,7 @@ struct LightingOptions_t
 	int m_nBounceSamples = 32;    // rays gathering bounced light per sample
 	int m_nBounceSpacing = 4;     // and bounced light every this many
 	std::size_t m_nMaxLuxels = std::size_t{ 4 } << 20; // more than this: every other luxel, and so on
+	int m_nMinLuxelStep = 1;      // a power of two: every this many luxels at the finest (the draft's)
 	// Only what lies within m_flRadius of m_Centre is lit (Hammer++'s Bake in Radius); the rest
 	// still casts shadows and is left unlit. 0: everything.
 	Point_t m_Centre{};
@@ -213,6 +214,13 @@ struct LightingOptions_t
 	// faces), the bake starts from that one instead.
 	std::vector<std::shared_ptr<const CLighting>> m_Cache;
 	std::optional<Point_t> m_ViewPoint; // where the map is looked at from; none: in the faces' order
+	// A whole bake of a big map (m_nDraftMinLuxels or more) bakes a coarse draft first (the
+	// luxel step doubled twice or more, two bounces, few rays) and hands it to m_pfnPartial,
+	// so the map shows its light, bounces and all, in a fraction of the time; the whole bake
+	// then takes its place (without its direct light alone, which would look worse than the
+	// draft). Nothing changes for a bake after an edit, or one found among m_Cache.
+	bool m_bDraftFirst = false;
+	std::size_t m_nDraftMinLuxels = std::size_t{ 256 } << 10;
 	std::size_t m_nChunkLuxels = std::size_t{ 1 } << 15; // faces go into a chunk until they have this many luxels
 	int m_nPartialMs = 750;             // what is done so far is handed over no more often than this
 };

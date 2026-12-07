@@ -3023,6 +3023,11 @@ std::uint64_t HashSettings( const LightingOptions_t &options, bool bPropShadows 
 		HashValue( nHash, n );
 	}
 	HashValue( nHash, static_cast<std::uint64_t>( options.m_nMaxLuxels ) );
+	// Only when set, so bakes kept from before it was an option still match.
+	if ( options.m_nMinLuxelStep > 1 )
+	{
+		HashValue( nHash, options.m_nMinLuxelStep );
+	}
 	HashValue( nHash, options.m_flRadius );
 	if ( options.m_flRadius > 0.0 )
 	{
@@ -4241,7 +4246,7 @@ std::shared_ptr<const CLighting> BakeLighting( const CScene &scene, std::span<co
 
 	// The atlas: a step that keeps the luxels under the limit, and rows that fit.
 	std::size_t nLuxels = 0;
-	int nStep = 1;
+	int nStep = std::max( options.m_nMinLuxelStep, 1 );
 	for ( ;; nStep *= 2 )
 	{
 		nLuxels = 0;
@@ -4333,6 +4338,46 @@ std::shared_ptr<const CLighting> BakeLighting( const CScene &scene, std::span<co
 	// Nothing to start from: a whole bake, made in Rust. A bake after an edit goes on here.
 	if ( !pPrevious )
 	{
+		if ( !options.m_bDraftFirst || !options.m_pfnPartial || nLuxels < options.m_nDraftMinLuxels )
+		{
+			return BakeInRust( scene, bake, triangles, nTriangles, extras, std::move( stages ) );
+		}
+		// The draft: the same map, a coarser atlas (each halving of the step quarters the
+		// luxels, so this is two steps or more), fewer rays and bounces. Converging still
+		// estimates the bounces not made, so it is about as bright as the bake that follows.
+		LightingOptions_t draft = options;
+		draft.m_bDraftFirst = false;
+		draft.m_pPrevious.reset();
+		draft.m_Cache.clear();
+		draft.m_pfnPartial = nullptr;
+		// The step doubled twice, not a luxel budget: every face keeps a few luxels however
+		// coarse the step, so on a map of many small faces a budget runs the step to its end.
+		draft.m_nMinLuxelStep = bake.m_nStep * 4;
+		draft.m_nBounces = std::min( options.m_nBounces, 2 );
+		draft.m_bSmoothShadows = false;
+		draft.m_nSkySamples = std::min( options.m_nSkySamples, 12 );
+		draft.m_nBounceSamples = std::min( options.m_nBounceSamples, 8 );
+		draft.m_nSkySpacing = std::max( options.m_nSkySpacing, 2 );
+		draft.m_nBounceSpacing = std::max( options.m_nBounceSpacing, 4 );
+		if ( options.m_pfnProgress )
+		{
+			draft.m_pfnProgress = [ &options ]( int nPercent, std::string_view szStage ) { options.m_pfnProgress( nPercent, "Draft: " + std::string{ szStage } ); };
+		}
+		const auto draftStart = std::chrono::steady_clock::now();
+		std::shared_ptr<const CLighting> pDraft = BakeLighting( scene, materials, draft, extras );
+		if ( bake.IsCancelled() )
+		{
+			return nullptr;
+		}
+		if ( pDraft )
+		{
+			options.m_pfnPartial( pDraft );
+		}
+		stageStart = draftStart;
+		endStage( "The draft" );
+		LightingOptions_t whole = options;
+		whole.m_pfnPartial = nullptr;
+		bake.m_pOptions = &whole;
 		return BakeInRust( scene, bake, triangles, nTriangles, extras, std::move( stages ) );
 	}
 	std::vector<TraceTriangle_t> skyTriangles;
