@@ -11,7 +11,7 @@
 
 #include <QCheckBox>
 #include <QDoubleSpinBox>
-#include <QFormLayout>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLocale>
@@ -94,44 +94,39 @@ CMapLightingPanel::CMapLightingPanel( CMapEditor &editor, QWidget *pParent )
 {
 	setObjectName( QStringLiteral( "mapLightingPanel" ) );
 	auto *pLayout = new QVBoxLayout( this );
-	auto *pForm = new QFormLayout;
+	// Two columns of a label and its box, as Hammer++'s lighting window has them, the boxes all
+	// one width; the switches below in two columns, box first.
+	auto *pGrid = new QGridLayout;
 	m_pBrightness = new QDoubleSpinBox;
 	m_pBrightness->setObjectName( QStringLiteral( "mapLightingBrightness" ) );
 	m_pBrightness->setRange( 0.1, 8.0 );
 	m_pBrightness->setSingleStep( 0.1 );
 	m_pBrightness->setToolTip( tr( "The light times this before it is shown (no bake needed)" ) );
-	pForm->addRow( tr( "Brightness" ), m_pBrightness );
 	m_pMonitorGamma = new QDoubleSpinBox;
 	m_pMonitorGamma->setObjectName( QStringLiteral( "mapLightingMonitorGamma" ) );
 	m_pMonitorGamma->setRange( 1.6, 2.6 );
 	m_pMonitorGamma->setSingleStep( 0.1 );
 	m_pMonitorGamma->setDecimals( 1 );
 	m_pMonitorGamma->setToolTip( tr( "The game's brightness setting (mat_monitorgamma): 2.2 by default, 1.6 the brightest, 2.6 the darkest" ) );
-	pForm->addRow( tr( "Game gamma" ), m_pMonitorGamma );
 	m_pBounces = new QSpinBox;
 	m_pBounces->setObjectName( QStringLiteral( "mapLightingBounces" ) );
 	m_pBounces->setRange( 0, 8 );
 	m_pBounces->setToolTip( tr( "At most this many passes of bounced light, stopping when a pass adds under 1%; the rest are estimated, as vrad bounces until the light settles" ) );
-	pForm->addRow( tr( "Bounces" ), m_pBounces );
 	m_pLuxels = new QSpinBox;
 	m_pLuxels->setObjectName( QStringLiteral( "mapLightingLuxels" ) );
 	m_pLuxels->setRange( 1, 64 );
-	m_pLuxels->setSuffix( tr( " million luxels" ) );
-	m_pLuxels->setToolTip( tr( "More than this, and every other luxel is lit (and so on), for speed" ) );
-	pForm->addRow( tr( "At most" ), m_pLuxels );
+	m_pLuxels->setSuffix( tr( " M" ) );
+	m_pLuxels->setToolTip( tr( "Millions of luxels lit at most: a map with more has every other luxel lit (and so on), for speed" ) );
 	m_pSkySamples = new QSpinBox;
 	m_pSkySamples->setObjectName( QStringLiteral( "mapLightingSkySamples" ) );
 	m_pSkySamples->setRange( 4, 512 );
 	m_pSkySamples->setToolTip( tr( "Rays toward the sky from each sample, for the sky's ambient light: more is smoother and slower" ) );
-	pForm->addRow( tr( "Sky samples" ), m_pSkySamples );
 	m_pDelay = new QSpinBox;
 	m_pDelay->setObjectName( QStringLiteral( "mapLightingDelay" ) );
 	m_pDelay->setRange( 0, 10000 );
 	m_pDelay->setSingleStep( 50 );
 	m_pDelay->setSuffix( tr( " ms" ) );
 	m_pDelay->setToolTip( tr( "How long after an edit the preview waits before baking again" ) );
-	pForm->addRow( tr( "Wait after an edit" ), m_pDelay );
-	auto *pRadiusRow = new QHBoxLayout;
 	m_pInRadius = new QCheckBox( tr( "Only around the camera, within" ) );
 	m_pInRadius->setObjectName( QStringLiteral( "mapLightingInRadius" ) );
 	m_pInRadius->setToolTip( tr( "Bake only what is this near the 3D camera (everything still casts shadows): much faster on big maps" ) );
@@ -141,31 +136,64 @@ CMapLightingPanel::CMapLightingPanel( CMapEditor &editor, QWidget *pParent )
 	m_pRadius->setSingleStep( 256 );
 	m_pRadius->setDecimals( 0 );
 	m_pRadius->setSuffix( tr( " units" ) );
-	pRadiusRow->addWidget( m_pInRadius );
-	pRadiusRow->addWidget( m_pRadius, 1 );
-	pLayout->addLayout( pForm );
-	pLayout->addLayout( pRadiusRow );
-	m_pHdr = new QCheckBox( tr( "As the game with HDR (auto exposure, the lights' HDR values)" ) );
+	m_pRadius->setToolTip( m_pInRadius->toolTip() );
+	const auto label = [ & ]( const QString &szText, QWidget *pBox ) {
+		auto *pLabel = new QLabel( szText );
+		pLabel->setBuddy( pBox );
+		pLabel->setToolTip( pBox->toolTip() );
+		return pLabel;
+	};
+	pGrid->addWidget( label( tr( "Brightness" ), m_pBrightness ), 0, 0 );
+	pGrid->addWidget( m_pBrightness, 0, 1 );
+	pGrid->addWidget( label( tr( "Game gamma" ), m_pMonitorGamma ), 0, 2 );
+	pGrid->addWidget( m_pMonitorGamma, 0, 3 );
+	pGrid->addWidget( label( tr( "Bounces" ), m_pBounces ), 1, 0 );
+	pGrid->addWidget( m_pBounces, 1, 1 );
+	pGrid->addWidget( label( tr( "Max luxels" ), m_pLuxels ), 1, 2 );
+	pGrid->addWidget( m_pLuxels, 1, 3 );
+	pGrid->addWidget( label( tr( "Sky samples" ), m_pSkySamples ), 2, 0 );
+	pGrid->addWidget( m_pSkySamples, 2, 1 );
+	pGrid->addWidget( label( tr( "Edit delay" ), m_pDelay ), 2, 2 );
+	pGrid->addWidget( m_pDelay, 2, 3 );
+	pGrid->addWidget( m_pInRadius, 3, 0, 1, 3 );
+	pGrid->addWidget( m_pRadius, 3, 3 );
+	const std::array<QAbstractSpinBox *, 7> boxes{ m_pBrightness, m_pMonitorGamma, m_pBounces, m_pLuxels, m_pSkySamples, m_pDelay, m_pRadius };
+	int nBoxWidth = 0;
+	for ( QAbstractSpinBox *pBox : boxes )
+		nBoxWidth = std::max( nBoxWidth, pBox->sizeHint().width() );
+	for ( QAbstractSpinBox *pBox : boxes )
+	{
+		pBox->setMinimumWidth( nBoxWidth );
+		pBox->setSizePolicy( QSizePolicy::Expanding, QSizePolicy::Fixed );
+	}
+	pGrid->setColumnStretch( 1, 1 );
+	pGrid->setColumnStretch( 3, 1 );
+	pLayout->addLayout( pGrid );
+
+	m_pHdr = new QCheckBox( tr( "HDR" ) );
 	m_pHdr->setObjectName( QStringLiteral( "mapLightingHdr" ) );
-	m_pHdr->setToolTip( tr( "Off: as the game without HDR (mat_hdr_level 0 or 1), lightmaps doubled as Source draws them" ) );
-	pLayout->addWidget( m_pHdr );
-	m_pLightOnly = new QCheckBox( tr( "The light alone, textures grey (mat_fullbright 2)" ) );
+	m_pHdr->setToolTip( tr( "As the game with HDR: auto exposure and the lights' HDR values. Off: as the game without HDR (mat_hdr_level 0 or 1), lightmaps doubled as Source draws them" ) );
+	m_pLightOnly = new QCheckBox( tr( "Lights only (mat_fullbright 2)" ) );
 	m_pLightOnly->setObjectName( QStringLiteral( "mapLightingOnly" ) );
-	pLayout->addWidget( m_pLightOnly );
-	m_pPropShadows = new QCheckBox( tr( "prop_static casts shadows" ) );
+	m_pLightOnly->setToolTip( tr( "The light alone, textures grey" ) );
+	m_pPropShadows = new QCheckBox( tr( "Prop Static Shadows" ) );
 	m_pPropShadows->setObjectName( QStringLiteral( "mapLightingPropShadows" ) );
-	pLayout->addWidget( m_pPropShadows );
-	m_pSmoothShadows = new QCheckBox( tr( "Smooth shadow edges (as -final)" ) );
+	m_pPropShadows->setToolTip( tr( "prop_static casts shadows" ) );
+	m_pSmoothShadows = new QCheckBox( tr( "Smooth Shadows (-final)" ) );
 	m_pSmoothShadows->setObjectName( QStringLiteral( "mapLightingSmoothShadows" ) );
 	m_pSmoothShadows->setToolTip( tr( "Luxels on a shadow's edge are lit across their area, not at their middle alone: no stair steps, a little slower" ) );
-	pLayout->addWidget( m_pSmoothShadows );
-	m_pAutoBake = new QCheckBox( tr( "Bake again after every edit" ) );
+	m_pAutoBake = new QCheckBox( tr( "Bake after every edit" ) );
 	m_pAutoBake->setObjectName( QStringLiteral( "mapLightingAutoBake" ) );
-	pLayout->addWidget( m_pAutoBake );
-	m_pKeepBakes = new QCheckBox( tr( "Keep bakes to use again" ) );
+	m_pKeepBakes = new QCheckBox( tr( "Keep bakes" ) );
 	m_pKeepBakes->setObjectName( QStringLiteral( "mapLightingKeepBakes" ) );
 	m_pKeepBakes->setToolTip( tr( "A map lit the same as it was before isn't baked again: after an undo or a setting put back (a few bakes are kept in memory), and when the map is opened again (its last bake is kept in a file in the cache folder). Bake Lighting always bakes everything" ) );
-	pLayout->addWidget( m_pKeepBakes );
+	auto *pChecks = new QGridLayout;
+	const std::array<QCheckBox *, 6> checks{ m_pHdr, m_pLightOnly, m_pPropShadows, m_pSmoothShadows, m_pAutoBake, m_pKeepBakes };
+	for ( std::size_t i = 0; i < checks.size(); i++ )
+		pChecks->addWidget( checks[ i ], static_cast<int>( i / 2 ), static_cast<int>( i % 2 ), Qt::AlignLeft );
+	pChecks->setColumnStretch( 0, 1 );
+	pChecks->setColumnStretch( 1, 1 );
+	pLayout->addLayout( pChecks );
 	auto *pBake = new QPushButton( tr( "Bake Lighting" ) );
 	pBake->setObjectName( QStringLiteral( "mapLightingBake" ) );
 	connect( pBake, &QPushButton::clicked, this, [ this ] { m_Editor.BakeLightingNow(); } );
