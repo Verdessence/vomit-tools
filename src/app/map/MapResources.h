@@ -230,3 +230,7 @@ private:
 // (ACT_IDLE) in the model, then in the models it includes, else the model's first. The file
 // it is in (one of includes, or file) and its number; nullopt when the model has none.
 [[nodiscard]] std::optional<std::pair<const vt::model::CStudioFile *, std::size_t>> MapIdleSequence( const vt::model::CStudioFile &file, const std::vector<vt::model::CStudioFile> &includes );
+
+// A model posed as the game shows an entity's: by the sequence the key names, else its idle
+// (MapIdleSequence), at the first frame. Null when that is the bind pose or can't be read.
+[[nodiscard]] std::shared_ptr<const vt::model::CModel> PoseForMap( const vt::model::CModel &model, const vt::map::PropKey_t &key, const vt::model::Reader_t &pfnRead );

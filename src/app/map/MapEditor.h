@@ -59,6 +59,7 @@ class CMapPropperPanel;
 class CBuildingPreview;
 class CMapFilterControl;
 class CMapPane;
+class CMapView3D;
 class CMapProperties;
 class CMapLighting;
 class CMapParticles;
@@ -165,6 +166,8 @@ public:
 	[[nodiscard]] bool IsAnimatingModels();
 	// Where the 3D camera is, for the 2D views to draw it (the first 3D pane's).
 	[[nodiscard]] std::optional<vt::map::CViewCamera> GetCamera() const;
+	// The 3D view walking as the game's player, if one is: the 2D views draw the player there.
+	[[nodiscard]] const CMapView3D *GetWalkingView() const;
 	// Where the camera was when this map was last closed, unless the file was saved since
 	// (Hammer then wrote its own camera into it); the 3D views start there.
 	[[nodiscard]] const std::optional<vt::map::CViewCamera> &GetRememberedCamera() const { return m_RememberedCamera; }

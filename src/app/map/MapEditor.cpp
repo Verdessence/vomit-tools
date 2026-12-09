@@ -6321,6 +6321,17 @@ std::optional<vt::map::CViewCamera> CMapEditor::GetCamera() const
 }
 
 //-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+const CMapView3D *CMapEditor::GetWalkingView() const
+{
+	for ( CMapView *pView : GetViews() )
+		if ( const auto *p3D = qobject_cast<const CMapView3D *>( pView ); p3D && p3D->IsWalking() )
+			return p3D;
+	return nullptr;
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: The settings key a map's camera is kept under: its file, on disk or in the game.
 //-----------------------------------------------------------------------------
 QString CMapEditor::GetCameraKey() const

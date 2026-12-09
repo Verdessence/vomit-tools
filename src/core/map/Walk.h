@@ -43,7 +43,14 @@ struct MovementRules_t
 	double m_flDuckHeight = 36.0;         // crouched
 	double m_flEyeHeight = 64.0;          // the view over the feet, standing
 	double m_flDuckEyeHeight = 28.0;      // and crouched
+	double m_flDuckLift = 36.0;           // how far crouching in the air tucks the feet up
+	double m_flSafeFallSpeed = 526.5;     // landing slower than this does no harm
+	double m_flFatalFallSpeed = 922.5;    // and this fast takes 100 health
 	double m_flTickInterval = 0.015;      // the server's tick
+	// What the 2D views draw the player as: a model of the game's own, and what it holds
+	// (none: empty). A model the game hasn't leaves the player's box alone.
+	std::string m_szPlayerModel = "models/humans/group01/male_07.mdl";
+	std::string m_szPlayerWeapon;
 };
 
 // The rules of the game in a folder (its name: "cstrike", "hl2", "tf"...); Half-Life 2's for
@@ -114,7 +121,16 @@ struct WalkState_t
 	bool m_bDucked = false;
 	bool m_bJumpHeld = false;  // jumping again needs the key let go first
 	double m_flLeftover = 0.0; // time not yet made into ticks
+	double m_flFallSpeed = 0.0; // downward, in the air
+	// The last landing: how fast, and the health it took as the game counts it.
+	double m_flLandingSpeed = 0.0;
+	double m_flLandingDamage = 0.0;
+	std::uint32_t m_nLandings = 0; // so a view can tell a new one
 };
+
+// The health a landing at flSpeed (downward) takes: none up to the safe speed, 100 at the fatal
+// one, in a line between.
+[[nodiscard]] double FallDamage( const MovementRules_t &rules, double flSpeed );
 
 // The box's size for the state's stance.
 [[nodiscard]] Point_t HullMins( const MovementRules_t &rules );

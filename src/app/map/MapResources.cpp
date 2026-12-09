@@ -203,6 +203,7 @@ std::shared_ptr<vt::map::RasterTexture_t> ReadTextureFrames( std::span<const std
 	return pBase;
 }
 
+} // namespace
 
 //-----------------------------------------------------------------------------
 // Purpose: A model as the game shows an entity's: posed by the sequence it names (prop_dynamic's
@@ -271,7 +272,6 @@ std::shared_ptr<const vt::model::CModel> PoseForMap( const vt::model::CModel &mo
 	}
 	return bMoved ? std::make_shared<const vt::model::CModel>( std::move( posed ) ) : nullptr;
 }
-} // namespace
 
 //-----------------------------------------------------------------------------
 // Purpose: One frame of a VTF for the map's views and thumbnails.

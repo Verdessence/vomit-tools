@@ -57,6 +57,8 @@ struct MapFlatObject_t
 	std::uint32_t m_nInstanceLineCount = 0;
 };
 
+class CMapView3D;
+
 class CMapView2D : public CMapView
 {
 	Q_OBJECT
@@ -170,6 +172,7 @@ private:
 	// The block tool's box and the entity tool's marker.
 	void PaintTools( QPainter &painter ) const;
 	void PaintCamera( QPainter &painter ) const;
+	void PaintWalker( QPainter &painter, const CMapView3D &walker ) const;
 	void PaintSavedCameras( QPainter &painter ) const;
 	void PressCamera( QPointF at, Qt::KeyboardModifiers modifiers );
 	void DragCamera( QPointF at, Qt::KeyboardModifiers modifiers );

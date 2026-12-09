@@ -12,6 +12,7 @@
 #include "MapBrushEdit.h"
 #include "MapEventClock.h"
 #include <QThread>
+#include <QThreadPool>
 
 #include <algorithm>
 #include <array>
@@ -4251,6 +4252,8 @@ void CMapView3D::focusOutEvent( QFocusEvent *pEvent )
 	m_bSpaceHeld = false;
 	EndSpaceDrag();
 	EndOrbit();
+	// Leaving the view ends mouselook too, so walking mustn't hand it back.
+	m_bMouselookBeforeWalk = false;
 	SetWalking( false );
 	if ( m_bMouselook )
 	{
@@ -4321,8 +4324,8 @@ bool CMapView3D::SetWalking( bool bOn )
 		m_bWalking = false;
 		m_pWalkWorld.reset();
 		m_pWalkScene.reset();
-		if ( m_bMouselook )
-			SetMouselook( false );
+		// Back to the camera as it was: a mapper who flew there with Z on keeps flying.
+		SetMouselook( m_bMouselookBeforeWalk );
 		if ( m_Held.empty() )
 			m_pTick->stop();
 		emit m_Editor.StatusMessage( tr( "Stopped walking" ) );
@@ -4345,6 +4348,9 @@ bool CMapView3D::SetWalking( bool bOn )
 	if ( m_Camera.IsOrthographic() )
 		SetOrthographic( false );
 	m_bWalking = true;
+	m_flWalkSeconds = 0.0;
+	ReadWalkFigure();
+	m_bMouselookBeforeWalk = m_bMouselook;
 	SetMouselook( true );
 	m_Clock.start();
 	if ( m_pGpu )
@@ -4354,6 +4360,36 @@ bool CMapView3D::SetWalking( bool bOn )
 	const bool bShiftWalks = m_WalkRules.m_flShiftSpeed < m_WalkRules.m_flRunSpeed;
 	emit m_Editor.StatusMessage( tr( "Walking as in %1: the movement keys walk, Space jumps, Ctrl crouches, Shift %2; Escape stops" ).arg( QString::fromStdString( m_WalkRules.m_szGame ), bShiftWalks ? tr( "walks" ) : tr( "sprints" ) ) );
 	return true;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The game's player model for the 2D views, read once per game on a thread of its
+//          own with a file system of its own (a model and its animations take a moment; the
+//          walk starts at once, the figure joins it when read). Till then, or where the game
+//          hasn't the model, the views draw the player's box.
+//-----------------------------------------------------------------------------
+void CMapView3D::ReadWalkFigure()
+{
+	if ( m_WalkFigure.IsFor( m_WalkRules ) || m_bReadingWalkFigure )
+		return;
+	const std::optional<vt::vfs::CGameInfo> &game = GetDocument().GetGame();
+	if ( !game )
+		return;
+	m_WalkFigure.Set( nullptr );
+	m_WalkFigure.SetTried( m_WalkRules );
+	m_bReadingWalkFigure = true;
+	QThreadPool::globalInstance()->start( [ game = *game, rules = m_WalkRules, pView = QPointer<CMapView3D>( this ) ] {
+		vt::vfs::CFileSystem fileSystem;
+		fileSystem.Mount( game );
+		std::shared_ptr<const CMapWalkerFigure::Loaded_t> pLoaded = CMapWalkerFigure::Read( [ &fileSystem ]( std::string_view szPath ) { return fileSystem.Read( szPath ); }, rules );
+		QMetaObject::invokeMethod( qApp, [ pView, pLoaded = std::move( pLoaded ) ] {
+			if ( !pView )
+				return;
+			pView->m_bReadingWalkFigure = false;
+			pView->m_WalkFigure.Set( pLoaded );
+			pView->m_Editor.CameraMoved( pView );
+		} );
+	} );
 }
 
 //-----------------------------------------------------------------------------
@@ -4389,7 +4425,16 @@ void CMapView3D::Walk( double flSeconds )
 	input.m_bJump = m_bWalkJump;
 	input.m_bDuck = m_bWalkDuck;
 	input.m_bShift = m_bWalkShift;
+	const std::uint32_t nLandings = m_Walk.m_nLandings;
+	m_flWalkSeconds += flSeconds;
 	vt::map::StepWalk( *m_pWalkWorld, m_WalkRules, m_Walk, input, flSeconds );
+	// A fall that would hurt in the game says how much, as the mapper's references count it.
+	if ( m_Walk.m_nLandings != nLandings && m_Walk.m_flLandingDamage >= 1.0 )
+	{
+		const int nDamage = static_cast<int>( m_Walk.m_flLandingDamage );
+		emit m_Editor.StatusMessage( nDamage >= 100 ? tr( "That fall kills (landing at %1 units a second)" ).arg( std::lround( m_Walk.m_flLandingSpeed ) )
+													: tr( "That fall takes %1 health (landing at %2 units a second)" ).arg( nDamage ).arg( std::lround( m_Walk.m_flLandingSpeed ) ) );
+	}
 	const vt::map::Point_t eye = vt::map::SmoothEyeOf( m_WalkRules, m_Walk );
 	if ( eye != m_Camera.m_Eye )
 	{

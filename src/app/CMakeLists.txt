@@ -248,6 +248,8 @@ add_library(vomit_tools_ui STATIC
         map/MapFogPanel.cpp
         map/MapCutPanel.cpp
         map/MapCutPanel.h
+        map/MapWalker.cpp
+        map/MapWalker.h
         map/MapRadar.cpp
         map/MapRadar.h
         map/MapEntityFields.cpp

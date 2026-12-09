@@ -31,6 +31,7 @@
 #include "map/MapRenderData.h"
 #include "map/MapRenderer.h"
 #include "map/MapView.h"
+#include "map/MapWalker.h"
 #include "map/Sprinkle.h"
 #include "map/Trace.h"
 #include "map/ViewCamera.h"
@@ -103,8 +104,13 @@ public:
 	// is the game's walk or sprint, Escape stops. False when there is nowhere to stand.
 	bool SetWalking( bool bOn );
 	[[nodiscard]] bool IsWalking() const { return m_bWalking; }
+	[[nodiscard]] bool IsMouselook() const { return m_bMouselook; }
 	[[nodiscard]] const vt::map::WalkState_t &GetWalkState() const { return m_Walk; }
 	[[nodiscard]] const vt::map::MovementRules_t &GetWalkRules() const { return m_WalkRules; }
+	// The player as the 2D views draw it while walking (its model read on a thread once a game).
+	[[nodiscard]] const CMapWalkerFigure &GetWalkFigure() const { return m_WalkFigure; }
+	[[nodiscard]] bool IsReadingWalkFigure() const { return m_bReadingWalkFigure; }
+	[[nodiscard]] double GetWalkSeconds() const { return m_flWalkSeconds; }
 	// The player moved by flSeconds of the held keys, the camera at its eyes.
 	void Walk( double flSeconds );
 	[[nodiscard]] double GetSpeed() const { return m_flSpeed; }
@@ -295,6 +301,7 @@ private:
 
 	// Walking.
 	bool m_bWalking = false;
+	bool m_bMouselookBeforeWalk = false; // Z was on when walking began: it stays on after
 	std::shared_ptr<const vt::map::CScene> m_pWalkScene; // what m_pWalkWorld was built from
 	std::unique_ptr<vt::map::CWalkWorld> m_pWalkWorld;
 	vt::map::MovementRules_t m_WalkRules;
@@ -302,6 +309,10 @@ private:
 	bool m_bWalkJump = false;
 	bool m_bWalkDuck = false;
 	bool m_bWalkShift = false;
+	CMapWalkerFigure m_WalkFigure;
+	bool m_bReadingWalkFigure = false;
+	double m_flWalkSeconds = 0.0; // walked so far, for the figure's animations
+	void ReadWalkFigure();
 	bool m_bSpaceDrag = false; // a drag begun with Space held: the camera's, whatever the tool
 	bool m_bBothDrag = false;  // one begun by both buttons together (the preference)
 	bool m_bOrbit = false;     // Alt and a right drag: round m_OrbitCenter

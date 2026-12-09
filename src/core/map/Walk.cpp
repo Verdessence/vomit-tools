@@ -274,19 +274,21 @@ public:
 	void Duck( bool bDuck )
 	{
 		const double flDifference = m_Rules.m_flHeight - m_Rules.m_flDuckHeight;
+		// In the air the feet come up by the game's lift (the whole difference in HL2, half in
+		// Counter-Strike), and the tick before moves with them.
+		const double flLift = std::clamp( m_Rules.m_flDuckLift, 0.0, flDifference );
 		if ( bDuck && !m_State.m_bDucked )
 		{
 			m_State.m_bDucked = true;
-			// The head stays where it was, the feet come up: so the tick before moves too.
 			if ( !m_State.m_bOnGround )
 			{
-				m_State.m_Origin[ 2 ] += flDifference;
-				m_State.m_Previous[ 2 ] += flDifference;
+				m_State.m_Origin[ 2 ] += flLift;
+				m_State.m_Previous[ 2 ] += flLift;
 			}
 		}
 		else if ( !bDuck && m_State.m_bDucked )
 		{
-			const Point_t stand = m_State.m_bOnGround ? m_State.m_Origin : Add( m_State.m_Origin, Point_t{ 0, 0, -flDifference } );
+			const Point_t stand = m_State.m_bOnGround ? m_State.m_Origin : Add( m_State.m_Origin, Point_t{ 0, 0, -flLift } );
 			const HullTrace_t room = m_World.Trace( stand, stand, HullMins( m_Rules ), HullMaxs( m_Rules, false ) );
 			if ( !room.m_bStartSolid )
 			{
@@ -313,6 +315,10 @@ void Tick( const CWalkWorld &world, const MovementRules_t &rules, WalkState_t &s
 	state.m_Previous = state.m_Origin;
 	CMover mover( world, rules, state, rules.m_flTickInterval );
 	mover.Categorize();
+	// The speed a landing this tick is judged by: the game's, taken before the tick's gravity.
+	const bool bWasInAir = !state.m_bOnGround;
+	if ( bWasInAir )
+		state.m_flFallSpeed = std::max( 0.0, -state.m_Velocity[ 2 ] );
 	mover.Duck( input.m_bDuck );
 	const double flYaw = input.m_flYaw * std::numbers::pi / 180.0;
 	const Point_t forward{ std::cos( flYaw ), std::sin( flYaw ), 0.0 };
@@ -327,7 +333,10 @@ void Tick( const CWalkWorld &world, const MovementRules_t &rules, WalkState_t &s
 	const double flWishSpeed = flWish > 1e-9 ? flSpeed * std::min( flWish, 1.0 ) : 0.0;
 	if ( state.m_bOnGround && input.m_bJump && !state.m_bJumpHeld )
 	{
-		state.m_Velocity[ 2 ] = rules.m_flJumpSpeed;
+		// Standing, the game's jump adds to the half tick of gravity it has already taken and
+		// takes the other half before the move; crouched, it sets the speed outright. So a
+		// crouched jump goes a little higher: 56 units in CS:S to 54 standing.
+		state.m_Velocity[ 2 ] = rules.m_flJumpSpeed - ( state.m_bDucked ? 0.0 : rules.m_flGravity * rules.m_flTickInterval * 0.5 );
 		state.m_bOnGround = false;
 		state.m_bJumpHeld = true;
 	}
@@ -349,6 +358,13 @@ void Tick( const CWalkWorld &world, const MovementRules_t &rules, WalkState_t &s
 		state.m_Velocity[ 2 ] -= rules.m_flGravity * rules.m_flTickInterval * 0.5;
 	}
 	mover.Categorize();
+	if ( bWasInAir && state.m_bOnGround )
+	{
+		state.m_flLandingSpeed = state.m_flFallSpeed;
+		state.m_flLandingDamage = FallDamage( rules, state.m_flFallSpeed );
+		state.m_nLandings++;
+		state.m_flFallSpeed = 0.0;
+	}
 	if ( state.m_bOnGround && state.m_Velocity[ 2 ] < 0.0 )
 		state.m_Velocity[ 2 ] = 0.0;
 }
@@ -366,13 +382,31 @@ MovementRules_t MovementRulesFor( std::string_view szGameFolder )
 	if ( is( "cstrike" ) || is( "csgo" ) )
 	{
 		rules.m_szGame = is( "csgo" ) ? "Counter-Strike: Global Offensive" : "Counter-Strike: Source";
+		// Checked against the CS:GO Mapper's Reference (docs/vdc): 57 units up in theory, a 54
+		// unit block reached at 64 ticks a second; 63 with a crouch in the air, so the feet
+		// come up half the hull's difference.
 		rules.m_flGravity = 800.0;
-		rules.m_flJumpSpeed = 268.3281572999747; // 45 units at 800
-		rules.m_flRunSpeed = 250.0;              // with a knife
-		rules.m_flShiftSpeed = 130.0;            // walking: 0.52 of that
+		rules.m_flJumpSpeed = std::sqrt( 2.0 * 800.0 * 57.0 );
+		rules.m_flRunSpeed = 250.0;   // with a knife
+		rules.m_flShiftSpeed = 130.0; // walking: 0.52 of that
 		rules.m_flDuckFactor = 0.34;
 		rules.m_flDuckHeight = 54.0;
 		rules.m_flDuckEyeHeight = 46.0;
+		rules.m_flDuckLift = ( rules.m_flHeight - rules.m_flDuckHeight ) * 0.5;
+		// The SDK's falls for games other than HL2 (shareddefs.h).
+		rules.m_flSafeFallSpeed = 580.0;
+		rules.m_flFatalFallSpeed = 1024.0;
+		// The run speed above is the knife's, so the knife is what the player holds.
+		rules.m_szPlayerModel = "models/player/ct_urban.mdl";
+		rules.m_szPlayerWeapon = "models/weapons/w_knife_ct.mdl";
+		if ( is( "csgo" ) )
+		{
+			rules.m_szPlayerModel = "models/player/custom_player/legacy/ctm_sas.mdl";
+			rules.m_szPlayerWeapon = "models/weapons/w_knife_default_ct.mdl";
+			rules.m_flEyeHeight = 64.093811;
+			rules.m_flDuckEyeHeight = 46.076218;
+			rules.m_flTickInterval = 1.0 / 64.0;
+		}
 	}
 	else if ( is( "tf" ) )
 	{
@@ -386,10 +420,15 @@ MovementRules_t MovementRulesFor( std::string_view szGameFolder )
 		rules.m_flDuckHeight = 62.0;
 		rules.m_flEyeHeight = 68.0;
 		rules.m_flDuckEyeHeight = 45.0;
+		rules.m_flDuckLift = rules.m_flHeight - rules.m_flDuckHeight;
+		rules.m_flSafeFallSpeed = 580.0;
+		rules.m_flFatalFallSpeed = 1024.0;
+		rules.m_szPlayerModel = "models/player/engineer.mdl";
 	}
 	else if ( is( "garrysmod" ) )
 	{
 		rules.m_szGame = "Garry's Mod";
+		rules.m_szPlayerModel = "models/player/kleiner.mdl";
 		rules.m_flJumpSpeed = 200.0;
 		rules.m_flRunSpeed = 200.0;
 		rules.m_flShiftSpeed = 400.0;
@@ -606,6 +645,15 @@ HullTrace_t CWalkWorld::Trace( Point_t start, Point_t end, Point_t mins, Point_t
 		trace.m_flFraction = 0.0;
 	trace.m_End = Along( start, end, trace.m_flFraction );
 	return trace;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The SDK's DAMAGE_FOR_FALL_SPEED line.
+//-----------------------------------------------------------------------------
+double FallDamage( const MovementRules_t &rules, double flSpeed )
+{
+	const double flRange = std::max( rules.m_flFatalFallSpeed - rules.m_flSafeFallSpeed, 1.0 );
+	return std::max( 0.0, flSpeed - rules.m_flSafeFallSpeed ) * 100.0 / flRange;
 }
 
 //-----------------------------------------------------------------------------

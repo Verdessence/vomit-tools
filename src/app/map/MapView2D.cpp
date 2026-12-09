@@ -39,6 +39,7 @@
 #include "map/MapEditor.h"
 #include "map/MapRenderData.h"
 #include "map/MapResources.h"
+#include "map/MapView3D.h"
 
 namespace
 {
@@ -56,6 +57,8 @@ Qt::CursorShape SizeCursor( QPoint where )
 
 // The 2D cut's handles, a side in pixels.
 constexpr double CUT_HANDLE = 10.0;
+// The walking player's box on screen, pixels, from which its model is drawn in it.
+constexpr double WALKER_MODEL_PIXELS = 12.0;
 
 constexpr std::uint32_t NO_OBJECT = ~0u;
 constexpr int SCROLLBAR_SIZE = 14;
@@ -1613,6 +1616,11 @@ void CMapView2D::PaintTools( QPainter &painter ) const
 //-----------------------------------------------------------------------------
 void CMapView2D::PaintCamera( QPainter &painter ) const
 {
+	if ( const CMapView3D *pWalker = m_Editor.GetWalkingView() )
+	{
+		PaintWalker( painter, *pWalker );
+		return;
+	}
 	const std::optional<vt::map::CViewCamera> camera = m_Editor.GetCamera();
 	if ( !camera )
 	{
@@ -1666,6 +1674,53 @@ void CMapView2D::PaintCamera( QPainter &painter ) const
 	const std::array<QPointF, 3> top{ at( -flHalfWidth * 0.6, flHalfHeight * 1.1 ), at( flHalfWidth * 0.6, flHalfHeight * 1.1 ), at( 0.0, flHalfHeight * 1.1 + flHalfWidth * 0.5 ) };
 	painter.setBrush( look.m_Colors.m_Camera );
 	painter.drawPolygon( top.data(), static_cast<int>( top.size() ) );
+	painter.setRenderHint( QPainter::Antialiasing, false );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The player walking, in the camera's place: the game's player model as its edges
+//          (once read, and big enough on screen to tell), the box the game sweeps dashed
+//          round it, and a line from the eye the way it looks.
+//-----------------------------------------------------------------------------
+void CMapView2D::PaintWalker( QPainter &painter, const CMapView3D &walker ) const
+{
+	const vt::map::MovementRules_t &rules = walker.GetWalkRules();
+	const vt::map::CViewCamera camera = walker.GetCamera();
+	// Where the camera's eye is between ticks, so the figure moves with it.
+	vt::map::WalkState_t state = walker.GetWalkState();
+	state.m_Origin = vt::map::Add( state.m_Origin, vt::map::Subtract( vt::map::SmoothEyeOf( rules, state ), vt::map::EyeOf( rules, state ) ) );
+	const vt::map::Point_t mins = vt::map::Add( state.m_Origin, vt::map::HullMins( rules ) );
+	const vt::map::Point_t maxs = vt::map::Add( state.m_Origin, vt::map::HullMaxs( rules, state.m_bDucked ) );
+	const QRectF box = QRectF{ ToWidget( Flatten( mins ) ), ToWidget( Flatten( maxs ) ) }.normalized();
+	const QColor &color = Look().m_Colors.m_Camera;
+	// Under a dozen pixels the model is a smudge: the box says as much.
+	const std::vector<std::pair<vt::map::Point_t, vt::map::Point_t>> *pLines = nullptr;
+	if ( std::max( box.width(), box.height() ) >= WALKER_MODEL_PIXELS )
+		if ( const auto &lines = walker.GetWalkFigure().GetLines( state, camera.m_flYaw, camera.m_flPitch, walker.GetWalkSeconds() ); !lines.empty() )
+			pLines = &lines;
+	painter.setBrush( Qt::NoBrush );
+	if ( pLines )
+	{
+		std::vector<QLineF> flat;
+		flat.reserve( pLines->size() );
+		for ( const auto &[ a, b ] : *pLines )
+			flat.emplace_back( ToWidget( Flatten( a ) ), ToWidget( Flatten( b ) ) );
+		painter.setPen( QPen{ color, 0 } );
+		painter.drawLines( flat.data(), static_cast<int>( flat.size() ) );
+	}
+	QColor boxColor = color;
+	if ( pLines )
+		boxColor.setAlpha( 140 );
+	painter.setPen( QPen{ boxColor, 0, pLines ? Qt::DashLine : Qt::SolidLine } );
+	painter.drawRect( box );
+	painter.setRenderHint( QPainter::Antialiasing, true );
+	const QPointF eye = ToWidget( Flatten( camera.m_Eye ) );
+	const double flAhead = std::max( rules.m_flHalfWidth * 3.0, Look().m_nCameraPixels / std::max( m_flZoom, 1e-9 ) );
+	const QPointF ahead = ToWidget( Flatten( vt::map::Add( camera.m_Eye, vt::map::Scale( camera.GetForward(), flAhead ) ) ) );
+	painter.setPen( QPen{ color, 0 } );
+	painter.drawLine( eye, ahead );
+	painter.setPen( QPen{ Look().m_Colors.m_CameraEye, 0 } );
+	painter.drawEllipse( eye, 3.0, 3.0 );
 	painter.setRenderHint( QPainter::Antialiasing, false );
 }
 
