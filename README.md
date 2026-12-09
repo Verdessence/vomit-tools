@@ -23,7 +23,7 @@ This program was tailored to the creator's environment (Hyprland on Arch Linux w
 
 This does not mean the program only works in said environment, but I cannot guarantee 100% compatibility with your system, especially with Windows users.
 ## Features
-### Soundscape Editor
+<h3><img src="src/assets/soundscape-icon.svg" height="24" align="top"> Soundscape Editor</h3>
 <div align="center">
 	<img src=src/assets/previews/sound.png alt="Showcase of the Sound Editor in Vomit Editor" />
 </div>
@@ -33,7 +33,7 @@ Soundscape/Soundscript editor with sound preview, easily configurable like keyva
 - Soundscape checks via lint for easier troubleshooting
 - Preview sound states dependent on which play button is played
 - Generate or list manifests
-### Skybox Editor
+<h3><img src="src/assets/skybox-icon.svg" height="24" align="top"> Skybox Editor</h3>
 <div align="center">
 	<img src=src/assets/previews/skybox.png alt="Showcase of the Skybox Editor in Vomit Editor" />
 </div>
@@ -45,7 +45,7 @@ Skybox Editor with skybox preview, guides, w/ smart selection
 - VMT previews for more complex 2d skyboxes
 - Test Patterns so you can easily make your own in another program <!-- let me export this also cuh -->
 
-### VTFEdit
+<h3><img src="src/assets/texture-icon.svg" height="24" align="top"> VTFEdit</h3>
 <div align="center">
 	<img src=src/assets/previews/vtf.png alt="Showcase of the VTF Editor in Vomit Editor" />
 </div>
@@ -57,14 +57,14 @@ Brought VTFEdit to this household to fit the IDE concept
 - CLI
 - Ability to preview materials from the associated VMT
 
-### Detail.vbsp Editor
+<h3><img src="src/assets/detail-icon.svg" height="24" align="top"> Detail Editor</h3>
 <div align="center">
 	<img src=src/assets/previews/detail.png alt="Showcase of the Detail Editor in Vomit Editor" />
 </div>
 
 Easily edit a `detail.vbsp` file for your mods or for your maps, with 3D preview and easier sprite bound creation
 
-### Particle Editor
+<h3><img src="src/assets/particle-icon.svg" height="24" align="top"> Particle Editor</h3>
 <div align="center">
 	<img src=src/assets/previews/particle.png alt="Showcase of the Particle Editor in Vomit Editor" />
 </div>
@@ -76,7 +76,7 @@ Create your own particles.... What else is there to say? Goodbye running `-tools
 - Easily search for particles inside `.pcf`s
 - Generate manifests
 
-### Model Editor
+<h3><img src="src/assets/model-icon.svg" height="24" align="top"> Model Viewer</h3>
 <div align="center">
 	<img src=src/assets/previews/model.png alt="Showcase of the Model Editor in Vomit Editor" />
 </div>
@@ -85,24 +85,24 @@ There's so much shit going on in there I don't even know what's in there
 - Export a Model to VMF, decomposing the mesh into brushes via convex decomposition @ CoACD
 - CLI
 
-### BSP/VPK Viewer
+<h3><img src="src/assets/archive-icon.svg" height="24" align="top"> Archive Viewer</h3>
 <div align="center">
 	<img src=src/assets/previews/bsp.png alt="Showcase of the Archive Viewer in Vomit Editor" />
 </div>
 
-what else is there to note of lol
+what else is there to note of the bsp/vpk viewer lol
 - If available, preview stripper additions and modifications
-- preview and 
+- Preview and decompile maps easily while using the BSP's packed assets
 
-### Stripper Viewer
+<h3><img src="src/assets/script-icon.svg" height="24" align="top"> Script Editor</h3>
 <div align="center">
-	<img src=src/assets/previews/stripper.png alt="Showcase of the Stripper Editor in Vomit Editor" />
+	<img src=src/assets/previews/script.png alt="Showcase of the Script Editor in Vomit Editor" />
 </div>
 
 Preview and edit strippers easily
 - Glorified text editor with syntax highlighting and completion
 - Check for Problems
-### Map Editor
+<h3><img src="src/assets/map-icon.svg" height="24" align="top"> Map Editor</h3>
 <div align="center">
 	<img src=src/assets/previews/map.png alt="Showcase of the Map Editor in Vomit Editor" />
 </div>
@@ -111,7 +111,7 @@ you know who it is
 - yeah buddy there's most of hammer++ features in here
 	- sorry man
 - dude there's like a bajillion additions i dont even know anymore
-- more tools (spline tool, brush/edit mode)
+- more tools (spline tool, brush/edit mode, terrain generator)
 - more complex and friendlier properties tab
 	- lighting tab with extra stuff like shadows and tonemap and cc and env sun and light env properties
 	- easily switch between multiple fogs
@@ -121,7 +121,7 @@ you know who it is
 - door and rotating lip and angle and dir preview
 - import strippers as user group
 
-### HUD Editor
+<h3><img src="src/assets/hud-icon.svg" height="24" align="top"> HUD Editor</h3>
 <div align="center">
 	<img src=src/assets/previews/hud.png alt="Showcase of the HUD Editor in Vomit Editor" />
 </div>
@@ -130,7 +130,7 @@ Configure `client/sourcescheme.res` and other resource files for your custom hud
 - Preview window
 - Easily trace which element is using which property in the scheme
 
-### Demo Viewer
+<h3><img src="src/assets/demo-icon.svg" height="24" align="top"> Demo Viewer</h3>
 <div align="center">
 	<img src=src/assets/previews/demo.png alt="Showcase of the Demo Viewer in Vomit Editor" />
 </div>

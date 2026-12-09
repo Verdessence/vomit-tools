@@ -1,5 +1,65 @@
 # Changelog
 
+## 0.99.3 — ok i guess i can shortlaunch this one (2026-12-09)
+### General
+- added an open button because im fat and lazy to go file > open > file
+- updated readme with updated info
+- home tab's recent and continue are now two tabs of one card, open moved to its footer
+- one export form for every picture saved (format, lossless, quality, effort), saved in the background w/ a progress window
+- preferences: map presets now fill every page that shares them, and each workspace's open only shows its own file types
+### Map Editor
+- terrain generator implementation
+    - generate terrain from landforms and their types with displacements
+    - create terrain with block tool w/ preview
+    - granular controls for most landform types
+    - granular cave/river/canyon system control with spline tool
+    - import heightmaps w/ guesses of what landform and type it is
+- height map converter (tools > height map converter)
+    - export displacements (selected or the whole map) as a height map
+    - convert height maps between png (16-bit too), pgm, tga, bmp, jpg, r16 and raw
+    - resize, stretch to the whole range, invert, flip
+    - also in the cli: `map heightmap` and `map heightmap-convert`
+- compacted block tool tab to categorize
+- added a new tab for properties: info
+    - map info, materials, bounds, entity, contents, bla bla bla
+- added visgroup idfk why i forgot lol
+- compacted light tab
+- texture dirs no longer r capitalized
+- texture browser can filter by the materials' %keywords
+- visibility implementation
+    - preview areaportals, occluders, and visclusters to see if your optimization is working
+- ported the 3d slice feature from demo tool to map editor to work on 2d views instead
+- propper implementation
+- radar generator (map > radar generator)
+    - draws a cs:s radar from above, layout or textured, and saves the overview and its files
+- lighting preview bakes a rough draft first on big maps so you're not staring at nothing
+- select tool's box has the block tool's handles now (drag sides/corners, drag inside to move, esc to undo a pull)
+- brush edit got cut ring and merge vertices sections, plus a right click menu blender style
+- object properties
+    - outputs sort by their headers, tab completes in key lines
+    - worldspawn's skyname lists the game's skies
+- new entities get their class's default keys and flags
+- carve only takes out what actually overlaps, primitives get made in the view you drew them in
+- instances whose file can't be read show as a grey box like hammer++
+- 2d views draw hammer's handles, 3d view labels entities near the camera, wireframe uses mat_wireframe colours
+- edit mode's tools are on the tool bar now (only in edit mode)
+- improved performance via:
+    - particle systems out of sight don't redraw the view every frame
+    - particles and animated props only worked out when in view (ze_lifeforms went from 227 ms a frame to ~15), demo viewer too
+- dry run implementation of logic preview
+    - move around the map blender style 
+        - walks like the game's player per game (cs:s, hl2, tf2, gmod), jumps, crouches and fall damage included
+        - the player model shows in the 2d views where you are
+        - no collision for props yet
+    - see the game_text, fall damage, and entities be executed
+        - vscript preview soon
+        - entity log
+- attempted to make things consistent by adding go to <...> for respective tools (particles, models, textures, soundscapes, skybox, scripts)
+### Particle Editor
+- control points set on an instance reach its children, stopping a system stops its children's emitters too
+### Script Editor
+- tab completion cycles through the suggestions
+
 ## 0.99.2 — The Can We Optimize This (2026-12-03)
 ### General
 - moved the readers for files from outside (demos, compiled maps, VTFs, compiled shaders) and whole lighting bakes to rust, so a broken or hostile file can't crash the app (b928248, 54c71ef, ccc6922)
