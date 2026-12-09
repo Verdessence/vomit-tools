@@ -283,6 +283,8 @@ add_library(vomit_tools_ui STATIC
         map/MapBrushEdit.h
         map/MapPhysics.cpp
         map/MapPhysics.h
+        map/MapGame.cpp
+        map/MapGame.h
         map/MapSplineTool.cpp
         map/MapSplineTool.h
         map/MapSprinkle.cpp

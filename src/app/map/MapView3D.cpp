@@ -50,6 +50,7 @@
 #include "map/Overlay.h"
 #include "map/VmfValues.h"
 #include "map/MapFaceEdit.h"
+#include "map/MapGame.h"
 #include "map/MapPanes.h"
 #include "map/MapView2D.h"
 #include "map/MapConstants.h"
@@ -319,6 +320,8 @@ CMapView3D::CMapView3D( CMapEditor &editor, MapViewType_t nType, QWidget *pParen
 //-----------------------------------------------------------------------------
 CMapView3D::~CMapView3D()
 {
+	// The game's preview ends while the view that hears of it is whole.
+	m_pGame.reset();
 	{
 		const std::lock_guard lock( m_Mutex );
 		m_bQuit = true;
@@ -517,7 +520,15 @@ MapFrame_t CMapView3D::MakeFrame( QSize size )
 	}
 	MapFrame_t frame = m_Editor.GetRenderData().Snapshot( camera, options, m_Editor.GetSettings() );
 	m_Editor.ApplyModelPreview( frame );
-	if ( m_Editor.GetTool() == MapTool_t::MAP_TOOL_BRUSH_EDIT && frame.m_pFlags )
+	// The game's picture: no tool textures, no nodraw, nothing selected, and none of what the
+	// game doesn't draw (triggers, logic entities, what the logic has hidden or removed).
+	if ( m_bWalking && m_pGame )
+	{
+		frame.m_pFlags = m_pGame->FrameFlags( frame.m_pFlags );
+		frame.m_Options.m_bToolTextures = false;
+		frame.m_Options.m_bNodraw = false;
+	}
+	else if ( m_Editor.GetTool() == MapTool_t::MAP_TOOL_BRUSH_EDIT && frame.m_pFlags )
 	{
 		auto pFlags = std::make_shared<std::vector<std::uint8_t>>( *frame.m_pFlags );
 		for ( auto &nFlags : *pFlags )
@@ -663,6 +674,12 @@ QImage CMapView3D::RenderNow( QSize size )
 //-----------------------------------------------------------------------------
 void CMapView3D::PaintGameTexts( QPainter &painter ) const
 {
+	// Walking with the map's logic, the game's own HUD: the messages it has shown.
+	if ( m_bWalking && m_pGame )
+	{
+		m_pGame->Paint( painter, rect() );
+		return;
+	}
 	const vt::map::CScene *pScene = GetDocument().GetScene();
 	if ( !pScene )
 		return;
@@ -1344,6 +1361,16 @@ void CMapView3D::PaintLabels( QPainter &painter )
 	}
 	PaintWorldTexts( painter );
 	PaintGameTexts( painter );
+	// The game's picture has none of the editor's marks over it.
+	if ( m_bWalking && m_pGame )
+	{
+		if ( hasFocus() )
+		{
+			painter.setPen( QPen{ palette().highlight().color(), 0 } );
+			painter.drawRect( rect().adjusted( 0, 0, -1, -1 ) );
+		}
+		return;
+	}
 	PaintOriginAxes( painter );
 	PaintEntityAngles( painter );
 	PaintEntityLabels( painter );
@@ -1491,6 +1518,14 @@ void CMapView3D::Look( QPointF delta )
 //-----------------------------------------------------------------------------
 void CMapView3D::mousePressEvent( QMouseEvent *pEvent )
 {
+	// Walking with the map's logic, the left button is the player's shot.
+	if ( m_bWalking && m_pGame && pEvent->button() == Qt::LeftButton )
+	{
+		setFocus( Qt::MouseFocusReason );
+		UseInGame( true );
+		pEvent->accept();
+		return;
+	}
 	// Alt and a right drag orbit the point under the pointer (the texture tool and the
 	// displacement brush keep Alt and the right button for themselves).
 	if ( pEvent->button() == Qt::RightButton && pEvent->modifiers() == Qt::AltModifier && !m_bOrbit && !m_bSpaceDrag && !m_bMouselook && !m_ModalTransform && !IsPaintingDisplacements() && m_Editor.GetTool() != MapTool_t::MAP_TOOL_TEXTURE )
@@ -4146,6 +4181,12 @@ void CMapView3D::keyPressEvent( QKeyEvent *pEvent )
 		{
 			case Qt::Key_Escape: SetWalking( false ); return;
 			case Qt::Key_Space: m_bWalkJump = true; return;
+			case Qt::Key_E:
+				if ( !m_pGame || pEvent->modifiers() != Qt::NoModifier )
+					break;
+				if ( !pEvent->isAutoRepeat() )
+					UseInGame( false );
+				return;
 			case Qt::Key_Control: m_bWalkDuck = true; return;
 			case Qt::Key_Shift: m_bWalkShift = true; return;
 			default: break;
@@ -4401,6 +4442,8 @@ bool CMapView3D::SetWalking( bool bOn )
 	if ( !bOn )
 	{
 		m_bWalking = false;
+		m_Editor.WalkGameChanged( nullptr );
+		m_pGame.reset();
 		m_pWalkWorld.reset();
 		m_pWalkScene.reset();
 		// Back to the camera as it was: a mapper who flew there with Z on keeps flying.
@@ -4428,6 +4471,7 @@ bool CMapView3D::SetWalking( bool bOn )
 		SetOrthographic( false );
 	m_bWalking = true;
 	m_flWalkSeconds = 0.0;
+	StartGame();
 	ReadWalkFigure();
 	m_bMouselookBeforeWalk = m_bMouselook;
 	SetMouselook( true );
@@ -4437,8 +4481,61 @@ bool CMapView3D::SetWalking( bool bOn )
 	else
 		m_pTick->start();
 	const bool bShiftWalks = m_WalkRules.m_flShiftSpeed < m_WalkRules.m_flRunSpeed;
-	emit m_Editor.StatusMessage( tr( "Walking as in %1: the movement keys walk, Space jumps, Ctrl crouches, Shift %2; Escape stops" ).arg( QString::fromStdString( m_WalkRules.m_szGame ), bShiftWalks ? tr( "walks" ) : tr( "sprints" ) ) );
+	if ( m_pGame )
+		emit m_Editor.StatusMessage( tr( "Walking as in %1, the map's logic running: the movement keys walk, Space jumps, Ctrl crouches, Shift %2, E uses, the left button shoots; Escape stops. The Game Log panel lists what fires" ).arg( QString::fromStdString( m_WalkRules.m_szGame ), bShiftWalks ? tr( "walks" ) : tr( "sprints" ) ) );
+	else
+		emit m_Editor.StatusMessage( tr( "Walking as in %1: the movement keys walk, Space jumps, Ctrl crouches, Shift %2; Escape stops" ).arg( QString::fromStdString( m_WalkRules.m_szGame ), bShiftWalks ? tr( "walks" ) : tr( "sprints" ) ) );
 	return true;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The map's logic from the map as it is now (Tools > Run the Map's Logic While
+//          Walking, on unless turned off): spawned with the player where he stands. An edit
+//          while it runs starts it again on the edited map.
+//-----------------------------------------------------------------------------
+void CMapView3D::StartGame()
+{
+	m_pGame.reset();
+	if ( !m_bWalking || !m_Editor.IsWalkLogicOn() )
+	{
+		m_Editor.WalkGameChanged( nullptr );
+		return;
+	}
+	const std::shared_ptr<const vt::map::CScene> pScene = GetDocument().IsPreviewing() ? nullptr : GetDocument().GetSharedScene();
+	if ( !pScene )
+	{
+		m_Editor.WalkGameChanged( nullptr );
+		return;
+	}
+	m_pWalkScene = pScene;
+	m_pGame = std::make_unique<CMapGame>( m_Editor, pScene, m_WalkRules );
+	connect( m_pGame.get(), &CMapGame::MapChanging, this, [ this ] {
+		// After the edit has gone in: the logic of the map as edited.
+		QTimer::singleShot( 0, this, [ this ] {
+			if ( m_bWalking && m_pGame )
+			{
+				StartGame();
+				emit m_Editor.StatusMessage( tr( "The map changed: its logic starts again" ) );
+			}
+		} );
+	} );
+	m_pGame->Start( m_Walk );
+	m_Editor.WalkGameChanged( m_pGame.get() );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: E (or, bShoot, the left button) as the player's: along the view from the eye.
+//-----------------------------------------------------------------------------
+void CMapView3D::UseInGame( bool bShoot )
+{
+	if ( !m_pGame )
+		return;
+	const vt::map::Point_t forward = m_Camera.GetForward();
+	if ( bShoot )
+		m_pGame->Shoot( m_Camera.m_Eye, forward );
+	else if ( !m_pGame->Use( m_Camera.m_Eye, forward ) )
+		emit m_Editor.StatusMessage( tr( "Nothing to use there: E reaches %1 units to a button or a door that is used" ).arg( static_cast<int>( vt::map::LOGIC_USE_REACH ) ) );
+	RequestRender();
 }
 
 //-----------------------------------------------------------------------------
@@ -4479,11 +4576,13 @@ void CMapView3D::Walk( double flSeconds )
 {
 	if ( !m_bWalking )
 		return;
-	if ( const std::shared_ptr<const vt::map::CScene> pScene = GetDocument().GetSharedScene(); pScene && pScene != m_pWalkScene )
+	// The game's preview makes a new snapshot as its brushes move: its own world goes with it.
+	if ( const std::shared_ptr<const vt::map::CScene> pScene = GetDocument().GetSharedScene(); !m_pGame && pScene && pScene != m_pWalkScene )
 	{
 		m_pWalkScene = pScene;
 		m_pWalkWorld = std::make_unique<vt::map::CWalkWorld>( *pScene );
 	}
+	vt::map::CWalkWorld &world = m_pGame ? m_pGame->GetWorld() : *m_pWalkWorld;
 	vt::map::WalkInput_t input;
 	for ( const MapAction_t nAction : m_Held )
 	{
@@ -4506,7 +4605,18 @@ void CMapView3D::Walk( double flSeconds )
 	input.m_bShift = m_bWalkShift;
 	const std::uint32_t nLandings = m_Walk.m_nLandings;
 	m_flWalkSeconds += flSeconds;
-	vt::map::StepWalk( *m_pWalkWorld, m_WalkRules, m_Walk, input, flSeconds );
+	if ( m_pGame )
+	{
+		m_pGame->Step( flSeconds, m_Walk, m_Camera.m_Eye, m_Camera.m_flYaw );
+		// A teleport faces the player its destination's way.
+		if ( const auto view = m_pGame->TakeView() )
+		{
+			m_Camera.m_flPitch = ( *view )[ 0 ];
+			m_Camera.m_flYaw = ( *view )[ 1 ];
+			input.m_flYaw = m_Camera.m_flYaw;
+		}
+	}
+	vt::map::StepWalk( world, m_WalkRules, m_Walk, input, flSeconds );
 	// A fall that would hurt in the game says how much, as the mapper's references count it.
 	if ( m_Walk.m_nLandings != nLandings && m_Walk.m_flLandingDamage >= 1.0 )
 	{
@@ -4519,6 +4629,14 @@ void CMapView3D::Walk( double flSeconds )
 	{
 		m_Camera.m_Eye = eye;
 		Changed();
+	}
+	else if ( m_pGame && m_pGame->IsHudChanging() )
+	{
+		// Standing still, messages still fade and the log's lines still go.
+		if ( m_pOverlay )
+			m_pOverlay->update();
+		else
+			RequestRender();
 	}
 }
 

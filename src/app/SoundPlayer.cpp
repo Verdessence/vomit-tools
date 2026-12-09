@@ -432,6 +432,54 @@ void CSoundPlayer::Stop()
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: Played without stopping the others, so a map's sounds can overlap.
+//-----------------------------------------------------------------------------
+vt::audio::CEngine::Voice_t CSoundPlayer::PlayAlongside( PlayRequest_t request, bool bUseLoopPoints )
+{
+	if ( !Available() || request.m_szGamePath.empty() )
+		return 0;
+	auto pClip = Load( request.m_szGamePath, {} );
+	if ( bUseLoopPoints && pClip && pClip->m_LoopStart )
+		request.m_bLoop = true;
+	return Start( std::move( pClip ), request );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CSoundPlayer::StopVoice( vt::audio::CEngine::Voice_t nVoice )
+{
+	if ( m_pEngine && nVoice != 0 )
+		m_pEngine->Stop( nVoice );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CSoundPlayer::SetVoiceMix( vt::audio::CEngine::Voice_t nVoice, float flVolume, float flPan )
+{
+	if ( m_pEngine && nVoice != 0 )
+		m_pEngine->SetMix( nVoice, flVolume, flPan );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CSoundPlayer::SetVoicePitch( vt::audio::CEngine::Voice_t nVoice, float flPitch )
+{
+	if ( m_pEngine && nVoice != 0 )
+		m_pEngine->SetPitch( nVoice, flPitch );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+bool CSoundPlayer::IsVoicePlaying( vt::audio::CEngine::Voice_t nVoice )
+{
+	return m_pEngine && nVoice != 0 && m_pEngine->Playing( nVoice );
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: Holds the last voice where it is, or lets it go on.
 //-----------------------------------------------------------------------------
 void CSoundPlayer::SetPaused( bool bPaused )

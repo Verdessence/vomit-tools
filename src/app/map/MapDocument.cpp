@@ -65,6 +65,7 @@ public:
 
 	void redo() override
 	{
+		emit m_Document.AboutToEdit();
 		m_Document.ApplyEditNow( m_Forward, m_bDisplacements, std::move( m_pPrepared ) );
 		if ( m_SelectionAfter )
 		{
@@ -74,6 +75,7 @@ public:
 
 	void undo() override
 	{
+		emit m_Document.AboutToEdit();
 		m_Document.ApplyEditNow( m_Back, m_bDisplacements );
 		m_Document.SetSelection( m_SelectionBefore );
 	}
@@ -182,6 +184,7 @@ void CMapDocument::Edit( vt::map::MapEdit_t edit, const QString &szName, std::op
 	{
 		return;
 	}
+	emit AboutToEdit();
 	vt::map::MapEdit_t back = vt::map::InverseOf( *m_pScene, edit );
 	m_pUndo->push( new CMapEditCommand( *this, std::move( edit ), std::move( back ), m_Selection, std::move( selectAfter ), szName ) );
 }
@@ -198,6 +201,7 @@ bool CMapDocument::ReplaceLastEdit( vt::map::MapEdit_t edit, const QString &szNa
 		return false;
 	if ( m_pUndo->isClean() )
 		m_pUndo->resetClean();
+	emit AboutToEdit();
 	pCommand->Replace( std::move( edit ), *pBase, selectionBefore, szName );
 	return true;
 }

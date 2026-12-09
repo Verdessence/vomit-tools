@@ -24,6 +24,7 @@
 #include "map/MapToolBars.h"
 #include "map/MapReports.h"
 #include "map/Write.h"
+#include "map/MapGame.h"
 #include "map/MapPhysics.h"
 #include "map/MapModelProperties.h"
 #include "map/MapSplineTool.h"
@@ -540,6 +541,10 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 	pScreenEffect->layout()->setContentsMargins( 0, 0, 0, 0 );
 	m_pPanels->AddPanel( QStringLiteral( "screenEffect" ), tr( "Screenspace Shaders" ), EditorIcon( MapIcon_t::MAP_ICON_SCREEN_EFFECT ), pScreenEffect );
 	TagIcon( m_pPanels->GetTab( QStringLiteral( "screenEffect" ) ), MapIcon_t::MAP_ICON_SCREEN_EFFECT );
+	m_pGameLog = new CMapGameLogPanel( this );
+	m_pPanels->AddPanel( QStringLiteral( "gameLog" ), tr( "Game Log" ), EditorIcon( MapIcon_t::MAP_ICON_SCRIPT ), m_pGameLog, true );
+	TagIcon( m_pPanels->GetTab( QStringLiteral( "gameLog" ) ), MapIcon_t::MAP_ICON_SCRIPT );
+	m_pPanels->SetHiddenByDefault( QStringLiteral( "gameLog" ) );
 	m_pCheck = new CMapCheckPanel( *this );
 	m_pPanels->AddPanel( QStringLiteral( "problems" ), tr( "Check for Problems" ), EditorIcon( MapIcon_t::MAP_ICON_PROBLEMS ), m_pCheck, true );
 	TagIcon( m_pPanels->GetTab( QStringLiteral( "problems" ) ), MapIcon_t::MAP_ICON_PROBLEMS );
@@ -1213,6 +1218,31 @@ void CMapEditor::ShowBuildingGenerator()
 	m_pBuilding->SetBox( box );
 	SetNewObjectKind( NewObjectKind_t::NEW_OBJECT_KIND_BUILDING );
 	m_pPanels->Reveal( QStringLiteral( "newObjects" ) );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+bool CMapEditor::IsWalkLogicOn()
+{
+	return QSettings().value( QStringLiteral( "map/walkLogic" ), true ).toBool();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CMapEditor::SetWalkLogicOn( bool bOn )
+{
+	QSettings().setValue( QStringLiteral( "map/walkLogic" ), bOn );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CMapEditor::WalkGameChanged( CMapGame *pGame )
+{
+	if ( m_pGameLog )
+		m_pGameLog->SetGame( pGame );
 }
 
 //-----------------------------------------------------------------------------
@@ -3356,36 +3386,53 @@ void CMapEditor::LoadPropertySounds( std::shared_ptr<const vt::vfs::CFileSystem>
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Preview a wave or soundscript with the entity's overrides and the wave's loop points.
+// Purpose: A wave or soundscript entry as the game would play it (a soundscript's wave chosen
+//          at random among its rndwave's, as the game picks one); nullopt with no game mounted
+//          or nothing to play, *pszWhy saying which.
 //-----------------------------------------------------------------------------
-void CMapEditor::PlayPropertySound( const QString &szSound, std::optional<double> pitch, std::optional<double> volume )
+std::optional<vt::sound::PlayRequest_t> CMapEditor::SoundRequest( const QString &szSound, QString *pszWhy )
 {
 	LoadPropertySounds( m_pParticles->GetFileSystem() );
 	if ( !m_pSoundFiles )
 	{
-		emit StatusMessage( tr( "Open the map's game to preview its sounds." ) );
-		return;
+		if ( pszWhy )
+			*pszWhy = tr( "Open the map's game to preview its sounds." );
+		return std::nullopt;
 	}
 	vt::sound::PlayRequest_t request;
 	request.m_szWave = szSound.trimmed().toStdString();
 	const std::string szKey = vt::vfs::NormalizePath( request.m_szWave );
 	if ( const auto found = m_SoundScripts.find( szKey ); found != m_SoundScripts.end() )
 	{
-		std::mt19937 random( std::random_device{}() );
+		static std::mt19937 random( std::random_device{}() );
 		auto play = vt::sound::PlayBlock( vt::sound::FileKind_t::FILE_KIND_SOUNDSCRIPT, found->second, nullptr, random );
 		if ( !play )
 		{
-			emit StatusMessage( tr( "%1 has no wave to play." ).arg( szSound ) );
-			return;
+			if ( pszWhy )
+				*pszWhy = tr( "%1 has no wave to play." ).arg( szSound );
+			return std::nullopt;
 		}
-		request = std::move( *play );
+		return play;
 	}
-	else
+	if ( szKey.starts_with( "sound/" ) )
+		request.m_szWave = szKey.substr( 6 );
+	request.m_szGamePath = vt::sound::WaveGamePath( request.m_szWave );
+	return request;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Preview a wave or soundscript with the entity's overrides and the wave's loop points.
+//-----------------------------------------------------------------------------
+void CMapEditor::PlayPropertySound( const QString &szSound, std::optional<double> pitch, std::optional<double> volume )
+{
+	QString szWhy;
+	std::optional<vt::sound::PlayRequest_t> found = SoundRequest( szSound, &szWhy );
+	if ( !found )
 	{
-		if ( szKey.starts_with( "sound/" ) )
-			request.m_szWave = szKey.substr( 6 );
-		request.m_szGamePath = vt::sound::WaveGamePath( request.m_szWave );
+		emit StatusMessage( szWhy );
+		return;
 	}
+	vt::sound::PlayRequest_t request = std::move( *found );
 	if ( pitch && std::isfinite( *pitch ) && *pitch > 0.0 )
 		request.m_flPitch = std::clamp( *pitch, 1.0, 255.0 );
 	if ( volume && std::isfinite( *volume ) )

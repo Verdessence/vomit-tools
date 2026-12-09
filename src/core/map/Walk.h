@@ -65,6 +65,16 @@ struct HullTrace_t
 	Point_t m_Normal{};        // of what it touched
 	bool m_bStartSolid = false;
 	bool m_bAllSolid = false;
+	int m_nTag = -1;           // the moving shape it touched first (CWalkWorld::SetMoving's tag); -1: the still world
+};
+
+// A shape that moves (a door, a lift, a train): its planes facing out where it is now, and the
+// number its owner goes by in traces.
+struct WalkShape_t
+{
+	std::vector<Plane_t> m_Planes;
+	Box_t m_Bounds;
+	int m_nTag = -1;
 };
 
 // What blocks the player: solid brushes as convex shapes (with the box's corners in mind:
@@ -75,8 +85,10 @@ public:
 	CWalkWorld() = default;
 	// The scene's world and solid brush entities, less what players pass through (triggers,
 	// tool brushes such as hint and trigger, water) and brushes carrying a displacement
-	// (the game keeps only the displacement); the displacements' triangles.
-	explicit CWalkWorld( const CScene &scene );
+	// (the game keeps only the displacement); the displacements' triangles. pSkipSolids (by
+	// solid index, non-zero to leave out) keeps out what the map's logic moves or takes away:
+	// those come and go through SetMoving.
+	explicit CWalkWorld( const CScene &scene, const std::vector<std::uint8_t> *pSkipSolids = nullptr );
 	// A shape from its planes (facing out), for tests and the triangles.
 	void AddConvex( std::vector<Plane_t> planes, const Box_t &bounds );
 	void AddTriangle( Point_t a, Point_t b, Point_t c );
@@ -84,6 +96,10 @@ public:
 	// The box (mins and maxs about the point) swept from start to end.
 	[[nodiscard]] HullTrace_t Trace( Point_t start, Point_t end, Point_t mins, Point_t maxs ) const;
 	[[nodiscard]] std::size_t GetShapeCount() const { return m_Shapes.size(); }
+	// The shapes that move, where they are now, in place of those set before (bevels added
+	// here). Tried by every trace: a map's doors and lifts are few.
+	void SetMoving( std::vector<WalkShape_t> shapes );
+	[[nodiscard]] const std::vector<WalkShape_t> &GetMoving() const { return m_Moving; }
 
 private:
 	struct Shape_t
@@ -97,6 +113,7 @@ private:
 	std::vector<Shape_t> m_Shapes;
 	std::unordered_map<std::int64_t, std::vector<std::uint32_t>> m_Cells; // shapes by the cells their bounds reach
 	std::vector<std::uint32_t> m_Big;                                       // shapes too big for cells, tried every time
+	std::vector<WalkShape_t> m_Moving;
 	mutable std::vector<std::uint32_t> m_Stamps;                            // a trace's mark on shapes tried
 	mutable std::uint32_t m_nStamp = 0;
 };

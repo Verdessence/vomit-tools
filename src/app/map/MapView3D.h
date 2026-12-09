@@ -111,6 +111,8 @@ public:
 	[[nodiscard]] const CMapWalkerFigure &GetWalkFigure() const { return m_WalkFigure; }
 	[[nodiscard]] bool IsReadingWalkFigure() const { return m_bReadingWalkFigure; }
 	[[nodiscard]] double GetWalkSeconds() const { return m_flWalkSeconds; }
+	// The map's logic while walking (nullptr when walking without it, or not walking).
+	[[nodiscard]] class CMapGame *GetGame() const { return m_pGame.get(); }
 	// The player moved by flSeconds of the held keys, the camera at its eyes.
 	void Walk( double flSeconds );
 	[[nodiscard]] double GetSpeed() const { return m_flSpeed; }
@@ -315,6 +317,9 @@ private:
 	CMapWalkerFigure m_WalkFigure;
 	bool m_bReadingWalkFigure = false;
 	double m_flWalkSeconds = 0.0; // walked so far, for the figure's animations
+	std::unique_ptr<class CMapGame> m_pGame;
+	void StartGame();
+	void UseInGame( bool bShoot );
 	void ReadWalkFigure();
 	bool m_bSpaceDrag = false; // a drag begun with Space held: the camera's, whatever the tool
 	bool m_bBothDrag = false;  // one begun by both buttons together (the preference)

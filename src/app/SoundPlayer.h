@@ -61,6 +61,14 @@ public:
 
 	void Stop();
 	[[nodiscard]] bool IsPlaying() const { return m_bActive; }
+	// A voice of its own beside whatever else plays (a map's ambient_generics while walking):
+	// it stops nothing, and Stop stops it with the rest. With bUseLoopPoints a wave with loop
+	// points loops. 0 when it can't play.
+	vt::audio::CEngine::Voice_t PlayAlongside( vt::sound::PlayRequest_t request, bool bUseLoopPoints = true );
+	void StopVoice( vt::audio::CEngine::Voice_t nVoice );
+	void SetVoiceMix( vt::audio::CEngine::Voice_t nVoice, float flVolume, float flPan );
+	void SetVoicePitch( vt::audio::CEngine::Voice_t nVoice, float flPitch );
+	[[nodiscard]] bool IsVoicePlaying( vt::audio::CEngine::Voice_t nVoice );
 	// Pausing, resuming and looping act on the voice the last play call started.
 	void SetPaused( bool bPaused );
 	[[nodiscard]] bool IsPaused();

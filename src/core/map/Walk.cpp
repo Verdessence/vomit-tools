@@ -448,7 +448,7 @@ MovementRules_t MovementRulesFor( std::string_view szGameFolder )
 //-----------------------------------------------------------------------------
 // Purpose:
 //-----------------------------------------------------------------------------
-CWalkWorld::CWalkWorld( const CScene &scene )
+CWalkWorld::CWalkWorld( const CScene &scene, const std::vector<std::uint8_t> *pSkipSolids )
 {
 	const CMap &map = scene.m_Map;
 	const auto &solids = std::as_const( map.m_Solids );
@@ -457,7 +457,7 @@ CWalkWorld::CWalkWorld( const CScene &scene )
 	{
 		const Solid_t &solid = solids[ i ];
 		const SolidGeometry_t &shape = shapes[ i ];
-		if ( solid.m_bDeleted || shape.m_Faces.empty() )
+		if ( solid.m_bDeleted || shape.m_Faces.empty() || ( pSkipSolids && i < pSkipSolids->size() && ( *pSkipSolids )[ i ] ) )
 			continue;
 		if ( solid.m_nEntity >= 0 && static_cast<std::size_t>( solid.m_nEntity ) < map.m_Entities.size() && IsPassableClass( map.m_Entities[ static_cast<std::size_t>( solid.m_nEntity ) ].GetClassname() ) )
 			continue;
@@ -574,20 +574,16 @@ HullTrace_t CWalkWorld::Trace( Point_t start, Point_t end, Point_t mins, Point_t
 		std::ranges::fill( m_Stamps, 0u );
 		m_nStamp = 1;
 	}
-	const auto clip = [ & ]( std::uint32_t nShape ) {
-		if ( m_Stamps[ nShape ] == m_nStamp )
-			return;
-		m_Stamps[ nShape ] = m_nStamp;
-		const Shape_t &shape = m_Shapes[ nShape ];
+	const auto clipShape = [ & ]( const std::vector<Plane_t> &planes, const Box_t &bounds, int nTag ) {
 		for ( int a = 0; a < 3; a++ )
-			if ( shape.m_Bounds.m_Mins[ a ] > swept.m_Maxs[ a ] + DIST_EPSILON || shape.m_Bounds.m_Maxs[ a ] < swept.m_Mins[ a ] - DIST_EPSILON )
+			if ( bounds.m_Mins[ a ] > swept.m_Maxs[ a ] + DIST_EPSILON || bounds.m_Maxs[ a ] < swept.m_Mins[ a ] - DIST_EPSILON )
 				return;
 		double flEnter = -1.0;
 		double flLeave = 1.0;
 		Point_t enterNormal{};
 		bool bStartOut = false;
 		bool bEndOut = false;
-		for ( const Plane_t &plane : shape.m_Planes )
+		for ( const Plane_t &plane : planes )
 		{
 			Point_t corner;
 			for ( int a = 0; a < 3; a++ )
@@ -624,6 +620,7 @@ HullTrace_t CWalkWorld::Trace( Point_t start, Point_t end, Point_t mins, Point_t
 			{
 				trace.m_bAllSolid = true;
 				trace.m_flFraction = 0.0;
+				trace.m_nTag = nTag;
 			}
 			return;
 		}
@@ -631,7 +628,14 @@ HullTrace_t CWalkWorld::Trace( Point_t start, Point_t end, Point_t mins, Point_t
 		{
 			trace.m_flFraction = std::max( flEnter, 0.0 );
 			trace.m_Normal = enterNormal;
+			trace.m_nTag = nTag;
 		}
+	};
+	const auto clip = [ & ]( std::uint32_t nShape ) {
+		if ( m_Stamps[ nShape ] == m_nStamp )
+			return;
+		m_Stamps[ nShape ] = m_nStamp;
+		clipShape( m_Shapes[ nShape ].m_Planes, m_Shapes[ nShape ].m_Bounds, -1 );
 	};
 	const auto cell = []( double fl ) { return static_cast<std::int64_t>( std::floor( fl / CELL ) ); };
 	for ( std::int64_t x = cell( swept.m_Mins[ 0 ] ); x <= cell( swept.m_Maxs[ 0 ] ); x++ )
@@ -641,10 +645,24 @@ HullTrace_t CWalkWorld::Trace( Point_t start, Point_t end, Point_t mins, Point_t
 					clip( nShape );
 	for ( const std::uint32_t nShape : m_Big )
 		clip( nShape );
+	for ( const WalkShape_t &shape : m_Moving )
+		clipShape( shape.m_Planes, shape.m_Bounds, shape.m_nTag );
 	if ( trace.m_bAllSolid )
 		trace.m_flFraction = 0.0;
 	trace.m_End = Along( start, end, trace.m_flFraction );
 	return trace;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Bevelled as the still shapes are, so a box sliding past a door's edge doesn't
+//          catch on the corner its planes alone would leave.
+//-----------------------------------------------------------------------------
+void CWalkWorld::SetMoving( std::vector<WalkShape_t> shapes )
+{
+	std::erase_if( shapes, []( const WalkShape_t &shape ) { return shape.m_Bounds.IsEmpty() || shape.m_Planes.empty(); } );
+	for ( WalkShape_t &shape : shapes )
+		AddBevels( shape.m_Planes, shape.m_Bounds );
+	m_Moving = std::move( shapes );
 }
 
 //-----------------------------------------------------------------------------

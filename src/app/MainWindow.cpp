@@ -1455,6 +1455,12 @@ void CMainWindow::BuildMenus( QAction *pSearchPathsToggle )
 	pTerrain->setObjectName( QStringLiteral( "mapTerrainAction" ) );
 	auto *pWalk = pTools->addAction( tr( "&Walk as the Player" ), this, [ this ] { if ( auto *pMap = GetCurrentMap() ) pMap->Walk(); } );
 	pWalk->setObjectName( QStringLiteral( "mapWalkAction" ) );
+	auto *pWalkLogic = pTools->addAction( tr( "Run the Map's &Logic While Walking" ) );
+	pWalkLogic->setObjectName( QStringLiteral( "mapWalkLogicAction" ) );
+	pWalkLogic->setCheckable( true );
+	pWalkLogic->setToolTip( tr( "Walking runs the map's outputs and inputs as the game would: triggers, buttons (E), doors, trains, timers, messages and sounds. Off, walking only moves." ) );
+	connect( pTools, &QMenu::aboutToShow, pWalkLogic, [ pWalkLogic ] { pWalkLogic->setChecked( CMapEditor::IsWalkLogicOn() ); } );
+	connect( pWalkLogic, &QAction::toggled, this, []( bool bOn ) { CMapEditor::SetWalkLogicOn( bOn ); } );
 	auto *pSprinkle = pTools->addAction( tr( "Sprinkle" ), this, [ this ] { if ( auto *pMap = GetCurrentMap() ) pMap->RunAction( MapAction_t::MAP_ACTION_TOOL_SPRINKLE, pMap->GetActiveView() ); } );
 	pSprinkle->setObjectName( QStringLiteral( "mapSprinkleAction" ) );
 	auto *pPropper = pTools->addAction( tr( "Propper…" ), this, [ this ] { if ( auto *pMap = GetCurrentMap() ) pMap->ShowPropper(); } );

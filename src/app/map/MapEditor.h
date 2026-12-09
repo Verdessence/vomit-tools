@@ -28,6 +28,7 @@ class CLoadingView;
 #include "EditorTab.h"
 #include "audio/Audio.h"
 #include "kv1/Kv1.h"
+#include "sound/SoundPlayback.h"
 #include "map/Clip.h"
 #include "map/DispEdit.h"
 #include "map/Prefab.h"
@@ -397,6 +398,19 @@ public:
 	void OpenKeyAsset( MapAsset_t nAsset, const QString &szValue );
 	void LoadPropertySounds( std::shared_ptr<const vt::vfs::CFileSystem> pFiles );
 	void PlayPropertySound( const QString &szSound, std::optional<double> pitch, std::optional<double> volume );
+	// A wave or soundscript entry as the game would play it; nullopt (with why) when there is
+	// no game or nothing to play.
+	std::optional<vt::sound::PlayRequest_t> SoundRequest( const QString &szSound, QString *pszWhy = nullptr );
+	// The mounted game's files for sounds (after SoundRequest), and where sounds are heard.
+	[[nodiscard]] const std::shared_ptr<const vt::vfs::CFileSystem> &GetSoundFiles() const { return m_pSoundFiles; }
+	[[nodiscard]] vt::audio::CEngine::Output_t GetAudioOutput() const { return m_nAudioOutput; }
+	// Walking runs the map's logic (Tools > Run the Map's Logic While Walking; QSettings
+	// map/walkLogic, on unless turned off). A view that starts or stops a game says so here,
+	// for the Game Log panel.
+	[[nodiscard]] static bool IsWalkLogicOn();
+	static void SetWalkLogicOn( bool bOn );
+	void WalkGameChanged( class CMapGame *pGame );
+	[[nodiscard]] class CMapGameLogPanel *GetGameLog() const { return m_pGameLog; }
 	void StopPropertySound();
 	[[nodiscard]] CMapFaceEdit &GetFaceEdit() { return *m_pFaceEdit; }
 	// Tools > Building Generator: its panel, with the block tool's box (else the selection's
@@ -677,6 +691,7 @@ private:
 	QPointer<CMapEntityReport> m_pEntityReport;
 	QPointer<CMapRadarDialog> m_pRadar;
 	CMapCheckPanel *m_pCheck = nullptr;
+	class CMapGameLogPanel *m_pGameLog = nullptr;
 	CMapVisibility *m_pVisibility = nullptr;
 	QComboBox *m_pPrimitive = nullptr; // the block tool's shape (Hammer's Objects box)
 	QSpinBox *m_pSides = nullptr;      // its Faces box

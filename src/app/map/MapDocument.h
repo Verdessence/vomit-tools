@@ -175,6 +175,9 @@ signals:
 	// An edit changed these objects (and the scene is a new snapshot).
 	void SceneEdited( const std::vector<std::uint32_t> &changed );
 	void ScenePreviewed( const std::vector<std::uint32_t> &changed );
+	// An edit, an undo or a redo is about to change the scene: a preview that stands while
+	// something else runs (the walk's game) ends here, so the edit isn't made on top of it.
+	void AboutToEdit();
 	void ModifiedChanged( bool bModified );
 	void PointfileChanged();
 	void PortalsChanged();
