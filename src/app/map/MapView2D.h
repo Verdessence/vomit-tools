@@ -100,6 +100,8 @@ public:
 	// For tests: where the 2D cut's handle for an axis's lower or upper value is, if shown.
 	[[nodiscard]] std::optional<QPointF> GetCutHandle( std::size_t nAxis, bool bUpper ) const;
 	[[nodiscard]] std::optional<QRectF> GetPendingBox() const { return m_PendingBox; }
+	// Another tool taken up: the select tool's box goes, as the block tool's does.
+	void ToolChanged();
 	// Milliseconds the last full repaint took.
 	[[nodiscard]] double GetLastPatchTime() const { return m_flPatchMs; }
 	[[nodiscard]] double GetLastLayerTime() const { return m_flLayerMs; }
@@ -212,6 +214,11 @@ private:
 	void PreviewHandle( QPointF at, Qt::KeyboardModifiers modifiers );
 	// The cursor for what a press at at would do.
 	void UpdateCursor( QPointF at );
+	// The select tool's box: a press on its handles or inside it takes it up; false elsewhere.
+	bool PressPendingBox( QPointF at );
+	void DragPendingBox( QPointF at );
+	// The handle of a box (in the widget) under at, if any: -1, 0 or 1 across and down.
+	[[nodiscard]] std::optional<QPoint> BoxHandleAt( const QRectF &rect, QPointF at ) const;
 	void PreviewMove( QPointF at, Qt::KeyboardModifiers modifiers );
 	void CancelMove();
 	void ReportCursor( QPointF at );
@@ -254,6 +261,12 @@ private:
 	std::optional<QPoint> m_PanFrom;
 	std::optional<QPointF> m_BoxFrom;  // a box selection being dragged, in map units
 	std::optional<QRectF> m_PendingBox; // dragged and waiting for Enter
+	// The select tool's box pulled by a handle (which, as m_BoxHandle; none: moved whole), from
+	// where (map units), and the box then.
+	bool m_bPendingDrag = false;
+	std::optional<QPoint> m_PendingHandle;
+	QPointF m_PendingFrom;
+	QRectF m_PendingStart;
 	// Moving the selection by dragging inside its box: where the drag began (map units), the
 	// box's lowest corner then, and (once it moves) the scene and selection it moves from.
 	std::optional<QPointF> m_MoveFrom;

@@ -43,6 +43,17 @@
 namespace
 {
 
+//-----------------------------------------------------------------------------
+// Purpose: The arrow across a box's side or corner, where it is held (-1, 0 or 1 across and
+//          down the widget).
+//-----------------------------------------------------------------------------
+Qt::CursorShape SizeCursor( QPoint where )
+{
+	if ( where.x() != 0 && where.y() != 0 )
+		return where.x() == where.y() ? Qt::SizeFDiagCursor : Qt::SizeBDiagCursor;
+	return where.x() == 0 ? Qt::SizeVerCursor : Qt::SizeHorCursor;
+}
+
 // The 2D cut's handles, a side in pixels.
 constexpr double CUT_HANDLE = 10.0;
 
@@ -2295,6 +2306,11 @@ void CMapView2D::mousePressEvent( QMouseEvent *pEvent )
 	{
 		m_PressAt = pEvent->position().toPoint();
 		m_BoxFrom = ToMap( at );
+		if ( nTool == MapTool_t::MAP_TOOL_SELECT && PressPendingBox( at ) )
+		{
+			m_BoxFrom.reset();
+			return;
+		}
 		// On one of the selection's handles, a drag resizes, turns or shears it; inside its box, a
 		// drag moves it (Hammer's selection tool).
 		const vt::map::Box_t bounds = GetDocument().GetSelectionBounds();
@@ -2463,20 +2479,97 @@ void CMapView2D::PressBlock( QPointF at )
 	{
 		m_BoxDragStart = *box;
 		const QRectF rect = RectOf( *box );
-		for ( const auto &[ where, handle ] : HandlesOf( rect ) )
+		if ( const std::optional<QPoint> where = BoxHandleAt( rect, at ) )
 		{
-			if ( Reached( handle ).contains( at ) )
-			{
-				m_nBoxDrag = BoxDrag_t::BOX_DRAG_HANDLE;
-				m_BoxHandle = where;
-				return;
-			}
+			m_nBoxDrag = BoxDrag_t::BOX_DRAG_HANDLE;
+			m_BoxHandle = *where;
+			return;
 		}
 		if ( rect.adjusted( -2.0, -2.0, 2.0, 2.0 ).contains( at ) )
 		{
 			m_nBoxDrag = BoxDrag_t::BOX_DRAG_MOVE;
 		}
 	}
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+std::optional<QPoint> CMapView2D::BoxHandleAt( const QRectF &rect, QPointF at ) const
+{
+	for ( const auto &[ where, handle ] : HandlesOf( rect ) )
+	{
+		if ( Reached( handle ).contains( at ) )
+			return where;
+	}
+	return std::nullopt;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The select tool's box handled as the block tool's: a handle pulls its side or
+//          corner, inside it the box moves; a press anywhere else starts a new one.
+//-----------------------------------------------------------------------------
+bool CMapView2D::PressPendingBox( QPointF at )
+{
+	if ( !m_PendingBox )
+		return false;
+	const QRectF rect = QRectF{ ToWidget( m_PendingBox->topLeft() ), ToWidget( m_PendingBox->bottomRight() ) }.normalized();
+	m_PendingHandle = BoxHandleAt( rect, at );
+	if ( !m_PendingHandle && !rect.adjusted( -2.0, -2.0, 2.0, 2.0 ).contains( at ) )
+		return false;
+	m_bPendingDrag = true;
+	m_PendingFrom = ToMap( at );
+	m_PendingStart = *m_PendingBox;
+	if ( m_PendingHandle )
+		setCursor( SizeCursor( *m_PendingHandle ) );
+	else
+		setCursor( Qt::ClosedHandCursor );
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Free of the grid, as the box was dragged out.
+//-----------------------------------------------------------------------------
+void CMapView2D::DragPendingBox( QPointF at )
+{
+	if ( !m_PendingBox )
+		return;
+	// By as far as the mouse has gone: the handles sit outside the box, so the side under the
+	// pointer would jump out by their offset.
+	const QPointF delta = ToMap( at ) - m_PendingFrom;
+	QRectF box = m_PendingStart;
+	if ( !m_PendingHandle )
+	{
+		box.translate( delta );
+	}
+	else
+	{
+		// Up the widget is up the map: the handle on top pulls the box's greatest y.
+		if ( m_PendingHandle->x() < 0 )
+			box.setLeft( box.left() + delta.x() );
+		else if ( m_PendingHandle->x() > 0 )
+			box.setRight( box.right() + delta.x() );
+		if ( m_PendingHandle->y() < 0 )
+			box.setBottom( box.bottom() + delta.y() );
+		else if ( m_PendingHandle->y() > 0 )
+			box.setTop( box.top() + delta.y() );
+		box = box.normalized();
+	}
+	*m_PendingBox = box;
+	update();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CMapView2D::ToolChanged()
+{
+	if ( !m_PendingBox && !m_BoxFrom && !m_bPendingDrag )
+		return;
+	m_PendingBox.reset();
+	m_BoxFrom.reset();
+	m_bPendingDrag = false;
+	update();
 }
 
 //-----------------------------------------------------------------------------
@@ -3013,6 +3106,25 @@ void CMapView2D::UpdateCursor( QPointF at )
 	}
 	Qt::CursorShape nShape = Qt::ArrowCursor;
 	const vt::map::Box_t bounds = GetDocument().GetSelectionBounds();
+	// The block tool's box and the select tool's: an arrow across a handle, a cross inside.
+	std::optional<QRectF> shownBox;
+	if ( const MapTool_t nTool = m_Editor.GetTool(); ( nTool == MapTool_t::MAP_TOOL_BLOCK || nTool == MapTool_t::MAP_TOOL_CORDON ) && m_Editor.GetNewBox() )
+		shownBox = RectOf( *m_Editor.GetNewBox() );
+	else if ( nTool == MapTool_t::MAP_TOOL_SELECT && m_PendingBox )
+		shownBox = QRectF{ ToWidget( m_PendingBox->topLeft() ), ToWidget( m_PendingBox->bottomRight() ) }.normalized();
+	if ( shownBox )
+	{
+		if ( const std::optional<QPoint> where = BoxHandleAt( *shownBox, at ) )
+		{
+			setCursor( SizeCursor( *where ) );
+			return;
+		}
+		if ( shownBox->adjusted( -2.0, -2.0, 2.0, 2.0 ).contains( at ) )
+		{
+			setCursor( Qt::SizeAllCursor );
+			return;
+		}
+	}
 	if ( m_Editor.GetTool() == MapTool_t::MAP_TOOL_SELECT && RadiusHandleAt( at ) )
 	{
 		setCursor( Qt::SizeHorCursor );
@@ -3040,11 +3152,7 @@ void CMapView2D::UpdateCursor( QPointF at )
 					setCursor( RotateCursor() );
 					return;
 				}
-				const bool bCorner = where.x() != 0 && where.y() != 0;
-				nShape = nMode == MapEditMode_t::MAP_EDIT_MODE_SHEAR ? ( where.x() == 0 ? Qt::SizeHorCursor : Qt::SizeVerCursor )
-					: bCorner                                        ? ( where.x() == where.y() ? Qt::SizeFDiagCursor : Qt::SizeBDiagCursor )
-					: where.x() == 0                                 ? Qt::SizeVerCursor
-																	 : Qt::SizeHorCursor;
+				nShape = nMode == MapEditMode_t::MAP_EDIT_MODE_SHEAR ? ( where.x() == 0 ? Qt::SizeHorCursor : Qt::SizeVerCursor ) : SizeCursor( where );
 				setCursor( nShape );
 				return;
 			}
@@ -3113,6 +3221,11 @@ void CMapView2D::mouseMoveEvent( QMouseEvent *pEvent )
 	if ( m_HandleDrag && ( pEvent->buttons() & Qt::LeftButton ) )
 	{
 		PreviewHandle( pEvent->position(), pEvent->modifiers() );
+		return;
+	}
+	if ( m_bPendingDrag && ( pEvent->buttons() & Qt::LeftButton ) )
+	{
+		DragPendingBox( pEvent->position() );
 		return;
 	}
 	if ( m_RadiusDrag && m_pMoveScene && ( pEvent->buttons() & Qt::LeftButton ) )
@@ -3194,6 +3307,32 @@ void CMapView2D::mouseReleaseEvent( QMouseEvent *pEvent )
 	{
 		m_bPivotDrag = false;
 		m_PressAt = {};
+		return;
+	}
+	if ( m_bPendingDrag && pEvent->button() == Qt::LeftButton )
+	{
+		m_bPendingDrag = false;
+		const QPoint moved = pEvent->position().toPoint() - m_PressAt;
+		m_PressAt = {};
+		if ( !m_PendingHandle && std::abs( moved.x() ) < DRAG_THRESHOLD && std::abs( moved.y() ) < DRAG_THRESHOLD )
+		{
+			// A click inside the box, not a drag: it picks, as a click anywhere does.
+			m_PendingBox.reset();
+			CMapDocument &document = GetDocument();
+			const bool bControl = pEvent->modifiers().testFlag( Qt::ControlModifier );
+			if ( const auto hit = HitAt( pEvent->position() ) )
+			{
+				const std::vector<std::uint32_t> objects = document.Expand( *hit );
+				if ( bControl )
+					document.ToggleSelection( objects );
+				else
+					document.SetSelection( objects );
+			}
+			else if ( !bControl )
+				document.ClearSelection();
+		}
+		UpdateCursor( pEvent->position() );
+		update();
 		return;
 	}
 	if ( ( m_bVertexDrag || m_VertexBoxFrom ) && pEvent->button() == Qt::LeftButton )
@@ -3456,6 +3595,14 @@ bool CMapView2D::Run( MapAction_t nAction )
 			}
 			// The editor drops the box or marker; the drag mustn't bring it back.
 			m_nBoxDrag = BoxDrag_t::BOX_DRAG_NONE;
+			if ( m_bPendingDrag && m_PendingBox )
+			{
+				// The pull undone, the box kept as it was.
+				*m_PendingBox = m_PendingStart;
+				m_bPendingDrag = false;
+				update();
+				return true;
+			}
 			if ( m_pMoveScene || m_HandleDrag )
 			{
 				CancelMove();

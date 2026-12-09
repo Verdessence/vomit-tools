@@ -1678,8 +1678,13 @@ void CMapEditor::SetTool( MapTool_t nTool )
 		{
 			p3D->UpdateCursor();
 		}
-		else if ( auto *p2D = qobject_cast<CMapView2D *>( pView ); p2D && nTool != MapTool_t::MAP_TOOL_CAMERA )
-			p2D->CancelCameraDrag();
+		else if ( auto *p2D = qobject_cast<CMapView2D *>( pView ) )
+		{
+			if ( nTool != MapTool_t::MAP_TOOL_CAMERA )
+				p2D->CancelCameraDrag();
+			if ( bToolChanged )
+				p2D->ToolChanged();
+		}
 	}
 	emit m_pBrushEdit->ToolChanged();
 }
