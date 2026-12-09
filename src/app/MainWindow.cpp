@@ -89,6 +89,7 @@
 #include "FileActions.h"
 #include "FileDialogs.h"
 #include "FileIcons.h"
+#include "map/MapHeightmap.h"
 #include "map/MapToolBars.h"
 #include "FileViews.h"
 #include "FolderBrowser.h"
@@ -1453,6 +1454,18 @@ void CMainWindow::BuildMenus( QAction *pSearchPathsToggle )
 	pBuilding->setObjectName( QStringLiteral( "mapBuildingAction" ) );
 	auto *pTerrain = pTools->addAction( tr( "&Terrain Generator…" ), this, [ this ] { if ( auto *pMap = GetCurrentMap() ) pMap->ShowTerrainGenerator(); } );
 	pTerrain->setObjectName( QStringLiteral( "mapTerrainAction" ) );
+	// Without a map the converter takes files only.
+	auto *pHeightmap = pTools->addAction( tr( "&Height Map Converter…" ), this, [ this ] {
+		if ( auto *pMap = GetCurrentMap() )
+		{
+			pMap->ShowHeightmapConverter();
+			return;
+		}
+		auto *pDialog = new CHeightmapDialog( nullptr, {}, this );
+		pDialog->setAttribute( Qt::WA_DeleteOnClose );
+		pDialog->show();
+	} );
+	pHeightmap->setObjectName( QStringLiteral( "heightmapConverterAction" ) );
 	auto *pWalk = pTools->addAction( tr( "&Walk as the Player" ), this, [ this ] { if ( auto *pMap = GetCurrentMap() ) pMap->Walk(); } );
 	pWalk->setObjectName( QStringLiteral( "mapWalkAction" ) );
 	auto *pWalkLogic = pTools->addAction( tr( "Run the Map's &Logic While Walking" ) );

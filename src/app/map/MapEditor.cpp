@@ -25,6 +25,7 @@
 #include "map/MapReports.h"
 #include "map/Write.h"
 #include "map/MapGame.h"
+#include "map/MapHeightmap.h"
 #include "map/MapPhysics.h"
 #include "map/MapModelProperties.h"
 #include "map/MapSplineTool.h"
@@ -1243,6 +1244,17 @@ void CMapEditor::WalkGameChanged( CMapGame *pGame )
 {
 	if ( m_pGameLog )
 		m_pGameLog->SetGame( pGame );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The converter takes the map as it is now; it stays open beside the map (an edit
+//          after it opened isn't in it).
+//-----------------------------------------------------------------------------
+void CMapEditor::ShowHeightmapConverter()
+{
+	auto *pDialog = new CHeightmapDialog( m_pDocument->GetSharedScene(), m_pDocument->GetSelection(), this );
+	pDialog->setAttribute( Qt::WA_DeleteOnClose );
+	pDialog->show();
 }
 
 //-----------------------------------------------------------------------------

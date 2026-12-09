@@ -237,6 +237,8 @@ add_library(vomit_tools_ui STATIC
         map/MapCompileDialog.h
         map/MapDialogs.cpp
         map/MapDialogs.h
+        map/MapHeightmap.cpp
+        map/MapHeightmap.h
         map/MapReports.cpp
         map/MapReports.h
         map/MapFaceEdit.cpp

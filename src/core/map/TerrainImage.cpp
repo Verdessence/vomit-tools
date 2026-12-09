@@ -18,9 +18,15 @@
 #include <mutex>
 #include <numeric>
 
+#include "map/Displacement.h"
+#include "map/Scene.h"
 #include "stb_image.h"
+#include "stb_image_write.h"
 #include "util/Parallel.h"
 #include "vfs/Vfs.h"
+
+// stb_image_write.h defines its zlib deflate without declaring it (StbImplementation.c builds it).
+extern "C" unsigned char *stbi_zlib_compress( unsigned char *data, int data_len, int *out_len, int quality );
 
 namespace vt::map
 {
@@ -760,6 +766,452 @@ TerrainGuess_t GuessTerrain( const Heightmap_t &image, const Box_t &box, const T
 	std::snprintf( szNumbers, sizeof( szNumbers ), ". Feature size %.0f and roughness %.1f fitted to it, so without the picture the seed's ground is like it.", guess.m_flFeatureSize, guess.m_flRoughness );
 	guess.m_szWhy = szWhy + szNumbers;
 	return guess;
+}
+
+namespace
+{
+
+//-----------------------------------------------------------------------------
+// Purpose: A height clamped to 0-1 as a sample of nMax.
+//-----------------------------------------------------------------------------
+unsigned Quantise( float flHeight, unsigned nMax )
+{
+	return static_cast<unsigned>( std::lround( std::clamp( static_cast<double>( flHeight ), 0.0, 1.0 ) * nMax ) );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: PNG's CRC-32 (ISO 3309), over a chunk's type and data.
+//-----------------------------------------------------------------------------
+std::uint32_t Crc32( std::span<const std::uint8_t> data, std::uint32_t nCrc = 0xffffffffu )
+{
+	static const std::array<std::uint32_t, 256> TABLE = [] {
+		std::array<std::uint32_t, 256> table{};
+		for ( std::uint32_t n = 0; n < 256; n++ )
+		{
+			std::uint32_t c = n;
+			for ( int k = 0; k < 8; k++ )
+				c = ( c & 1 ) ? 0xedb88320u ^ ( c >> 1 ) : c >> 1;
+			table[ n ] = c;
+		}
+		return table;
+	}();
+	for ( const std::uint8_t b : data )
+		nCrc = TABLE[ ( nCrc ^ b ) & 0xff ] ^ ( nCrc >> 8 );
+	return nCrc;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: A big-endian 32-bit number onto the end.
+//-----------------------------------------------------------------------------
+void PutBig32( std::vector<std::uint8_t> &out, std::uint32_t n )
+{
+	out.push_back( static_cast<std::uint8_t>( n >> 24 ) );
+	out.push_back( static_cast<std::uint8_t>( n >> 16 ) );
+	out.push_back( static_cast<std::uint8_t>( n >> 8 ) );
+	out.push_back( static_cast<std::uint8_t>( n ) );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: A PNG chunk: its length, type, data and the CRC of type and data.
+//-----------------------------------------------------------------------------
+void PutChunk( std::vector<std::uint8_t> &out, const char *pszType, std::span<const std::uint8_t> data )
+{
+	PutBig32( out, static_cast<std::uint32_t>( data.size() ) );
+	const std::size_t nStart = out.size();
+	out.insert( out.end(), pszType, pszType + 4 );
+	out.insert( out.end(), data.begin(), data.end() );
+	PutBig32( out, Crc32( std::span( out ).subspan( nStart ) ) ^ 0xffffffffu );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: A greyscale PNG of 16 bits a sample, which stb doesn't write: each row filtered by
+//          the one above (Up), which suits smooth ground, then deflated by stb's zlib.
+//-----------------------------------------------------------------------------
+std::vector<std::uint8_t> WritePng16( const Heightmap_t &map )
+{
+	const std::size_t nRow = static_cast<std::size_t>( map.m_nWidth ) * 2;
+	std::vector<std::uint8_t> rows( ( nRow + 1 ) * static_cast<std::size_t>( map.m_nHeight ) );
+	std::vector<std::uint8_t> previous( nRow, 0 );
+	std::vector<std::uint8_t> current( nRow );
+	for ( int j = 0; j < map.m_nHeight; j++ )
+	{
+		for ( int i = 0; i < map.m_nWidth; i++ )
+		{
+			const unsigned nSample = Quantise( map.m_Heights[ static_cast<std::size_t>( j ) * static_cast<std::size_t>( map.m_nWidth ) + static_cast<std::size_t>( i ) ], 65535 );
+			current[ static_cast<std::size_t>( i ) * 2 ] = static_cast<std::uint8_t>( nSample >> 8 );
+			current[ static_cast<std::size_t>( i ) * 2 + 1 ] = static_cast<std::uint8_t>( nSample );
+		}
+		std::uint8_t *pOut = rows.data() + static_cast<std::size_t>( j ) * ( nRow + 1 );
+		pOut[ 0 ] = 2; // Up
+		for ( std::size_t n = 0; n < nRow; n++ )
+			pOut[ n + 1 ] = static_cast<std::uint8_t>( current[ n ] - previous[ n ] );
+		std::swap( previous, current );
+	}
+	int nDeflated = 0;
+	std::unique_ptr<unsigned char, decltype( &std::free )> pDeflated{ stbi_zlib_compress( rows.data(), static_cast<int>( rows.size() ), &nDeflated, 8 ), &std::free };
+	if ( !pDeflated )
+		return {};
+	std::vector<std::uint8_t> out{ 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n' };
+	std::vector<std::uint8_t> header;
+	PutBig32( header, static_cast<std::uint32_t>( map.m_nWidth ) );
+	PutBig32( header, static_cast<std::uint32_t>( map.m_nHeight ) );
+	header.insert( header.end(), { 16, 0, 0, 0, 0 } ); // 16 bits, greyscale, deflate, filtered, not interlaced
+	PutChunk( out, "IHDR", header );
+	PutChunk( out, "IDAT", std::span( pDeflated.get(), static_cast<std::size_t>( nDeflated ) ) );
+	PutChunk( out, "IEND", {} );
+	return out;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: stb's writers' output onto a vector.
+//-----------------------------------------------------------------------------
+void AppendWritten( void *pContext, void *pData, int nSize )
+{
+	auto &out = *static_cast<std::vector<std::uint8_t> *>( pContext );
+	const auto *pBytes = static_cast<const std::uint8_t *>( pData );
+	out.insert( out.end(), pBytes, pBytes + nSize );
+}
+
+} // namespace
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+std::optional<HeightmapFormat_t> HeightmapFormatFor( std::string_view szName )
+{
+	const std::string szExtension = ExtensionOf( szName );
+	if ( szExtension == "png" )
+		return HeightmapFormat_t::HEIGHTMAP_FORMAT_PNG;
+	if ( szExtension == "pgm" )
+		return HeightmapFormat_t::HEIGHTMAP_FORMAT_PGM;
+	if ( szExtension == "tga" )
+		return HeightmapFormat_t::HEIGHTMAP_FORMAT_TGA;
+	if ( szExtension == "bmp" )
+		return HeightmapFormat_t::HEIGHTMAP_FORMAT_BMP;
+	if ( szExtension == "jpg" || szExtension == "jpeg" )
+		return HeightmapFormat_t::HEIGHTMAP_FORMAT_JPG;
+	if ( szExtension == "r16" )
+		return HeightmapFormat_t::HEIGHTMAP_FORMAT_R16;
+	if ( szExtension == "raw" )
+		return HeightmapFormat_t::HEIGHTMAP_FORMAT_RAW;
+	return std::nullopt;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+bool HeightmapFormatHasSixteenBits( HeightmapFormat_t nFormat )
+{
+	return nFormat == HeightmapFormat_t::HEIGHTMAP_FORMAT_PNG || nFormat == HeightmapFormat_t::HEIGHTMAP_FORMAT_PGM || nFormat == HeightmapFormat_t::HEIGHTMAP_FORMAT_R16 || nFormat == HeightmapFormat_t::HEIGHTMAP_FORMAT_RAW;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+std::vector<std::uint8_t> WriteHeightmap( const Heightmap_t &map, HeightmapFormat_t nFormat, int nBits )
+{
+	if ( map.m_nWidth <= 0 || map.m_nHeight <= 0 || map.m_Heights.size() < static_cast<std::size_t>( map.m_nWidth ) * static_cast<std::size_t>( map.m_nHeight ) )
+		return {};
+	const bool bSixteen = nFormat == HeightmapFormat_t::HEIGHTMAP_FORMAT_R16 || ( HeightmapFormatHasSixteenBits( nFormat ) && nBits > 8 );
+	const std::size_t nCount = static_cast<std::size_t>( map.m_nWidth ) * static_cast<std::size_t>( map.m_nHeight );
+	std::vector<std::uint8_t> out;
+	switch ( nFormat )
+	{
+		case HeightmapFormat_t::HEIGHTMAP_FORMAT_PNG:
+			if ( bSixteen )
+				return WritePng16( map );
+			break;
+		case HeightmapFormat_t::HEIGHTMAP_FORMAT_PGM:
+		{
+			const std::string szHeader = "P5\n" + std::to_string( map.m_nWidth ) + " " + std::to_string( map.m_nHeight ) + "\n" + ( bSixteen ? "65535" : "255" ) + "\n";
+			out.assign( szHeader.begin(), szHeader.end() );
+			for ( std::size_t n = 0; n < nCount; n++ )
+			{
+				// PGM's 16-bit samples are big-endian.
+				const unsigned nSample = Quantise( map.m_Heights[ n ], bSixteen ? 65535 : 255 );
+				if ( bSixteen )
+					out.push_back( static_cast<std::uint8_t>( nSample >> 8 ) );
+				out.push_back( static_cast<std::uint8_t>( nSample ) );
+			}
+			return out;
+		}
+		case HeightmapFormat_t::HEIGHTMAP_FORMAT_R16:
+		case HeightmapFormat_t::HEIGHTMAP_FORMAT_RAW:
+			out.reserve( nCount * ( bSixteen ? 2 : 1 ) );
+			for ( std::size_t n = 0; n < nCount; n++ )
+			{
+				const unsigned nSample = Quantise( map.m_Heights[ n ], bSixteen ? 65535 : 255 );
+				out.push_back( static_cast<std::uint8_t>( nSample ) );
+				if ( bSixteen )
+					out.push_back( static_cast<std::uint8_t>( nSample >> 8 ) );
+			}
+			return out;
+		default: break;
+	}
+	std::vector<std::uint8_t> grey( nCount );
+	for ( std::size_t n = 0; n < nCount; n++ )
+		grey[ n ] = static_cast<std::uint8_t>( Quantise( map.m_Heights[ n ], 255 ) );
+	int nOk = 0;
+	switch ( nFormat )
+	{
+		case HeightmapFormat_t::HEIGHTMAP_FORMAT_TGA: nOk = stbi_write_tga_to_func( AppendWritten, &out, map.m_nWidth, map.m_nHeight, 1, grey.data() ); break;
+		case HeightmapFormat_t::HEIGHTMAP_FORMAT_BMP: nOk = stbi_write_bmp_to_func( AppendWritten, &out, map.m_nWidth, map.m_nHeight, 1, grey.data() ); break;
+		case HeightmapFormat_t::HEIGHTMAP_FORMAT_JPG: nOk = stbi_write_jpg_to_func( AppendWritten, &out, map.m_nWidth, map.m_nHeight, 1, grey.data(), 95 ); break;
+		default: nOk = stbi_write_png_to_func( AppendWritten, &out, map.m_nWidth, map.m_nHeight, 1, grey.data(), map.m_nWidth ); break;
+	}
+	return nOk ? out : std::vector<std::uint8_t>{};
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+bool WriteHeightmapFile( const std::string &szPath, const Heightmap_t &map, int nBits, std::string *pError )
+{
+	const std::optional<HeightmapFormat_t> format = HeightmapFormatFor( szPath );
+	if ( !format )
+	{
+		if ( pError )
+			*pError = "a height map is written as .png, .pgm, .tga, .bmp, .jpg, .r16 or .raw, not " + szPath;
+		return false;
+	}
+	const std::vector<std::uint8_t> bytes = WriteHeightmap( map, *format, nBits );
+	if ( bytes.empty() )
+	{
+		if ( pError )
+			*pError = "the height map is empty";
+		return false;
+	}
+	std::ofstream out( vfs::FromUtf8( szPath ), std::ios::binary | std::ios::trunc );
+	out.write( reinterpret_cast<const char *>( bytes.data() ), static_cast<std::streamsize>( bytes.size() ) );
+	if ( !out )
+	{
+		if ( pError )
+			*pError = "could not write " + szPath;
+		return false;
+	}
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Each output sample is the average of the input over its own footprint (a box
+//          filter, read bilinearly at a few points per input pixel it covers), so a picture
+//          made smaller keeps its average heights and one made bigger is bilinear.
+//-----------------------------------------------------------------------------
+Heightmap_t ConvertHeightmap( const Heightmap_t &map, const HeightmapConvert_t &convert )
+{
+	Heightmap_t result;
+	if ( map.m_nWidth <= 0 || map.m_nHeight <= 0 || map.m_Heights.empty() )
+		return result;
+	int nWidth = convert.m_nWidth;
+	int nHeight = convert.m_nHeight;
+	if ( nWidth <= 0 && nHeight <= 0 )
+	{
+		nWidth = map.m_nWidth;
+		nHeight = map.m_nHeight;
+	}
+	else if ( nWidth <= 0 )
+	{
+		nWidth = std::max( 1, static_cast<int>( std::lround( static_cast<double>( map.m_nWidth ) * nHeight / map.m_nHeight ) ) );
+	}
+	else if ( nHeight <= 0 )
+	{
+		nHeight = std::max( 1, static_cast<int>( std::lround( static_cast<double>( map.m_nHeight ) * nWidth / map.m_nWidth ) ) );
+	}
+	nWidth = std::clamp( nWidth, 1, MAX_HEIGHTMAP_SIDE * 4 );
+	nHeight = std::clamp( nHeight, 1, MAX_HEIGHTMAP_SIDE * 4 );
+	result.m_nWidth = result.m_nSourceWidth = nWidth;
+	result.m_nHeight = result.m_nSourceHeight = nHeight;
+	result.m_nBits = map.m_nBits;
+	result.m_Heights.resize( static_cast<std::size_t>( nWidth ) * static_cast<std::size_t>( nHeight ) );
+	if ( nWidth == map.m_nWidth && nHeight == map.m_nHeight )
+	{
+		result.m_Heights = map.m_Heights;
+	}
+	else
+	{
+		// Samples per output pixel along each side: enough to see every input pixel it covers.
+		const int nAcross = std::clamp( ( map.m_nWidth + nWidth - 1 ) / nWidth, 1, 16 );
+		const int nDown = std::clamp( ( map.m_nHeight + nHeight - 1 ) / nHeight, 1, 16 );
+		// At() reads pixel centres from 0 at the first to 1 at the last; an output pixel's
+		// middle lies at (i + 0.5) / width of the picture's extent.
+		const auto toU = [ & ]( double x ) { return map.m_nWidth > 1 ? ( x * map.m_nWidth - 0.5 ) / ( map.m_nWidth - 1 ) : 0.5; };
+		const auto toV = [ & ]( double y ) { return map.m_nHeight > 1 ? 1.0 - ( y * map.m_nHeight - 0.5 ) / ( map.m_nHeight - 1 ) : 0.5; };
+		ParallelFor( static_cast<std::size_t>( nHeight ), 16, [ & ]( std::size_t nBegin, std::size_t nEnd ) {
+			for ( std::size_t j = nBegin; j < nEnd; j++ )
+				for ( int i = 0; i < nWidth; i++ )
+				{
+					double flSum = 0.0;
+					for ( int b = 0; b < nDown; b++ )
+						for ( int a = 0; a < nAcross; a++ )
+							flSum += map.At( toU( ( i + ( a + 0.5 ) / nAcross ) / nWidth ), toV( ( static_cast<double>( j ) + ( b + 0.5 ) / nDown ) / nHeight ) );
+					result.m_Heights[ j * static_cast<std::size_t>( nWidth ) + static_cast<std::size_t>( i ) ] = static_cast<float>( flSum / ( nAcross * nDown ) );
+				}
+		} );
+	}
+	if ( convert.m_bNormalise )
+	{
+		const auto [ pLow, pHigh ] = std::ranges::minmax_element( result.m_Heights );
+		const float flLow = *pLow;
+		const float flRange = *pHigh - *pLow;
+		for ( float &flHeight : result.m_Heights )
+			flHeight = flRange > 0.0f ? ( flHeight - flLow ) / flRange : 0.0f;
+	}
+	if ( convert.m_bInvert )
+		for ( float &flHeight : result.m_Heights )
+			flHeight = 1.0f - flHeight;
+	const auto row = [ & ]( int j ) { return result.m_Heights.begin() + static_cast<std::ptrdiff_t>( j ) * nWidth; };
+	if ( convert.m_bFlipHorizontal )
+		for ( int j = 0; j < nHeight; j++ )
+			std::reverse( row( j ), row( j ) + nWidth );
+	if ( convert.m_bFlipVertical )
+		for ( int j = 0; j < nHeight / 2; j++ )
+			std::swap_ranges( row( j ), row( j ) + nWidth, row( nHeight - 1 - j ) );
+	return result;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Every triangle drawn into the grid from above, keeping the highest z at each
+//          pixel's middle; then holes filled by passes taking the average of their filled
+//          neighbours, so a gap between displacements doesn't read as a pit.
+//-----------------------------------------------------------------------------
+std::optional<DisplacementHeightmap_t> HeightmapFromDisplacements( const CScene &scene, std::span<const std::uint32_t> objects, int nLongSide, std::string *pError )
+{
+	std::vector<DispMesh_t> meshes;
+	const auto &solids = scene.m_Map.m_Solids;
+	for ( std::size_t s = 0; s < solids.size() && s < scene.m_Solids.size(); s++ )
+	{
+		const Solid_t &solid = solids[ s ];
+		if ( solid.m_bDeleted )
+			continue;
+		if ( !objects.empty() && std::ranges::find( objects, scene.SolidObject( s ) ) == objects.end() )
+			continue;
+		for ( const FaceGeometry_t &face : scene.m_Solids[ s ].m_Faces )
+		{
+			if ( face.m_nSide >= solid.m_Sides.size() || !solid.m_Sides[ face.m_nSide ].m_pDisp )
+				continue;
+			if ( std::optional<DispMesh_t> mesh = BuildDisplacement( *solid.m_Sides[ face.m_nSide ].m_pDisp, face ) )
+				meshes.push_back( std::move( *mesh ) );
+		}
+	}
+	if ( meshes.empty() )
+	{
+		if ( pError )
+			*pError = objects.empty() ? "the map has no displacements" : "nothing selected has a displacement";
+		return std::nullopt;
+	}
+	DisplacementHeightmap_t result;
+	result.m_nDisplacements = meshes.size();
+	Box_t bounds;
+	double flSpacing = 0.0;
+	for ( const DispMesh_t &mesh : meshes )
+	{
+		const Box_t meshBounds = mesh.GetBounds();
+		bounds.Add( meshBounds );
+		// The densest spacing: a side of the face's flat corners over its points.
+		if ( mesh.m_nSize > 1 )
+		{
+			const double flSide = std::min( std::hypot( mesh.m_Corners[ 1 ][ 0 ] - mesh.m_Corners[ 0 ][ 0 ], mesh.m_Corners[ 1 ][ 1 ] - mesh.m_Corners[ 0 ][ 1 ] ), std::hypot( mesh.m_Corners[ 3 ][ 0 ] - mesh.m_Corners[ 0 ][ 0 ], mesh.m_Corners[ 3 ][ 1 ] - mesh.m_Corners[ 0 ][ 1 ] ) );
+			const double flStep = flSide / ( mesh.m_nSize - 1 );
+			if ( flStep > 0.5 && ( flSpacing == 0.0 || flStep < flSpacing ) )
+				flSpacing = flStep;
+		}
+	}
+	result.m_Bounds = bounds;
+	const double flSizeX = std::max( bounds.m_Maxs[ 0 ] - bounds.m_Mins[ 0 ], 1.0 );
+	const double flSizeY = std::max( bounds.m_Maxs[ 1 ] - bounds.m_Mins[ 1 ], 1.0 );
+	const double flLonger = std::max( flSizeX, flSizeY );
+	if ( nLongSide <= 0 )
+		nLongSide = flSpacing > 0.0 ? static_cast<int>( std::lround( flLonger / flSpacing ) ) + 1 : 512;
+	nLongSide = std::clamp( nLongSide, 2, MAX_HEIGHTMAP_SIDE );
+	const int nWidth = std::max( 2, static_cast<int>( std::lround( nLongSide * flSizeX / flLonger ) ) );
+	const int nHeight = std::max( 2, static_cast<int>( std::lround( nLongSide * flSizeY / flLonger ) ) );
+	const double flLow = bounds.m_Mins[ 2 ];
+	const double flRange = bounds.m_Maxs[ 2 ] - bounds.m_Mins[ 2 ];
+	// Pixel middles span the bounds edge to edge, as the Terrain Generator reads a picture
+	// (its first and last samples on the box's sides), so a picture exported and imported
+	// into the same box gives the same ground.
+	const double flStepX = flSizeX / ( nWidth - 1 );
+	const double flStepY = flSizeY / ( nHeight - 1 );
+	constexpr float NONE = -std::numeric_limits<float>::infinity();
+	std::vector<float> heights( static_cast<std::size_t>( nWidth ) * static_cast<std::size_t>( nHeight ), NONE );
+	for ( const DispMesh_t &mesh : meshes )
+	{
+		for ( std::size_t t = 0; t + 2 < mesh.m_Indices.size(); t += 3 )
+		{
+			const Point_t &a = mesh.m_Points[ mesh.m_Indices[ t ] ];
+			const Point_t &b = mesh.m_Points[ mesh.m_Indices[ t + 1 ] ];
+			const Point_t &c = mesh.m_Points[ mesh.m_Indices[ t + 2 ] ];
+			const double flArea = ( b[ 0 ] - a[ 0 ] ) * ( c[ 1 ] - a[ 1 ] ) - ( c[ 0 ] - a[ 0 ] ) * ( b[ 1 ] - a[ 1 ] );
+			if ( std::abs( flArea ) < 1e-9 )
+				continue; // upright, seen edge on from above
+			// In pixel units: column i at x, row j counted down from the greatest y.
+			const auto col = [ & ]( double x ) { return ( x - bounds.m_Mins[ 0 ] ) / flStepX; };
+			const auto row = [ & ]( double y ) { return ( bounds.m_Maxs[ 1 ] - y ) / flStepY; };
+			const int i0 = std::max( 0, static_cast<int>( std::ceil( std::min( { col( a[ 0 ] ), col( b[ 0 ] ), col( c[ 0 ] ) } ) - 1e-6 ) ) );
+			const int i1 = std::min( nWidth - 1, static_cast<int>( std::floor( std::max( { col( a[ 0 ] ), col( b[ 0 ] ), col( c[ 0 ] ) } ) + 1e-6 ) ) );
+			const int j0 = std::max( 0, static_cast<int>( std::ceil( std::min( { row( a[ 1 ] ), row( b[ 1 ] ), row( c[ 1 ] ) } ) - 1e-6 ) ) );
+			const int j1 = std::min( nHeight - 1, static_cast<int>( std::floor( std::max( { row( a[ 1 ] ), row( b[ 1 ] ), row( c[ 1 ] ) } ) + 1e-6 ) ) );
+			for ( int j = j0; j <= j1; j++ )
+			{
+				const double y = bounds.m_Maxs[ 1 ] - j * flStepY;
+				for ( int i = i0; i <= i1; i++ )
+				{
+					const double x = bounds.m_Mins[ 0 ] + i * flStepX;
+					// Barycentric weights; a little slack so pixels on a shared edge are hit.
+					const double wb = ( ( x - a[ 0 ] ) * ( c[ 1 ] - a[ 1 ] ) - ( c[ 0 ] - a[ 0 ] ) * ( y - a[ 1 ] ) ) / flArea;
+					const double wc = ( ( b[ 0 ] - a[ 0 ] ) * ( y - a[ 1 ] ) - ( x - a[ 0 ] ) * ( b[ 1 ] - a[ 1 ] ) ) / flArea;
+					const double wa = 1.0 - wb - wc;
+					if ( wa < -1e-6 || wb < -1e-6 || wc < -1e-6 )
+						continue;
+					const double z = wa * a[ 2 ] + wb * b[ 2 ] + wc * c[ 2 ];
+					float &flHeight = heights[ static_cast<std::size_t>( j ) * static_cast<std::size_t>( nWidth ) + static_cast<std::size_t>( i ) ];
+					flHeight = std::max( flHeight, static_cast<float>( flRange > 0.0 ? ( z - flLow ) / flRange : 0.0 ) );
+				}
+			}
+		}
+	}
+	result.m_nHoles = static_cast<std::size_t>( std::ranges::count( heights, NONE ) );
+	// Holes filled from the outside in; what no pass reaches (none filled at all) is black.
+	for ( std::size_t nLeft = result.m_nHoles; nLeft > 0; )
+	{
+		std::vector<float> next = heights;
+		std::size_t nFilled = 0;
+		for ( int j = 0; j < nHeight; j++ )
+		{
+			for ( int i = 0; i < nWidth; i++ )
+			{
+				const std::size_t n = static_cast<std::size_t>( j ) * static_cast<std::size_t>( nWidth ) + static_cast<std::size_t>( i );
+				if ( heights[ n ] != NONE )
+					continue;
+				double flSum = 0.0;
+				int nCount = 0;
+				for ( int b = std::max( 0, j - 1 ); b <= std::min( nHeight - 1, j + 1 ); b++ )
+					for ( int a = std::max( 0, i - 1 ); a <= std::min( nWidth - 1, i + 1 ); a++ )
+						if ( const float flNeighbour = heights[ static_cast<std::size_t>( b ) * static_cast<std::size_t>( nWidth ) + static_cast<std::size_t>( a ) ]; flNeighbour != NONE )
+						{
+							flSum += flNeighbour;
+							nCount++;
+						}
+				if ( nCount > 0 )
+				{
+					next[ n ] = static_cast<float>( flSum / nCount );
+					nFilled++;
+				}
+			}
+		}
+		heights = std::move( next );
+		if ( nFilled == 0 )
+		{
+			std::ranges::replace( heights, NONE, 0.0f );
+			break;
+		}
+		nLeft -= nFilled;
+	}
+	result.m_Map.m_nWidth = result.m_Map.m_nSourceWidth = nWidth;
+	result.m_Map.m_nHeight = result.m_Map.m_nSourceHeight = nHeight;
+	result.m_Map.m_nBits = 16;
+	result.m_Map.m_Heights = std::move( heights );
+	return result;
 }
 
 } // namespace vt::map

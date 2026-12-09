@@ -26,7 +26,11 @@
 #include "bsp/Decompile.h"
 #include "bsp/Faces.h"
 #include "map/Compile.h"
+#include "map/Fgd.h"
 #include "map/GameConfig.h"
+#include "map/Scene.h"
+#include "map/TerrainImage.h"
+#include "map/Vmf.h"
 #include "vfs/Vfs.h"
 
 int MapCommand( int argc, char **argv );
@@ -66,6 +70,18 @@ const char *const MAP_USAGE = R"(vomit-tools-cli map: Hammer maps
   vomit-tools-cli map faces <map.bsp> [--ldr]
       Reads a compiled map's faces as the game draws them, with its baked light (the HDR
       compile's unless --ldr), and counts what it found.
+  vomit-tools-cli map heightmap <map.vmf|map.bsp> <out> [--size <pixels>] [--bits 8|16]
+      Writes the map's displacements as a height map seen from above: the lowest point
+      black, the highest white, the top of the picture the map's north (greatest y). --size
+      is the longer side (else one pixel a point of the densest displacement, at most 4096).
+      The extension picks the format: .png, .pgm, .tga, .bmp, .jpg, .r16 or .raw (16 bits
+      a sample where the format can, unless --bits 8). The heights' range and the bounds
+      are printed, to bring it back at the same size.
+  vomit-tools-cli map heightmap-convert <in> <out> [--width <n>] [--height <n>]
+                  [--normalise] [--invert] [--flip-x] [--flip-y] [--bits 8|16]
+      Converts a height map between formats (any the Terrain Generator imports in, as
+      above out), resized (one side given keeps the shape), stretched to the whole range,
+      inverted or flipped.
 
 Exit code 0 when everything ran, 2 when the map leaked, 1 otherwise.
 )";
@@ -505,6 +521,121 @@ int Faces( const std::vector<std::string> &inputs, const std::set<std::string> &
 	return 0;
 }
 
+//-----------------------------------------------------------------------------
+// Purpose: A number option, or nDefault when not given; empty when it doesn't read.
+//-----------------------------------------------------------------------------
+std::optional<int> IntOption( const std::map<std::string, std::string> &options, const char *pszName, int nDefault )
+{
+	const auto it = options.find( pszName );
+	if ( it == options.end() )
+		return nDefault;
+	try
+	{
+		std::size_t nUsed = 0;
+		const int n = std::stoi( it->second, &nUsed );
+		if ( nUsed == it->second.size() && n >= 0 )
+			return n;
+	}
+	catch ( const std::exception & )
+	{
+	}
+	std::fprintf( stderr, "map: %s takes a whole number, not %s\n", pszName, it->second.c_str() );
+	return std::nullopt;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: map heightmap: a map's displacements as a height map (a .bsp decompiled first).
+//-----------------------------------------------------------------------------
+int ExportHeightmap( const std::vector<std::string> &inputs, const std::map<std::string, std::string> &options )
+{
+	if ( inputs.size() != 2 )
+	{
+		std::fprintf( stderr, "map heightmap: give the map and the picture to write\n" );
+		return 1;
+	}
+	const std::optional<int> size = IntOption( options, "--size", 0 );
+	const std::optional<int> bits = IntOption( options, "--bits", 16 );
+	if ( !size || !bits )
+		return 1;
+	const fs::path path( inputs[ 0 ] );
+	std::string szError;
+	std::optional<vt::map::CMap> map;
+	std::string szExtension = path.extension().string();
+	std::ranges::transform( szExtension, szExtension.begin(), []( unsigned char ch ) { return static_cast<char>( std::tolower( ch ) ); } );
+	if ( szExtension == ".bsp" )
+	{
+		std::ifstream in( path, std::ios::binary );
+		const std::vector<char> data( ( std::istreambuf_iterator<char>( in ) ), std::istreambuf_iterator<char>() );
+		const auto text = vt::bsp::DecompileToVmf( std::as_bytes( std::span( data ) ), nullptr, &szError, vt::bsp::DecompileOptionsFor( path ) );
+		if ( text )
+			map = vt::map::ReadVmf( std::vector<char>( text->begin(), text->end() ), {}, &szError );
+	}
+	else
+	{
+		map = vt::map::ReadVmfFile( path, {}, &szError );
+	}
+	if ( !map )
+	{
+		std::fprintf( stderr, "map heightmap: %s: %s\n", inputs[ 0 ].c_str(), szError.c_str() );
+		return 1;
+	}
+	const std::unique_ptr<vt::map::CScene> pScene = vt::map::BuildScene( std::move( *map ), std::make_shared<vt::map::CFgd>() );
+	const auto heights = pScene ? vt::map::HeightmapFromDisplacements( *pScene, {}, *size, &szError ) : std::nullopt;
+	if ( !heights )
+	{
+		std::fprintf( stderr, "map heightmap: %s\n", szError.c_str() );
+		return 1;
+	}
+	if ( !vt::map::WriteHeightmapFile( inputs[ 1 ], heights->m_Map, *bits, &szError ) )
+	{
+		std::fprintf( stderr, "map heightmap: %s\n", szError.c_str() );
+		return 1;
+	}
+	const vt::map::Box_t &box = heights->m_Bounds;
+	std::printf( "%s: %d x %d from %zu displacements; black %g, white %g; x %g to %g, y %g to %g%s\n", inputs[ 1 ].c_str(), heights->m_Map.m_nWidth, heights->m_Map.m_nHeight, heights->m_nDisplacements, box.m_Mins[ 2 ], box.m_Maxs[ 2 ], box.m_Mins[ 0 ], box.m_Maxs[ 0 ], box.m_Mins[ 1 ], box.m_Maxs[ 1 ],
+		heights->m_nHoles ? ( "; " + std::to_string( heights->m_nHoles ) + " pixels between displacements filled" ).c_str() : "" );
+	return 0;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: map heightmap-convert: a height map in another format, size or range.
+//-----------------------------------------------------------------------------
+int ConvertHeightmapFile( const std::vector<std::string> &inputs, const std::map<std::string, std::string> &options, const std::set<std::string> &switches )
+{
+	if ( inputs.size() != 2 )
+	{
+		std::fprintf( stderr, "map heightmap-convert: give the height map to read and the one to write\n" );
+		return 1;
+	}
+	const std::optional<int> width = IntOption( options, "--width", 0 );
+	const std::optional<int> height = IntOption( options, "--height", 0 );
+	const std::optional<int> bits = IntOption( options, "--bits", 16 );
+	if ( !width || !height || !bits )
+		return 1;
+	std::string szError;
+	const std::optional<vt::map::Heightmap_t> in = vt::map::ReadHeightmapFile( inputs[ 0 ], &szError );
+	if ( !in )
+	{
+		std::fprintf( stderr, "map heightmap-convert: %s\n", szError.c_str() );
+		return 1;
+	}
+	vt::map::HeightmapConvert_t convert;
+	convert.m_nWidth = *width;
+	convert.m_nHeight = *height;
+	convert.m_bNormalise = switches.contains( "--normalise" ) || switches.contains( "--normalize" );
+	convert.m_bInvert = switches.contains( "--invert" );
+	convert.m_bFlipHorizontal = switches.contains( "--flip-x" );
+	convert.m_bFlipVertical = switches.contains( "--flip-y" );
+	const vt::map::Heightmap_t out = vt::map::ConvertHeightmap( *in, convert );
+	if ( !vt::map::WriteHeightmapFile( inputs[ 1 ], out, *bits, &szError ) )
+	{
+		std::fprintf( stderr, "map heightmap-convert: %s\n", szError.c_str() );
+		return 1;
+	}
+	std::printf( "%s: %d x %d (%d-bit, %d x %d) to %d x %d\n", inputs[ 1 ].c_str(), in->m_nSourceWidth, in->m_nSourceHeight, in->m_nBits, in->m_nWidth, in->m_nHeight, out.m_nWidth, out.m_nHeight );
+	return 0;
+}
+
 } // namespace
 
 //-----------------------------------------------------------------------------
@@ -521,7 +652,7 @@ int MapCommand( int argc, char **argv )
 	std::vector<std::string> inputs;
 	std::map<std::string, std::string> options;
 	std::set<std::string> switches;
-	static const std::set<std::string> VALUED = { "--game", "--vbsp", "--vvis", "--vrad", "--game-exe", "--bspdir", "--game-parameters", "--sequence", "--sequences" };
+	static const std::set<std::string> VALUED = { "--size", "--bits", "--width", "--height", "--game", "--vbsp", "--vvis", "--vrad", "--game-exe", "--bspdir", "--game-parameters", "--sequence", "--sequences" };
 	for ( int i = 1; i < argc; i++ )
 	{
 		const std::string szArgument = argv[ i ];
@@ -558,6 +689,14 @@ int MapCommand( int argc, char **argv )
 	if ( szCommand == "faces" )
 	{
 		return Faces( inputs, switches );
+	}
+	if ( szCommand == "heightmap" )
+	{
+		return ExportHeightmap( inputs, options );
+	}
+	if ( szCommand == "heightmap-convert" )
+	{
+		return ConvertHeightmapFile( inputs, options, switches );
 	}
 	std::fprintf( stderr, "map: unknown command %s\n\n%s", szCommand.c_str(), MAP_USAGE );
 	return 1;

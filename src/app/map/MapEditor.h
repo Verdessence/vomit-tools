@@ -427,6 +427,9 @@ public:
 	// it while the panel shows (Preview). Create adds the displacements, with the current texture,
 	// as one group in one undo step.
 	void ShowTerrainGenerator();
+	// Tools > Height Map Converter…: the map's displacements (the selected ones, or all) or a
+	// file written as a height map.
+	void ShowHeightmapConverter();
 	[[nodiscard]] const std::vector<std::pair<vt::map::Point_t, vt::map::Point_t>> &GetTerrainLines() const { return m_TerrainLines; }
 	// The Terrain Generator's control points while the views show them (to look at; the
 	// spline tool lays them out): the block tool up with a box, the panel showing a landform
