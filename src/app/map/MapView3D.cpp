@@ -55,6 +55,9 @@
 #include "map/MapConstants.h"
 #include "map/MapDocument.h"
 #include "map/MapEditor.h"
+#include "map/MapSplineTool.h"
+#include "map/MapTerrain.h"
+#include "map/Spline.h"
 #include "map/MapScreenEffect.h"
 #include "map/MapPhysics.h"
 #include "DemoHud.h"
@@ -1965,6 +1968,66 @@ std::pair<vt::map::Point_t, vt::map::Point_t> CMapView3D::BoxRay( QPointF at ) c
 //          them) and the point, in the box's own measures. None when it misses, or from inside
 //          the box.
 //-----------------------------------------------------------------------------
+// Purpose: Over everything, as the ground's lines: each path's curve, each point's square
+//          (the chosen ones light, numbered as the panel's list) and a stalk down to the box's
+//          floor so a point's height reads.
+//-----------------------------------------------------------------------------
+void CMapView3D::PaintTerrainPoints( QPainter &painter, const vt::map::CViewCamera &camera ) const
+{
+	const std::vector<vt::map::TerrainControlPoint_t> *pPoints = m_Editor.GetTerrainControlPoints();
+	if ( !pPoints || !m_Editor.GetNewBox() )
+		return;
+	const CMapTerrainPanel &panel = m_Editor.GetTerrain();
+	const double flFloor = m_Editor.GetNewBox()->m_Mins[ 2 ];
+	const QColor color{ 255, 170, 60 };
+	const auto drawLine = [ & ]( const vt::map::Point_t &a, const vt::map::Point_t &b ) {
+		if ( const auto line = camera.ProjectLine( a, b ) )
+			painter.drawLine( QPointF{ line->first[ 0 ], line->first[ 1 ] }, QPointF{ line->second[ 0 ], line->second[ 1 ] } );
+	};
+	painter.setRenderHint( QPainter::Antialiasing, true );
+	painter.setPen( QPen{ color, 1.5 } );
+	// Each curve one call where it can be seen whole; clipped a piece at a time where not.
+	for ( const std::vector<vt::map::Point_t> &curve : panel.GetControlCurves() )
+	{
+		QPolygonF run;
+		const auto flush = [ & ] {
+			CMapSplineTool::DrawCurve( painter, run, false );
+			run.clear();
+		};
+		for ( std::size_t i = 0; i < curve.size(); i++ )
+		{
+			if ( const auto p = camera.Project( curve[ i ] ) )
+			{
+				run << QPointF{ ( *p )[ 0 ], ( *p )[ 1 ] };
+				continue;
+			}
+			flush();
+			if ( i > 0 )
+				drawLine( curve[ i - 1 ], curve[ i ] );
+		}
+		flush();
+	}
+	painter.setPen( QPen{ color, 0, Qt::DotLine } );
+	for ( const vt::map::TerrainControlPoint_t &point : *pPoints )
+		drawLine( point.m_Position, { point.m_Position[ 0 ], point.m_Position[ 1 ], flFloor } );
+	painter.setRenderHint( QPainter::Antialiasing, false );
+	const double flSize = CPreferences::Instance().GetMapPreferences().m_nHandleSize;
+	for ( std::size_t n = 0; n < pPoints->size(); n++ )
+	{
+		const auto p = camera.Project( ( *pPoints )[ n ].m_Position );
+		if ( !p )
+			continue;
+		const QRectF square{ ( *p )[ 0 ] - flSize / 2.0, ( *p )[ 1 ] - flSize / 2.0, flSize, flSize };
+		painter.setPen( QPen{ Qt::black, 0 } );
+		painter.setBrush( panel.IsControlPointChosen( static_cast<int>( n ) ) ? QColor{ 255, 230, 160 } : color );
+		painter.drawRect( square );
+		painter.setPen( color );
+		painter.drawText( square.topRight() + QPointF{ 3.0, 0.0 }, QString::number( n + 1 ) );
+	}
+	painter.setBrush( Qt::NoBrush );
+}
+
+//-----------------------------------------------------------------------------
 std::optional<std::pair<int, vt::map::Point_t>> CMapView3D::BoxSurfaceAt( QPointF at ) const
 {
 	const std::optional<vt::map::Box_t> &box = m_Editor.GetBlockBox();
@@ -3520,7 +3583,9 @@ void CMapView3D::PaintTools( QPainter &painter )
 		for ( const vt::map::PathLink_t &link : GetDocument().GetPathLinks() )
 			if ( GetDocument().IsShown( pScene->EntityObject( link.m_nFrom ) ) && GetDocument().IsShown( pScene->EntityObject( link.m_nTo ) ) )
 				paths.push_back( &link );
-	if ( !box && !marker && !gizmo && faces.empty() && !pointfile && !bBrush && !bWalkable && !bOverlay && !m_ModalTransform && helpers.empty() && paths.empty() )
+	const std::vector<std::pair<vt::map::Point_t, vt::map::Point_t>> &terrain = m_Editor.GetTerrainLines();
+	const bool bTerrainPoints = m_Editor.GetTerrainControlPoints() && !m_Editor.GetTerrainControlPoints()->empty();
+	if ( !box && !marker && !gizmo && faces.empty() && !pointfile && !bBrush && !bWalkable && !bOverlay && !m_ModalTransform && helpers.empty() && paths.empty() && terrain.empty() && !bTerrainPoints )
 	{
 		return;
 	}
@@ -3598,6 +3663,20 @@ void CMapView3D::PaintTools( QPainter &painter )
 		painter.setBrush( Qt::NoBrush );
 		painter.setRenderHint( QPainter::Antialiasing, false );
 	}
+	if ( !terrain.empty() )
+	{
+		// The Terrain Generator's ground over the box being drawn, over everything: thousands of
+		// lines, so in one call and not smoothed (smoothed, one by one, they took most of a frame).
+		std::vector<QLineF> lines;
+		lines.reserve( terrain.size() );
+		for ( const auto &[ a, b ] : terrain )
+			if ( const auto line = camera.ProjectLine( a, b ) )
+				lines.emplace_back( QPointF{ line->first[ 0 ], line->first[ 1 ] }, QPointF{ line->second[ 0 ], line->second[ 1 ] } );
+		painter.setPen( QPen{ QColor{ 120, 230, 120, 170 }, 0.0 } );
+		painter.drawLines( lines.data(), static_cast<int>( lines.size() ) );
+	}
+	if ( bTerrainPoints )
+		PaintTerrainPoints( painter, camera );
 	// The texture tool's faces, tinted (over everything: a face behind another still shows). A
 	// displacement shows as its triangles, tinted, with its grid, as Hammer shows a selected one
 	// (the Displacement tab's masks leave out either).

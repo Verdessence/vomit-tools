@@ -28,6 +28,7 @@
 #include "map/Raster.h"
 #include "map/Instance.h"
 #include "map/Scene.h"
+#include "map/Terrain.h"
 
 class QScrollBar;
 
@@ -173,6 +174,9 @@ private:
 	void PaintTools( QPainter &painter ) const;
 	void PaintCamera( QPainter &painter ) const;
 	void PaintWalker( QPainter &painter, const CMapView3D &walker ) const;
+	// The Terrain Generator's control points under the block tool's box, to look at (the
+	// spline tool lays them out): their sizes, their paths' curves and numbered squares.
+	void PaintTerrainPoints( QPainter &painter ) const;
 	void PaintSavedCameras( QPainter &painter ) const;
 	void PressCamera( QPointF at, Qt::KeyboardModifiers modifiers );
 	void DragCamera( QPointF at, Qt::KeyboardModifiers modifiers );

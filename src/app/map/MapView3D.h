@@ -137,6 +137,9 @@ public:
 	[[nodiscard]] std::optional<BoxArrow_t> BoxArrow( const vt::map::Box_t &box, int nFace ) const;
 	[[nodiscard]] int BoxHandleAt( QPointF at ) const;
 	[[nodiscard]] std::optional<std::pair<int, vt::map::Point_t>> BoxSurfaceAt( QPointF at ) const;
+	// The Terrain Generator's control points under the block tool's box, to look at (the
+	// spline tool lays them out): their paths' curves, squares and stalks down to the floor.
+	void PaintTerrainPoints( QPainter &painter, const vt::map::CViewCamera &camera ) const;
 	void DragBox( QPointF at, Qt::KeyboardModifiers modifiers );
 	void EndBoxDrag( bool bCommit );
 	// A new box dragged out in the view: on the world grid's plane while it shows, else on the

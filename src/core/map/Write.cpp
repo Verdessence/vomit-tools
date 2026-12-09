@@ -1103,6 +1103,48 @@ std::string CWriter::Run()
 		}
 	}
 
+	// Changed terrains: a "vomit_terrain" block each, as splines' are written.
+	if ( m_Map.m_bTerrainsChanged )
+	{
+		const std::string nl{ m_szNewline };
+		std::string szBlocks;
+		for ( const TerrainRecord_t &terrain : m_Map.m_Terrains )
+		{
+			std::string szPieces;
+			for ( const int nId : terrain.m_Pieces )
+			{
+				szPieces += ( szPieces.empty() ? "" : " " ) + std::to_string( nId );
+			}
+			szBlocks += "vomit_terrain" + nl + "{" + nl;
+			szBlocks += "\t" + Pair( "id", std::to_string( terrain.m_nId ) ) + nl;
+			for ( const auto &[ szKey, szValue ] : terrain.m_Keys )
+			{
+				szBlocks += "\t" + Pair( szKey, szValue ) + nl;
+			}
+			szBlocks += "\t" + Pair( "pieces", szPieces ) + nl;
+			szBlocks += "\t" + Pair( "groupid", std::to_string( terrain.m_nGroup ) ) + nl;
+			szBlocks += "}" + nl;
+		}
+		if ( m_Map.m_TerrainSpans.empty() )
+		{
+			if ( !szBlocks.empty() )
+			{
+				const bool bEndsLine = m_szText.empty() || m_szText.back() == '\n';
+				Replace( m_szText.size(), 0, ( bEndsLine ? std::string{} : nl ) + szBlocks );
+			}
+		}
+		else
+		{
+			for ( std::size_t i = 0; i < m_Map.m_TerrainSpans.size(); i++ )
+			{
+				const Span_t span = m_Map.m_TerrainSpans[ i ];
+				const std::size_t nStart = LineStart( span.m_nOffset );
+				const std::size_t nEnd = LineEnd( span.m_nOffset + span.m_nLength );
+				Replace( nStart, nEnd - nStart, i == 0 ? szBlocks : std::string{} );
+			}
+		}
+	}
+
 	// Changed visgroups: a fresh "visgroups" block where the first one read was (the others
 	// removed), else where Hammer puts it, before the view settings and the world.
 	if ( m_Map.m_bVisgroupsChanged )

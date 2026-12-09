@@ -343,7 +343,7 @@ void CMapDocument::Preview( const vt::map::MapEdit_t &edit, bool bDisplacements 
 			return false;
 		return std::ranges::none_of( entry.second.m_Sides, []( const vt::map::Side_t &side ) { return side.m_nMaterial == vt::map::NEW_MATERIAL; } );
 	} );
-	const bool bExistingObjects = !bDisplacements && ( !edit.m_Solids.empty() || !edit.m_Entities.empty() ) && bExistingSolids && !edit.m_World && edit.m_Groups.empty() && edit.m_RemovedGroups.empty() && !edit.m_Cordons && !edit.m_Splines &&
+	const bool bExistingObjects = !bDisplacements && ( !edit.m_Solids.empty() || !edit.m_Entities.empty() ) && bExistingSolids && !edit.m_World && edit.m_Groups.empty() && edit.m_RemovedGroups.empty() && !edit.m_Cordons && !edit.m_Splines && !edit.m_Terrains &&
 		std::ranges::all_of( edit.m_Entities, [ & ]( const auto &entry ) { return entry.first < base.m_Entities.size() && !entry.second.m_bDeleted; } );
 	// A copy preview introduces object IDs and placements. Keep the ordinary edit path for the
 	// rest of that gesture so dropping Shift also removes its temporary resources.

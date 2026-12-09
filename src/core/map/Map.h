@@ -242,6 +242,20 @@ struct Spline_t
 	friend bool operator==( const Spline_t &, const Spline_t & ) = default;
 };
 
+// A terrain the Terrain Generator made (map/Terrain.h), kept so its control points can be laid
+// out again and the ground made anew in place: its box, numbers and points as keys
+// (TerrainKeys, in the order written), and the solids it made. Kept in a "vomit_terrain" block
+// of its own, which Hammer skips as it skips any block it doesn't know.
+struct TerrainRecord_t
+{
+	int m_nId = 0;
+	std::vector<std::pair<std::string, std::string>> m_Keys;
+	std::vector<int> m_Pieces; // the ids of the solids it made
+	int m_nGroup = 0;          // the group they are in; 0 for none
+
+	friend bool operator==( const TerrainRecord_t &, const TerrainRecord_t & ) = default;
+};
+
 // A block the reader keeps but doesn't look into (Hammer++'s "palette_plus", "quickhide"...).
 struct RawBlock_t
 {
@@ -305,6 +319,9 @@ public:
 	std::vector<Spline_t> m_Splines;
 	std::vector<Span_t> m_SplineSpans;   // the "vomit_spline" blocks as read
 	bool m_bSplinesChanged = false;      // the writer puts fresh blocks in their place
+	std::vector<TerrainRecord_t> m_Terrains;
+	std::vector<Span_t> m_TerrainSpans;  // the "vomit_terrain" blocks as read
+	bool m_bTerrainsChanged = false;     // the writer puts fresh blocks in their place
 	std::vector<RawBlock_t> m_RawBlocks;
 	std::vector<std::string> m_Materials; // each once, lower case with '/'
 	std::vector<Span_t> m_TopBlocks;      // every top-level block, in file order

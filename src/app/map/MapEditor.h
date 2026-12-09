@@ -32,6 +32,7 @@ class CLoadingView;
 #include "map/DispEdit.h"
 #include "map/Prefab.h"
 #include "map/Primitives.h"
+#include "map/Terrain.h"
 #include "map/Faces.h"
 #include "map/Vertex.h"
 #include "map/BrushMesh.h"
@@ -43,6 +44,15 @@ class CLoadingView;
 #include "map/MapView.h"
 
 enum class MapAsset_t : int;
+
+// What Enter (and the box's menu) makes of the block tool's box: the toggle at the top of New
+// Objects, which also shows only that kind's settings.
+enum class NewObjectKind_t : int
+{
+	NEW_OBJECT_KIND_PRIMITIVE,
+	NEW_OBJECT_KIND_BUILDING,
+	NEW_OBJECT_KIND_TERRAIN,
+};
 class CMapBrushEdit;
 class CMapCheckPanel;
 class CMapVisibility;
@@ -55,6 +65,11 @@ class CMapPhysicsTool;
 class CMapRecentPanel;
 class CMapBuildingPanel;
 class CMapTerrainPanel;
+class CTerrainJobs;
+namespace vt::map
+{
+class CWalkWorld;
+}
 class CMapPropperPanel;
 class CBuildingPreview;
 class CMapFilterControl;
@@ -70,6 +85,7 @@ class CMapQuadSplitter;
 class QTimer;
 class QAction;
 class QActionGroup;
+class QButtonGroup;
 class QComboBox;
 class QToolButton;
 class QSpinBox;
@@ -387,13 +403,32 @@ public:
 	// bounds); Create adds the template's brushes as one group in one undo step.
 	void ShowBuildingGenerator();
 	void CreateBuilding();
-	// Tools > Terrain Generator: its panel, folded under New Objects with the same box; Create
-	// adds the displacements, with the current texture, as one group in one undo step.
+	// New Objects' toggle (kept in QSettings map/newObjectsKind), and the chosen kind made in
+	// the block tool's box, as Enter does.
+	[[nodiscard]] NewObjectKind_t GetNewObjectKind() const { return m_nNewObjectKind; }
+	void SetNewObjectKind( NewObjectKind_t nKind );
+	void CreateNewObject();
+	// Tools > Terrain Generator: its panel, chosen in New Objects' toggle, and the block tool taken up:
+	// the panel takes the block tool's box whenever it changes, and the views draw the ground over
+	// it while the panel shows (Preview). Create adds the displacements, with the current texture,
+	// as one group in one undo step.
 	void ShowTerrainGenerator();
+	[[nodiscard]] const std::vector<std::pair<vt::map::Point_t, vt::map::Point_t>> &GetTerrainLines() const { return m_TerrainLines; }
+	// The Terrain Generator's control points while the views show them (to look at; the
+	// spline tool lays them out): the block tool up with a box, the panel showing a landform
+	// that takes them. Null otherwise.
+	[[nodiscard]] const std::vector<vt::map::TerrainControlPoint_t> *GetTerrainControlPoints() const;
+	// The panel's numbers made to suit its box and what is around it.
+	void SuggestTerrain();
 	// Walking as the game's player in the active 3D view, or the first one; false when no pane
 	// shows one or there is nowhere to stand.
 	bool Walk();
-	void CreateTerrain();
+	// Made from the panel, kept in the map with its points; while the panel edits a terrain
+	// made before, made again in place. False with a status message when it can't be.
+	bool CreateTerrain();
+	// A selected piece's terrain (one the map keeps) taken up: the panel holds it and the spline
+	// tool lays out its points.
+	bool EditTerrainOf( std::uint32_t nObject );
 	[[nodiscard]] CMapTerrainPanel &GetTerrain() { return *m_pTerrain; }
 	// Tools > Propper (Ctrl+Shift+P): its panel shown.
 	void ShowPropper();
@@ -676,7 +711,17 @@ private:
 	CMapRecentPanel *m_pRecent = nullptr;
 	CMapBuildingPanel *m_pBuilding = nullptr;
 	CMapTerrainPanel *m_pTerrain = nullptr;
-	QToolButton *m_pTerrainFold = nullptr;
+	std::vector<std::pair<vt::map::Point_t, vt::map::Point_t>> m_TerrainLines; // the ground over the box, for the views
+	QTimer *m_pTerrainLinesTimer = nullptr; // a moment after the first change of a run, not at each
+	CTerrainJobs *m_pTerrainLinesJobs = nullptr; // the lines worked out off the window's thread
+	bool m_bTerrainLinesAsked = false; // lines last asked of the thread (not "none")
+	void AskTerrainLines();
+	void UpdateTerrainLines();
+	// The map as its players meet it, for looking around the terrain's box; built again after
+	// an edit, when next asked for.
+	std::shared_ptr<const vt::map::CScene> m_pTerrainWorldScene;
+	std::unique_ptr<vt::map::CWalkWorld> m_pTerrainWorld;
+	[[nodiscard]] std::optional<vt::map::TerrainSite_t> ProbeTerrainSite( const vt::map::Box_t &box );
 	CMapPropperPanel *m_pPropper = nullptr;
 	// The block tool's shape in its box (or the last one), from above and from the front, under
 	// the Primitive and Faces boxes; drawn again a moment after the last change, not on every
@@ -685,7 +730,8 @@ private:
 	QTimer *m_pPrimitivePreviewTimer = nullptr;
 	void AskPrimitivePreview();
 	void UpdatePrimitivePreview();
-	QToolButton *m_pBuildingFold = nullptr; // its fold in New Objects
+	NewObjectKind_t m_nNewObjectKind = NewObjectKind_t::NEW_OBJECT_KIND_PRIMITIVE;
+	QButtonGroup *m_pNewObjectKinds = nullptr; // the toggle's buttons, by kind
 	CMapProperties *m_pWorldProperties = nullptr; // Map Properties: the world's keys
 	QWidget *m_pFaceEditHolder = nullptr; // Face Edit, folded under the Texture panel with the texture tool
 	QToolButton *m_pFaceEditFold = nullptr; // its fold there

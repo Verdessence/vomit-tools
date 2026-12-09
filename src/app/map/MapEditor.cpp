@@ -30,6 +30,7 @@
 #include "map/MapSprinkle.h"
 #include "map/MapBuilding.h"
 #include "map/MapTerrain.h"
+#include "map/Walk.h"
 #include "map/MapPropperPanel.h"
 #include "map/MapAnimations.h"
 #include "map/MapFieldGrid.h"
@@ -40,12 +41,14 @@
 #include "vfs/Vfs.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 #include <limits>
 #include <utility>
 
 #include <QAbstractButton>
+#include <QButtonGroup>
 #include <QAction>
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -389,6 +392,37 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 	connect( m_pBuilding, &CMapBuildingPanel::CreateRequested, this, &CMapEditor::CreateBuilding );
 	m_pTerrain = new CMapTerrainPanel;
 	connect( m_pTerrain, &CMapTerrainPanel::CreateRequested, this, &CMapEditor::CreateTerrain );
+	connect( m_pTerrain, &CMapTerrainPanel::SuggestRequested, this, &CMapEditor::SuggestTerrain );
+	connect( m_pTerrain, &CMapTerrainPanel::Changed, this, &CMapEditor::AskTerrainLines );
+	// Control points moved or chosen show at once; the lines follow from their thread.
+	connect( m_pTerrain, &CMapTerrainPanel::Changed, this, [ this ] {
+		m_pSplineTool->TerrainChanged();
+		if ( GetTerrainControlPoints() )
+			RepaintTools();
+	} );
+	// The spline tool lays the points out; Enter or Escape there comes back to the block tool.
+	connect( m_pTerrain, &CMapTerrainPanel::SplineToolRequested, this, [ this ] {
+		m_pSplineTool->EditTerrain();
+		SetTool( MapTool_t::MAP_TOOL_SPLINE );
+	} );
+	// Its box typed in moves the block tool's.
+	connect( m_pTerrain, &CMapTerrainPanel::BoxEdited, this, [ this ] {
+		if ( m_nTool == MapTool_t::MAP_TOOL_BLOCK && m_NewBox && !m_NewBoxPlane )
+			SetNewBox( m_pTerrain->GetBox() );
+	} );
+	m_pTerrain->SetSiteSource( [ this ]( const vt::map::Box_t &box ) { return ProbeTerrainSite( box ); } );
+	connect( m_pDocument, &CMapDocument::SceneEdited, m_pTerrain, [ this ] {
+		m_pTerrain->ForgetSite();
+		// The terrain edited is gone (its making undone): Create makes a new one.
+		const vt::map::CScene *pScene = m_pDocument->GetScene();
+		if ( m_pTerrain->GetEditingTerrain() != 0 && ( !pScene || !vt::map::FindTerrain( pScene->m_Map, m_pTerrain->GetEditingTerrain() ) ) )
+			m_pTerrain->StopEditing();
+	} );
+	m_pTerrainLinesTimer = new QTimer( this );
+	m_pTerrainLinesTimer->setSingleShot( true );
+	m_pTerrainLinesTimer->setInterval( 30 );
+	connect( m_pTerrainLinesTimer, &QTimer::timeout, this, &CMapEditor::UpdateTerrainLines );
+	m_pTerrainLinesJobs = new CTerrainJobs( this );
 	m_pWorldProperties = new CMapProperties( *m_pDocument );
 	m_pWorldProperties->setObjectName( QStringLiteral( "mapWorldProperties" ) );
 	m_pWorldProperties->SetWorld( true );
@@ -429,39 +463,38 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 			m_pDocument->MeasureEditListener( tr( "Map Properties" ), [ this ] { m_pWorldProperties->Refresh(); } );
 	} );
 	{
-		// New Objects with the Building Generator folded under it: both make what the block tool's
-		// box (or the selection) holds.
+		// New Objects with a toggle on top: a primitive, a building or terrain is what Enter
+		// makes of the block tool's box (Verd 2026-12-09: Enter made a block when he meant the
+		// terrain he was looking at), and only the chosen kind's settings show.
 		auto *pNewObjects = new QWidget;
 		auto *pNewLayout = new QVBoxLayout( pNewObjects );
 		pNewLayout->setContentsMargins( 0, 0, 0, 0 );
+		auto *pKinds = new QHBoxLayout;
+		pKinds->setSpacing( 0 );
+		m_pNewObjectKinds = new QButtonGroup( this );
+		m_pNewObjectKinds->setExclusive( true );
+		const auto kindButton = [ & ]( NewObjectKind_t nKind, const QString &szText, const char *pszName, const QString &szTip ) {
+			auto *pButton = new QToolButton;
+			pButton->setText( szText );
+			pButton->setObjectName( QString::fromLatin1( pszName ) );
+			pButton->setToolTip( szTip );
+			pButton->setCheckable( true );
+			pButton->setAutoRaise( false );
+			pButton->setSizePolicy( QSizePolicy::Expanding, QSizePolicy::Fixed );
+			m_pNewObjectKinds->addButton( pButton, static_cast<int>( nKind ) );
+			pKinds->addWidget( pButton );
+		};
+		kindButton( NewObjectKind_t::NEW_OBJECT_KIND_PRIMITIVE, tr( "Primitive" ), "mapNewKindPrimitive", tr( "Enter makes the block tool's box a block, wedge, cylinder, spike, sphere or torus" ) );
+		kindButton( NewObjectKind_t::NEW_OBJECT_KIND_BUILDING, tr( "Building" ), "mapNewKindBuilding", tr( "Enter makes the Building Generator's rooms, corridors or stairs in the block tool's box (Tools > Building Generator)" ) );
+		kindButton( NewObjectKind_t::NEW_OBJECT_KIND_TERRAIN, tr( "Terrain" ), "mapNewKindTerrain", tr( "Enter makes the Terrain Generator's ground in the block tool's box, as displacements (Tools > Terrain Generator)" ) );
+		pNewLayout->addLayout( pKinds );
 		pNewLayout->addWidget( BuildNewObjects() );
-		m_pBuildingFold = new CFoldHeader( tr( "Building Generator" ) );
-		m_pBuildingFold->setObjectName( QStringLiteral( "mapBuildingFold" ) );
-		m_pBuildingFold->setToolTip( tr( "Rooms, corridors and stairs from the block tool's box (Tools > Building Generator)" ) );
-		connect( m_pBuildingFold, &QToolButton::toggled, this, [ this ]( bool bOpen ) {
-			m_pBuilding->setVisible( bOpen );
-			QSettings().setValue( QStringLiteral( "map/buildingGeneratorOpen" ), bOpen );
-		} );
-		pNewLayout->addWidget( m_pBuildingFold );
 		pNewLayout->addWidget( m_pBuilding );
-		// The Terrain Generator under it, folded until asked for.
-		m_pTerrainFold = new CFoldHeader( tr( "Terrain Generator" ) );
-		m_pTerrainFold->setObjectName( QStringLiteral( "mapTerrainFold" ) );
-		m_pTerrainFold->setToolTip( tr( "Hills, mountains, ravines, mesas and caves as displacements, from the block tool's box (Tools > Terrain Generator)" ) );
-		connect( m_pTerrainFold, &QToolButton::toggled, this, [ this ]( bool bOpen ) {
-			m_pTerrain->setVisible( bOpen );
-			QSettings().setValue( QStringLiteral( "map/terrainGeneratorOpen" ), bOpen );
-		} );
-		pNewLayout->addWidget( m_pTerrainFold );
 		pNewLayout->addWidget( m_pTerrain );
-		const bool bTerrainOpen = QSettings().value( QStringLiteral( "map/terrainGeneratorOpen" ), false ).toBool();
-		m_pTerrainFold->setChecked( bTerrainOpen );
-		m_pTerrain->setVisible( bTerrainOpen );
 		pNewLayout->addStretch();
-		// Open unless it was folded: it keeps the object lists from taking the whole panel.
-		const bool bOpen = QSettings().value( QStringLiteral( "map/buildingGeneratorOpen" ), true ).toBool();
-		m_pBuildingFold->setChecked( bOpen );
-		m_pBuilding->setVisible( bOpen );
+		connect( m_pNewObjectKinds, &QButtonGroup::idClicked, this, [ this ]( int nId ) { SetNewObjectKind( static_cast<NewObjectKind_t>( nId ) ); } );
+		const int nSaved = QSettings().value( QStringLiteral( "map/newObjectsKind" ), 0 ).toInt();
+		SetNewObjectKind( nSaved >= 0 && nSaved <= 2 ? static_cast<NewObjectKind_t>( nSaved ) : NewObjectKind_t::NEW_OBJECT_KIND_PRIMITIVE );
 		m_pPanels->AddPanel( QStringLiteral( "newObjects" ), tr( "New Objects" ), EditorIcon( MapIcon_t::MAP_ICON_BLOCK ), pNewObjects );
 		TagIcon( m_pPanels->GetTab( QStringLiteral( "newObjects" ) ), MapIcon_t::MAP_ICON_BLOCK );
 	}
@@ -1001,8 +1034,7 @@ QWidget *CMapEditor::BuildTexturePanel()
 	pColumn->addWidget( m_pFaceEdit->GetModeRow() );
 	pRow->addLayout( pColumn, 1 );
 	pLayout->addLayout( pRow );
-	// Face Edit under it, with the texture tool, folded as the Building Generator is under
-	// New Objects.
+	// Face Edit under it, with the texture tool, folded.
 	m_pFaceEditFold = new CFoldHeader( tr( "Face Edit" ) );
 	m_pFaceEditFold->setObjectName( QStringLiteral( "mapFaceEditFold" ) );
 	m_pFaceEditFold->setToolTip( tr( "The selected faces' alignment, scale and material (the texture tool's)" ) );
@@ -1119,7 +1151,51 @@ void CMapEditor::FillNewObjects()
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: New Objects shown with the Building Generator unfolded in it. Without a box or a
+// Purpose: The toggle's kind: its button checked, its settings alone shown (the primitive's
+//          rows, the Building Generator or the Terrain Generator), the ground's lines asked
+//          for or dropped.
+//-----------------------------------------------------------------------------
+void CMapEditor::SetNewObjectKind( NewObjectKind_t nKind )
+{
+	m_nNewObjectKind = nKind;
+	if ( QAbstractButton *pButton = m_pNewObjectKinds->button( static_cast<int>( nKind ) ) )
+		pButton->setChecked( true );
+	const bool bPrimitive = nKind == NewObjectKind_t::NEW_OBJECT_KIND_PRIMITIVE;
+	CFieldGrid::SetFieldVisible( m_pPrimitive, bPrimitive );
+	CFieldGrid::SetFieldVisible( m_pSides, bPrimitive );
+	CFieldGrid::SetFieldVisible( m_pPrimitivePreview, bPrimitive );
+	m_pBuilding->setVisible( nKind == NewObjectKind_t::NEW_OBJECT_KIND_BUILDING );
+	m_pTerrain->setVisible( nKind == NewObjectKind_t::NEW_OBJECT_KIND_TERRAIN );
+	QSettings().setValue( QStringLiteral( "map/newObjectsKind" ), static_cast<int>( nKind ) );
+	AskTerrainLines();
+	RepaintTools();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The block tool's box made what the toggle says.
+//-----------------------------------------------------------------------------
+void CMapEditor::CreateNewObject()
+{
+	switch ( m_nNewObjectKind )
+	{
+		case NewObjectKind_t::NEW_OBJECT_KIND_BUILDING:
+			if ( m_NewBox && !m_NewBoxPlane )
+				m_pBuilding->SetBox( *m_NewBox );
+			CreateBuilding();
+			return;
+		case NewObjectKind_t::NEW_OBJECT_KIND_TERRAIN:
+			if ( m_NewBox && !m_NewBoxPlane )
+				m_pTerrain->SetBox( *m_NewBox );
+			CreateTerrain();
+			return;
+		case NewObjectKind_t::NEW_OBJECT_KIND_PRIMITIVE:
+			break;
+	}
+	CreateBlock();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: New Objects shown with Building chosen in its toggle. Without a box or a
 //          selection, a 256 unit room's worth at the grid's origin.
 //-----------------------------------------------------------------------------
 void CMapEditor::ShowBuildingGenerator()
@@ -1135,7 +1211,7 @@ void CMapEditor::ShowBuildingGenerator()
 	else if ( !m_pDocument->GetSelection().empty() && !m_pDocument->GetSelectionBounds().IsEmpty() )
 		box = m_pDocument->GetSelectionBounds();
 	m_pBuilding->SetBox( box );
-	m_pBuildingFold->setChecked( true );
+	SetNewObjectKind( NewObjectKind_t::NEW_OBJECT_KIND_BUILDING );
 	m_pPanels->Reveal( QStringLiteral( "newObjects" ) );
 }
 
@@ -1157,64 +1233,216 @@ bool CMapEditor::Walk()
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: New Objects shown with the Terrain Generator unfolded in it, given the box the
+// Purpose: New Objects shown with Terrain chosen in its toggle, given the box the
 //          block tool or the selection has; without either, the panel's own.
 //-----------------------------------------------------------------------------
 void CMapEditor::ShowTerrainGenerator()
 {
 	if ( !m_pDocument->GetScene() )
 		return;
+	std::optional<vt::map::Box_t> start;
 	if ( GetNewBox() && !GetNewBox()->IsEmpty() )
-		m_pTerrain->SetBox( *GetNewBox() );
+		start = *GetNewBox();
 	else if ( m_ParkedBox && !m_ParkedBoxPlane && !m_ParkedBox->IsEmpty() )
-		m_pTerrain->SetBox( *m_ParkedBox );
+		start = *m_ParkedBox;
 	else if ( !m_pDocument->GetSelection().empty() && !m_pDocument->GetSelectionBounds().IsEmpty() )
-		m_pTerrain->SetBox( m_pDocument->GetSelectionBounds() );
-	m_pTerrainFold->setChecked( true );
+		start = m_pDocument->GetSelectionBounds();
+	SetNewObjectKind( NewObjectKind_t::NEW_OBJECT_KIND_TERRAIN );
 	m_pPanels->Reveal( QStringLiteral( "newObjects" ) );
+	if ( m_nTool != MapTool_t::MAP_TOOL_BLOCK )
+		SetTool( MapTool_t::MAP_TOOL_BLOCK );
+	if ( start )
+	{
+		m_pTerrain->SetBox( *start );
+		SetNewBox( *start );
+	}
+	emit StatusMessage( start ? tr( "Terrain Generator: Create in its panel (or the box's menu) makes the ground shown" )
+							  : tr( "Terrain Generator: drag its box in a 2D view" ) );
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: The panel's displacements, one group in one undo step; the block tool's box is
-//          used up.
+// Purpose: The map around the panel's box looked at, and the numbers that suit them.
 //-----------------------------------------------------------------------------
-void CMapEditor::CreateTerrain()
+void CMapEditor::SuggestTerrain()
+{
+	const vt::map::Box_t box = m_pTerrain->GetBox();
+	const vt::map::TerrainSite_t site = ProbeTerrainSite( box ).value_or( vt::map::TerrainSite_t{} );
+	m_pTerrain->ApplySuggestion( vt::map::SuggestTerrain( box, site, m_pTerrain->GetParams() ) );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The walk world of the scene shown, built once per edit.
+//-----------------------------------------------------------------------------
+std::optional<vt::map::TerrainSite_t> CMapEditor::ProbeTerrainSite( const vt::map::Box_t &box )
+{
+	const std::shared_ptr<const vt::map::CScene> pScene = m_pDocument->GetSharedScene();
+	if ( !pScene )
+		return std::nullopt;
+	if ( pScene != m_pTerrainWorldScene || !m_pTerrainWorld )
+	{
+		m_pTerrainWorldScene = pScene;
+		m_pTerrainWorld = std::make_unique<vt::map::CWalkWorld>( *pScene );
+	}
+	return vt::map::ProbeTerrainSite( *m_pTerrainWorld, box );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CMapEditor::AskTerrainLines()
+{
+	// A moment after the first change, not the last: restarted at every change, a drag (the
+	// pointer moves more often than the moment) showed no new lines until it stopped. The
+	// thread works only on the newest ask, so asking during a drag costs nothing.
+	if ( m_pTerrainLinesTimer && !m_pTerrainLinesTimer->isActive() )
+		m_pTerrainLinesTimer->start();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The ground over the block tool's box while the panel shows with Preview checked,
+//          or over the panel's box while the spline tool lays out its points; nothing
+//          otherwise. Worked out on a thread: a network landform's lines take a tenth
+//          of a second on a big box, at every step of a drag. Nothing to show is asked of the
+//          thread too, so lines still being worked out can't come back after it.
+//-----------------------------------------------------------------------------
+void CMapEditor::UpdateTerrainLines()
+{
+	std::optional<std::pair<vt::map::TerrainParams_t, vt::map::Box_t>> ground;
+	if ( m_nTool == MapTool_t::MAP_TOOL_BLOCK && m_pTerrain->IsPreviewing() && m_pTerrain->isVisible() && GetNewBox() && !GetNewBox()->IsEmpty() )
+		ground.emplace( m_pTerrain->GetParams(), *GetNewBox() );
+	// Laying the points out with the spline tool, the ground follows them in the panel's box.
+	else if ( m_nTool == MapTool_t::MAP_TOOL_SPLINE && m_pSplineTool->IsEditingTerrain() && m_pTerrain->IsPreviewing() && !m_pTerrain->GetBox().IsEmpty() )
+		ground.emplace( m_pTerrain->GetParams(), m_pTerrain->GetBox() );
+	if ( !ground && m_TerrainLines.empty() && !m_bTerrainLinesAsked )
+		return;
+	m_bTerrainLinesAsked = ground.has_value();
+	m_pTerrainLinesJobs->Ask( [ this, ground = std::move( ground ) ]() -> std::function<void()> {
+		auto lines = ground ? vt::map::TerrainWireframe( ground->first, ground->second ) : std::vector<std::pair<vt::map::Point_t, vt::map::Point_t>>{};
+		return [ this, lines = std::move( lines ) ]() mutable {
+			if ( lines.empty() && m_TerrainLines.empty() )
+				return;
+			m_TerrainLines = std::move( lines );
+			RepaintTools();
+		};
+	} );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+const std::vector<vt::map::TerrainControlPoint_t> *CMapEditor::GetTerrainControlPoints() const
+{
+	if ( m_nTool != MapTool_t::MAP_TOOL_BLOCK || !m_pTerrain->isVisible() || !GetNewBox() || GetNewBox()->IsEmpty() || vt::map::TerrainControlFor( m_pTerrain->GetKind() ) == vt::map::TerrainControl_t::TERRAIN_CONTROL_NONE )
+		return nullptr;
+	return &m_pTerrain->GetControlPoints();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The panel's displacements, one group with the terrain kept beside them in one
+//          undo step; a new one uses the block tool's box up, and the panel goes on editing
+//          it, so the next Create (or Enter in the spline tool) makes it again in place.
+//-----------------------------------------------------------------------------
+bool CMapEditor::CreateTerrain()
 {
 	const vt::map::CScene *pScene = m_pDocument->GetScene();
 	if ( !pScene )
-		return;
-	const vt::map::HammerDefaults_t &defaults = m_pDocument->GetDefaults();
-	const std::string szMaterial = GetCurrentMaterial().trimmed().toUpper().toStdString();
+		return false;
+	int nReplace = m_pTerrain->GetEditingTerrain();
+	if ( nReplace != 0 && !vt::map::FindTerrain( pScene->m_Map, nReplace ) )
+	{
+		m_pTerrain->StopEditing();
+		nReplace = 0;
+	}
+	// Made again, it keeps the faces it was made with. The faces only view the material's
+	// name, so it lives here until the terrain is made.
 	vt::map::FaceDefaults_t faces;
-	if ( !szMaterial.empty() )
+	std::string szMaterial;
+	if ( nReplace != 0 )
+	{
+		const vt::map::TerrainMade_t &made = m_pTerrain->GetEditingFaces();
+		szMaterial = made.m_szMaterial;
 		faces.m_szMaterial = szMaterial;
-	faces.m_flTextureScale = defaults.m_flTextureScale;
-	faces.m_nLightmapScale = defaults.m_nLightmapScale;
+		faces.m_flTextureScale = made.m_flTextureScale;
+		faces.m_nLightmapScale = made.m_nLightmapScale;
+	}
+	else
+	{
+		const vt::map::HammerDefaults_t &defaults = m_pDocument->GetDefaults();
+		szMaterial = GetCurrentMaterial().trimmed().toUpper().toStdString();
+		if ( !szMaterial.empty() )
+			faces.m_szMaterial = szMaterial;
+		faces.m_flTextureScale = defaults.m_flTextureScale;
+		faces.m_nLightmapScale = defaults.m_nLightmapScale;
+	}
+	const vt::map::Box_t box = m_pTerrain->GetBox();
+	const vt::map::TerrainParams_t params = m_pTerrain->GetParams();
 	std::string szError;
+	std::vector<std::uint32_t> added;
+	int nId = 0;
 	QApplication::setOverrideCursor( Qt::WaitCursor );
-	std::vector<vt::map::Solid_t> solids = vt::map::GenerateTerrain( pScene->m_Map, m_pTerrain->GetBox(), m_pTerrain->GetParams(), faces, &szError );
+	std::optional<vt::map::MapEdit_t> edit = vt::map::AddTerrain( *pScene, box, params, faces, &added, &szError, nReplace, &nId );
 	QApplication::restoreOverrideCursor();
-	if ( solids.empty() )
+	if ( !edit )
 	{
 		emit StatusMessage( QString::fromStdString( szError ) );
-		return;
+		return false;
 	}
-	std::vector<std::uint32_t> added;
-	vt::map::MapEdit_t edit = vt::map::AddObjects( *pScene, std::move( solids ), {}, &added );
-	QUndoStack *pUndo = m_pDocument->GetUndoStack();
-	pUndo->beginMacro( tr( "Terrain Generator" ) );
-	m_pDocument->Edit( std::move( edit ), tr( "Terrain Generator" ), added );
-	if ( added.size() > 1 )
+	m_pDocument->Edit( std::move( *edit ), nReplace != 0 ? tr( "Make Terrain Again" ) : tr( "Terrain Generator" ), added );
+	if ( nReplace == 0 )
 	{
-		vt::map::MapEdit_t group = vt::map::GroupObjects( *m_pDocument->GetScene(), added, nullptr );
-		if ( !group.IsEmpty() )
-			m_pDocument->Edit( std::move( group ), tr( "Group" ), added );
+		if ( m_nTool == MapTool_t::MAP_TOOL_BLOCK )
+		{
+			SetNewBox( std::nullopt );
+			m_ParkedBox.reset();
+			m_ParkedBoxPlane.reset();
+		}
+		else
+		{
+			// Back in the block tool, the box is the terrain's, so the panel goes on with it.
+			m_ParkedBox = box;
+			m_ParkedBoxPlane.reset();
+		}
 	}
-	pUndo->endMacro();
-	SetNewBox( std::nullopt );
-	m_ParkedBox.reset();
-	m_ParkedBoxPlane.reset();
-	emit StatusMessage( added.size() == 1 ? tr( "Terrain Generator: 1 displacement added" ) : tr( "Terrain Generator: %1 displacements added" ).arg( added.size() ) );
+	if ( const vt::map::CScene *pNow = m_pDocument->GetScene() )
+	{
+		if ( const vt::map::TerrainRecord_t *pRecord = vt::map::FindTerrain( pNow->m_Map, nId ) )
+		{
+			if ( const std::optional<vt::map::TerrainMade_t> made = vt::map::TerrainFromKeys( pRecord->m_Keys ) )
+				m_pTerrain->MarkEditing( nId, *made );
+		}
+	}
+	emit StatusMessage( nReplace != 0 ? tr( "Terrain %1 made again: %2 displacements" ).arg( nId ).arg( added.size() )
+			: added.size() == 1       ? tr( "Terrain Generator: 1 displacement added" )
+									  : tr( "Terrain Generator: %1 displacements added" ).arg( added.size() ) );
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The first of the object's solids that is a kept terrain's piece.
+//-----------------------------------------------------------------------------
+bool CMapEditor::EditTerrainOf( std::uint32_t nObject )
+{
+	const vt::map::CScene *pScene = m_pDocument->GetScene();
+	if ( !pScene || !pScene->IsSolidObject( nObject ) )
+		return false;
+	for ( const std::uint32_t nSolid : vt::map::ObjectsOf( *pScene, { nObject } ).m_Solids )
+	{
+		const vt::map::TerrainRecord_t *pRecord = vt::map::TerrainOfSolid( pScene->m_Map, pScene->m_Map.m_Solids[ nSolid ].m_nId );
+		if ( !pRecord )
+			continue;
+		const std::optional<vt::map::TerrainMade_t> made = vt::map::TerrainFromKeys( pRecord->m_Keys );
+		if ( !made )
+			continue;
+		m_pTerrain->EditTerrain( pRecord->m_nId, *made );
+		SetNewObjectKind( NewObjectKind_t::NEW_OBJECT_KIND_TERRAIN );
+		// Back in the block tool, the box is the terrain's.
+		m_ParkedBox = made->m_Box;
+		m_ParkedBoxPlane.reset();
+		m_pSplineTool->EditTerrain();
+		emit StatusMessage( tr( "Terrain %1 taken up: Enter makes it again in place" ).arg( pRecord->m_nId ) );
+		return true;
+	}
+	return false;
 }
 
 //-----------------------------------------------------------------------------
@@ -1576,6 +1804,7 @@ void CMapEditor::SetTool( MapTool_t nTool )
 		m_ParkedBox = m_NewBox;
 		m_ParkedBoxPlane = m_NewBoxPlane;
 	}
+	AskTerrainLines();
 	// Leaving the cordon tool keeps the box it drew (Hammer: pick another tool to finish); taking
 	// it up shows the cordon there is.
 	if ( m_nTool == MapTool_t::MAP_TOOL_CORDON && nTool != MapTool_t::MAP_TOOL_CORDON )
@@ -2849,13 +3078,35 @@ void CMapEditor::GoToLeak()
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: The block tool's menu on its box: Create Object makes the box a block, as Enter does.
+// Purpose: The block tool's menu on its box: first what Enter makes of it (New Objects'
+//          toggle), then the other kinds.
 //-----------------------------------------------------------------------------
 void CMapEditor::ShowBlockMenu( QWidget *pView, QPoint globalAt )
 {
 	QMenu menu( pView );
 	menu.setObjectName( QStringLiteral( "mapBlockMenu" ) );
-	menu.addAction( tr( "Create Object" ), this, &CMapEditor::CreateBlock );
+	// What Enter makes, as New Objects' toggle says; the others a click away.
+	const std::array<std::pair<NewObjectKind_t, QString>, 3> kinds{ { { NewObjectKind_t::NEW_OBJECT_KIND_PRIMITIVE, tr( "Create Object" ) },
+		{ NewObjectKind_t::NEW_OBJECT_KIND_BUILDING, tr( "Create Building" ) }, { NewObjectKind_t::NEW_OBJECT_KIND_TERRAIN, tr( "Create Terrain" ) } } };
+	for ( const auto &[ nKind, szText ] : kinds )
+	{
+		if ( nKind != m_nNewObjectKind )
+			continue;
+		QAction *pAction = menu.addAction( szText, this, &CMapEditor::CreateNewObject );
+		pAction->setShortcut( QKeySequence( Qt::Key_Return ) );
+	}
+	menu.addSeparator();
+	for ( const auto &[ nKind, szText ] : kinds )
+	{
+		if ( nKind == m_nNewObjectKind )
+			continue;
+		menu.addAction( szText, this, [ this, nKind ] {
+			const NewObjectKind_t nWas = m_nNewObjectKind;
+			m_nNewObjectKind = nKind;
+			CreateNewObject();
+			m_nNewObjectKind = nWas;
+		} );
+	}
 	menu.exec( globalAt );
 }
 
@@ -3334,7 +3585,7 @@ bool CMapEditor::RunAction( MapAction_t nAction, CMapView *pFrom )
 			}
 			if ( m_nTool == MapTool_t::MAP_TOOL_BLOCK && m_NewBox )
 			{
-				CreateBlock();
+				CreateNewObject();
 				return true;
 			}
 			if ( m_nTool == MapTool_t::MAP_TOOL_ENTITY && m_EntityMarker )
@@ -3947,8 +4198,20 @@ void CMapEditor::SetNewBox( std::optional<vt::map::Box_t> box, std::optional<Map
 	}
 	m_NewBox = box;
 	m_NewBoxPlane = plane;
+	// The Terrain Generator takes the block tool's box (along the world's axes) as its own.
+	if ( m_nTool == MapTool_t::MAP_TOOL_BLOCK && box && !plane && m_pTerrain )
+	{
+		// A box drawn away from the terrain being edited is for a new one.
+		if ( m_pTerrain->GetEditingTerrain() != 0 && !box->Intersects( m_pTerrain->GetEditingFaces().m_Box ) )
+			m_pTerrain->StopEditing();
+		m_pTerrain->SetBox( *box );
+	}
+	// The Building Generator too, while it is the kind Enter makes.
+	if ( m_nTool == MapTool_t::MAP_TOOL_BLOCK && box && !plane && m_pBuilding && m_nNewObjectKind == NewObjectKind_t::NEW_OBJECT_KIND_BUILDING )
+		m_pBuilding->SetBox( *box );
 	RepaintTools();
 	AskPrimitivePreview();
+	AskTerrainLines();
 }
 
 //-----------------------------------------------------------------------------

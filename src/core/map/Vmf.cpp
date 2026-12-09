@@ -122,6 +122,7 @@ private:
 	std::size_t ReadCordon( std::size_t nOpen, int nDepth, Cordon_t &cordon );
 	std::size_t ReadCordons( std::size_t nOpen, int nDepth );
 	std::size_t ReadSpline( std::size_t nOpen, int nDepth, Spline_t &spline );
+	std::size_t ReadTerrain( std::size_t nOpen, int nDepth, TerrainRecord_t &terrain );
 	std::uint32_t Intern( std::string_view szSpelling );
 	void ReadRows( std::string_view szBlock, const std::vector<std::pair<std::size_t, std::string_view>> &rows, std::size_t nRows, std::size_t nPerRow, std::vector<double> &out, std::size_t nOffset, int nSideId );
 
@@ -974,6 +975,46 @@ std::size_t CReader::ReadSpline( std::size_t nOpen, int nDepth, Spline_t &spline
 }
 
 //-----------------------------------------------------------------------------
+// Purpose: A terrain's keys kept in order for map/Terrain.h to read; its id, pieces and group
+//          are the map's.
+//-----------------------------------------------------------------------------
+std::size_t CReader::ReadTerrain( std::size_t nOpen, int nDepth, TerrainRecord_t &terrain )
+{
+	return ReadBody(
+		nOpen, nDepth,
+		[ & ]( const Token_t &key, const Token_t &value ) {
+			const std::string_view szKey = key.GetText();
+			const std::string_view szValue = value.GetText();
+			if ( Is( szKey, "id" ) )
+			{
+				terrain.m_nId = ParseNumber<int>( szValue ).value_or( 0 );
+			}
+			else if ( Is( szKey, "groupid" ) )
+			{
+				terrain.m_nGroup = ParseNumber<int>( szValue ).value_or( 0 );
+			}
+			else if ( Is( szKey, "pieces" ) )
+			{
+				std::size_t nAt = 0;
+				while ( nAt < szValue.size() )
+				{
+					const std::size_t nEnd = std::min( szValue.find( ' ', nAt ), szValue.size() );
+					if ( const auto nId = ParseNumber<int>( szValue.substr( nAt, nEnd - nAt ) ) )
+					{
+						terrain.m_Pieces.push_back( *nId );
+					}
+					nAt = nEnd + 1;
+				}
+			}
+			else
+			{
+				terrain.m_Keys.emplace_back( std::string{ szKey }, std::string{ szValue } );
+			}
+		},
+		[ & ]( const Token_t &, int ) { return SkipBody( m_Lexer.GetOffset() - 1 ); } );
+}
+
+//-----------------------------------------------------------------------------
 std::size_t CReader::ReadCordon( std::size_t nOpen, int nDepth, Cordon_t &cordon )
 {
 	Box_t single;
@@ -1155,6 +1196,13 @@ void CReader::Read()
 			nEnd = ReadSpline( nOpen, 1, spline );
 			m_Map.m_Splines.push_back( std::move( spline ) );
 			m_Map.m_SplineSpans.push_back( SpanOf( key.m_nOffset, nEnd ) );
+		}
+		else if ( Is( szName, "vomit_terrain" ) )
+		{
+			TerrainRecord_t terrain;
+			nEnd = ReadTerrain( nOpen, 1, terrain );
+			m_Map.m_Terrains.push_back( std::move( terrain ) );
+			m_Map.m_TerrainSpans.push_back( SpanOf( key.m_nOffset, nEnd ) );
 		}
 		else
 		{

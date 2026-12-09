@@ -40,6 +40,9 @@
 #include "map/MapRenderData.h"
 #include "map/MapResources.h"
 #include "map/MapView3D.h"
+#include "map/MapSplineTool.h"
+#include "map/MapTerrain.h"
+#include "map/Spline.h"
 
 namespace
 {
@@ -1529,6 +1532,23 @@ void CMapView2D::PaintTools( QPainter &painter ) const
 		PaintVertexHandles( painter );
 	}
 	const bool bCordonTool = m_Editor.GetTool() == MapTool_t::MAP_TOOL_CORDON;
+	// The Terrain Generator's ground over its box (or under the spline tool laying out its
+	// course), under the handles.
+	if ( const auto &terrain = m_Editor.GetTerrainLines(); !terrain.empty() )
+	{
+		// Thousands of lines: one call, the ones off the view left out.
+		std::vector<QLineF> lines;
+		lines.reserve( terrain.size() );
+		const QRectF shown = QRectF( rect() ).adjusted( -1.0, -1.0, 1.0, 1.0 );
+		for ( const auto &[ a, b ] : terrain )
+		{
+			const QLineF line( ToWidget( Flatten( a ) ), ToWidget( Flatten( b ) ) );
+			if ( shown.intersects( QRectF( line.p1(), line.p2() ).normalized().adjusted( -0.5, -0.5, 0.5, 0.5 ) ) )
+				lines.push_back( line );
+		}
+		painter.setPen( QPen{ QColor{ 120, 230, 120, 150 }, 0.0 } );
+		painter.drawLines( lines.data(), static_cast<int>( lines.size() ) );
+	}
 	if ( const std::optional<vt::map::Box_t> &newBox = m_Editor.GetNewBox() )
 	{
 		const QColor &boxColor = bCordonTool ? Look().m_Colors.m_Cordon : color;
@@ -1536,6 +1556,9 @@ void CMapView2D::PaintTools( QPainter &painter ) const
 		painter.setPen( QPen{ boxColor, bCordonTool ? 2.0 : 0.0 } );
 		painter.setBrush( Qt::NoBrush );
 		painter.drawRect( box );
+		PaintTerrainPoints( painter );
+		painter.setPen( QPen{ boxColor, 0.0 } );
+		painter.setBrush( Qt::NoBrush );
 		PaintHandles( painter, box );
 		PaintSizes( painter, box, Flatten( newBox->m_Maxs ) - Flatten( newBox->m_Mins ), boxColor );
 	}
@@ -1722,6 +1745,66 @@ void CMapView2D::PaintWalker( QPainter &painter, const CMapView3D &walker ) cons
 	painter.setPen( QPen{ Look().m_Colors.m_CameraEye, 0 } );
 	painter.drawEllipse( eye, 3.0, 3.0 );
 	painter.setRenderHint( QPainter::Antialiasing, false );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: Each point's size (a circle from above; from the side its width, and a cave's
+//          height, where a bend shows the tunnels'), each path's curve as the spline tool
+//          draws it, and the points' squares numbered as the panel's list, the chosen ones
+//          light.
+//-----------------------------------------------------------------------------
+void CMapView2D::PaintTerrainPoints( QPainter &painter ) const
+{
+	const std::vector<vt::map::TerrainControlPoint_t> *pPoints = m_Editor.GetTerrainControlPoints();
+	if ( !pPoints || pPoints->empty() )
+		return;
+	CMapTerrainPanel &panel = m_Editor.GetTerrain();
+	const vt::map::TerrainParams_t params = panel.GetParams();
+	const bool bCave = vt::map::IsCaveKind( params.m_nKind );
+	const double flTunnel = bCave ? vt::map::TunnelHeight( params, *m_Editor.GetNewBox() ) : 0.0;
+	const bool bFromAbove = GetAxis( 0 ) != 2 && GetAxis( 1 ) != 2;
+	const QColor color{ 255, 170, 60 };
+	painter.setRenderHint( QPainter::Antialiasing, true );
+	painter.setBrush( Qt::NoBrush );
+	painter.setPen( QPen{ color, 1.5 } );
+	for ( const std::vector<vt::map::Point_t> &curve : panel.GetControlCurves() )
+	{
+		QPolygonF line;
+		line.reserve( static_cast<qsizetype>( curve.size() ) );
+		for ( const vt::map::Point_t &p : curve )
+			line << ToWidget( Flatten( p ) );
+		CMapSplineTool::DrawCurve( painter, line, false );
+	}
+	for ( const vt::map::TerrainControlPoint_t &point : *pPoints )
+	{
+		const double r = point.m_flWidth > 0.0 ? point.m_flWidth * 0.5 : params.m_flWidth * 0.5;
+		const double h = !bCave ? 0.0 : point.m_flHeight > 0.0 ? point.m_flHeight
+															   : flTunnel;
+		const vt::map::Point_t mins = vt::map::Add( point.m_Position, { -r, -r, 0.0 } );
+		const vt::map::Point_t maxs = vt::map::Add( point.m_Position, { r, r, h } );
+		const QRectF hollow = QRectF{ ToWidget( Flatten( mins ) ), ToWidget( Flatten( maxs ) ) }.normalized();
+		const QPointF at = ToWidget( Flatten( point.m_Position ) );
+		painter.setPen( QPen{ color, 0, point.m_flWidth > 0.0 ? Qt::DashLine : Qt::DotLine } );
+		if ( bFromAbove )
+			painter.drawEllipse( hollow );
+		else if ( h > 0.0 )
+			painter.drawRect( hollow );
+		else
+			painter.drawLine( QPointF{ hollow.left(), at.y() }, QPointF{ hollow.right(), at.y() } );
+	}
+	painter.setRenderHint( QPainter::Antialiasing, false );
+	const double flSize = Look().m_nHandleSize;
+	for ( std::size_t n = 0; n < pPoints->size(); n++ )
+	{
+		const QPointF at = ToWidget( Flatten( ( *pPoints )[ n ].m_Position ) );
+		const QRectF square{ at.x() - flSize / 2.0, at.y() - flSize / 2.0, flSize, flSize };
+		painter.setPen( QPen{ Qt::black, 0 } );
+		painter.setBrush( panel.IsControlPointChosen( static_cast<int>( n ) ) ? QColor{ 255, 230, 160 } : color );
+		painter.drawRect( square );
+		painter.setPen( color );
+		painter.drawText( square.topRight() + QPointF{ 3.0, 0.0 }, QString::number( n + 1 ) );
+	}
+	painter.setBrush( Qt::NoBrush );
 }
 
 //-----------------------------------------------------------------------------

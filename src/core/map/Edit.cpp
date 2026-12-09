@@ -161,6 +161,11 @@ std::shared_ptr<CScene> ApplyEdit( const CScene &scene, const MapEdit_t &edit, b
 		map.m_Splines = *edit.m_Splines;
 		map.m_bSplinesChanged = true;
 	}
+	if ( edit.m_Terrains )
+	{
+		map.m_Terrains = *edit.m_Terrains;
+		map.m_bTerrainsChanged = true;
+	}
 	if ( edit.m_Visgroups )
 	{
 		map.m_Visgroups = *edit.m_Visgroups;
@@ -381,6 +386,10 @@ MapEdit_t InverseOf( const CScene &scene, const MapEdit_t &edit )
 	if ( edit.m_Splines )
 	{
 		inverse.m_Splines = map.m_Splines;
+	}
+	if ( edit.m_Terrains )
+	{
+		inverse.m_Terrains = map.m_Terrains;
 	}
 	if ( edit.m_Visgroups )
 	{
