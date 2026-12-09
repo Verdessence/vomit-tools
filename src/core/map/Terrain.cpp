@@ -23,6 +23,7 @@
 #include "map/Displacement.h"
 #include "map/Edit.h"
 #include "map/Spline.h"
+#include "map/TerrainImage.h"
 #include "map/VmfValues.h"
 #include "map/Walk.h"
 #include "util/Numbers.h"
@@ -784,12 +785,13 @@ const CCourse *CourseFor( const TerrainParams_t &params, const Box_t &box )
 		Point_t m_Mins{}, m_Maxs{};
 		std::map<std::string, double, std::less<>> m_Options;
 		std::vector<TerrainControlPoint_t> m_Points;
+		std::shared_ptr<const Heightmap_t> m_pHeightmap; // the course's heights along it are the picture's
 		[[nodiscard]] bool Matches( const TerrainParams_t &p, const Box_t &b ) const
 		{
-			return m_nKind == p.m_nKind && m_nSeed == p.m_nSeed && m_flWidth == p.m_flWidth && m_flFeature == p.m_flFeatureSize && m_flRoughness == p.m_flRoughness && m_nOctaves == p.m_nOctaves && m_nTerraces == p.m_nTerraces && m_bOpenEnds == p.m_bOpenEnds && m_Mins == b.m_Mins && m_Maxs == b.m_Maxs && m_Options == p.m_Options && m_Points == p.m_ControlPoints;
+			return m_nKind == p.m_nKind && m_nSeed == p.m_nSeed && m_flWidth == p.m_flWidth && m_flFeature == p.m_flFeatureSize && m_flRoughness == p.m_flRoughness && m_nOctaves == p.m_nOctaves && m_nTerraces == p.m_nTerraces && m_bOpenEnds == p.m_bOpenEnds && m_Mins == b.m_Mins && m_Maxs == b.m_Maxs && m_Options == p.m_Options && m_Points == p.m_ControlPoints && m_pHeightmap == p.m_pHeightmap;
 		}
 	};
-	const auto keyOf = [ & ] { return Key_t{ params.m_nKind, params.m_nSeed, params.m_flWidth, params.m_flFeatureSize, params.m_flRoughness, params.m_nOctaves, params.m_nTerraces, params.m_bOpenEnds, box.m_Mins, box.m_Maxs, params.m_Options, params.m_ControlPoints }; };
+	const auto keyOf = [ & ] { return Key_t{ params.m_nKind, params.m_nSeed, params.m_flWidth, params.m_flFeatureSize, params.m_flRoughness, params.m_nOctaves, params.m_nTerraces, params.m_bOpenEnds, box.m_Mins, box.m_Maxs, params.m_Options, params.m_ControlPoints, params.m_pHeightmap }; };
 	// While a course works out its shapes, it answers for itself.
 	thread_local const CCourse *pBuilding = nullptr;
 	if ( pBuilding )
@@ -1914,6 +1916,8 @@ double Landform( const TerrainParams_t &params, const Box_t &box, double x, doub
 //-----------------------------------------------------------------------------
 double Shape( const TerrainParams_t &params, const Box_t &box, double x, double y )
 {
+	if ( params.m_pHeightmap )
+		return params.m_pHeightmap->At( ( x - box.m_Mins[ 0 ] ) / std::max( box.m_Maxs[ 0 ] - box.m_Mins[ 0 ], 1.0 ), ( y - box.m_Mins[ 1 ] ) / std::max( box.m_Maxs[ 1 ] - box.m_Mins[ 1 ], 1.0 ) );
 	const double flFeature = std::max( params.m_flFeatureSize, 1.0 );
 	const double u = ( x - box.m_Mins[ 0 ] ) / flFeature;
 	const double v = ( y - box.m_Mins[ 1 ] ) / flFeature;
@@ -2825,7 +2829,7 @@ const char *TerrainCategoryName( TerrainCategory_t nCategory )
 //-----------------------------------------------------------------------------
 std::optional<double> TerrainWaterLevel( const TerrainParams_t &params, const Box_t &box )
 {
-	if ( !TerrainKindInfo( params.m_nKind ).m_bWater )
+	if ( !TerrainKindInfo( params.m_nKind ).m_bWater || params.m_pHeightmap )
 		return std::nullopt;
 	const double flWater = TerrainOption( params, "water", 0.25 );
 	const Range_t range = RangeOf( params, box );
@@ -3229,12 +3233,9 @@ void RemoveTerrainControlPoints( std::vector<TerrainControlPoint_t> &points, std
 	points = std::move( kept );
 }
 
-namespace
-{
-
 //-----------------------------------------------------------------------------
-// Purpose: A kind's name in a "vomit_terrain" block: the enum's, which stays when the panel's
-//          name for it changes.
+// Purpose: A kind's name in a "vomit_terrain" block (and the panel's saved state): the enum's,
+//          which stays when the panel's name for it changes.
 //-----------------------------------------------------------------------------
 const char *TerrainKindKey( TerrainKind_t nKind )
 {
@@ -3288,7 +3289,46 @@ const char *TerrainKindKey( TerrainKind_t nKind )
 	return "hills";
 }
 
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+std::optional<TerrainKind_t> TerrainKindFromKey( std::string_view szKey )
+{
+	for ( const TerrainKindInfo_t &info : TerrainKinds() )
+		if ( szKey == TerrainKindKey( info.m_nKind ) )
+			return info.m_nKind;
+	return std::nullopt;
+}
+
+namespace
+{
+
 const std::array<const char *, 4> EDGE_KEYS = { "none", "rise", "fall", "meet" };
+
+} // namespace
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+const char *TerrainEdgeKey( TerrainEdge_t nEdge )
+{
+	const auto n = static_cast<std::size_t>( nEdge );
+	return n < EDGE_KEYS.size() ? EDGE_KEYS[ n ] : EDGE_KEYS[ 0 ];
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+std::optional<TerrainEdge_t> TerrainEdgeFromKey( std::string_view szKey )
+{
+	for ( std::size_t n = 0; n < EDGE_KEYS.size(); n++ )
+		if ( szKey == EDGE_KEYS[ n ] )
+			return static_cast<TerrainEdge_t>( n );
+	return std::nullopt;
+}
+
+namespace
+{
 
 //-----------------------------------------------------------------------------
 // Purpose: The words of a value, split at spaces.
@@ -3363,6 +3403,8 @@ std::vector<std::pair<std::string, std::string>> TerrainKeys( const Box_t &box, 
 	add( "cavewalls", flag( params.m_bCaveWalls ) );
 	add( "eventexture", flag( params.m_bEvenTexture ) );
 	add( "winding", Exact( params.m_flControlWinding ) );
+	if ( !params.m_szHeightmap.empty() )
+		add( "heightmap", params.m_szHeightmap );
 	for ( const auto &[ szKey, flValue ] : params.m_Options )
 		add( "option", szKey + " " + Exact( flValue ) );
 	add( "material", std::string{ faces.m_szMaterial } );
@@ -3457,6 +3499,8 @@ std::optional<TerrainMade_t> TerrainFromKeys( std::span<const std::pair<std::str
 			params.m_bEvenTexture = szValue != "0";
 		else if ( szKey == "winding" )
 			params.m_flControlWinding = Number( szValue, params.m_flControlWinding );
+		else if ( szKey == "heightmap" )
+			params.m_szHeightmap = szValue; // the panel reads the picture when it takes the terrain up
 		else if ( szKey == "option" && words.size() == 2 )
 			params.m_Options[ std::string{ words[ 0 ] } ] = Number( words[ 1 ], 0.0 );
 		else if ( szKey == "material" )

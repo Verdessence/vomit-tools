@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -22,10 +23,16 @@
 #include <vector>
 
 #include <QImage>
+#include <QVariantMap>
 #include <QWidget>
 
 #include "map/Terrain.h"
 
+namespace vt::map
+{
+struct Heightmap_t;
+struct TerrainGuess_t;
+} // namespace vt::map
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
@@ -141,6 +148,12 @@ public:
 	[[nodiscard]] int GetEditingTerrain() const { return m_nEditing; }
 	[[nodiscard]] const vt::map::TerrainMade_t &GetEditingFaces() const { return m_Editing; }
 	void StopEditing();
+	// A height map as the ground (Verd 2026-12-09, "import noise"): the picture read, "Ground
+	// from <file>" checked, and with bGuess its landform guessed on a thread (GuessTerrain),
+	// the fields set to the guess when it comes and the advice saying why. False, with the
+	// advice saying why, when the picture can't be read.
+	bool LoadHeightmap( const QString &szPath, bool bGuess );
+	[[nodiscard]] bool IsGuessing() const { return m_bGuessing; }
 
 signals:
 	// Create was pressed, with numbers that make displacements.
@@ -172,6 +185,21 @@ private:
 	void FillControlPoints();
 	// A cell typed in: its number taken, or the row put back as it was.
 	void ReadControlPoint( int nRow, int nColumn );
+	// The fields as last left (QSettings map/terrain: the landform, its numbers, each landform's
+	// own values), so the panel comes back as it was in a new tab or after a restart. Not the
+	// box (the block tool's) nor control points (a terrain's own).
+	[[nodiscard]] QVariantMap GetSettings() const;
+	void RestoreSettings();
+	void SaveSettings();
+	QVariantMap m_SavedSettings; // what QSettings holds, as this panel last read or wrote it
+	// Import Height Map's window, then LoadHeightmap with a guess.
+	void ImportHeightmap();
+	void ApplyGuess( const vt::map::TerrainGuess_t &guess );
+	std::shared_ptr<const vt::map::Heightmap_t> m_pHeightmap;
+	QString m_szHeightmap;                // its file
+	QCheckBox *m_pUseHeightmap = nullptr; // "Ground from <file>": unchecked, the seed's ground
+	bool m_bGuessing = false;
+	int m_nGuess = 0; // the last guess asked for: one coming back after a newer was asked is dropped
 
 	static constexpr int NUMBER_WIDTH = 64;
 

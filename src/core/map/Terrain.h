@@ -13,6 +13,7 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -139,6 +140,10 @@ struct TerrainKindInfo_t
 [[nodiscard]] const std::vector<TerrainKindInfo_t> &TerrainKinds();
 [[nodiscard]] const TerrainKindInfo_t &TerrainKindInfo( TerrainKind_t nKind );
 [[nodiscard]] const char *TerrainCategoryName( TerrainCategory_t nCategory );
+// The names a "vomit_terrain" block (and the panel's saved state) knows kinds and sides by:
+// the enums', which stay when the panel's names change.
+[[nodiscard]] const char *TerrainKindKey( TerrainKind_t nKind );
+[[nodiscard]] std::optional<TerrainKind_t> TerrainKindFromKey( std::string_view szKey );
 
 // What a landform's control points lay out (TerrainParams_t::m_ControlPoints).
 enum class TerrainControl_t
@@ -201,6 +206,10 @@ enum class TerrainEdge_t
 	TERRAIN_EDGE_FALL, // down to the bottom at the sides: an island
 	TERRAIN_EDGE_MEET, // to the ground found just outside the box (TerrainSite_t)
 };
+[[nodiscard]] const char *TerrainEdgeKey( TerrainEdge_t nEdge );
+[[nodiscard]] std::optional<TerrainEdge_t> TerrainEdgeFromKey( std::string_view szKey );
+
+struct Heightmap_t; // map/TerrainImage.h
 
 // The map around a box, as ProbeTerrainSite finds it.
 struct TerrainSite_t
@@ -293,6 +302,12 @@ struct TerrainParams_t
 	// How far tunnels between control points wander off the straight line, as a share of
 	// the seed's own winding: 0 runs them straight from point to point.
 	double m_flControlWinding = 0.5;
+	// The ground from a picture in place of the landform's own shape (not a cave's: a picture
+	// is one surface), stretched over the box, black at the brushes' top and white at the
+	// box's. The kind still gives the sides and a course's points still lift and lower it;
+	// its water is left out (what is low in a picture could be anything).
+	std::shared_ptr<const Heightmap_t> m_pHeightmap;
+	std::string m_szHeightmap; // the picture's file, which the map keeps (not the picture)
 };
 
 // The layout a landform's seed gives, as control points: a network's chambers or basins,

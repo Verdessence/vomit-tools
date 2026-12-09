@@ -6,6 +6,7 @@
 //===========================================================================//
 #include "map/MapTerrain.h"
 #include "map/Spline.h"
+#include "map/TerrainImage.h"
 
 #include <algorithm>
 #include <cmath>
@@ -18,6 +19,7 @@
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDoubleSpinBox>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QHeaderView>
@@ -27,6 +29,7 @@
 #include <QLabel>
 #include <QMenu>
 #include <QPainter>
+#include <QPointer>
 #include <QPushButton>
 #include <QRandomGenerator>
 #include <QRegularExpression>
@@ -34,9 +37,11 @@
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTableWidget>
+#include <QThreadPool>
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include "FileDialogs.h"
 #include "map/MapFieldGrid.h"
 #include "util/Parallel.h"
 
@@ -286,9 +291,20 @@ CMapTerrainPanel::CMapTerrainPanel( QWidget *pParent )
 	pSuggest->setObjectName( QStringLiteral( "mapTerrainSuggest" ) );
 	pSuggest->setToolTip( tr( "Numbers that suit the box: its kind from its shape and what is around and over it, tiles and features for walkable ground" ) );
 	connect( pSuggest, &QPushButton::clicked, this, &CMapTerrainPanel::SuggestRequested );
+	auto *pImport = new QPushButton( tr( "Import…" ) );
+	pImport->setObjectName( QStringLiteral( "mapTerrainImportHeightmap" ) );
+	pImport->setToolTip( tr( "A height map as the ground: a greyscale picture (PNG, TGA, BMP, JPEG, PGM, or raw .r16) stretched over the box, black at its bottom and white at its top. The landform and type are guessed from it, with a feature size and roughness that make ground like it from the seed when the picture is turned off" ) );
+	connect( pImport, &QPushButton::clicked, this, &CMapTerrainPanel::ImportHeightmap );
 	pButtons->addWidget( m_pShowInViews, 1 );
+	pButtons->addWidget( pImport );
 	pButtons->addWidget( pSuggest );
 	pTop->addRow( pButtons );
+	m_pUseHeightmap = new QCheckBox;
+	m_pUseHeightmap->setObjectName( QStringLiteral( "mapTerrainUseHeightmap" ) );
+	m_pUseHeightmap->setToolTip( tr( "The picture as the ground, stretched over the box (the sides still apply); unchecked, the landform makes it from the seed" ) );
+	m_pUseHeightmap->hide();
+	connect( m_pUseHeightmap, &QCheckBox::toggled, this, &CMapTerrainPanel::Update );
+	pTop->addRow( m_pUseHeightmap );
 	m_pAdvice = new QLabel;
 	m_pAdvice->setObjectName( QStringLiteral( "mapTerrainAdvice" ) );
 	m_pAdvice->setWordWrap( true );
@@ -503,7 +519,209 @@ CMapTerrainPanel::CMapTerrainPanel( QWidget *pParent )
 		pSpinBox->setMinimumWidth( NUMBER_WIDTH );
 		pSpinBox->setSizePolicy( QSizePolicy::Ignored, QSizePolicy::Fixed );
 	}
+	// Verd (2026-12-09) kept having to choose the landform and type again in each new tab.
+	RestoreSettings();
 	Update();
+}
+
+namespace
+{
+
+constexpr QLatin1StringView TERRAIN_SETTINGS{ "map/terrain" };
+
+} // namespace
+
+//-----------------------------------------------------------------------------
+// Purpose: The fields as QSettings keeps them, by key under map/terrain: kinds and sides by
+//          their names in a "vomit_terrain" block, which stay when the panel's names change.
+//-----------------------------------------------------------------------------
+QVariantMap CMapTerrainPanel::GetSettings() const
+{
+	// From the fields themselves: GetParams would look at the map around the box for its sides.
+	QVariantMap settings;
+	settings.insert( QStringLiteral( "kind" ), QString::fromLatin1( vt::map::TerrainKindKey( GetKind() ) ) );
+	settings.insert( QStringLiteral( "edge" ), QString::fromLatin1( vt::map::TerrainEdgeKey( static_cast<vt::map::TerrainEdge_t>( m_pEdge->currentData().toInt() ) ) ) );
+	settings.insert( QStringLiteral( "seed" ), m_pSeed->value() );
+	settings.insert( QStringLiteral( "tileSize" ), m_pTileSize->value() );
+	settings.insert( QStringLiteral( "power" ), m_pPower->currentData().toInt() );
+	settings.insert( QStringLiteral( "featureSize" ), m_pFeatureSize->value() );
+	settings.insert( QStringLiteral( "octaves" ), m_pOctaves->value() );
+	settings.insert( QStringLiteral( "roughness" ), m_pRoughness->value() );
+	settings.insert( QStringLiteral( "winding" ), m_pWinding->value() );
+	settings.insert( QStringLiteral( "openEnds" ), m_pOpenEnds->isChecked() );
+	settings.insert( QStringLiteral( "caveWalls" ), m_pCaveWalls->isChecked() );
+	settings.insert( QStringLiteral( "slopeAlpha" ), m_pSlopeAlpha->isChecked() );
+	settings.insert( QStringLiteral( "evenTexture" ), m_pEvenTexture->isChecked() );
+	for ( const auto &[ nKind, values ] : m_OptionValues )
+	{
+		const QString szKind = QString::fromLatin1( vt::map::TerrainKindKey( nKind ) );
+		for ( const auto &[ szKey, flValue ] : values )
+			settings.insert( QStringLiteral( "options/%1/%2" ).arg( szKind, QString::fromStdString( szKey ) ), flValue );
+	}
+	return settings;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The fields as last left, without an update for each; what isn't kept, or names
+//          nothing this version knows, keeps its default.
+//-----------------------------------------------------------------------------
+void CMapTerrainPanel::RestoreSettings()
+{
+	QSettings settings;
+	settings.beginGroup( TERRAIN_SETTINGS );
+	{
+		std::vector<std::unique_ptr<QSignalBlocker>> blockers;
+		for ( QWidget *pField : std::initializer_list<QWidget *>{ m_pCategory, m_pKind, m_pEdge, m_pSeed, m_pTileSize, m_pPower, m_pFeatureSize, m_pOctaves, m_pRoughness, m_pWinding, m_pOpenEnds, m_pCaveWalls, m_pSlopeAlpha, m_pEvenTexture } )
+			blockers.push_back( std::make_unique<QSignalBlocker>( pField ) );
+		if ( const std::optional<vt::map::TerrainKind_t> nKind = vt::map::TerrainKindFromKey( settings.value( QStringLiteral( "kind" ) ).toString().toStdString() ) )
+		{
+			const vt::map::TerrainCategory_t nCategory = vt::map::TerrainKindInfo( *nKind ).m_nCategory;
+			m_pCategory->setCurrentIndex( std::max( 0, m_pCategory->findData( static_cast<int>( nCategory ) ) ) );
+			FillKinds( nCategory, *nKind );
+		}
+		if ( const std::optional<vt::map::TerrainEdge_t> nEdge = vt::map::TerrainEdgeFromKey( settings.value( QStringLiteral( "edge" ) ).toString().toStdString() ) )
+			m_pEdge->setCurrentIndex( std::max( 0, m_pEdge->findData( static_cast<int>( *nEdge ) ) ) );
+		const auto number = [ &settings ]( const char *pszKey ) -> std::optional<double> {
+			bool bOk = false;
+			const double fl = settings.value( QLatin1StringView( pszKey ) ).toDouble( &bOk );
+			return bOk && std::isfinite( fl ) ? std::optional<double>( fl ) : std::nullopt;
+		};
+		const auto check = [ &settings ]( const char *pszKey, QCheckBox *pCheck ) {
+			if ( settings.contains( QLatin1StringView( pszKey ) ) )
+				pCheck->setChecked( settings.value( QLatin1StringView( pszKey ) ).toBool() );
+		};
+		if ( const auto fl = number( "seed" ) )
+			m_pSeed->setValue( static_cast<int>( *fl ) );
+		if ( const auto fl = number( "tileSize" ) )
+			m_pTileSize->setValue( *fl );
+		if ( const auto fl = number( "power" ) )
+			m_pPower->setCurrentIndex( std::max( 0, m_pPower->findData( static_cast<int>( *fl ) ) ) );
+		if ( const auto fl = number( "featureSize" ) )
+			m_pFeatureSize->setValue( *fl );
+		if ( const auto fl = number( "octaves" ) )
+			m_pOctaves->setValue( static_cast<int>( *fl ) );
+		if ( const auto fl = number( "roughness" ) )
+			m_pRoughness->setValue( *fl );
+		if ( const auto fl = number( "winding" ) )
+			m_pWinding->setValue( *fl );
+		check( "openEnds", m_pOpenEnds );
+		check( "caveWalls", m_pCaveWalls );
+		check( "slopeAlpha", m_pSlopeAlpha );
+		check( "evenTexture", m_pEvenTexture );
+	}
+	settings.beginGroup( QStringLiteral( "options" ) );
+	for ( const QString &szKind : settings.childGroups() )
+	{
+		const std::optional<vt::map::TerrainKind_t> nKind = vt::map::TerrainKindFromKey( szKind.toStdString() );
+		if ( !nKind )
+			continue;
+		settings.beginGroup( szKind );
+		for ( const QString &szKey : settings.childKeys() )
+		{
+			const vt::map::TerrainOption_t *pOption = vt::map::TerrainKindInfo( *nKind ).FindOption( szKey.toStdString() );
+			bool bOk = false;
+			const double flValue = settings.value( szKey ).toDouble( &bOk );
+			if ( pOption && bOk && std::isfinite( flValue ) )
+				m_OptionValues[ *nKind ][ szKey.toStdString() ] = std::clamp( flValue, pOption->m_flMin, pOption->m_flMax );
+		}
+		settings.endGroup();
+	}
+	settings.endGroup();
+	settings.endGroup();
+	m_nOptionsKind.reset();
+	m_SavedSettings = GetSettings();
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: All of it written when anything changed, so the panel changed last is what a new
+//          one starts from (not a mix of two tabs').
+//-----------------------------------------------------------------------------
+void CMapTerrainPanel::SaveSettings()
+{
+	QVariantMap current = GetSettings();
+	if ( current == m_SavedSettings )
+		return;
+	QSettings settings;
+	settings.beginGroup( TERRAIN_SETTINGS );
+	for ( auto it = current.cbegin(); it != current.cend(); ++it )
+		settings.setValue( it.key(), it.value() );
+	settings.endGroup();
+	m_SavedSettings = std::move( current );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose:
+//-----------------------------------------------------------------------------
+void CMapTerrainPanel::ImportHeightmap()
+{
+	const QString szPath = AskOpenFile( this, tr( "Import Height Map" ), m_szHeightmap, tr( "Height maps (*.png *.tga *.bmp *.psd *.jpg *.jpeg *.gif *.pgm *.r16 *.raw);;All files (*)" ) );
+	if ( !szPath.isEmpty() )
+		LoadHeightmap( szPath, true );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The guess takes a second or two (the references for a box's size, a canyon
+//          system's networks most of it), so it runs on a thread and the picture shows as the
+//          ground meanwhile.
+//-----------------------------------------------------------------------------
+bool CMapTerrainPanel::LoadHeightmap( const QString &szPath, bool bGuess )
+{
+	std::string szError;
+	std::optional<vt::map::Heightmap_t> map = vt::map::ReadHeightmapFile( szPath.toStdString(), &szError );
+	if ( !map )
+	{
+		m_pAdvice->setText( tr( "%1 couldn't be read as a height map: %2." ).arg( QFileInfo( szPath ).fileName(), QString::fromStdString( szError ) ) );
+		m_pAdvice->show();
+		return false;
+	}
+	m_pHeightmap = std::make_shared<const vt::map::Heightmap_t>( std::move( *map ) );
+	m_szHeightmap = szPath;
+	{
+		const QSignalBlocker blocker( m_pUseHeightmap );
+		m_pUseHeightmap->setText( tr( "Ground from %1 (%2 × %3, %4-bit)" ).arg( QFileInfo( szPath ).fileName() ).arg( m_pHeightmap->m_nSourceWidth ).arg( m_pHeightmap->m_nSourceHeight ).arg( m_pHeightmap->m_nBits ) );
+		m_pUseHeightmap->setChecked( true );
+		m_pUseHeightmap->show();
+	}
+	if ( bGuess )
+	{
+		const int nGuess = ++m_nGuess;
+		m_bGuessing = true;
+		m_pAdvice->setText( tr( "Reading the landform from the picture…" ) );
+		m_pAdvice->show();
+		QThreadPool::globalInstance()->start( [ pMap = m_pHeightmap, box = GetBox(), params = GetParams(), pPanel = QPointer<CMapTerrainPanel>( this ), nGuess ] {
+			vt::map::TerrainGuess_t guess = vt::map::GuessTerrain( *pMap, box, params );
+			QMetaObject::invokeMethod( qApp, [ pPanel, nGuess, guess = std::move( guess ) ] {
+				if ( !pPanel || pPanel->m_nGuess != nGuess )
+					return;
+				pPanel->m_bGuessing = false;
+				pPanel->ApplyGuess( guess );
+			} );
+		} );
+	}
+	Update();
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The landform, feature size and roughness the guess gave, and why, under the
+//          buttons; the picture stays the ground until unchecked.
+//-----------------------------------------------------------------------------
+void CMapTerrainPanel::ApplyGuess( const vt::map::TerrainGuess_t &guess )
+{
+	{
+		std::vector<std::unique_ptr<QSignalBlocker>> blockers;
+		for ( QWidget *pField : std::initializer_list<QWidget *>{ m_pCategory, m_pKind, m_pFeatureSize, m_pRoughness } )
+			blockers.push_back( std::make_unique<QSignalBlocker>( pField ) );
+		const vt::map::TerrainCategory_t nCategory = vt::map::TerrainKindInfo( guess.m_nKind ).m_nCategory;
+		m_pCategory->setCurrentIndex( std::max( 0, m_pCategory->findData( static_cast<int>( nCategory ) ) ) );
+		FillKinds( nCategory, guess.m_nKind );
+		m_pFeatureSize->setValue( guess.m_flFeatureSize );
+		m_pRoughness->setValue( guess.m_flRoughness );
+	}
+	m_nOptionsKind.reset();
+	Update();
+	m_pAdvice->setText( QString::fromStdString( guess.m_szWhy ) );
+	m_pAdvice->show();
 }
 
 //-----------------------------------------------------------------------------
@@ -582,6 +800,11 @@ vt::map::TerrainParams_t CMapTerrainPanel::GetParams() const
 	params.m_flControlWinding = m_pWinding->value();
 	if ( params.m_nEdge == vt::map::TerrainEdge_t::TERRAIN_EDGE_MEET )
 		params.m_Site = SiteFor( GetBox() );
+	if ( m_pHeightmap && m_pUseHeightmap->isChecked() )
+	{
+		params.m_pHeightmap = m_pHeightmap;
+		params.m_szHeightmap = m_szHeightmap.toStdString();
+	}
 	return params;
 }
 
@@ -1074,7 +1297,7 @@ void CMapTerrainPanel::EditTerrain( int nId, const vt::map::TerrainMade_t &made 
 	const vt::map::TerrainParams_t &params = made.m_Params;
 	{
 		std::vector<std::unique_ptr<QSignalBlocker>> blockers;
-		for ( QWidget *pField : std::initializer_list<QWidget *>{ m_pCategory, m_pKind, m_pEdge, m_pSeed, m_pTileSize, m_pPower, m_pFeatureSize, m_pOctaves, m_pRoughness, m_pWinding, m_pOpenEnds, m_pCaveWalls, m_pSlopeAlpha, m_pEvenTexture } )
+		for ( QWidget *pField : std::initializer_list<QWidget *>{ m_pCategory, m_pKind, m_pEdge, m_pSeed, m_pTileSize, m_pPower, m_pFeatureSize, m_pOctaves, m_pRoughness, m_pWinding, m_pOpenEnds, m_pCaveWalls, m_pSlopeAlpha, m_pEvenTexture, m_pUseHeightmap } )
 			blockers.push_back( std::make_unique<QSignalBlocker>( pField ) );
 		const vt::map::TerrainCategory_t nCategory = vt::map::TerrainKindInfo( params.m_nKind ).m_nCategory;
 		m_pCategory->setCurrentIndex( std::max( 0, m_pCategory->findData( static_cast<int>( nCategory ) ) ) );
@@ -1108,6 +1331,14 @@ void CMapTerrainPanel::EditTerrain( int nId, const vt::map::TerrainMade_t &made 
 	SetBox( made.m_Box );
 	m_ControlPoints = params.m_ControlPoints;
 	FillControlPoints();
+	// Its picture read again from where it was (the map keeps only the path), after the box,
+	// whose change puts the advice away; without one, a picture loaded for another terrain is
+	// left off.
+	if ( params.m_szHeightmap.empty() || !LoadHeightmap( QString::fromStdString( params.m_szHeightmap ), false ) )
+	{
+		const QSignalBlocker blocker( m_pUseHeightmap );
+		m_pUseHeightmap->setChecked( false );
+	}
 	MarkEditing( nId, made );
 	Update();
 }
@@ -1223,7 +1454,10 @@ void CMapTerrainPanel::Update()
 		szSummary += tr( "; water up to z %1 (a water brush's top)" ).arg( std::lround( *water ) );
 	if ( params.m_nEdge == vt::map::TerrainEdge_t::TERRAIN_EDGE_MEET && !bCave && !params.m_Site.HasGround() )
 		szSummary += tr( "; no ground found around the box to meet" );
+	if ( params.m_pHeightmap && bCave && szProblem.empty() )
+		szSummary += tr( "; a cave has a floor and a ceiling of its own, so it leaves the picture out" );
 	m_pSummary->setText( szSummary );
 	m_pOk->setEnabled( szProblem.empty() );
+	SaveSettings();
 	emit Changed();
 }
