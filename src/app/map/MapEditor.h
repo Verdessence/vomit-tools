@@ -55,6 +55,7 @@ class CMapPhysicsTool;
 class CMapRecentPanel;
 class CMapBuildingPanel;
 class CMapTerrainPanel;
+class CMapPropperPanel;
 class CBuildingPreview;
 class CMapFilterControl;
 class CMapPane;
@@ -391,6 +392,9 @@ public:
 	bool Walk();
 	void CreateTerrain();
 	[[nodiscard]] CMapTerrainPanel &GetTerrain() { return *m_pTerrain; }
+	// Tools > Propper (Ctrl+Shift+P): its panel shown.
+	void ShowPropper();
+	[[nodiscard]] CMapPropperPanel &GetPropper() { return *m_pPropper; }
 	// Opened from a .vmm: its submaps are instances, and saving asks for a VMF.
 	[[nodiscard]] bool IsManifest() const { return m_szPath.endsWith( u".vmm", Qt::CaseInsensitive ); }
 	// Opened from a compiled map (.bsp): its text read back (bsp/Decompile.h), edited as any
@@ -670,6 +674,7 @@ private:
 	CMapBuildingPanel *m_pBuilding = nullptr;
 	CMapTerrainPanel *m_pTerrain = nullptr;
 	QToolButton *m_pTerrainFold = nullptr;
+	CMapPropperPanel *m_pPropper = nullptr;
 	// The block tool's shape in its box (or the last one), from above and from the front, under
 	// the Primitive and Faces boxes; drawn again a moment after the last change, not on every
 	// step of a drag.

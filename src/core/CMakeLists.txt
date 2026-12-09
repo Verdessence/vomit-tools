@@ -133,6 +133,8 @@ add_library(vomit_tools_core STATIC
         map/Skybox3D.h
         map/Stripper.cpp
         map/Stripper.h
+        map/Propper.cpp
+        map/Propper.h
         map/Sprinkle.cpp
         map/Sprinkle.h
         map/Sprites.cpp

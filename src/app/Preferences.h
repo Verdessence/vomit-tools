@@ -290,6 +290,28 @@ struct MapPreferences_t
 	bool m_bPhysicsNoSelfCollisions = true; // a ragdoll's parts pass through one another
 	bool m_bPhysicsDrawMoving = false; // the collision models drawn
 	bool m_bPhysicsDrawStatic = false;
+	// Propper (Hammer++'s [DialogPropper], with its defaults; "$vmf" is the map's name).
+	QString m_szPropperModelName = QStringLiteral( "propper/$vmf/mybrush" );
+	bool m_bPropperSuffix = true;      // _0, _1… while the model's name is taken
+	QString m_szPropperSourcePath = QStringLiteral( "modelsrc/propper/$vmf" );
+	QString m_szPropperMaterialPath = QStringLiteral( "models/propper/$vmf" );
+	QString m_szPropperPhysMesh = QStringLiteral( "$self" );
+	QString m_szPropperClass = QStringLiteral( "prop_static" );
+	QString m_szPropperSurfaceprop;
+	double m_flPropperScaleX = 1.0;
+	double m_flPropperScaleY = 1.0;
+	double m_flPropperScaleZ = 1.0;
+	QString m_szPropperMass;
+	double m_flPropperSmoothAngle = 45.0;
+	bool m_bPropperRelocate = true;
+	bool m_bPropperRenameShaders = true;
+	bool m_bPropperStripBumpmap = true;
+	bool m_bPropperConcave = true;
+	bool m_bPropperRemove2D = true;
+	bool m_bPropperSkipNodraw = true;
+	bool m_bPropperCreateEntity = true;
+	bool m_bPropperMoveVisgroup = true;
+	bool m_bPropperCastTextureShadows = true;
 	bool m_bSprites = true;          // iconsprites and env_sprites drawn as such (else as boxes)
 	bool m_bWireframeModels = true;  // props' edges in the wireframe view
 	// Every entity drawn as a model outlines its model when selected, not only props.

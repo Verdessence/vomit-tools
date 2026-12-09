@@ -30,6 +30,7 @@
 #include "map/MapSprinkle.h"
 #include "map/MapBuilding.h"
 #include "map/MapTerrain.h"
+#include "map/MapPropperPanel.h"
 #include "map/MapAnimations.h"
 #include "map/MapFieldGrid.h"
 #include "map/Materials.h"
@@ -109,6 +110,7 @@
 #include "map/MapFaceEdit.h"
 #include "map/MapFilterControl.h"
 #include "PanelColumn.h"
+#include "TabGroups.h"
 #include "ModelBrowser.h"
 #include "map/MaterialBrowser.h"
 #include "map/MapScreenEffect.h"
@@ -377,6 +379,12 @@ CMapEditor::CMapEditor( const QString &szPath, bool bFromGame, QWidget *pParent 
 	m_pPanels->AddPanel( QStringLiteral( "physics" ), tr( "Physics Simulation" ), EditorIcon( MapIcon_t::MAP_ICON_PHYSICS ), m_pPhysicsTool );
 	TagIcon( m_pPanels->GetTab( QStringLiteral( "physics" ) ), MapIcon_t::MAP_ICON_PHYSICS );
 	m_pPanels->SetAvailable( QStringLiteral( "physics" ), false );
+	// Propper: the selection made into models (Tools > Propper, Ctrl+Shift+P).
+	m_pPropper = new CMapPropperPanel( *this );
+	m_pPropper->setObjectName( QStringLiteral( "mapPropperPanel" ) );
+	m_pPropper->layout()->setContentsMargins( 0, 0, 0, 0 );
+	m_pPanels->AddPanel( QStringLiteral( "propper" ), tr( "Propper" ), CTabGroups::IconOf( QCoreApplication::translate( "CTabGroups", "Models" ) ), m_pPropper );
+	m_pPanels->SetHiddenByDefault( QStringLiteral( "propper" ) );
 	m_pBuilding = new CMapBuildingPanel;
 	connect( m_pBuilding, &CMapBuildingPanel::CreateRequested, this, &CMapEditor::CreateBuilding );
 	m_pTerrain = new CMapTerrainPanel;
@@ -1207,6 +1215,15 @@ void CMapEditor::CreateTerrain()
 	m_ParkedBox.reset();
 	m_ParkedBoxPlane.reset();
 	emit StatusMessage( added.size() == 1 ? tr( "Terrain Generator: 1 displacement added" ) : tr( "Terrain Generator: %1 displacements added" ).arg( added.size() ) );
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: The Propper panel shown and unfolded, with what the selection makes.
+//-----------------------------------------------------------------------------
+void CMapEditor::ShowPropper()
+{
+	m_pPropper->UpdateSummary();
+	m_pPanels->Reveal( QStringLiteral( "propper" ) );
 }
 
 //-----------------------------------------------------------------------------
@@ -3567,6 +3584,9 @@ bool CMapEditor::RunAction( MapAction_t nAction, CMapView *pFrom )
 			return true;
 		case MapAction_t::MAP_ACTION_TOOL_PHYSICS:
 			SetTool( MapTool_t::MAP_TOOL_PHYSICS );
+			return true;
+		case MapAction_t::MAP_ACTION_TOOL_PROPPER:
+			ShowPropper();
 			return true;
 		case MapAction_t::MAP_ACTION_MERGE_BRUSHES:
 			MergeBrushes();

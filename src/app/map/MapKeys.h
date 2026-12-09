@@ -185,6 +185,7 @@ enum class MapAction_t
 	MAP_ACTION_DISTRIBUTE_DIAGONAL,   // on the line between the outermost two, evenly spaced
 	MAP_ACTION_MOVE_TO_FLOOR,         // each object down onto what is under it
 	MAP_ACTION_MOVE_TO_CEILING,       // and up against what is over it
+	MAP_ACTION_TOOL_PROPPER,          // Ctrl+Shift+P: the Propper panel
 	MAP_ACTION_WALK,                  // Blender's Shift+`: walk through the map as the game's player
 	MAP_ACTION_COUNT
 };

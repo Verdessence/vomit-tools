@@ -285,6 +285,8 @@ add_library(vomit_tools_ui STATIC
         map/MapSplineTool.h
         map/MapSprinkle.cpp
         map/MapSprinkle.h
+        map/MapPropperPanel.cpp
+        map/MapPropperPanel.h
         map/MapRenderData.cpp
         map/MapRenderData.h
         map/MapRenderer.cpp

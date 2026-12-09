@@ -1457,6 +1457,8 @@ void CMainWindow::BuildMenus( QAction *pSearchPathsToggle )
 	pWalk->setObjectName( QStringLiteral( "mapWalkAction" ) );
 	auto *pSprinkle = pTools->addAction( tr( "Sprinkle" ), this, [ this ] { if ( auto *pMap = GetCurrentMap() ) pMap->RunAction( MapAction_t::MAP_ACTION_TOOL_SPRINKLE, pMap->GetActiveView() ); } );
 	pSprinkle->setObjectName( QStringLiteral( "mapSprinkleAction" ) );
+	auto *pPropper = pTools->addAction( tr( "Propper…" ), this, [ this ] { if ( auto *pMap = GetCurrentMap() ) pMap->ShowPropper(); } );
+	pPropper->setObjectName( QStringLiteral( "mapPropperAction" ) );
 	pTools->addSeparator();
 	// The HUD: the game's own (whichever HUD its custom/ folders put first), each HUD found
 	// in the game's custom/ by itself, and any HUD folder kept elsewhere.
@@ -1504,9 +1506,10 @@ void CMainWindow::BuildMenus( QAction *pSearchPathsToggle )
 	} );
 	pDemo->setObjectName( QStringLiteral( "demoViewerAction" ) );
 	pDemo->setToolTip( tr( "A recorded demo (.dem): what it says about itself, its timeline, camera path and console commands" ) );
-	connect( pTools, &QMenu::aboutToShow, this, [ this, pCreatePrefab, pBuilding, pSprinkle ] {
+	connect( pTools, &QMenu::aboutToShow, this, [ this, pCreatePrefab, pBuilding, pSprinkle, pPropper ] {
 		pCreatePrefab->setEnabled( GetCurrentMap() && !GetCurrentMap()->GetDocument().GetSelection().empty() );
 		pSprinkle->setEnabled( GetCurrentMap() != nullptr );
+		pPropper->setEnabled( GetCurrentMap() != nullptr );
 		pBuilding->setEnabled( GetCurrentMap() != nullptr );
 	} );
 

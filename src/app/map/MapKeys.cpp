@@ -84,6 +84,7 @@ const MapActionInfo_t ACTIONS[] = {
 	{ A::MAP_ACTION_TOOL_VERTEX, "Tools_Morph", QT_TRANSLATE_NOOP( "MapKeys", "Vertex tool" ), "Tools", BOTH },
 	{ A::MAP_ACTION_TOOL_BRUSH_EDIT, "Tools_Brush_Edit", QT_TRANSLATE_NOOP( "MapKeys", "Brush Edit" ), "Tools", BOTH },
 	{ A::MAP_ACTION_TOOL_SPRINKLE, "Tools_Sprinkle", QT_TRANSLATE_NOOP( "MapKeys", "Sprinkle tool" ), "Tools", BOTH },
+	{ A::MAP_ACTION_TOOL_PROPPER, "Tools_Propper", QT_TRANSLATE_NOOP( "MapKeys", "Propper" ), "Tools", BOTH },
 	{ A::MAP_ACTION_TOOL_CORDON, "Tools_Cordon", QT_TRANSLATE_NOOP( "MapKeys", "Edit cordon bounds" ), "Tools", BOTH },
 	{ A::MAP_ACTION_TOGGLE_CORDON, "Map_Toggle_Cordon", QT_TRANSLATE_NOOP( "MapKeys", "Cordon on or off" ), "Tools", BOTH },
 	{ A::MAP_ACTION_RUN_MAP, "File_Run_Map", QT_TRANSLATE_NOOP( "MapKeys", "Run map" ), "Tools", BOTH },
@@ -247,6 +248,7 @@ const Default_t HAMMER_PLUS_PLUS[] = {
 	{ A::MAP_ACTION_TOOL_CLIP, SHIFT, Qt::Key_X },
 	{ A::MAP_ACTION_TOOL_VERTEX, SHIFT, Qt::Key_V },
 	{ A::MAP_ACTION_TOOL_SPRINKLE, SHIFT, Qt::Key_F },
+	{ A::MAP_ACTION_TOOL_PROPPER, CTRL | SHIFT, Qt::Key_P },
 	{ A::MAP_ACTION_TOOL_POLYGON, SHIFT, Qt::Key_N },
 	{ A::MAP_ACTION_MERGE_BRUSHES, CTRL | SHIFT, Qt::Key_M },
 	{ A::MAP_ACTION_CARVE, CTRL | SHIFT, Qt::Key_C },
@@ -340,6 +342,7 @@ constexpr MapAction_t HAMMER_PLUS_PLUS_ONLY[] = {
 	A::MAP_ACTION_GIZMO_ORIENTATION,
 	A::MAP_ACTION_TOGGLE_PIVOT,
 	A::MAP_ACTION_TOOL_SPRINKLE,
+	A::MAP_ACTION_TOOL_PROPPER,
 	A::MAP_ACTION_TOOL_POLYGON,
 	A::MAP_ACTION_MERGE_BRUSHES,
 };
