@@ -77,6 +77,10 @@ public:
 	// map can place dozens of busy systems).
 	bool Advance( float flSeconds, const std::function<bool( std::uint32_t nObject, const vt::CVec3 &vecAt, float flReach )> &pfnSeen = {} );
 	[[nodiscard]] bool IsPlaying() const { return !m_Playing.empty() || !m_Dust.empty(); }
+	// Whether the last Advance changed what a view shows: a system was seen then or the step
+	// before (one just gone out of sight is drawn once more without it), dust as a system. A map
+	// whose systems are all out of sight then needs no frames for them.
+	[[nodiscard]] bool HasSeenChanges() const { return m_bAnySeen || m_bAnySeenBefore; }
 	[[nodiscard]] std::size_t GetPlayingCount() const { return m_Playing.size(); }
 	[[nodiscard]] std::size_t GetDustCount() const { return m_Dust.size(); }
 	// Each material's %detailtype (by the map's material index): the detail props are placed
@@ -163,6 +167,8 @@ private:
 	std::map<std::string, Found_t, vt::particles::CLessNoCase> m_Systems;
 	std::shared_ptr<const vt::map::CScene> m_pScene;
 	std::vector<Playing_t> m_Playing;
+	bool m_bAnySeen = true; // in the last Advance, and the one before it
+	bool m_bAnySeenBefore = true;
 	std::vector<std::string> m_Missing;
 	// Sprites by library and definition, with their place in m_pMaterials.
 	struct Sprite_t

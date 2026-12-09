@@ -5833,7 +5833,10 @@ void CMapEditor::AnimateMaterials()
 		} );
 	}
 	const bool bMaterials = m_pResources->HasAnimated() && m_pResources->Animate( flNow );
-	if ( !bMaterials && !bParticles && !bEffect && !bFx && !bModels )
+	// Systems all out of sight wait (above) and need no frames: a map full of them would
+	// otherwise be drawn sixty times a second looking at none.
+	const bool bParticlesShown = bParticles && !shown.empty() && m_pParticles->HasSeenChanges();
+	if ( !bMaterials && !bParticlesShown && !bEffect && !bFx && !bModels )
 	{
 		return;
 	}

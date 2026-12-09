@@ -1771,9 +1771,10 @@ void CSimulation::Operate( Instance_t &instance, const CCompiledOperator &op, st
 		const char *pszExpKey = bIn ? "fade in time exponent" : "fade out time exponent";
 		const bool bProportional = op.Flag( "proportional 0/1", true );
 		const bool bEase = op.Flag( "ease in and out" );
+		const float flSpanMin = op.Number( pszMinKey ), flSpanMax = op.Number( pszMaxKey ), flSpanExponent = op.Number( pszExpKey, 1.0f );
 		for ( Particle_t &p : particles )
 		{
-			float flSpan = RandomRange( op.Number( pszMinKey ), op.Number( pszMaxKey ), r( p, 1 ), op.Number( pszExpKey, 1.0f ) );
+			float flSpan = RandomRange( flSpanMin, flSpanMax, r( p, 1 ), flSpanExponent );
 			if ( bProportional )
 			{
 				flSpan *= p.m_flLifetime;
@@ -1882,10 +1883,16 @@ void CSimulation::Operate( Instance_t &instance, const CCompiledOperator &op, st
 		const bool bWindowProportional = op.Flag( "start/end proportional", true );
 		const float flMultiplier = op.Number( "oscillation multiplier", 2.0f );
 		const float flPhase = op.Number( "oscillation start phase", 0.5f );
+		const float flStartMin = op.Number( "start time min" ), flStartMax = op.Number( "start time max" );
+		const float flEndMin = op.Number( "end time min", 1.0f ), flEndMax = op.Number( "end time max", 1.0f );
+		const CVec3 vecRateMin = op.Vector( "oscillation rate min" ), vecRateMax = op.Vector( "oscillation rate max" );
+		const CVec3 vecFrequencyMin = op.Vector( "oscillation frequency min", { 1, 1, 1 } ), vecFrequencyMax = op.Vector( "oscillation frequency max", { 1, 1, 1 } );
+		const float flRateMin = op.Number( "oscillation rate min" ), flRateMax = op.Number( "oscillation rate max" );
+		const float flFrequencyMin = op.Number( "oscillation frequency min", 1.0f ), flFrequencyMax = op.Number( "oscillation frequency max", 1.0f );
 		for ( Particle_t &p : particles )
 		{
-			const float flStart = Lerp( op.Number( "start time min" ), op.Number( "start time max" ), r( p, 1 ) );
-			const float flEnd = Lerp( op.Number( "end time min", 1.0f ), op.Number( "end time max", 1.0f ), r( p, 2 ) );
+			const float flStart = Lerp( flStartMin, flStartMax, r( p, 1 ) );
+			const float flEnd = Lerp( flEndMin, flEndMax, r( p, 2 ) );
 			const float flWindowTime = bWindowProportional ? life( p ) : p.m_flAge;
 			if ( flWindowTime < flStart || flWindowTime > flEnd )
 			{
@@ -1896,16 +1903,16 @@ void CSimulation::Operate( Instance_t &instance, const CCompiledOperator &op, st
 			const float flTwoPi = 2.0f * std::numbers::pi_v<float>;
 			if ( bVector )
 			{
-				const CVec3 vecRate = Lerp( op.Vector( "oscillation rate min" ), op.Vector( "oscillation rate max" ), CVec3{ r( p, 3 ), r( p, 4 ), r( p, 5 ) } );
-				const CVec3 vecFrequency = Lerp( op.Vector( "oscillation frequency min", { 1, 1, 1 } ), op.Vector( "oscillation frequency max", { 1, 1, 1 } ), CVec3{ r( p, 6 ), r( p, 7 ), r( p, 8 ) } );
+				const CVec3 vecRate = Lerp( vecRateMin, vecRateMax, CVec3{ r( p, 3 ), r( p, 4 ), r( p, 5 ) } );
+				const CVec3 vecFrequency = Lerp( vecFrequencyMin, vecFrequencyMax, CVec3{ r( p, 6 ), r( p, 7 ), r( p, 8 ) } );
 				const CVec3 vecWave{ std::sin( flTwoPi * ( flTime * vecFrequency.m_flX + flPhase ) ), std::sin( flTwoPi * ( flTime * vecFrequency.m_flY + flPhase ) ), std::sin( flTwoPi * ( flTime * vecFrequency.m_flZ + flPhase ) ) };
 				const CVec3 vecChange = CVec3{ vecRate.m_flX * vecWave.m_flX, vecRate.m_flY * vecWave.m_flY, vecRate.m_flZ * vecWave.m_flZ } * ( flMultiplier * flDt );
 				SetVectorField( p, nField, GetVectorField( p, nField ) + vecChange, false );
 			}
 			else if ( !ResetsEachStep( nField ) )
 			{
-				const float flRate = Lerp( op.Number( "oscillation rate min" ), op.Number( "oscillation rate max" ), r( p, 3 ) );
-				const float flFrequency = Lerp( op.Number( "oscillation frequency min", 1.0f ), op.Number( "oscillation frequency max", 1.0f ), r( p, 4 ) );
+				const float flRate = Lerp( flRateMin, flRateMax, r( p, 3 ) );
+				const float flFrequency = Lerp( flFrequencyMin, flFrequencyMax, r( p, 4 ) );
 				SetField( p, nField, GetField( p, nField ) + flRate * std::sin( flTwoPi * ( flTime * flFrequency + flPhase ) ) * flMultiplier * flDt, false );
 			}
 		}
@@ -1929,9 +1936,10 @@ void CSimulation::Operate( Instance_t &instance, const CCompiledOperator &op, st
 		const float flPercentage = op.Number( "Cull Percentage", 0.5f );
 		const float flStart = op.Number( "Cull Start Time" );
 		const float flEnd = op.Number( "Cull End Time", 1.0f );
+		const float flExponent = op.Number( "Cull Time Exponent", 1.0f );
 		for ( Particle_t &p : particles )
 		{
-			if ( r( p, 1 ) < flPercentage && life( p ) >= Lerp( flStart, flEnd, std::pow( r( p, 2 ), op.Number( "Cull Time Exponent", 1.0f ) ) ) )
+			if ( r( p, 1 ) < flPercentage && life( p ) >= Lerp( flStart, flEnd, std::pow( r( p, 2 ), flExponent ) ) )
 			{
 				p.m_bAlive = false;
 			}
@@ -1954,11 +1962,12 @@ void CSimulation::Operate( Instance_t &instance, const CCompiledOperator &op, st
 		// Smooth noise over where each particle is (and the time), one per axis.
 		const int nField = op.Integer( "output field", FIELD_COLOR );
 		const float flScale = op.Number( "noise coordinate scale", 1.0f );
+		const CVec3 vecOutMin = op.Vector( "output minimum" ), vecOutMax = op.Vector( "output maximum" );
 		for ( Particle_t &p : particles )
 		{
 			const CVec3 vecAt = p.m_vecPosition * flScale + CVec3{ 0, 0, instance.m_flTime * flScale };
 			const CVec3 vecShare{ NoiseShare( Noise( vecAt, 1 ), false, false ), NoiseShare( Noise( vecAt, 2 ), false, false ), NoiseShare( Noise( vecAt, 3 ), false, false ) };
-			SetVectorField( p, nField, Lerp( op.Vector( "output minimum" ), op.Vector( "output maximum" ), vecShare ), false );
+			SetVectorField( p, nField, Lerp( vecOutMin, vecOutMax, vecShare ), false );
 		}
 	}
 	else if ( f == "Remap Distance to Control Point to Scalar" )
@@ -1968,10 +1977,11 @@ void CSimulation::Operate( Instance_t &instance, const CCompiledOperator &op, st
 		const float flDMax = op.Number( "distance maximum", 128.0f );
 		const int nField = op.Integer( "output field", FIELD_ALPHA );
 		const bool bScalar = op.Flag( "output is scalar of initial random range" );
+		const float flOutMin = op.Number( "output minimum" ), flOutMax = op.Number( "output maximum", 1.0f );
 		for ( Particle_t &p : particles )
 		{
 			const float t = flDMax != flDMin ? Clamp01( ( Length( p.m_vecPosition - vecCenter ) - flDMin ) / ( flDMax - flDMin ) ) : 0.0f;
-			const float flValue = Lerp( op.Number( "output minimum" ), op.Number( "output maximum", 1.0f ), t );
+			const float flValue = Lerp( flOutMin, flOutMax, t );
 			SetField( p, nField, bScalar ? GetField( p, nField ) * flValue : flValue, false );
 		}
 	}
@@ -2029,10 +2039,12 @@ void CSimulation::Operate( Instance_t &instance, const CCompiledOperator &op, st
 		const CVec3 vecSpeedMax = op.Vector( "oscillation_velocity_max_XYZ" );
 		const CVec3 vecPeriodMin = op.Vector( "oscillation_period_min_XYZ", { 1, 1, 1 } );
 		const CVec3 vecPeriodMax = op.Vector( "oscillation_period_max_XYZ", { 1, 1, 1 } );
+		const float flStartMin = op.Number( "start_time_min" ), flStartMax = op.Number( "start_time_max" ), flStartExponent = op.Number( "start_time_exponent", 1.0f );
+		const float flEndMin = op.Number( "end_time_min", 1.0f ), flEndMax = op.Number( "end_time_max", 1.0f ), flEndExponent = op.Number( "end_time_exponent", 1.0f );
 		for ( Particle_t &p : particles )
 		{
-			const float flStart = RandomRange( op.Number( "start_time_min" ), op.Number( "start_time_max" ), r( p, 1 ), op.Number( "start_time_exponent", 1.0f ) );
-			const float flEnd = RandomRange( op.Number( "end_time_min", 1.0f ), op.Number( "end_time_max", 1.0f ), r( p, 2 ), op.Number( "end_time_exponent", 1.0f ) );
+			const float flStart = RandomRange( flStartMin, flStartMax, r( p, 1 ), flStartExponent );
+			const float flEnd = RandomRange( flEndMin, flEndMax, r( p, 2 ), flEndExponent );
 			if ( life( p ) < flStart || life( p ) > flEnd )
 			{
 				continue;
@@ -2090,10 +2102,11 @@ void CSimulation::Operate( Instance_t &instance, const CCompiledOperator &op, st
 		// Smooth noise over where each particle is (and the time), mapped to a setting.
 		const int nField = op.Integer( "output field", FIELD_RADIUS );
 		const float flScale = op.Number( "noise coordinate scale", 0.1f );
+		const float flOutMin = op.Number( "output minimum" ), flOutMax = op.Number( "output maximum", 1.0f );
 		for ( Particle_t &p : particles )
 		{
 			const CVec3 vecAt = p.m_vecPosition * flScale + CVec3{ 0, 0, instance.m_flTime * flScale };
-			SetField( p, nField, Lerp( op.Number( "output minimum" ), op.Number( "output maximum", 1.0f ), NoiseShare( Noise( vecAt ), false, false ) ), false );
+			SetField( p, nField, Lerp( flOutMin, flOutMax, NoiseShare( Noise( vecAt ), false, false ) ), false );
 		}
 	}
 	else if ( f == "Remap Scalar" )
@@ -2101,10 +2114,11 @@ void CSimulation::Operate( Instance_t &instance, const CCompiledOperator &op, st
 		const int nIn = op.Integer( "input field", FIELD_CREATION_TIME );
 		const int nOut = op.Integer( "output field", FIELD_RADIUS );
 		const float flInMin = op.Number( "input minimum" ), flInMax = op.Number( "input maximum", 1.0f );
+		const float flOutMin = op.Number( "output minimum" ), flOutMax = op.Number( "output maximum", 1.0f );
 		for ( Particle_t &p : particles )
 		{
 			const float t = flInMax != flInMin ? Clamp01( ( GetField( p, nIn ) - flInMin ) / ( flInMax - flInMin ) ) : 0.0f;
-			SetField( p, nOut, Lerp( op.Number( "output minimum" ), op.Number( "output maximum", 1.0f ), t ), false );
+			SetField( p, nOut, Lerp( flOutMin, flOutMax, t ), false );
 		}
 	}
 	else if ( f == "Remap Distance to Control Point to Vector" )
@@ -2113,6 +2127,7 @@ void CSimulation::Operate( Instance_t &instance, const CCompiledOperator &op, st
 		const float flDMin = op.Number( "distance minimum" ), flDMax = op.Number( "distance maximum", 128.0f );
 		const int nField = op.Integer( "output field", FIELD_COLOR );
 		const bool bWithin = op.Flag( "only active within specified distance" );
+		const CVec3 vecOutMin = op.Vector( "output minimum" ), vecOutMax = op.Vector( "output maximum", { 1, 1, 1 } );
 		for ( Particle_t &p : particles )
 		{
 			const float flDistance = Length( p.m_vecPosition - vecCenter );
@@ -2121,7 +2136,7 @@ void CSimulation::Operate( Instance_t &instance, const CCompiledOperator &op, st
 				continue;
 			}
 			const float t = flDMax != flDMin ? Clamp01( ( flDistance - flDMin ) / ( flDMax - flDMin ) ) : 0.0f;
-			SetVectorField( p, nField, Lerp( op.Vector( "output minimum" ), op.Vector( "output maximum", { 1, 1, 1 } ), CVec3{ t, t, t } ), false );
+			SetVectorField( p, nField, Lerp( vecOutMin, vecOutMax, CVec3{ t, t, t } ), false );
 		}
 	}
 	else if ( f == "Remap Distance Between Two Control Points to Scalar" )
@@ -2147,15 +2162,17 @@ void CSimulation::Operate( Instance_t &instance, const CCompiledOperator &op, st
 		const int nField = op.Integer( "output field", FIELD_RADIUS );
 		const bool bScalar = op.Flag( "output is scalar of initial random range" );
 		const bool bVelocity = op.Flag( "use particle velocity for first input" );
+		const bool bWithin = op.Flag( "only active within specified input range" );
+		const float flOutMin = op.Number( "output minimum" ), flOutMax = op.Number( "output maximum", 1.0f );
 		for ( Particle_t &p : particles )
 		{
 			const float flDot = bVelocity ? Dot( Normalized( p.m_vecVelocity ), vecFacing ) : 1.0f;
-			if ( op.Flag( "only active within specified input range" ) && ( flDot < std::min( flInMin, flInMax ) || flDot > std::max( flInMin, flInMax ) ) )
+			if ( bWithin && ( flDot < std::min( flInMin, flInMax ) || flDot > std::max( flInMin, flInMax ) ) )
 			{
 				continue;
 			}
 			const float t = flInMax != flInMin ? Clamp01( ( flDot - flInMin ) / ( flInMax - flInMin ) ) : 0.0f;
-			const float flValue = Lerp( op.Number( "output minimum" ), op.Number( "output maximum", 1.0f ), t );
+			const float flValue = Lerp( flOutMin, flOutMax, t );
 			SetField( p, nField, bScalar ? GetField( p, nField ) * flValue : flValue, false );
 		}
 	}
@@ -2164,10 +2181,11 @@ void CSimulation::Operate( Instance_t &instance, const CCompiledOperator &op, st
 		const float flInMin = op.Number( "input minimum" ), flInMax = op.Number( "input maximum", 128.0f );
 		const int nField = op.Integer( "output field", FIELD_RADIUS );
 		const bool bScalar = op.Flag( "output is scalar of initial random range" ) || op.Flag( "output is scalar of current value" );
+		const float flOutMin = op.Number( "output minimum" ), flOutMax = op.Number( "output maximum", 1.0f );
 		for ( Particle_t &p : particles )
 		{
 			const float t = flInMax != flInMin ? Clamp01( ( Length( p.m_vecVelocity ) - flInMin ) / ( flInMax - flInMin ) ) : 0.0f;
-			const float flValue = Lerp( op.Number( "output minimum" ), op.Number( "output maximum", 1.0f ), t );
+			const float flValue = Lerp( flOutMin, flOutMax, t );
 			SetField( p, nField, bScalar ? GetField( p, nField ) * flValue : flValue, false );
 		}
 	}
@@ -2378,18 +2396,21 @@ void CSimulation::Operate( Instance_t &instance, const CCompiledOperator &op, st
 		// (shares of its life).
 		const int nField = op.Integer( "output field", f == "Lerp Initial Scalar" ? FIELD_RADIUS : FIELD_COLOR );
 		const float flStart = op.Number( "start time" ), flEnd = op.Number( "end time", 1.0f );
+		const bool bScalarLerp = f == "Lerp Initial Scalar";
+		const float flTarget = op.Number( "value to lerp to", 1.0f );
+		const CVec3 vecTarget = op.Vector( "value to lerp to", { 1, 1, 1 } );
 		for ( Particle_t &p : particles )
 		{
 			const float t = flEnd > flStart ? Clamp01( ( life( p ) - flStart ) / ( flEnd - flStart ) ) : ( life( p ) >= flStart ? 1.0f : 0.0f );
-			if ( f == "Lerp Initial Scalar" )
+			if ( bScalarLerp )
 			{
 				const float flInitial = nField >= 0 && static_cast<std::size_t>( nField ) < p.m_InitialScalars.size() ? p.m_InitialScalars[ static_cast<std::size_t>( nField ) ] : 0.0f;
-				SetField( p, nField, Lerp( flInitial, op.Number( "value to lerp to", 1.0f ), t ), false );
+				SetField( p, nField, Lerp( flInitial, flTarget, t ), false );
 			}
 			else
 			{
 				const CVec3 vecInitial = nField == FIELD_POSITION ? p.m_vecInitialPosition : CVec3{ p.m_vecInitialColor[ 0 ], p.m_vecInitialColor[ 1 ], p.m_vecInitialColor[ 2 ] };
-				SetVectorField( p, nField, Lerp( vecInitial, op.Vector( "value to lerp to", { 1, 1, 1 } ), CVec3{ t, t, t } ), false );
+				SetVectorField( p, nField, Lerp( vecInitial, vecTarget, CVec3{ t, t, t } ), false );
 			}
 		}
 	}
@@ -2490,14 +2511,21 @@ void CSimulation::Operate( Instance_t &instance, const CCompiledOperator &op, st
 	{
 		// Four layers of smooth noise over where the particles are, each with its own scale and
 		// strength per axis.
+		std::array<float, 4> layerScales{};
+		std::array<CVec3, 4> layerAmounts{};
+		for ( int nLayer = 0; nLayer < 4; nLayer++ )
+		{
+			const std::string szLayer = std::to_string( nLayer );
+			layerScales[ static_cast<std::size_t>( nLayer ) ] = op.Number( "Noise scale " + szLayer, 1.0f );
+			layerAmounts[ static_cast<std::size_t>( nLayer ) ] = op.Vector( "Noise amount " + szLayer );
+		}
 		for ( Particle_t &p : particles )
 		{
 			CVec3 vecForce;
 			for ( int nLayer = 0; nLayer < 4; nLayer++ )
 			{
-				const std::string szLayer = std::to_string( nLayer );
-				const float flScale = op.Number( "Noise scale " + szLayer, 1.0f );
-				const CVec3 vecAmount = op.Vector( "Noise amount " + szLayer );
+				const float flScale = layerScales[ static_cast<std::size_t>( nLayer ) ];
+				const CVec3 vecAmount = layerAmounts[ static_cast<std::size_t>( nLayer ) ];
 				const CVec3 vecAt = p.m_vecPosition * ( flScale * 0.01f ) + CVec3{ 0, 0, instance.m_flTime * flScale * 0.1f };
 				const auto nSeed = static_cast<std::uint32_t>( nLayer * 3 );
 				vecForce += CVec3{ Noise( vecAt, nSeed ) * vecAmount.m_flX, Noise( vecAt, nSeed + 1 ) * vecAmount.m_flY, Noise( vecAt, nSeed + 2 ) * vecAmount.m_flZ };
@@ -2556,9 +2584,10 @@ void CSimulation::Operate( Instance_t &instance, const CCompiledOperator &op, st
 	}
 	else if ( f == "random force" )
 	{
+		const CVec3 vecMin = op.Vector( "min force" ), vecMax = op.Vector( "max force" );
 		for ( Particle_t &p : particles )
 		{
-			p.m_vecVelocity += Lerp( op.Vector( "min force" ), op.Vector( "max force" ), CVec3{ Random(), Random(), Random() } ) * flDt;
+			p.m_vecVelocity += Lerp( vecMin, vecMax, CVec3{ Random(), Random(), Random() } ) * flDt;
 		}
 	}
 	else if ( f == "twist around axis" )
@@ -2680,10 +2709,12 @@ void CSimulation::Operate( Instance_t &instance, const CCompiledOperator &op, st
 		const ControlPointAxes_t &axesBefore = m_PreviousControlPointAxes[ static_cast<std::size_t>( nIndex ) ];
 		const CVec3 vecBefore = PreviousPoint( nIndex );
 		const CVec3 vecNow = Point( nIndex );
+		const float flStartMin = op.Number( "start_fadeout_min", 1.0f ), flStartMax = op.Number( "start_fadeout_max", 1.0f ), flStartExponent = op.Number( "start_fadeout_exponent", 1.0f );
+		const float flEndMin = op.Number( "end_fadeout_min", 1.0f ), flEndMax = op.Number( "end_fadeout_max", 1.0f ), flEndExponent = op.Number( "end_fadeout_exponent", 1.0f );
 		for ( Particle_t &p : particles )
 		{
-			const float flStart = RandomRange( op.Number( "start_fadeout_min", 1.0f ), op.Number( "start_fadeout_max", 1.0f ), r( p, 1 ), op.Number( "start_fadeout_exponent", 1.0f ) );
-			const float flEnd = RandomRange( op.Number( "end_fadeout_min", 1.0f ), op.Number( "end_fadeout_max", 1.0f ), r( p, 2 ), op.Number( "end_fadeout_exponent", 1.0f ) );
+			const float flStart = RandomRange( flStartMin, flStartMax, r( p, 1 ), flStartExponent );
+			const float flEnd = RandomRange( flEndMin, flEndMax, r( p, 2 ), flEndExponent );
 			float flHold = life( p ) < flStart ? 1.0f : ( flEnd > flStart ? 1.0f - Clamp01( ( life( p ) - flStart ) / ( flEnd - flStart ) ) : 0.0f );
 			if ( flFadeDistance > 0.0f )
 			{

@@ -494,6 +494,22 @@ bool CMapParticles::Advance( float flSeconds, const std::function<bool( std::uin
 		system.m_flOwed = system.m_bSeen ? 0.0f : std::min( flDue, DEMO_CATCH_UP );
 	}
 	AdvanceAll( steps );
+	m_bAnySeenBefore = m_bAnySeen;
+	m_bAnySeen = std::ranges::any_of( m_Playing, &Playing_t::m_bSeen );
+	// Dust always plays (it is cheap), but is looked for as a system as big as its brushes.
+	for ( const Dust_t &dust : m_Dust )
+	{
+		if ( m_bAnySeen )
+			break;
+		const vt::map::Box_t &box = dust.m_pDust->GetEmitter().m_Bounds;
+		if ( box.IsEmpty() || !pfnSeen )
+		{
+			m_bAnySeen = true;
+			break;
+		}
+		const vt::map::Point_t center = box.GetCenter();
+		m_bAnySeen = pfnSeen( dust.m_nObject, vt::map::ToVec3( center ), static_cast<float>( vt::map::Length( vt::map::Subtract( box.m_Maxs, center ) ) ) );
+	}
 	for ( Playing_t &system : m_Playing )
 	{
 		if ( !system.m_bSeen )
